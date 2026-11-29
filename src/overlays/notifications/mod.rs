@@ -18,7 +18,7 @@ pub mod ui;
 pub mod view;
 
 pub use dbus::{
-    build_matrix_room_uri, emit_action_invoked, emit_click_handshake, emit_notification_closed,
+    build_matrix_room_uri, emit_click_handshake, emit_notification_closed,
     preferred_action_key, spawn, IncomingNotification,
 };
 pub use state::{

@@ -20,12 +20,6 @@ impl App {
         let muted = a(t.muted);
         let fs = settings.tooltip_font_size;
         let gap = 8.0_f32;
-        let mk_close = || -> Element<'a, Message> {
-            iced::widget::container(iced::widget::Space::new())
-                .width(Length::Fixed(0.0))
-                .height(Length::Fixed(0.0))
-                .into()
-        };
 
         let header = row![
             text("CUSTOM MODULE")
@@ -33,7 +27,6 @@ impl App {
                 .bold()
                 .color(text_col),
             iced::widget::space::horizontal(),
-            mk_close(),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);

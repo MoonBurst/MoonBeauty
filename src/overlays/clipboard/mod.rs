@@ -575,9 +575,6 @@ impl ClipboardOverlay {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    pub async fn ocr(_id: u64) -> String {
-        String::new() // OCR can be re-added via external tool if needed
-    }
 
     pub fn view<'a>(
         &'a self,

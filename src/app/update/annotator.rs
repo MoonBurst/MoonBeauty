@@ -185,7 +185,6 @@ impl MoonBeautyShellApp {
                 }
                 self.active_overlay = None;
             }
-            AnnotatorMessage::Saved(_) | AnnotatorMessage::RevealLoaded(_) => {}
             other => self.annotator.update(other),
         }
         if is_text_press {

@@ -587,12 +587,6 @@ impl App {
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
 
-        let mk_close = || -> Element<'a, Message> {
-            iced::widget::container(iced::widget::Space::new())
-                .width(Length::Fixed(0.0))
-                .height(Length::Fixed(0.0))
-                .into()
-        };
 
         if let Some(d) = &self.data {
             match d {
@@ -619,7 +613,6 @@ impl App {
             let header = row![
                 text("LOADING...").size((fs) as f32).color(muted),
                 iced::widget::space::horizontal(),
-                mk_close(),
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill);

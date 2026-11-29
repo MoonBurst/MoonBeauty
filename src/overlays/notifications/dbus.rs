@@ -228,18 +228,6 @@ pub async fn emit_notification_closed(id: u32, reason: u32) {
     emit_notification_closed_async(&conn, id, reason).await;
 }
 
-pub fn emit_action_invoked(id: u32, key: &str) {
-    let key_owned = key.to_string();
-    std::thread::spawn(move || {
-        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        else {
-            return;
-        };
-        rt.block_on(emit_click_handshake(id, None, Some(key_owned), false));
-    });
-}
 
 pub fn spawn(tx: SyncSender<IncomingNotification>) {
     std::thread::spawn(move || {
