@@ -11,8 +11,21 @@ use crate::libraries::style::shape_box::SlantSide;
 use crate::overlays::tooltip_common::{
     proc_kill_row, slanted_row, slanted_search_bar, truncate_proc_name, InBarTooltipConfig,
 };
+use crate::overlays::tooltip_engine::tick_diag_enabled;
 
 const AUTO_MS: u128 = 10_000;
+
+/// Cached `MBS_TICK_MS` override (validated to 1..=100). Per-tick
+/// `getenv` was ~180 wasted syscalls/sec at 60 Hz.
+fn tick_ms_override() -> Option<u64> {
+    static V: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *V.get_or_init(|| {
+        std::env::var("MBS_TICK_MS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|n| *n >= 1 && *n <= 100)
+    })
+}
 
 #[derive(Debug, Clone)]
 pub enum Data {
@@ -45,8 +58,6 @@ pub struct App {
     expand_ms: f32,
     w_start: f32,
     slant_l: SlantSide,
-    #[allow(dead_code)]
-    slant_r: SlantSide,
     closing_at: Option<crate::overlays::tooltip_engine::ClosingState>,
     search_query: String,
     scroll_y: f32,
@@ -91,7 +102,6 @@ impl App {
             expand_ms: cfg.expand_ms,
             w_start: cfg.cap_w,
             slant_l: cfg.slant_l,
-            slant_r: cfg.slant_r,
             closing_at: None,
             search_query: String::new(),
             scroll_y: 0.0,
@@ -172,7 +182,7 @@ impl App {
             Message::Tick => {
                 self.anim_frame = self.anim_frame.wrapping_add(1);
                 let elapsed_ms = self.opened.elapsed().as_millis() as u64;
-                if std::env::var_os("MBS_TICK_DIAG").is_some() {
+                if tick_diag_enabled() {
                     eprintln!("[tick] frame={} elapsed={}ms", self.anim_frame, elapsed_ms);
                 }
 
@@ -187,11 +197,7 @@ impl App {
                 }
 
                 let next_ms: u64 = if elapsed_ms < 2000 || self.closing_at.is_some() {
-                    std::env::var("MBS_TICK_MS")
-                        .ok()
-                        .and_then(|s| s.parse().ok())
-                        .filter(|n| *n >= 1 && *n <= 100)
-                        .unwrap_or(4)
+                    tick_ms_override().unwrap_or(4)
                 } else {
                     100
                 };

@@ -4,6 +4,30 @@ use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Rectangle, Theme};
 
+fn padded_row<'a, M: 'a>(
+    inner: Element<'a, M>,
+    lp: f32,
+    rp: f32,
+    total_w: f32,
+    row_h: f32,
+) -> Element<'a, M> {
+    let inner_w = (total_w - lp - rp).max(10.0);
+
+    let inner_clipped = container(inner)
+        .width(Length::Fixed(inner_w))
+        .height(Length::Fixed(row_h))
+        .clip(true);
+
+    row![
+        iced::widget::container(iced::widget::Space::new()).width(Length::Fixed(lp)),
+        inner_clipped,
+        iced::widget::container(iced::widget::Space::new()).width(Length::Fixed(rp)),
+    ]
+    .height(Length::Fixed(row_h))
+    .width(Length::Fixed(total_w))
+    .into()
+}
+
 pub fn slanted_row<'a, M: 'a>(
     inner: Element<'a, M>,
     y_mid: f32,
@@ -20,21 +44,7 @@ pub fn slanted_row<'a, M: 'a>(
     } else {
         (slant * frac + safe, slant * (1.0 - frac) + safe)
     };
-    let inner_w = (total_w - lp - rp).max(10.0);
-
-    let inner_clipped = container(inner)
-        .width(Length::Fixed(inner_w))
-        .height(Length::Fixed(row_h))
-        .clip(true);
-
-    row![
-        iced::widget::container(iced::widget::Space::new()).width(Length::Fixed(lp)),
-        inner_clipped,
-        iced::widget::container(iced::widget::Space::new()).width(Length::Fixed(rp)),
-    ]
-    .height(Length::Fixed(row_h))
-    .width(Length::Fixed(total_w))
-    .into()
+    padded_row(inner, lp, rp, total_w, row_h)
 }
 
 pub fn octagon_row<'a, M: 'a>(
@@ -68,23 +78,7 @@ pub fn octagon_row<'a, M: 'a>(
     // Take the max of top/bottom insets so a row that straddles the
     // diagonal doesn't poke out on one corner.
     let inset = inset_at(y_top).max(inset_at(y_bot));
-    let lp = inset + safe;
-    let rp = inset + safe;
-    let inner_w = (total_w - lp - rp).max(10.0);
-
-    let inner_clipped = container(inner)
-        .width(Length::Fixed(inner_w))
-        .height(Length::Fixed(row_h))
-        .clip(true);
-
-    row![
-        iced::widget::container(iced::widget::Space::new()).width(Length::Fixed(lp)),
-        inner_clipped,
-        iced::widget::container(iced::widget::Space::new()).width(Length::Fixed(rp)),
-    ]
-    .height(Length::Fixed(row_h))
-    .width(Length::Fixed(total_w))
-    .into()
+    padded_row(inner, inset + safe, inset + safe, total_w, row_h)
 }
 
 pub struct KillButtonShape {

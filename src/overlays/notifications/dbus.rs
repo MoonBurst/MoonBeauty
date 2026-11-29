@@ -12,6 +12,8 @@ pub struct IncomingNotification {
     pub is_resident: bool,
     pub desktop_entry: Option<String>,
     pub actions: Vec<String>,
+    pub room_id: Option<String>,
+    pub event_id: Option<String>,
 }
 
 pub struct NotifServer {
@@ -88,13 +90,15 @@ impl NotifServer {
                 _ => None,
             })
             .unwrap_or(false);
-        let desktop_entry = hints
-            .get("desktop-entry")
-            .or_else(|| hints.get("desktop_entry"))
-            .and_then(|v| match &**v {
-                zbus::zvariant::Value::Str(s) => Some(s.as_str().to_string()),
-                _ => None,
-            });
+        let desktop_entry = extract_hint_str(&hints, &["desktop-entry", "desktop_entry"]);
+        let room_id = extract_hint_str(
+            &hints,
+            &["room_id", "room-id", "x-matrix-room-id", "matrix-room-id"],
+        );
+        let event_id = extract_hint_str(
+            &hints,
+            &["event_id", "event-id", "x-matrix-event-id", "matrix-event-id"],
+        );
         // Non-blocking try_send: drop payload on full channel while still returning
         // id immediately per the freedesktop notifications spec.
         if let Err(e) = self.tx.try_send(IncomingNotification {
@@ -106,6 +110,8 @@ impl NotifServer {
             is_resident,
             desktop_entry,
             actions,
+            room_id,
+            event_id,
         }) {
             crate::dbg_log!("[notif] dropped (channel not ready: {:?})", e);
         }
@@ -203,6 +209,11 @@ pub async fn emit_click_handshake(
     }
     if let Some(key) = action_key {
         emit_action_invoked_async(&conn, id, &key).await;
+        if !is_resident {
+            // Give Electron/Chromium a brief window to handle ActionInvoked
+            // before tearing down its notification record with NotificationClosed.
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
     }
     if !is_resident {
         emit_notification_closed_async(&conn, id, 2).await;
@@ -260,4 +271,102 @@ pub fn spawn(tx: SyncSender<IncomingNotification>) {
             }
         });
     });
+}
+
+fn extract_hint_str(hints: &HashMap<String, OwnedValue>, keys: &[&str]) -> Option<String> {
+    for key in keys {
+        if let Some(val) = hints.get(*key) {
+            if let zbus::zvariant::Value::Str(s) = &**val {
+                let trimmed = s.as_str().trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.chars().take(512).collect());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn is_safe_matrix_id_token(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 255
+        && !s.contains("..")
+        && !s.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\'))
+}
+
+pub fn build_matrix_room_uri(room_id: &str, event_id: Option<&str>) -> Option<String> {
+    let trimmed = room_id.trim();
+    if let Some(rest) = trimmed.strip_prefix("matrix:roomid/") {
+        if rest.is_empty() || rest.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return None;
+        }
+        return Some(trimmed.to_string());
+    }
+    let clean_room = trimmed.strip_prefix('!').unwrap_or(trimmed);
+    if !is_safe_matrix_id_token(clean_room) {
+        return None;
+    }
+    let mut uri = format!("matrix:roomid/{}", clean_room);
+    if let Some(ev) = event_id {
+        let ev_trim = ev.trim();
+        let clean_ev = ev_trim.strip_prefix('$').unwrap_or(ev_trim);
+        if is_safe_matrix_id_token(clean_ev) {
+            uri.push_str("/e/");
+            uri.push_str(clean_ev);
+        }
+    }
+    Some(uri)
+}
+
+pub fn preferred_action_key(actions: &[String]) -> Option<String> {
+    for pair in actions.chunks(2) {
+        if pair[0] == "default" {
+            return Some("default".to_string());
+        }
+    }
+    actions
+        .first()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_matrix_room_uri, preferred_action_key};
+
+    #[test]
+    fn builds_room_v12_and_classic_matrix_uris() {
+        assert_eq!(
+            build_matrix_room_uri("!bHpwyHGwy9InAmFGptZcLurHmZdseLs9jUwT59hMlRg", None).as_deref(),
+            Some("matrix:roomid/bHpwyHGwy9InAmFGptZcLurHmZdseLs9jUwT59hMlRg")
+        );
+        assert_eq!(
+            build_matrix_room_uri("!abc123:matrix.org", Some("$ev456:matrix.org")).as_deref(),
+            Some("matrix:roomid/abc123:matrix.org/e/ev456:matrix.org")
+        );
+        assert_eq!(
+            build_matrix_room_uri("matrix:roomid/room123", None).as_deref(),
+            Some("matrix:roomid/room123")
+        );
+        assert_eq!(build_matrix_room_uri("", None), None);
+        assert_eq!(build_matrix_room_uri("!bad room", None), None);
+        assert_eq!(build_matrix_room_uri("!../etc", None), None);
+    }
+
+    #[test]
+    fn preferred_action_key_prefers_default_then_first_or_none() {
+        assert_eq!(
+            preferred_action_key(&["default".into(), "Show".into()]).as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            preferred_action_key(&["open".into(), "Open".into(), "default".into(), "Show".into()]).as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            preferred_action_key(&["reply".into(), "Reply".into()]).as_deref(),
+            Some("reply")
+        );
+        assert_eq!(preferred_action_key(&[]), None);
+    }
 }
