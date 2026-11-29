@@ -71,18 +71,11 @@ pub enum AnnotatorMessage {
     Undo,
     ClearAll,
     Save,
-    Copy,
     Cancel,
-    Loaded(PathBuf, Vec<u8>),
-    Saved(Result<Vec<PathBuf>, String>),
     WatermarkInputChanged(String),
     ToggleReveal,
-    RevealLoaded(Result<Vec<u8>, String>),
-    TextEditingChanged(String),
-    TextCommitted,
     CharacterInput(String),
     BackspacePressed,
-    CancelTextEditing,
     ConfirmText,
     CancelText,
     FontSizeUp,
@@ -124,7 +117,6 @@ pub struct AnnotatorOverlay {
     pub reveal_text: Option<String>,
     pub reveal_handle: Option<iced::widget::image::Handle>,
     pub reveal_bytes: Option<Vec<u8>>,
-    pub reveal_computing: bool,
 }
 
 impl Default for AnnotatorOverlay {
@@ -158,7 +150,6 @@ impl AnnotatorOverlay {
             reveal_text: None,
             reveal_handle: None,
             reveal_bytes: None,
-            reveal_computing: false,
         }
     }
 
