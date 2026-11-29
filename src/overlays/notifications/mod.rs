@@ -18,8 +18,8 @@ pub mod ui;
 pub mod view;
 
 pub use dbus::{
-    emit_action_invoked, emit_click_handshake, emit_notification_closed, spawn,
-    IncomingNotification,
+    build_matrix_room_uri, emit_action_invoked, emit_click_handshake, emit_notification_closed,
+    preferred_action_key, spawn, IncomingNotification,
 };
 pub use state::{
     dnd_active, held_notifs_count, load_held_notifs, read_active_count, read_bar_status,

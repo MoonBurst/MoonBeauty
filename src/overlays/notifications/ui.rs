@@ -33,6 +33,10 @@ pub struct NotificationToast {
     pub desktop_entry: Option<String>,
     #[serde(default)]
     pub actions: Vec<String>,
+    #[serde(default)]
+    pub room_id: Option<String>,
+    #[serde(default)]
+    pub event_id: Option<String>,
     #[serde(skip, default = "Instant::now")]
     pub created_at: Instant,
     #[serde(skip)]
@@ -359,6 +363,27 @@ impl NotificationOverlay {
         actions: Vec<String>,
         settings: &ShellSettings,
     ) {
+        self.push_notification_with_meta(
+            id, app_name, summary, body, is_urgent, is_resident, is_test, desktop_entry, actions,
+            None, None, settings,
+        );
+    }
+
+    pub fn push_notification_with_meta(
+        &mut self,
+        id: u32,
+        app_name: &str,
+        summary: &str,
+        body: &str,
+        is_urgent: bool,
+        is_resident: bool,
+        is_test: bool,
+        desktop_entry: Option<&str>,
+        actions: Vec<String>,
+        room_id: Option<String>,
+        event_id: Option<String>,
+        settings: &ShellSettings,
+    ) {
         // Payloads are pre-capped at NotifServer::notify ingress.
         self.active_toasts.retain(|t| t.id != id);
         self.pending_toasts.retain(|t| t.id != id);
@@ -444,6 +469,8 @@ impl NotificationOverlay {
             avatar_path,
             desktop_entry: desktop_entry.map(|s| s.to_string()),
             actions,
+            room_id,
+            event_id,
             created_at: Instant::now(),
             exit_started_at: None,
             hold_reset_at: None,
@@ -805,6 +832,8 @@ mod tests {
             avatar_path: None,
             desktop_entry: None,
             actions: Vec::new(),
+            room_id: None,
+            event_id: None,
             created_at: Instant::now(),
             exit_started_at: None,
             hold_reset_at: None,

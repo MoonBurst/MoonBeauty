@@ -38,6 +38,39 @@ fn is_notif_surface_pid_alive(pid: u32) -> bool {
     })
 }
 
+fn find_sable_bin() -> std::path::PathBuf {
+    let mut candidates = vec![std::path::PathBuf::from("/run/current-system/sw/bin/sable")];
+    if let Some(home) = dirs::home_dir() {
+        candidates.push(home.join(".nix-profile/bin/sable"));
+    }
+    for p in candidates {
+        if p.exists() {
+            return p;
+        }
+    }
+    std::path::PathBuf::from("sable")
+}
+
+fn is_sable_notification(app_name: &str, desktop_entry: Option<&str>) -> bool {
+    app_name.to_ascii_lowercase().contains("sable")
+        || desktop_entry.is_some_and(|e| e.to_ascii_lowercase().contains("sable"))
+}
+
+fn extract_matrix_uri(t: &moonbeauty::overlays::notifications::NotificationToast) -> Option<String> {
+    t.room_id
+        .as_deref()
+        .and_then(|rid| {
+            moonbeauty::overlays::notifications::build_matrix_room_uri(rid, t.event_id.as_deref())
+        })
+        .or_else(|| {
+            t.actions
+                .iter()
+                .step_by(2)
+                .find(|k| k.starts_with("matrix:roomid/"))
+                .cloned()
+        })
+}
+
 impl MoonBeautyShellApp {
     fn trigger_toast_handshake(
         &mut self,
@@ -49,6 +82,7 @@ impl MoonBeautyShellApp {
         let is_resident = t.is_resident;
         let app_name_for_focus = t.app_name.clone();
         let desktop_entry_for_focus = t.desktop_entry.clone();
+        let matrix_uri = extract_matrix_uri(&t);
         let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
         let tx = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
         let cb = iced_layershell::actions::ActivationCallback::new(move |token| {
@@ -71,11 +105,36 @@ impl MoonBeautyShellApp {
                 // ActivationToken -> ActionInvoked (if registered) -> NotificationClosed(2) (unless resident)
                 moonbeauty::overlays::notifications::emit_click_handshake(
                     nid,
-                    token,
+                    token.clone(),
                     action_key,
                     is_resident,
                 )
                 .await;
+
+                // Future-proofing: if room_id / matrix:roomid URI was supplied over D-Bus,
+                // invoke sable directly with the matrix:roomid/... deep-link URI.
+                if let Some(uri) = matrix_uri {
+                    if is_sable_notification(&app_name_for_focus, desktop_entry_for_focus.as_deref()) {
+                        let sable_bin = find_sable_bin();
+                        let _ = moonbeauty::libraries::process::spawn_and_reap(
+                            std::process::Command::new(&sable_bin).arg(&uri),
+                        );
+                    }
+                }
+
+                // Focus after D-Bus handshake so ActionInvoked is processed before
+                // Sway raises the window.
+                if force_focus {
+                    tokio::task::spawn_blocking(move || {
+                        focus_notification_app(
+                            &app_name_for_focus,
+                            desktop_entry_for_focus.as_deref(),
+                            token.as_deref(),
+                        );
+                    })
+                    .await
+                    .ok();
+                }
             },
             move |_| {
                 Message::Notif(NotifMessage::FinishToastActivation {
@@ -85,32 +144,10 @@ impl MoonBeautyShellApp {
             },
         );
 
-        if force_focus {
-            let focus_task = Command::perform(
-                async move {
-                    tokio::task::spawn_blocking(move || {
-                        focus_notification_app(
-                            &app_name_for_focus,
-                            desktop_entry_for_focus.as_deref(),
-                            None,
-                        );
-                    })
-                    .await
-                    .ok();
-                },
-                |_| Message::Noop,
-            );
-            Command::batch(vec![
-                Command::done(Message::RequestXdgActivation(cb)),
-                handshake_task,
-                focus_task,
-            ])
-        } else {
-            Command::batch(vec![
-                Command::done(Message::RequestXdgActivation(cb)),
-                handshake_task,
-            ])
-        }
+        Command::batch(vec![
+            Command::done(Message::RequestXdgActivation(cb)),
+            handshake_task,
+        ])
     }
 
     pub(crate) fn handle_notif(&mut self, msg: NotifMessage) -> Command<Message> {
@@ -169,13 +206,7 @@ impl MoonBeautyShellApp {
                     .find(|t| t.id == id && t.exit_started_at.is_none())
                     .cloned()
                 {
-                    let action_key = t
-                        .actions
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .find(|pair| pair[0] == "default")
-                        .map(|_| "default".to_string());
+                    let action_key = moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
                     // Body click -> force-focus.
                     return self.trigger_toast_handshake(t, action_key, true);
                 }
@@ -271,6 +302,15 @@ impl MoonBeautyShellApp {
                             }
                         }
 
+                        if let Some(uri) = extract_matrix_uri(&t) {
+                            if is_sable_notification(&t.app_name, t.desktop_entry.as_deref()) {
+                                let sable_bin = find_sable_bin();
+                                let _ = moonbeauty::libraries::process::spawn_and_reap(
+                                    std::process::Command::new(&sable_bin).arg(&uri),
+                                );
+                            }
+                        }
+
                         tokio::task::spawn_blocking(move || {
                             focus_notification_app(
                                 &t.app_name,
@@ -315,7 +355,7 @@ impl MoonBeautyShellApp {
         if let Some(rx) = self.notif_rx.as_ref() {
             while let Ok(n) = rx.try_recv() {
                 let is_test = n.app_name == "Diagnostics";
-                self.notifs.push_notification(
+                self.notifs.push_notification_with_meta(
                     n.id,
                     &n.app_name,
                     &n.summary,
@@ -325,6 +365,8 @@ impl MoonBeautyShellApp {
                     is_test,
                     n.desktop_entry.as_deref(),
                     n.actions.clone(),
+                    n.room_id,
+                    n.event_id,
                     &self.settings,
                 );
             }
@@ -346,13 +388,7 @@ impl MoonBeautyShellApp {
                 }
                 NotifRuntimeCmd::ActivateLatest => {
                     if let Some(t) = self.notifs.oldest_active_toast() {
-                        let action_key = t
-                            .actions
-                            .as_chunks::<2>()
-                            .0
-                            .iter()
-                            .find(|pair| pair[0] == "default")
-                            .map(|_| "default".to_string());
+                        let action_key = moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
                         return self.trigger_toast_handshake(t, action_key, true);
                     } else {
                         eprintln!("[activate-latest] no active toast");

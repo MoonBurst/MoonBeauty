@@ -1,5 +1,6 @@
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Size, Theme};
+use std::sync::OnceLock;
 
 pub struct Anim {
     pub w: f32,
@@ -24,6 +25,27 @@ fn smoothstep(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+
+/// Read once. `MBS_TOOLTIP_PAUSE_MS` lets tests inject a pause between
+/// the height and width animation phases. Per-frame `getenv` was ~120
+/// wasted syscalls/sec at 60 Hz.
+pub(crate) fn tooltip_pause_ms() -> f32 {
+    static V: OnceLock<f32> = OnceLock::new();
+    *V.get_or_init(|| {
+        std::env::var("MBS_TOOLTIP_PAUSE_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// Cached `MBS_TICK_DIAG` check. Both this file's `TooltipBg::draw`
+/// and `system_tooltip`'s tick handler read this env var.
+pub(crate) fn tick_diag_enabled() -> bool {
+    static V: OnceLock<bool> = OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("MBS_TICK_DIAG").is_some())
+}
+
 pub fn compute(
     elapsed_ms: f32,
     cap_w: f32,
@@ -34,10 +56,7 @@ pub fn compute(
     drop_ms: f32,
     expand_ms: f32,
 ) -> Anim {
-    let pause_ms: f32 = std::env::var("MBS_TOOLTIP_PAUSE_MS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.0);
+    let pause_ms = tooltip_pause_ms();
     let bar_h = bar_h.max(1.0);
     let slant_at = |h: f32| slant_base * (h / bar_h);
     let cap_core = (cap_w - slant_base).max(1.0);
@@ -110,43 +129,6 @@ pub fn compute_close_from(
     let w_final = core + slant_h;
     let cut = (w_final.min(h) * 0.15).max(0.0);
 
-    Anim {
-        w: w_final,
-        h,
-        slant: slant_h,
-        cut,
-        opacity,
-    }
-}
-
-pub fn compute_close(
-    elapsed_ms: f32,
-    cap_w: f32,
-    final_w: f32,
-    h_end: f32,
-    slant_base: f32,
-    bar_h: f32,
-    base_ms: f32,
-) -> Anim {
-    let bar_h = bar_h.max(1.0);
-    let slant_at = |h: f32| slant_base * (h / bar_h);
-    let cap_core = (cap_w - slant_base).max(1.0);
-    let slant_end = slant_at(h_end);
-    let final_core = (final_w - slant_end).max(cap_core);
-    let fade_ms = (base_ms * 0.4).max(1.0);
-    let width_ms = (base_ms * 0.7).max(1.0);
-    let height_ms = (base_ms * 0.8).max(1.0);
-    let o_t = (elapsed_ms / fade_ms).clamp(0.0, 1.0);
-    let opacity = 1.0 - o_t * o_t;
-    let w_elapsed = (elapsed_ms - fade_ms).max(0.0);
-    let w_t = (w_elapsed / width_ms).clamp(0.0, 1.0);
-    let core = final_core + (cap_core - final_core) * w_t * w_t * w_t;
-    let h_elapsed = (elapsed_ms - fade_ms - width_ms).max(0.0);
-    let h_t = (h_elapsed / height_ms).clamp(0.0, 1.0);
-    let h = h_end * (1.0 - h_t * h_t * h_t);
-    let slant_h = slant_at(h);
-    let w_final = core + slant_h;
-    let cut = (w_final.min(h) * 0.15).max(0.0);
     Anim {
         w: w_final,
         h,
@@ -240,8 +222,8 @@ impl<Message> canvas::Program<Message> for TooltipBg {
         _c: iced::mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
-        if std::env::var_os("MBS_TICK_DIAG").is_some() {
-            use std::sync::{Mutex, OnceLock};
+        if tick_diag_enabled() {
+            use std::sync::Mutex;
             static LAST: OnceLock<Mutex<Option<std::time::Instant>>> = OnceLock::new();
             let m = LAST.get_or_init(|| Mutex::new(None));
             let mut g = m.lock().unwrap();
