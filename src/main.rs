@@ -79,6 +79,8 @@ pub fn main() -> Result<(), iced_layershell::Error> {
 
     moonbeauty::bar::tray::cli::run(&args);
 
+    moonbeauty::overlays::askpass::run_cli(&args);
+
     let is_notif_surface = detect_notif_surface(&args);
 
     // notif-surface reads its target monitor directly from settings.json,

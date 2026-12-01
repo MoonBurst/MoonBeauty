@@ -173,6 +173,11 @@ impl MoonBeautyShellApp {
             } else {
                 SettingsOverlay::empty()
             },
+            unified_editor: if matches!(standalone_target, Some(OverlayTarget::Unified)) {
+                UnifiedEditorOverlay::new(&settings)
+            } else {
+                UnifiedEditorOverlay::empty()
+            },
             settings,
             theme,
             telemetry: UnifiedTelemetry {
@@ -188,6 +193,7 @@ impl MoonBeautyShellApp {
                 weather: None,
                 podman: Default::default(),
                 borg: Default::default(),
+                unified_items: Vec::new(),
                 bar_time: ClockBackend::get_bar_time(),
                 next_alarm_epoch: if is_bar {
                     let now = chrono::Local::now().timestamp();
@@ -243,6 +249,11 @@ impl MoonBeautyShellApp {
                 } else {
                     CalculatorOverlay::new()
                 }
+            },
+            calendar: if matches!(standalone_target, Some(OverlayTarget::Calendar)) {
+                CalendarOverlay::new()
+            } else {
+                CalendarOverlay::empty()
             },
             clipboard: ClipboardOverlay::new(),
             notes: if matches!(standalone_target, Some(OverlayTarget::Notes)) {
@@ -364,6 +375,17 @@ impl MoonBeautyShellApp {
                 },
                 |_| Message::Calc(CalcMessage::Refocus),
             ));
+        } else if matches!(app.active_overlay, Some(OverlayTarget::Calendar)) {
+            init_tasks.push(
+                iced::widget::operation::focus(moonbeauty::overlays::calendar::CALENDAR_TITLE_ID)
+                    .map(Message::Calendar),
+            );
+            init_tasks.push(Command::perform(
+                async {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                },
+                |_| Message::Calendar(CalendarMessage::Refocus),
+            ));
         } else if matches!(app.active_overlay, Some(OverlayTarget::Pass)) {
             init_tasks.push(
                 iced::widget::operation::focus(moonbeauty::overlays::pass::PASS_SEARCH_ID)
@@ -430,6 +452,21 @@ impl MoonBeautyShellApp {
                     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 },
                 |_| Message::Unicode(UnicodeMessage::Refocus),
+            ));
+        }
+
+        if matches!(app.active_overlay, Some(OverlayTarget::Unified)) {
+            init_tasks.push(
+                iced::widget::operation::focus(
+                    moonbeauty::overlays::unified_editor::UNIFIED_NAME_ID,
+                )
+                .map(Message::UnifiedEditor),
+            );
+            init_tasks.push(Command::perform(
+                async {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                },
+                |_| Message::UnifiedEditor(UnifiedEditorMessage::Refocus),
             ));
         }
 

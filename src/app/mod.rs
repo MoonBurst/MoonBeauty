@@ -27,6 +27,19 @@ use moonbeauty::overlays::screenshot::annotator::Tool;
 use moonbeauty::overlays::*;
 
 #[derive(Debug, Clone)]
+pub struct CollectedMetrics {
+    pub cpu: CpuMetrics,
+    pub ram: RamMetrics,
+    pub gpu: GpuMetrics,
+    pub audio: AudioStatus,
+    pub mic: AudioStatus,
+    pub mpris: Option<MprisTrack>,
+    pub net: NetMetrics,
+    pub borg: moonbeauty::libraries::backend::unified::borg::BorgStatus,
+    pub unified_items: Vec<moonbeauty::libraries::backend::unified::checks::UnifiedItemStatus>,
+}
+
+#[derive(Debug, Clone)]
 pub enum Message {
     #[allow(dead_code)]
     Noop,
@@ -43,15 +56,7 @@ pub enum Message {
     TickClock,
     IdleTick,
     TickToasts,
-    MetricsCollected(
-        CpuMetrics,
-        RamMetrics,
-        GpuMetrics,
-        AudioStatus,
-        AudioStatus,
-        Option<MprisTrack>,
-        NetMetrics,
-    ),
+    MetricsCollected(Box<CollectedMetrics>),
     IpcReceived(IpcCommand),
     PollNotifs,
     ResizeNotifSurface(Option<iced::window::Id>, u32, u32),
@@ -60,6 +65,7 @@ pub enum Message {
     TopBar(TopBarMessage),
     Launcher(LauncherMessage),
     Calc(CalcMessage),
+    Calendar(CalendarMessage),
     Clipboard(ClipboardMessage),
     Notes(NotesMessage),
     Pass(PassMessage),
@@ -75,6 +81,7 @@ pub enum Message {
     Email(EmailMessage),
     Notif(NotifMessage),
     Settings(SettingsMessage),
+    UnifiedEditor(UnifiedEditorMessage),
     Lock(LockMessage),
     DismissActiveOverlay,
     CloseShell,
@@ -188,6 +195,7 @@ pub struct MoonBeautyShellApp {
 
     pub launcher: AppLauncher,
     pub calc: CalculatorOverlay,
+    pub calendar: CalendarOverlay,
     pub clipboard: ClipboardOverlay,
     pub notes: NotesOverlay,
     pub pass: PassOverlay,
@@ -203,6 +211,7 @@ pub struct MoonBeautyShellApp {
     pub email: EmailOverlay,
     pub notifs: NotificationOverlay,
     pub settings_ui: SettingsOverlay,
+    pub unified_editor: UnifiedEditorOverlay,
     pub lockscreen: LockscreenOverlay,
     /// Music cycle state — which player to target next, and which we
     /// most recently started (for pause priority when multiple are playing).

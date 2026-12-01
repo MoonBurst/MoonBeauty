@@ -415,3 +415,60 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
 
     (row_el, y + search_h + gap)
 }
+
+#[allow(clippy::too_many_arguments)]
+pub fn snapshot_closing_state(
+    opened: std::time::Instant,
+    w_start: f32,
+    w: f32,
+    h: f32,
+    slant_base: f32,
+    bar_h: u32,
+    drop_ms: f32,
+    expand_ms: f32,
+) -> crate::overlays::tooltip_engine::ClosingState {
+    let cur = crate::overlays::tooltip_engine::compute(
+        opened.elapsed().as_millis() as f32,
+        w_start,
+        w,
+        h,
+        slant_base,
+        bar_h.max(1) as f32,
+        drop_ms,
+        expand_ms,
+    );
+    crate::overlays::tooltip_engine::ClosingState {
+        started: std::time::Instant::now(),
+        from_w: cur.w,
+        from_h: cur.h,
+        from_opacity: cur.opacity,
+    }
+}
+
+pub fn next_tooltip_tick_ms(
+    opened: std::time::Instant,
+    closing_at: Option<&crate::overlays::tooltip_engine::ClosingState>,
+    drop_ms: f32,
+    auto_ms: u128,
+) -> Option<u64> {
+    if let Some(t) = closing_at {
+        if t.started.elapsed().as_millis() > (drop_ms * 3.0) as u128 {
+            return None;
+        }
+    } else if opened.elapsed().as_millis() > auto_ms {
+        return None;
+    }
+
+    let elapsed_ms = opened.elapsed().as_millis() as u64;
+    if elapsed_ms < 2000 || closing_at.is_some() {
+        Some(
+            std::env::var("MBS_TICK_MS")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .filter(|n| *n >= 1 && *n <= 100)
+                .unwrap_or(4),
+        )
+    } else {
+        Some(100)
+    }
+}

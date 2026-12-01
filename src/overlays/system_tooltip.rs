@@ -159,22 +159,16 @@ impl App {
     }
 
     fn snapshot_for_close(&self) -> crate::overlays::tooltip_engine::ClosingState {
-        let cur = crate::overlays::tooltip_engine::compute(
-            self.opened.elapsed().as_millis() as f32,
+        crate::overlays::tooltip_common::snapshot_closing_state(
+            self.opened,
             self.w_start,
             self.w as f32,
             self.h as f32,
             self.theme.slant_width,
-            self.settings.bar_height.max(1) as f32,
+            self.settings.bar_height,
             self.drop_ms,
             self.expand_ms,
-        );
-        crate::overlays::tooltip_engine::ClosingState {
-            started: Instant::now(),
-            from_w: cur.w,
-            from_h: cur.h,
-            from_opacity: cur.opacity,
-        }
+        )
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {

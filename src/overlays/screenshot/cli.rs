@@ -36,6 +36,21 @@ pub fn run_fragment(args: &[String]) {
     }
 }
 
+fn save_rgba_png(path: &std::path::Path, img: image::RgbaImage) -> bool {
+    match crate::libraries::process::private_create_new(path) {
+        Ok(mut f) => {
+            let ok = image::DynamicImage::ImageRgba8(img)
+                .write_to(&mut f, image::ImageFormat::Png)
+                .is_ok();
+            if !ok {
+                let _ = std::fs::remove_file(path);
+            }
+            ok
+        }
+        Err(_) => false,
+    }
+}
+
 pub fn run_orchestrator(args: &[String]) {
     // Orchestrator: capture focused output → spawn child → report crop
     if args.iter().any(|a| a == "--screenshot") {
@@ -84,18 +99,7 @@ pub fn run_orchestrator(args: &[String]) {
                 &format!("mbs-freeze-{}", name),
                 "png",
             );
-            let write_ok = match crate::libraries::process::private_create_new(&local_png) {
-                Ok(mut f) => {
-                    let ok = image::DynamicImage::ImageRgba8(crop)
-                        .write_to(&mut f, image::ImageFormat::Png)
-                        .is_ok();
-                    if !ok {
-                        let _ = std::fs::remove_file(&local_png);
-                    }
-                    ok
-                }
-                Err(_) => false,
-            };
+            let write_ok = save_rgba_png(&local_png, crop);
             if !write_ok {
                 eprintln!("[screenshot] crop write failed: {}", local_png.display());
                 continue;
@@ -176,18 +180,7 @@ pub fn run_orchestrator(args: &[String]) {
 
         let cropped = image::imageops::crop_imm(&full_img, rx, ry, rw, rh).to_image();
         let out_path = crate::libraries::process::mbs_unique_tmp("mbs-freeze-out", "png");
-        let save_ok = match crate::libraries::process::private_create_new(&out_path) {
-            Ok(mut f) => {
-                let ok = image::DynamicImage::ImageRgba8(cropped)
-                    .write_to(&mut f, image::ImageFormat::Png)
-                    .is_ok();
-                if !ok {
-                    let _ = std::fs::remove_file(&out_path);
-                }
-                ok
-            }
-            Err(_) => false,
-        };
+        let save_ok = save_rgba_png(&out_path, cropped);
         if !save_ok {
             eprintln!("[screenshot] save crop failed");
             std::process::exit(1);

@@ -9,7 +9,130 @@
 
 use super::*;
 
+use chrono::Datelike as _;
+use moonbeauty::libraries::backend::clock::{
+    calendar_events_path, load_events_at, next_occurrence, CalendarEvent, CalendarEventKind,
+};
 use moonbeauty::overlays::reminders::{ReminderMessage, RemindersOverlay};
+
+const MAX_FIRED_ALERTS_BYTES: u64 = 2 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct FiredCalendarAlert {
+    pub event_id: u64,
+    pub year: i32,
+    pub days_before: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DueCalendarAlert {
+    pub event_id: u64,
+    pub year: i32,
+    pub days_before: u32,
+    pub summary: String,
+    pub body: String,
+}
+
+pub(crate) fn fired_calendar_alerts_path() -> std::path::PathBuf {
+    dirs::data_dir()
+        .unwrap_or_else(moonbeauty::libraries::process::mbs_runtime_dir)
+        .join("moonbeauty")
+        .join("calendar_alerts_fired.json")
+}
+
+pub(crate) fn load_fired_calendar_alerts_at(path: &std::path::Path) -> Vec<FiredCalendarAlert> {
+    moonbeauty::libraries::process::read_json_capped::<Vec<FiredCalendarAlert>>(
+        path,
+        MAX_FIRED_ALERTS_BYTES,
+    )
+    .unwrap_or_default()
+}
+
+pub(crate) fn save_fired_calendar_alerts_at(
+    path: &std::path::Path,
+    fired: &[FiredCalendarAlert],
+) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_vec_pretty(fired) {
+        let tmp = path.with_extension("tmp");
+        if moonbeauty::libraries::process::private_write_file(&tmp, &json).is_ok() {
+            let _ = std::fs::rename(tmp, path);
+        }
+    }
+}
+
+pub(crate) fn collect_due_calendar_alerts(
+    events: &[CalendarEvent],
+    today: chrono::NaiveDate,
+    fired: &mut Vec<FiredCalendarAlert>,
+) -> Vec<DueCalendarAlert> {
+    let mut due = Vec::new();
+    for ev in events {
+        let Some(occ_date) = next_occurrence(ev.month, ev.day, today) else {
+            continue;
+        };
+        let diff = occ_date.signed_duration_since(today).num_days();
+        if diff < 0 {
+            continue;
+        }
+        let days_before = diff as u32;
+        if !ev.notify_days_before.contains(&days_before) {
+            continue;
+        }
+        let occ_year = occ_date.year();
+        let key = FiredCalendarAlert {
+            event_id: ev.id,
+            year: occ_year,
+            days_before,
+        };
+        if fired.contains(&key) {
+            continue;
+        }
+        fired.push(key);
+
+        let kind_label = match ev.kind {
+            CalendarEventKind::Birthday => "🎂 Birthday",
+            CalendarEventKind::Holiday => "🎉 Holiday",
+        };
+        let summary = match days_before {
+            0 => format!("{kind_label} Today!"),
+            1 => format!("{kind_label} Tomorrow!"),
+            n => format!("{kind_label} in {n} days"),
+        };
+        let body = format!("{} ({})", ev.title, occ_date.format("%b %d"));
+        due.push(DueCalendarAlert {
+            event_id: ev.id,
+            year: occ_year,
+            days_before,
+            summary,
+            body,
+        });
+    }
+    due
+}
+
+pub(crate) fn check_calendar_alerts_at(
+    events_path: &std::path::Path,
+    fired_path: &std::path::Path,
+    today: chrono::NaiveDate,
+) -> Vec<DueCalendarAlert> {
+    let events = load_events_at(events_path);
+    if events.is_empty() {
+        return Vec::new();
+    }
+    let mut fired = load_fired_calendar_alerts_at(fired_path);
+    let before_len = fired.len();
+    fired.retain(|f| f.year >= today.year());
+    let pruned = fired.len() != before_len;
+
+    let due = collect_due_calendar_alerts(&events, today, &mut fired);
+    if !due.is_empty() || pruned {
+        save_fired_calendar_alerts_at(fired_path, &fired);
+    }
+    due
+}
 
 impl MoonBeautyShellApp {
     pub(crate) fn handle_reminders(&mut self, msg: ReminderMessage) -> Command<Message> {
@@ -122,6 +245,151 @@ impl MoonBeautyShellApp {
             .filter(|e| e.target_epoch > now)
             .map(|e| e.target_epoch)
             .min();
+
+        let today = chrono::Local::now().date_naive();
+        let events_path = calendar_events_path();
+        let fired_path = fired_calendar_alerts_path();
+        for alert in check_calendar_alerts_at(&events_path, &fired_path, today) {
+            let _ = moonbeauty::libraries::process::spawn_and_reap(
+                std::process::Command::new("notify-send").args([
+                    "-a",
+                    "Calendar",
+                    "--",
+                    &alert.summary,
+                    &alert.body,
+                ]),
+            );
+        }
         Command::none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+    use moonbeauty::libraries::backend::clock::save_events_at;
+
+    fn temp_pair(tag: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "mbs-cal-alerts-{}-{}",
+            tag,
+            moonbeauty::libraries::process::random_token()
+        ));
+        let events = dir.join("calendar_events.json");
+        let fired = dir.join("calendar_alerts_fired.json");
+        (dir, events, fired)
+    }
+
+    #[test]
+    fn calendar_alert_offset_matching_and_dedup() {
+        let (dir, events_path, fired_path) = temp_pair("dedup");
+        let ev = CalendarEvent {
+            id: 42,
+            title: "Alice".into(),
+            month: 6,
+            day: 15,
+            kind: CalendarEventKind::Birthday,
+            notify_days_before: vec![0, 1, 7],
+        };
+        save_events_at(&events_path, &[ev]).unwrap();
+
+        // Non-matching offset
+        let d_none = NaiveDate::from_ymd_opt(2026, 6, 12).unwrap();
+        assert!(check_calendar_alerts_at(&events_path, &fired_path, d_none).is_empty());
+
+        // 7 days before fires once, then deduplicates
+        let d7 = NaiveDate::from_ymd_opt(2026, 6, 8).unwrap();
+        let a7 = check_calendar_alerts_at(&events_path, &fired_path, d7);
+        assert_eq!(a7.len(), 1);
+        assert_eq!(a7[0].days_before, 7);
+        assert!(check_calendar_alerts_at(&events_path, &fired_path, d7).is_empty());
+
+        // 1 day before and day-of each fire once
+        let d1 = NaiveDate::from_ymd_opt(2026, 6, 14).unwrap();
+        assert_eq!(check_calendar_alerts_at(&events_path, &fired_path, d1).len(), 1);
+        assert!(check_calendar_alerts_at(&events_path, &fired_path, d1).is_empty());
+
+        let d0 = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+        assert_eq!(check_calendar_alerts_at(&events_path, &fired_path, d0).len(), 1);
+        assert!(check_calendar_alerts_at(&events_path, &fired_path, d0).is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn calendar_alert_year_rollover_and_pruning() {
+        let (dir, events_path, fired_path) = temp_pair("rollover");
+        let ev = CalendarEvent {
+            id: 9,
+            title: "Jan Second".into(),
+            month: 1,
+            day: 2,
+            kind: CalendarEventKind::Holiday,
+            notify_days_before: vec![0, 5],
+        };
+        save_events_at(&events_path, &[ev]).unwrap();
+
+        let jan2_2026 = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
+        assert_eq!(check_calendar_alerts_at(&events_path, &fired_path, jan2_2026).len(), 1);
+
+        // Dec 28, 2026 is 5 days before Jan 2, 2027 (year = 2027)
+        let dec28_2026 = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let a5 = check_calendar_alerts_at(&events_path, &fired_path, dec28_2026);
+        assert_eq!(a5.len(), 1);
+        assert_eq!(a5[0].year, 2027);
+        assert_eq!(a5[0].days_before, 5);
+        assert!(check_calendar_alerts_at(&events_path, &fired_path, dec28_2026).is_empty());
+
+        // Jan 2, 2027 fires (2027, 0) and prunes stale 2026 entry
+        let jan2_2027 = NaiveDate::from_ymd_opt(2027, 1, 2).unwrap();
+        let a0 = check_calendar_alerts_at(&events_path, &fired_path, jan2_2027);
+        assert_eq!(a0.len(), 1);
+        assert_eq!(a0[0].year, 2027);
+        assert_eq!(a0[0].days_before, 0);
+
+        let persisted = load_fired_calendar_alerts_at(&fired_path);
+        assert!(persisted.iter().all(|f| f.year >= 2027));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn calendar_alert_leap_year_feb_29() {
+        let (dir, events_path, fired_path) = temp_pair("leap");
+        let ev = CalendarEvent {
+            id: 77,
+            title: "Leap".into(),
+            month: 2,
+            day: 29,
+            kind: CalendarEventKind::Birthday,
+            notify_days_before: vec![0, 1],
+        };
+        save_events_at(&events_path, &[ev]).unwrap();
+
+        // In 2024 (leap year): Feb 28 is 1 day before, Feb 29 is day-of
+        let feb28_2024 = NaiveDate::from_ymd_opt(2024, 2, 28).unwrap();
+        let a2024_1 = check_calendar_alerts_at(&events_path, &fired_path, feb28_2024);
+        assert_eq!(a2024_1.len(), 1);
+        assert_eq!(a2024_1[0].days_before, 1);
+
+        let feb29_2024 = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
+        let a2024_0 = check_calendar_alerts_at(&events_path, &fired_path, feb29_2024);
+        assert_eq!(a2024_0.len(), 1);
+        assert_eq!(a2024_0[0].days_before, 0);
+
+        // In 2026 (non-leap year): Feb 27 is 1 day before, Feb 28 is day-of
+        let feb27_2026 = NaiveDate::from_ymd_opt(2026, 2, 27).unwrap();
+        let a2026_1 = check_calendar_alerts_at(&events_path, &fired_path, feb27_2026);
+        assert_eq!(a2026_1.len(), 1);
+        assert_eq!(a2026_1[0].days_before, 1);
+
+        let feb28_2026 = NaiveDate::from_ymd_opt(2026, 2, 28).unwrap();
+        let a2026_0 = check_calendar_alerts_at(&events_path, &fired_path, feb28_2026);
+        assert_eq!(a2026_0.len(), 1);
+        assert_eq!(a2026_0[0].days_before, 0);
+        assert!(check_calendar_alerts_at(&events_path, &fired_path, feb28_2026).is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

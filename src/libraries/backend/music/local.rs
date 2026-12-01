@@ -258,8 +258,10 @@ fn scan_music_library(music_dirs: &[PathBuf]) -> Vec<IndexedTrack> {
     tracks
 }
 
+type IndexMemCache = Mutex<Option<(Instant, Vec<String>, Vec<IndexedTrack>)>>;
+
 fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
-    static MEM_CACHE: OnceLock<Mutex<Option<(Instant, Vec<String>, Vec<IndexedTrack>)>>> =
+    static MEM_CACHE: OnceLock<IndexMemCache> =
         OnceLock::new();
     let mem = MEM_CACHE.get_or_init(|| Mutex::new(None));
 
@@ -920,7 +922,8 @@ impl LocalMusicBackend {
     }
 
     fn cache() -> &'static Mutex<Option<(Instant, Option<MprisTrack>)>> {
-        static CACHE: OnceLock<Mutex<Option<(Instant, Option<MprisTrack>)>>> = OnceLock::new();
+        type TrackMemCache = Mutex<Option<(Instant, Option<MprisTrack>)>>;
+        static CACHE: OnceLock<TrackMemCache> = OnceLock::new();
         CACHE.get_or_init(|| Mutex::new(None))
     }
 

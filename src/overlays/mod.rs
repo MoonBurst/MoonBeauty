@@ -1,5 +1,7 @@
 pub mod amogus;
+pub mod askpass;
 pub mod calc;
+pub mod calendar;
 pub mod clipboard;
 pub mod dictionary;
 pub mod email;
@@ -21,10 +23,12 @@ pub mod todo;
 pub mod tooltip_common;
 pub mod tooltip_engine;
 pub mod unicode;
+pub mod unified_editor;
 pub mod websearch;
 
 pub use amogus::{AmogusMessage, AmogusOverlay};
 pub use calc::{CalcMessage, CalculatorOverlay};
+pub use calendar::{CalendarMessage, CalendarOverlay};
 pub use clipboard::{ClipboardMessage, ClipboardOverlay};
 pub use dictionary::{DictMessage, DictionaryOverlay};
 pub use email::{EmailMessage, EmailOverlay};
@@ -40,6 +44,7 @@ pub use screenshot::{save_annotated_image, AnnotatorMessage, AnnotatorOverlay};
 pub use settings::{SettingsMessage, SettingsOverlay};
 pub use todo::{TodoMessage, TodoOverlay};
 pub use unicode::{UnicodeMessage, UnicodeOverlay};
+pub use unified_editor::{UnifiedEditorMessage, UnifiedEditorOverlay};
 pub use websearch::{WebSearchMessage, WebSearchOverlay};
 
 pub use screenshot::watermark::{add_plate_watermark, reveal};

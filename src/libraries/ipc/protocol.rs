@@ -7,6 +7,7 @@ use tokio::net::UnixStream;
 pub enum OverlayTarget {
     Launcher,
     Calc,
+    Calendar,
     Clipboard,
     Dictionary,
     Unicode,
@@ -23,6 +24,7 @@ pub enum OverlayTarget {
     NotificationsHistory,
     Lockscreen,
     Annotator,
+    Unified,
 }
 
 impl OverlayTarget {
@@ -30,6 +32,7 @@ impl OverlayTarget {
         match self {
             Self::Launcher => "launcher",
             Self::Calc => "calc",
+            Self::Calendar => "calendar",
             Self::Clipboard => "clipboard",
             Self::Dictionary => "dict",
             Self::Unicode => "unicode",
@@ -46,6 +49,7 @@ impl OverlayTarget {
             Self::NotificationsHistory => "history",
             Self::Lockscreen => "lockscreen",
             Self::Annotator => "annotator",
+            Self::Unified => "unified",
         }
     }
 
@@ -53,6 +57,7 @@ impl OverlayTarget {
         match s.to_lowercase().trim() {
             "launcher" | "app" | "run" => Some(Self::Launcher),
             "calc" | "calculator" => Some(Self::Calc),
+            "calendar" | "cal" | "events" | "birthdays" => Some(Self::Calendar),
             "clipboard" | "clip" => Some(Self::Clipboard),
             "dictionary" | "dict" | "def" => Some(Self::Dictionary),
             "unicode" => Some(Self::Unicode),
@@ -69,6 +74,7 @@ impl OverlayTarget {
             "history" | "notif_history" => Some(Self::NotificationsHistory),
             "lockscreen" | "lock" => Some(Self::Lockscreen),
             "annotator" | "annotate" => Some(Self::Annotator),
+            "unified" | "unified-editor" => Some(Self::Unified),
             _ => None,
         }
     }

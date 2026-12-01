@@ -162,6 +162,10 @@ impl MoonBeautyShellApp {
         };
         let final_w = if id == "ram" {
             tip_w.max(cap_w as u32).max(540)
+        } else if id == "calendar" {
+            tip_w.max(cap_w as u32).max(420)
+        } else if id == "unified" {
+            tip_w.max(cap_w as u32).max(520)
         } else {
             tip_w.max(cap_w as u32)
         };

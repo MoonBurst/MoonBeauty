@@ -57,14 +57,13 @@ impl MoonBeautyShellApp {
 
             Message::TickHardware => return self.handle_tick_hardware(),
 
-            Message::MetricsCollected(cpu, ram, gpu, audio, mic, mpris, net) => {
-                return self.handle_metrics_collected(cpu, ram, gpu, audio, mic, mpris, net)
-            }
+            Message::MetricsCollected(m) => return self.handle_metrics_collected(*m),
 
             Message::IpcReceived(cmd) => return self.handle_ipc(cmd),
             Message::TopBar(msg) => return self.handle_top_bar(msg),
             Message::Launcher(msg) => return self.handle_launcher(msg),
             Message::Calc(msg) => return self.handle_calc(msg),
+            Message::Calendar(msg) => return self.handle_calendar(msg),
             Message::Clipboard(msg) => return self.handle_clipboard(msg),
             Message::Notes(msg) => return self.handle_notes(msg),
             Message::Pass(msg) => return self.handle_pass(msg),
@@ -81,6 +80,7 @@ impl MoonBeautyShellApp {
             Message::Email(msg) => return self.handle_email(msg),
             Message::Notif(msg) => return self.handle_notif(msg),
             Message::Settings(msg) => return self.handle_settings(msg),
+            Message::UnifiedEditor(msg) => return self.handle_unified_editor(msg),
             Message::Lock(msg) => return self.handle_lock(msg),
             Message::TrayWatchdogTick => return self.handle_tray_watchdog(),
             Message::FetchTrayItems => return self.handle_fetch_tray_items(),
@@ -114,12 +114,32 @@ impl MoonBeautyShellApp {
             Message::InBarInfoTip(m) => {
                 if let Some(InBarTooltip::Info(ref mut app)) = self.in_bar_tooltip {
                     let cmd = app.update(m).map(Message::InBarInfoTip);
-                    if app.should_close {
+                    let open_cal = app.take_open_calendar_editor();
+                    let open_unified = app.take_open_unified_editor();
+                    let should_close = app.should_close;
+                    let wid_to_close = if should_close {
                         self.in_bar_tooltip = None;
-                        if let Some(wid) = self.tooltip_window_id.take() {
+                        self.tooltip_window_id.take().map(|wid| {
                             self.closing_tooltip_id = Some(wid);
-                            return Command::batch([cmd, Command::done(Message::CloseNotifLayer(wid))]);
+                            wid
+                        })
+                    } else {
+                        None
+                    };
+                    if let Some((y, mo, day_opt)) = open_cal {
+                        if let Some(d) = day_opt {
+                            std::env::set_var("MBS_CALENDAR_DATE", format!("{y}:{mo}:{d}"));
+                        } else {
+                            std::env::set_var("MBS_CALENDAR_DATE", format!("{y}:{mo}"));
                         }
+                        self.spawn_standalone(OverlayTarget::Calendar);
+                        std::env::remove_var("MBS_CALENDAR_DATE");
+                    }
+                    if open_unified {
+                        self.spawn_standalone(OverlayTarget::Unified);
+                    }
+                    if let Some(wid) = wid_to_close {
+                        return Command::batch([cmd, Command::done(Message::CloseNotifLayer(wid))]);
                     }
                     return cmd;
                 }

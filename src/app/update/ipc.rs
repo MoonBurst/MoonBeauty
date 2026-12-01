@@ -27,12 +27,14 @@ impl MoonBeautyShellApp {
                 if matches!(
                     target,
                     OverlayTarget::Launcher
+                        | OverlayTarget::Calendar
                         | OverlayTarget::Clipboard
                         | OverlayTarget::NotificationsHistory
                         | OverlayTarget::Settings
                         | OverlayTarget::Todo
                         | OverlayTarget::Notes
                         | OverlayTarget::Unicode
+                        | OverlayTarget::Unified
                 ) {
                     self.spawn_standalone(target);
                 } else if matches!(target, OverlayTarget::Lockscreen) {

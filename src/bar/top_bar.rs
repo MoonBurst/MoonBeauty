@@ -10,7 +10,7 @@ use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 
 #[derive(Debug, Clone)]
 pub enum TopBarMessage {
-    Action(CapsuleAction),
+    Action(Box<CapsuleAction>),
     Noop,
 }
 
@@ -31,11 +31,11 @@ fn render_capsule_slot<'a>(
 ) -> Element<'a, TopBarMessage> {
     if id == "tray" && (tray_expanded || tray_anim_width > settings.tray_width as f32 + 0.5) {
         CapsuleRenderer::render_tray_expanded(
-            tray_items, theme, settings, sl, sr, region, tray_anim_width, TopBarMessage::Action,
+            tray_items, theme, settings, sl, sr, region, tray_anim_width, |a| TopBarMessage::Action(Box::new(a)),
         )
     } else {
         let cap = CapsuleRenderer::render(
-            id, telemetry, theme, settings, sl, sr, &settings.module_shape, region, TopBarMessage::Action,
+            id, telemetry, theme, settings, sl, sr, &settings.module_shape, region, |a| TopBarMessage::Action(Box::new(a)),
         );
         if id == "tray" {
             container(cap).width(Length::Fixed(settings.tray_width as f32)).into()

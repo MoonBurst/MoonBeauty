@@ -750,6 +750,39 @@ impl SettingsOverlay {
                 content_col = content_col.push(audio_ui);
             }
 
+            if id_str == "unified" {
+                let custom_count = settings.unified_items.len();
+                let bg_col = theme.background;
+                let suc_col = theme.success;
+                let unified_ui = row![
+                    text(format!("Custom Readout Modules: {}", custom_count))
+                        .size((scale_sz(0.7)) as f32)
+                        .color(theme.text),
+                    row![].width(Length::Fill),
+                    button(
+                        text("+/- Edit Modules")
+                            .size((scale_sz(0.68)) as f32)
+                            .bold()
+                            .color(suc_col)
+                    )
+                    .on_press(SettingsMessage::OpenUnifiedEditor)
+                    .padding([4, 10])
+                    .style(move |_t, _s| button::Style {
+                        background: Some(iced::Background::Color(bg_col)),
+                        border: iced::Border {
+                            color: suc_col,
+                            width: 1.0,
+                            radius: 4.0.into(),
+                        },
+                        ..Default::default()
+                    }),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .width(Length::Fill);
+                content_col = content_col.push(unified_ui);
+            }
+
             container(content_col)
                 .padding([8, 10])
                 .width(Length::Fill)

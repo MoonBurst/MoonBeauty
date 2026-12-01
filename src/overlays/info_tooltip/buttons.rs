@@ -30,6 +30,8 @@ pub(super) fn make_slanted_button(
             )
             .on_press(msg)
             .padding(0)
+            .width(Length::Fill)
+            .height(Length::Fill)
             .style(|_t, _s| button::Style {
                 background: None,
                 border: iced::Border::default(),
