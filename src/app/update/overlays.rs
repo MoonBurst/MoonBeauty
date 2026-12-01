@@ -377,4 +377,91 @@ impl MoonBeautyShellApp {
         }
         Command::none()
     }
+
+    pub(crate) fn handle_calendar(&mut self, msg: CalendarMessage) -> Command<Message> {
+        match msg {
+            CalendarMessage::Dismiss => {
+                if self.is_standalone {
+                    std::process::exit(0);
+                }
+                self.active_overlay = None;
+            }
+            CalendarMessage::Refocus => {
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::calendar::CALENDAR_TITLE_ID,
+                )
+                .map(Message::Calendar);
+            }
+            CalendarMessage::SelectDay(_, _) => {
+                self.calendar.update(msg);
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::calendar::CALENDAR_TITLE_ID,
+                )
+                .map(Message::Calendar);
+            }
+            _ => self.calendar.update(msg),
+        }
+        Command::none()
+    }
+
+    pub(crate) fn handle_unified_editor(
+        &mut self,
+        msg: UnifiedEditorMessage,
+    ) -> Command<Message> {
+        match msg {
+            UnifiedEditorMessage::Dismiss => {
+                let _ = self.settings.save();
+                if self.is_standalone {
+                    std::process::exit(0);
+                }
+                self.active_overlay = None;
+            }
+            UnifiedEditorMessage::Refocus => {
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::unified_editor::UNIFIED_NAME_ID,
+                )
+                .map(Message::UnifiedEditor);
+            }
+            UnifiedEditorMessage::TestCurrent => match self.unified_editor.build_item_from_draft() {
+                Ok(item) => {
+                    self.unified_editor.error = None;
+                    return Command::perform(
+                        async move {
+                            moonbeauty::libraries::backend::unified::checks::check_unified_items(
+                                &[item],
+                            )
+                            .await
+                            .into_iter()
+                            .next()
+                        },
+                        |res| Message::UnifiedEditor(UnifiedEditorMessage::TestResult(res)),
+                    );
+                }
+                Err(e) => {
+                    self.unified_editor.error = Some(e);
+                    self.unified_editor.test_result = None;
+                }
+            },
+            UnifiedEditorMessage::SaveItem
+            | UnifiedEditorMessage::DeleteItem(_)
+            | UnifiedEditorMessage::MoveUp(_)
+            | UnifiedEditorMessage::MoveDown(_) => {
+                self.unified_editor.update(msg, &mut self.settings);
+                if self.is_standalone {
+                    tokio::spawn(async {
+                        let _ = send_client_command(IpcCommand::ReloadSettings).await;
+                    });
+                }
+            }
+            UnifiedEditorMessage::NewItem => {
+                self.unified_editor.update(msg, &mut self.settings);
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::unified_editor::UNIFIED_NAME_ID,
+                )
+                .map(Message::UnifiedEditor);
+            }
+            _ => self.unified_editor.update(msg, &mut self.settings),
+        }
+        Command::none()
+    }
 }

@@ -3,9 +3,7 @@ use super::*;
 impl App {
     pub(super) fn render_unified<'a>(
         &'a self,
-        podman: &'a PodmanStatus,
-        borg: &'a BorgStatus,
-        custom_items: &'a Vec<crate::libraries::backend::unified::checks::UnifiedItemStatus>,
+        custom_items: &'a [crate::libraries::backend::unified::checks::UnifiedItemStatus],
         mut col: iced::widget::Column<'a, Message>,
         y_ref: &mut f32,
         t: &ShellTheme,
@@ -18,25 +16,50 @@ impl App {
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
-        let a = move |color: Color| Color { a: color.a * alpha, ..color };
+        let a = move |color: Color| Color {
+            a: color.a * alpha,
+            ..color
+        };
         let text_col = a(t.text);
         let muted = a(t.muted);
         let fs = settings.tooltip_font_size;
         let gap = 8.0_f32;
         let danger = a(t.danger);
-        let warning = a(t.warning);
         let success = a(t.success);
+        let surf_col = a(t.surface_alt);
+        let fs_sm = fs.saturating_sub(2).max(10) as f32;
 
         let header_h = fs as f32 + 16.0;
+        let edit_btn = button(
+            text("+/-")
+                .size(fs_sm)
+                .bold()
+                .color(success)
+                .wrapping(iced::widget::text::Wrapping::None),
+        )
+        .on_press(Message::UnifiedOpenEditor)
+        .padding([3, 10])
+        .style(move |_t, _s| button::Style {
+            background: Some(iced::Background::Color(surf_col)),
+            border: iced::Border {
+                color: success,
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            ..Default::default()
+        });
+
         let header = row![
             text("SYSTEM")
                 .size((fs.max(14)) as f32)
                 .bold()
                 .color(text_col),
             iced::widget::space::horizontal(),
+            edit_btn,
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
+
         col = col.push(slanted_row(
             header.into(),
             y + header_h * 0.5,
@@ -49,153 +72,12 @@ impl App {
         ));
         y += header_h + gap;
 
-        // Containers
-        if !podman.containers.is_empty() {
-            let title_h = fs as f32 + 4.0;
-            let title_el: Element<'_, Message> = text("Containers")
-                .size((fs - 2) as f32)
-                .bold()
-                .color(muted)
-                .into();
-            col = col.push(slanted_row(
-                title_el,
-                y + title_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                title_h,
-            ));
-            y += title_h + gap;
-
-            for c in podman.containers.iter().take(6) {
-                let row_h = fs as f32 + 12.0;
-                let dot = if c.is_running { "●" } else { "○" };
-                let dot_color = if c.is_running { success } else { muted };
-                let cname = c.name.clone();
-
-                let restart_btn = make_slanted_button(
-                    "↻".into(),
-                    Message::PodmanRestart(cname.clone()),
-                    a(t.background),
-                    a(t.text),
-                    a(t.text),
-                    4.0,
-                    fs - 3,
-                );
-
-                let row_el = row![
-                    text(dot).size((fs) as f32).color(dot_color),
-                    text(&c.name)
-                        .size((fs - 1) as f32)
-                        .color(text_col)
-                        .width(Length::Fill),
-                    text(&c.status).size((fs - 3) as f32).color(muted),
-                    container(restart_btn)
-                        .width(Length::Fixed(28.0))
-                        .height(Length::Fixed(row_h - 2.0)),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center)
-                .width(Length::Fill);
-
-                col = col.push(slanted_row(
-                    row_el.into(),
-                    y + row_h * 0.5,
-                    total_h,
-                    slant_h,
-                    slant_right,
-                    safe,
-                    w_f,
-                    row_h,
-                ));
-                y += row_h + gap;
-            }
-        }
-
-        // Custom items
-        if !custom_items.is_empty() {
-            let title_h = fs as f32 + 4.0;
-            let title_el: Element<'_, Message> = text("Custom Items")
-                .size((fs - 2) as f32)
-                .bold()
-                .color(muted)
-                .into();
-            col = col.push(slanted_row(
-                title_el,
-                y + title_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                title_h,
-            ));
-            y += title_h + gap;
-
-            for (idx, item) in custom_items.iter().enumerate() {
-                let row_h = fs as f32 + 12.0;
-                let dot = if item.is_ok { "●" } else { "○" };
-                let dot_color = if item.is_ok { success } else { danger };
-
-                let action_el: Element<'_, Message> = if item.has_toggle {
-                    make_slanted_button(
-                        "↻".into(),
-                        Message::UnifiedToggle(idx),
-                        a(t.background),
-                        a(t.text),
-                        a(t.text),
-                        4.0,
-                        fs - 3,
-                    )
-                } else {
-                    container(text("")).width(Length::Fixed(28.0)).into()
-                };
-
-                let msg_str = if item.message.is_empty() {
-                    String::new()
-                } else {
-                    let truncated: String = item.message.chars().take(18).collect();
-                    format!(" ({})", truncated)
-                };
-
-                let row_el = row![
-                    text(dot).size((fs) as f32).color(dot_color),
-                    text(&item.name)
-                        .size((fs - 1) as f32)
-                        .color(text_col)
-                        .width(Length::Fill),
-                    text(msg_str).size((fs - 3) as f32).color(muted),
-                    container(action_el)
-                        .width(Length::Fixed(28.0))
-                        .height(Length::Fixed(row_h - 2.0)),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center)
-                .width(Length::Fill);
-
-                col = col.push(slanted_row(
-                    row_el.into(),
-                    y + row_h * 0.5,
-                    total_h,
-                    slant_h,
-                    slant_right,
-                    safe,
-                    w_f,
-                    row_h,
-                ));
-                y += row_h + gap;
-            }
-        }
-
-        if podman.containers.is_empty() && custom_items.is_empty() {
+        if custom_items.is_empty() {
             let msg_h = fs as f32 + 8.0;
-            let msg: Element<'_, Message> =
-                text("(no containers or custom items — add via Settings)")
-                    .size((fs - 2) as f32)
-                    .color(muted)
-                    .into();
+            let msg: Element<'_, Message> = text("(no modules — click +/- to add)")
+                .size((fs - 2) as f32)
+                .color(muted)
+                .into();
             col = col.push(slanted_row(
                 msg,
                 y + msg_h * 0.5,
@@ -207,69 +89,137 @@ impl App {
                 msg_h,
             ));
             y += msg_h + gap;
+        } else {
+            for (idx, item) in custom_items.iter().enumerate() {
+                let row_h = fs as f32 + 12.0;
+                let dot = if item.is_ok { "●" } else { "○" };
+                let dot_color = if item.is_ok { success } else { danger };
+
+                let is_busy_here = self
+                    .unified_active_btn
+                    .is_some_and(|(item_i, _)| item_i == idx);
+                let msg_str = if is_busy_here {
+                    " (working...)".to_string()
+                } else if item.message.is_empty() {
+                    String::new()
+                } else {
+                    let truncated: String = item.message.chars().take(24).collect();
+                    format!(" ({})", truncated)
+                };
+
+                let mut row_el = row![
+                    text(dot).size((fs) as f32).color(dot_color),
+                    text(&item.name)
+                        .size((fs - 1) as f32)
+                        .color(text_col)
+                        .width(Length::Fill),
+                    text(msg_str).size((fs - 3) as f32).color(muted),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .width(Length::Fill);
+
+                let inline_single = item.buttons.len() == 1;
+                if inline_single {
+                    let btn = &item.buttons[0];
+                    let lbl = if self.unified_active_btn == Some((idx, btn.button_idx)) {
+                        "…"
+                    } else {
+                        btn.label.as_str()
+                    };
+                    let btn_w = ((lbl.chars().count() as f32) * (fs as f32 * 0.58) + 20.0)
+                        .clamp(44.0, 140.0);
+                    let action_btn = make_slanted_button(
+                        lbl.into(),
+                        Message::UnifiedAction(idx, btn.button_idx),
+                        a(t.background),
+                        a(t.text),
+                        a(t.text),
+                        4.0,
+                        fs - 3,
+                    );
+                    row_el = row_el.push(
+                        container(action_btn)
+                            .width(Length::Fixed(btn_w))
+                            .height(Length::Fixed(row_h - 2.0)),
+                    );
+                }
+
+                col = col.push(slanted_row(
+                    row_el.into(),
+                    y + row_h * 0.5,
+                    total_h,
+                    slant_h,
+                    slant_right,
+                    safe,
+                    w_f,
+                    row_h,
+                ));
+                y += row_h + gap;
+
+                if item.buttons.len() > 1 {
+                    let mut btn_row = row![iced::widget::space::horizontal()]
+                        .spacing(6)
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill);
+                    for btn in &item.buttons {
+                        let lbl = if self.unified_active_btn == Some((idx, btn.button_idx)) {
+                            "…"
+                        } else {
+                            btn.label.as_str()
+                        };
+                        let btn_w = ((lbl.chars().count() as f32) * (fs as f32 * 0.58) + 20.0)
+                            .clamp(44.0, 140.0);
+                        let action_btn = make_slanted_button(
+                            lbl.into(),
+                            Message::UnifiedAction(idx, btn.button_idx),
+                            a(t.background),
+                            a(t.text),
+                            a(t.text),
+                            4.0,
+                            fs - 3,
+                        );
+                        btn_row = btn_row.push(
+                            container(action_btn)
+                                .width(Length::Fixed(btn_w))
+                                .height(Length::Fixed(row_h - 2.0)),
+                        );
+                    }
+                    col = col.push(slanted_row(
+                        btn_row.into(),
+                        y + row_h * 0.5,
+                        total_h,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        row_h,
+                    ));
+                    y += row_h + gap;
+                }
+            }
         }
 
-        // Borg — three states: Failed (red) > Running (yellow) > Normal (green)
-        let title_h = fs as f32 + 4.0;
-        let title_el: Element<'_, Message> = text("Borg")
-            .size((fs - 2) as f32)
-            .bold()
-            .color(muted)
-            .into();
-        col = col.push(slanted_row(
-            title_el,
-            y + title_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            title_h,
-        ));
-        y += title_h + gap;
+        if let Some(ref err) = self.unified_toggle_error {
+            let err_h = (fs as f32) * 2.4 + 8.0;
+            let err_el: Element<'_, Message> = text(format!("⚠ {}", err))
+                .size((fs - 3) as f32)
+                .color(danger)
+                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .into();
+            col = col.push(slanted_row(
+                err_el,
+                y + err_h * 0.5,
+                total_h,
+                slant_h,
+                slant_right,
+                safe,
+                w_f,
+                err_h,
+            ));
+            y += err_h + gap;
+        }
 
-        let borg_h = fs as f32 + 12.0;
-        let (borg_dot_color, borg_label) = if borg.is_failed {
-            let msg = borg
-                .details
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "Failed".to_string());
-            (danger, msg)
-        } else if borg.is_active {
-            let status = if borg.percent > 0 {
-                format!("Running ({}%)", borg.percent)
-            } else {
-                "Running".to_string()
-            };
-            (warning, status)
-        } else if borg.is_mounted {
-            (success, "Mounted".to_string())
-        } else {
-            (success, "Idle (Synced)".to_string())
-        };
-
-        let borg_el = row![
-            text("●").size((fs) as f32).color(borg_dot_color),
-            text(borg_label)
-                .size((fs - 1) as f32)
-                .color(text_col)
-                .width(Length::Fill),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center)
-        .width(Length::Fill)
-        .into();
-        col = col.push(slanted_row(
-            borg_el,
-            y + borg_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            borg_h,
-        ));
         *y_ref = y;
         col
     }

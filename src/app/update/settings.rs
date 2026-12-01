@@ -46,6 +46,17 @@ impl MoonBeautyShellApp {
             return iced::clipboard::write(cmd);
         }
 
+        if matches!(msg, SettingsMessage::OpenUnifiedEditor) {
+            if self.is_standalone {
+                tokio::spawn(async {
+                    let _ = send_client_command(IpcCommand::Open(OverlayTarget::Unified, None)).await;
+                });
+            } else {
+                self.spawn_standalone(OverlayTarget::Unified);
+            }
+            return Command::none();
+        }
+
         match msg {
             SettingsMessage::AvatarFilePicked(idx, src_path) => {
                 self.settings_ui
@@ -109,9 +120,7 @@ impl MoonBeautyShellApp {
                             .add_filter("All Files", &["*"])
                             .pick_file()
                             .await;
-                        let Some(f) = file else {
-                            return None;
-                        };
+                        let f = file?;
                         let src_path = f.path().to_path_buf();
                         tokio::task::spawn_blocking(move || {
                             moonbeauty::overlays::settings::import_alarm_sound_file(&src_path).ok()

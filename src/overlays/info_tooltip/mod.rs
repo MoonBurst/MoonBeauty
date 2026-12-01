@@ -12,9 +12,11 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input,
 use iced::{Alignment, Color, Element, Length, Padding, Task};
 use std::time::Instant;
 
-use crate::libraries::backend::unified::{borg::{BorgBackend, BorgStatus}, podman::{PodmanBackend, PodmanStatus}, checks::UnifiedItemStatus};
+use crate::libraries::backend::unified::checks::UnifiedItemStatus;
 use crate::libraries::backend::system::ProcessItem;
 use crate::libraries::backend::{ClockBackend, MprisTrack, SystemCollector};
+use crate::libraries::backend::clock::CalendarEventKind;
+use chrono::Datelike as _;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
@@ -28,11 +30,7 @@ const AUTO_MS: u128 = 15_000;
 pub enum InfoData {
     Calendar(crate::libraries::backend::CalendarViewData),
     Music(Option<MprisTrack>),
-    Unified(
-        PodmanStatus,
-        BorgStatus,
-        Vec<UnifiedItemStatus>,
-    ),
+    Unified(Vec<UnifiedItemStatus>),
     Net(crate::libraries::backend::NetMetrics),
     Clock(Vec<crate::libraries::backend::WorldZoneColumn>),
     Custom,
@@ -60,15 +58,21 @@ pub enum Message {
     MusicSelectPrev,
     MusicPlaySelected,
     MusicToggleSource(usize),
-    PodmanRestart(String),
-    UnifiedToggle(usize),
+    UnifiedAction(usize, usize),
+    UnifiedActionDone(Option<String>, InfoData),
     SearchChanged(String),
     KillProcess(u32),
+    CalendarPrevMonth,
+    CalendarNextMonth,
+    CalendarToday,
+    CalendarOpenEditor(Option<(i32, u32, u32)>),
+    UnifiedOpenEditor,
     Noop,
 }
 
 pub struct App {
     opened: Instant,
+    last_interaction: Instant,
     mode: String,
     data: Option<InfoData>,
     grow_right: bool,
@@ -90,6 +94,13 @@ pub struct App {
     music_search_results: Vec<(String, String)>,
     music_selected_idx: usize,
     music_sources: crate::libraries::backend::music::MusicSources,
+    cal_year: i32,
+    cal_month: u32,
+    open_calendar_editor: Option<(i32, u32, Option<u32>)>,
+    open_unified_editor: bool,
+    unified_toggle_error: Option<String>,
+    unified_active_btn: Option<(usize, usize)>,
+    last_unified_poll: Instant,
     pub should_close: bool,
 }
 
@@ -98,8 +109,10 @@ impl App {
         let mode = cfg.id.clone();
         let settings = ShellSettings::load();
         let theme = ShellTheme::from_settings(&settings);
+        let now = chrono::Local::now();
         let app = Self {
             opened: Instant::now(),
+            last_interaction: Instant::now(),
             mode: mode.clone(),
             data: None,
             grow_right: cfg.grow_right,
@@ -120,6 +133,13 @@ impl App {
             music_search_results: Vec::new(),
             music_selected_idx: 0,
             music_sources: crate::libraries::backend::music::MusicSources::load(),
+            cal_year: now.year(),
+            cal_month: now.month(),
+            open_calendar_editor: None,
+            open_unified_editor: false,
+            unified_toggle_error: None,
+            unified_active_btn: None,
+            last_unified_poll: Instant::now(),
             should_close: false,
         };
         let task = Task::perform(fetch_data(mode), Message::Loaded);
@@ -136,26 +156,28 @@ impl App {
     }
 
     fn snapshot_for_close(&self) -> crate::overlays::tooltip_engine::ClosingState {
-        let cur = crate::overlays::tooltip_engine::compute(
-            self.opened.elapsed().as_millis() as f32,
+        crate::overlays::tooltip_common::snapshot_closing_state(
+            self.opened,
             self.w_start,
             self.w as f32,
             self.h as f32,
             if self.mode == "clock" { 0.0 } else { self.theme.slant_width },
-            self.settings.bar_height.max(1) as f32,
+            self.settings.bar_height,
             self.drop_ms,
             self.expand_ms,
-        );
-        crate::overlays::tooltip_engine::ClosingState {
-            started: Instant::now(),
-            from_w: cur.w,
-            from_h: cur.h,
-            from_opacity: cur.opacity,
-        }
+        )
     }
 
     pub fn is_music_search_nav(&self) -> bool {
         self.mode == "music" && !self.music_search_results.is_empty()
+    }
+
+    pub fn take_open_calendar_editor(&mut self) -> Option<(i32, u32, Option<u32>)> {
+        self.open_calendar_editor.take()
+    }
+
+    pub fn take_open_unified_editor(&mut self) -> bool {
+        std::mem::replace(&mut self.open_unified_editor, false)
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
@@ -170,6 +192,10 @@ impl App {
                 if self.mode == "music" && self.anim_frame.is_multiple_of(250) && self.closing_at.is_none() {
                     tasks.push(Task::perform(fetch_data("music".to_string()), Message::Loaded));
                 }
+                if self.mode == "unified" && self.closing_at.is_none() && self.unified_active_btn.is_none() && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(2) {
+                    self.last_unified_poll = Instant::now();
+                    tasks.push(Task::perform(fetch_data("unified".to_string()), Message::Loaded));
+                }
 
                 let elapsed_ms = self.opened.elapsed().as_millis() as u64;
                 if std::env::var_os("MBS_TICK_DIAG").is_some() {
@@ -181,7 +207,7 @@ impl App {
                         self.should_close = true;
                         return Task::none();
                     }
-                } else if self.opened.elapsed().as_millis() > AUTO_MS {
+                } else if self.unified_active_btn.is_none() && self.last_interaction.elapsed().as_millis() > AUTO_MS {
                     self.should_close = true;
                     return Task::none();
                 }
@@ -229,7 +255,9 @@ impl App {
             }
             Message::Noop => {}
             Message::Loaded(d) => {
-                self.data = Some(d);
+                if !(self.mode == "unified" && self.unified_active_btn.is_some()) {
+                    self.data = Some(d);
+                }
             }
             Message::Dismiss => {
                 if self.closing_at.is_none() {
@@ -335,29 +363,33 @@ impl App {
                     |_| Message::Noop,
                 );
             }
-            Message::PodmanRestart(cname) => {
-                return Task::perform(
-                    async move {
-                        crate::libraries::backend::unified::podman::PodmanBackend::restart(&cname).await;
-                    },
-                    |_| Message::Dismiss,
-                );
-            }
-            Message::UnifiedToggle(idx) => {
+            Message::UnifiedAction(idx, btn_idx) => {
+                self.last_unified_poll = Instant::now();
+                self.last_interaction = Instant::now();
+                self.unified_toggle_error = None;
+                self.unified_active_btn = Some((idx, btn_idx));
                 let s = ShellSettings::load();
                 if let Some(item) = s.unified_items.get(idx).cloned() {
                     let mode = self.mode.clone();
                     return Task::perform(
                         async move {
-                            if let Err(e) = crate::libraries::backend::unified::checks::toggle_item(&item).await {
-                                eprintln!("[unified] toggle '{}' failed: {}", item.name, e);
-                            }
+                            let err = crate::libraries::backend::unified::checks::trigger_button(&item, btn_idx)
+                                .await
+                                .err();
                             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                            fetch_data(mode).await
+                            let data = fetch_data(mode).await;
+                            (err, data)
                         },
-                        Message::Loaded,
+                        |(err, data)| Message::UnifiedActionDone(err, data),
                     );
                 }
+            }
+            Message::UnifiedActionDone(err, d) => {
+                self.last_unified_poll = Instant::now();
+                self.last_interaction = Instant::now();
+                self.unified_active_btn = None;
+                self.unified_toggle_error = err;
+                self.data = Some(d);
             }
             Message::MusicToggleSource(idx) => {
                 match idx {
@@ -471,6 +503,54 @@ impl App {
                     },
                     |_| Message::Noop,
                 );
+            }
+            Message::CalendarPrevMonth => {
+                self.opened = Instant::now();
+                if self.cal_month <= 1 {
+                    self.cal_year -= 1;
+                    self.cal_month = 12;
+                } else {
+                    self.cal_month -= 1;
+                }
+                self.data = Some(InfoData::Calendar(ClockBackend::compute_calendar(
+                    self.cal_year,
+                    self.cal_month,
+                )));
+            }
+            Message::CalendarNextMonth => {
+                self.opened = Instant::now();
+                if self.cal_month >= 12 {
+                    self.cal_year += 1;
+                    self.cal_month = 1;
+                } else {
+                    self.cal_month += 1;
+                }
+                self.data = Some(InfoData::Calendar(ClockBackend::compute_calendar(
+                    self.cal_year,
+                    self.cal_month,
+                )));
+            }
+            Message::CalendarToday => {
+                self.opened = Instant::now();
+                let now = chrono::Local::now();
+                self.cal_year = now.year();
+                self.cal_month = now.month();
+                self.data = Some(InfoData::Calendar(ClockBackend::compute_calendar(
+                    self.cal_year,
+                    self.cal_month,
+                )));
+            }
+            Message::CalendarOpenEditor(target) => {
+                let (y, mo, d) = match target {
+                    Some((y, mo, d)) => (y, mo, Some(d)),
+                    None => (self.cal_year, self.cal_month, None),
+                };
+                self.open_calendar_editor = Some((y, mo, d));
+                self.should_close = true;
+            }
+            Message::UnifiedOpenEditor => {
+                self.open_unified_editor = true;
+                self.should_close = true;
             }
         }
         Task::none()
@@ -596,8 +676,8 @@ impl App {
                 InfoData::Music(track_opt) => {
                     col = self.render_music(track_opt, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
                 }
-                InfoData::Unified(podman, borg, custom_items) => {
-                    col = self.render_unified(podman, borg, custom_items, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                InfoData::Unified(custom_items) => {
+                    col = self.render_unified(custom_items, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
                 }
                 InfoData::Net(net) => {
                     col = self.render_net(net, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha, tooltip_slope);
@@ -647,11 +727,9 @@ async fn fetch_data(mode: String) -> InfoData {
         "calendar" => InfoData::Calendar(ClockBackend::compute_calendar(0, 0)),
         "music" => InfoData::Music(crate::libraries::backend::poll_track().await.0),
         "unified" => {
-            let p = PodmanBackend::poll().await;
-            let b = BorgBackend::poll().await;
             let s = ShellSettings::load();
             let items = crate::libraries::backend::unified::checks::check_unified_items(&s.unified_items).await;
-            InfoData::Unified(p, b, items)
+            InfoData::Unified(items)
         }
         "net" => {
             let mut sc = SystemCollector::new();

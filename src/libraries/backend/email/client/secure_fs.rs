@@ -144,7 +144,7 @@ mod secure_fs_tests {
         let path = dir.join("sub").join("file.txt");
         secure_write(&path, b"secret").unwrap();
         assert_eq!(mode_of(&path), 0o600, "file mode");
-        assert_eq!(mode_of(&path.parent().unwrap()), 0o700, "parent mode");
+        assert_eq!(mode_of(path.parent().unwrap()), 0o700, "parent mode");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

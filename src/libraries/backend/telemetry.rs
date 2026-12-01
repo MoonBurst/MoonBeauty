@@ -10,7 +10,7 @@ use crate::libraries::backend::music::MprisTrack;
 use crate::libraries::backend::system::{
     BatteryMetrics, CpuMetrics, GpuMetrics, NetMetrics, RamMetrics,
 };
-use crate::libraries::backend::unified::{borg::BorgStatus, podman::PodmanStatus};
+use crate::libraries::backend::unified::{borg::BorgStatus, checks::UnifiedItemStatus, podman::PodmanStatus};
 
 #[derive(Debug, Clone, Default)]
 pub struct UnifiedTelemetry {
@@ -26,6 +26,7 @@ pub struct UnifiedTelemetry {
     pub weather: Option<WeatherData>,
     pub podman: PodmanStatus,
     pub borg: BorgStatus,
+    pub unified_items: Vec<UnifiedItemStatus>,
     pub bar_time: String,
     pub next_alarm_epoch: Option<i64>,
     pub notify_paused: bool,

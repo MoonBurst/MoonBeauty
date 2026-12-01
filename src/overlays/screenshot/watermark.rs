@@ -96,10 +96,7 @@ pub fn add_plate_watermark(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> 
 
     // Bound ImageMagick resource use.
     let status = std::process::Command::new(bin)
-        .args([
-            "-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk", "2GiB",
-            "-limit", "width", "16384", "-limit", "height", "16384",
-        ])
+        .args(crate::overlays::screenshot::MAGICK_LIMITS)
         .args(&args)
         .status()
         .map_err(|e| format!("spawn {bin}: {e}"))?;
@@ -177,10 +174,7 @@ pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
 
     // Bound ImageMagick resource use.
     let mut cmd = std::process::Command::new(bin);
-    cmd.args([
-        "-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk", "2GiB", "-limit",
-        "width", "16384", "-limit", "height", "16384",
-    ]);
+    cmd.args(crate::overlays::screenshot::MAGICK_LIMITS);
     cmd.args([
         tmp_in.to_str().unwrap(),
         "-channel",

@@ -15,7 +15,7 @@ pub struct ContentRule {
     pub sound_path: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UnifiedCheck {
     Process { name: String },
@@ -28,7 +28,7 @@ pub enum UnifiedCheck {
     Command { command: String },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UnifiedToggle {
     Systemctl { action: String, unit: String },
@@ -37,12 +37,72 @@ pub enum UnifiedToggle {
     Command { command: String },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnifiedButton {
+    pub label: String,
+    #[serde(default)]
+    pub command: String,
+    #[serde(default)]
+    pub else_command: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadoutTrigger {
+    #[default]
+    Command,
+    WhenOk,
+    WhenFail,
+    OutputContains,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadoutSeverity {
+    #[default]
+    Success,
+    Warning,
+    Danger,
+    Normal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct UnifiedEventRule {
+    #[serde(default)]
+    pub trigger: ReadoutTrigger,
+    #[serde(default)]
+    pub condition: String,
+    #[serde(default)]
+    pub readout: String,
+    #[serde(default)]
+    pub severity: ReadoutSeverity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarDisplay {
+    #[default]
+    WhenOk,
+    Always,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnifiedItem {
     pub name: String,
     pub check: UnifiedCheck,
     #[serde(default)]
     pub toggle: Option<UnifiedToggle>,
+    #[serde(default)]
+    pub toggle_label: Option<String>,
+    #[serde(default)]
+    pub open_cmd: Option<String>,
+    #[serde(default)]
+    pub buttons: Vec<UnifiedButton>,
+    #[serde(default)]
+    pub bar_display: BarDisplay,
+    #[serde(default)]
+    pub event_rules: Vec<UnifiedEventRule>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

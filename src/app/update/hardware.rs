@@ -2,23 +2,16 @@ use super::*;
 use moonbeauty::libraries::backend::*;
 
 impl MoonBeautyShellApp {
-    pub(crate) fn handle_metrics_collected(
-        &mut self,
-        cpu: CpuMetrics,
-        ram: RamMetrics,
-        gpu: GpuMetrics,
-        audio: AudioStatus,
-        mic: AudioStatus,
-        mpris: Option<MprisTrack>,
-        net: NetMetrics,
-    ) -> Command<Message> {
-        self.telemetry.cpu = cpu;
-        self.telemetry.ram = ram;
-        self.telemetry.gpu = gpu;
-        self.telemetry.audio = audio;
-        self.telemetry.mic = mic;
-        self.telemetry.mpris = mpris;
-        self.telemetry.net = net;
+    pub(crate) fn handle_metrics_collected(&mut self, m: CollectedMetrics) -> Command<Message> {
+        self.telemetry.cpu = m.cpu;
+        self.telemetry.ram = m.ram;
+        self.telemetry.gpu = m.gpu;
+        self.telemetry.audio = m.audio;
+        self.telemetry.mic = m.mic;
+        self.telemetry.mpris = m.mpris;
+        self.telemetry.net = m.net;
+        self.telemetry.borg = m.borg;
+        self.telemetry.unified_items = m.unified_items;
         Command::none()
     }
 
@@ -32,6 +25,7 @@ impl MoonBeautyShellApp {
         self.telemetry.battery = bat;
 
         let gpu_id = self.settings.gpu_selected_id.clone();
+        let unified_cfg = self.settings.unified_items.clone();
         // update_net() blocks on TcpStream::connect_timeout and an `ss` subprocess,
         // so run it inside the async task on a blocking thread instead of the UI thread.
         let net_collector = self.system_collector.clone();
@@ -44,15 +38,31 @@ impl MoonBeautyShellApp {
                 let mic = AudioBackend::get_source().await;
                 // Prefer the dedicated music daemon over incidental browser media when both are playing.
                 let (mpris, _source) = moonbeauty::libraries::backend::poll_track().await;
+                let borg = moonbeauty::libraries::backend::unified::borg::BorgBackend::poll().await;
+                let unified_items =
+                    moonbeauty::libraries::backend::unified::checks::check_unified_items(
+                        &unified_cfg,
+                    )
+                    .await;
                 // Blocking net poll on a dedicated thread, not the async executor or UI thread.
                 let net =
                     tokio::task::spawn_blocking(move || net_collector.lock().unwrap().update_net())
                         .await
                         .unwrap_or_default();
-                (cpu, ram, gpu, audio, mic, mpris, net)
+                (cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items)
             },
-            |(cpu, ram, gpu, audio, mic, mpris, net)| {
-                Message::MetricsCollected(cpu, ram, gpu, audio, mic, mpris, net)
+            |(cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items)| {
+                Message::MetricsCollected(Box::new(CollectedMetrics {
+                    cpu,
+                    ram,
+                    gpu,
+                    audio,
+                    mic,
+                    mpris,
+                    net,
+                    borg,
+                    unified_items,
+                }))
             },
         )
     }

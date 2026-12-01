@@ -1130,10 +1130,7 @@ pub fn png_to_jxl_with_effort(input: &Path, output: &Path, effort: u8) -> Result
     }
     if let Some(bin) = magick_or_convert() {
         let status = std::process::Command::new(bin)
-            .args([
-                "-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk", "2GiB",
-                "-limit", "width", "16384", "-limit", "height", "16384",
-            ])
+            .args(crate::overlays::screenshot::MAGICK_LIMITS)
             .args([
                 "-quality",
                 "100",
@@ -1365,10 +1362,7 @@ pub fn compose_annotations(
     args.push(out.to_str().unwrap_or("").into());
     // Bound ImageMagick resource use against decompression bombs.
     let ok = std::process::Command::new(bin)
-        .args([
-            "-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk", "2GiB",
-            "-limit", "width", "16384", "-limit", "height", "16384",
-        ])
+        .args(crate::overlays::screenshot::MAGICK_LIMITS)
         .args(&args)
         .status()
         .map(|s| s.success())

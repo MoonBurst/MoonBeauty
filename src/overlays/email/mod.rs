@@ -1670,95 +1670,94 @@ impl EmailOverlay {
             layout.into()
         };
 
-        let contact_btn = if !self.is_composing && self.active_mail_id.is_some() {
-            button(text("Save Contact").size(fs_sub).color(theme.text))
-                .on_press(EmailMessage::SaveContact)
-                .padding([4, 8])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
-        } else {
-            button(text("")).padding(0).style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            })
-        };
-
-        let browser_btn = if !self.is_composing && self.active_mail_id.is_some() {
-            button(
-                text("🌐 View in Browser")
-                    .size(fs_sub)
-                    .color(theme.background),
-            )
-            .on_press(EmailMessage::OpenInBrowser)
-            .padding([4, 8])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(theme.warning)),
-                border: iced::Border {
-                    color: theme.warning,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            })
-        } else {
-            button(text("")).padding(0).style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            })
-        };
-
-        let notice_el: Element<'a, EmailMessage> = if let Some(ref notice) = self.status_notice {
-            text(notice).size(fs_sub).color(theme.success).into()
-        } else {
-            text("").into()
-        };
-        let header_row = row![
+        let mut header_row = row![
             text("✉ EMAIL CLIENT")
                 .size(fs_head)
                 .bold()
                 .color(theme.text),
-            notice_el,
-            iced::widget::space::horizontal(),
-            browser_btn,
-            contact_btn,
-            button(text("🔍 Search").size(fs_main).bold().color(
-                if self.is_searching { theme.success } else { theme.text }
-            ))
-            .on_press(if self.is_searching {
-                EmailMessage::CloseSearch
-            } else {
-                EmailMessage::OpenSearch
-            })
-            .padding([6, 12])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(theme.surface_alt)),
-                border: iced::Border {
-                    color: if self.is_searching { theme.success } else { theme.text },
-                    width: 1.0,
-                    radius: 4.0.into()
-                },
-                ..Default::default()
-            }),
-            button(text("⚙ Settings").size(fs_main).bold().color(theme.text))
-                .on_press(EmailMessage::OpenLogin)
+        ]
+        .align_y(iced::alignment::Vertical::Center)
+        .spacing(10);
+
+        if let Some(ref notice) = self.status_notice {
+            header_row = header_row.push(text(notice).size(fs_sub).color(theme.success));
+        }
+        header_row = header_row.push(iced::widget::space::horizontal());
+
+        if !self.is_composing && self.active_mail_id.is_some() {
+            header_row = header_row
+                .push(
+                    button(
+                        text("🌐 View in Browser")
+                            .size(fs_sub)
+                            .color(theme.background),
+                    )
+                    .on_press(EmailMessage::OpenInBrowser)
+                    .padding([4, 8])
+                    .style(move |_t, _s| button::Style {
+                        background: Some(iced::Background::Color(theme.warning)),
+                        border: iced::Border {
+                            color: theme.warning,
+                            width: 1.0,
+                            radius: 4.0.into(),
+                        },
+                        ..Default::default()
+                    }),
+                )
+                .push(
+                    button(text("Save Contact").size(fs_sub).color(theme.text))
+                        .on_press(EmailMessage::SaveContact)
+                        .padding([4, 8])
+                        .style(move |_t, _s| button::Style {
+                            background: Some(iced::Background::Color(theme.surface_alt)),
+                            border: iced::Border {
+                                color: theme.border,
+                                width: 1.0,
+                                radius: 4.0.into(),
+                            },
+                            ..Default::default()
+                        }),
+                );
+        }
+
+        header_row = header_row
+            .push(
+                button(text("🔍 Search").size(fs_main).bold().color(
+                    if self.is_searching { theme.success } else { theme.text }
+                ))
+                .on_press(if self.is_searching {
+                    EmailMessage::CloseSearch
+                } else {
+                    EmailMessage::OpenSearch
+                })
                 .padding([6, 12])
                 .style(move |_t, _s| button::Style {
                     background: Some(iced::Background::Color(theme.surface_alt)),
                     border: iced::Border {
-                        color: theme.text,
+                        color: if self.is_searching { theme.success } else { theme.text },
                         width: 1.0,
                         radius: 4.0.into()
                     },
                     ..Default::default()
                 }),
-            if self.parsed_email.is_some() && !self.is_composing && !self.fullscreen_read {
+            )
+            .push(
+                button(text("⚙ Settings").size(fs_main).bold().color(theme.text))
+                    .on_press(EmailMessage::OpenLogin)
+                    .padding([6, 12])
+                    .style(move |_t, _s| button::Style {
+                        background: Some(iced::Background::Color(theme.surface_alt)),
+                        border: iced::Border {
+                            color: theme.text,
+                            width: 1.0,
+                            radius: 4.0.into()
+                        },
+                        ..Default::default()
+                    }),
+            );
+
+        if self.parsed_email.is_some() && !self.is_composing && !self.fullscreen_read {
+            header_row = header_row.push(
                 button(text("⛶ Full View (Enter)").size(fs_sub).color(theme.text))
                     .on_press(EmailMessage::ToggleFullscreen)
                     .padding([4, 8])
@@ -1770,13 +1769,11 @@ impl EmailOverlay {
                             radius: 4.0.into(),
                         },
                         ..Default::default()
-                    })
-            } else {
-                button(text("")).padding(0).style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                })
-            },
+                    }),
+            );
+        }
+
+        header_row = header_row.push(
             button(text("✏ Compose").size(fs_main).bold().color(theme.success))
                 .on_press(EmailMessage::OpenComposer)
                 .padding([6, 12])
@@ -1789,9 +1786,7 @@ impl EmailOverlay {
                     },
                     ..Default::default()
                 }),
-        ]
-        .align_y(iced::alignment::Vertical::Center)
-        .spacing(10);
+        );
 
         let footer = container(
             text("Ctrl+↑/↓: Folders  •  ↑/↓: Navigate  •  Enter: Open  •  Ctrl+F: Search  •  n: New  •  s: Star  •  d: Delete  •  c: Save Contact")

@@ -53,6 +53,11 @@ impl MoonBeautyShellApp {
                     .view(&self.theme, &self.settings)
                     .map(Message::Calc),
             ),
+            Some(OverlayTarget::Calendar) => Some(
+                self.calendar
+                    .view(&self.theme, &self.settings)
+                    .map(Message::Calendar),
+            ),
             Some(OverlayTarget::Clipboard) => Some(
                 self.clipboard
                     .view(&self.theme, &self.settings)
@@ -112,6 +117,11 @@ impl MoonBeautyShellApp {
                 self.settings_ui
                     .view(&self.settings, &self.theme)
                     .map(Message::Settings),
+            ),
+            Some(OverlayTarget::Unified) => Some(
+                self.unified_editor
+                    .view(&self.settings, &self.theme)
+                    .map(Message::UnifiedEditor),
             ),
             Some(OverlayTarget::Lockscreen) => {
                 Some(self.lockscreen.view(&self.theme).map(Message::Lock))

@@ -61,14 +61,31 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
             let days = next.signed_duration_since(first).num_days() as u32;
             let offset = first.weekday().num_days_from_sunday();
             let weeks = (offset + days).div_ceil(7);
-            40 + 36 + 24 + weeks * 50 + 20
+            40 + 36 + 24 + weeks * 32 + 130
         }
         "cpu" => telemetry.cpu.top_procs.len().min(10) as u32 * 24 + 100,
         "gpu" => telemetry.gpu.top_procs.len().min(10) as u32 * 24 + 100,
         "ram" => telemetry.ram.top_procs.len().min(10) as u32 * 24 + 100,
         "net" => 450,
         "music" => 520,
-        "unified" => 400,
+        "unified" => {
+            let extra: u32 = settings
+                .unified_items
+                .iter()
+                .map(|it| {
+                    let btn_count = if !it.buttons.is_empty() {
+                        it.buttons.len()
+                    } else {
+                        usize::from(it.toggle.is_some())
+                            + usize::from(
+                                it.open_cmd.as_deref().is_some_and(|s| !s.trim().is_empty()),
+                            )
+                    };
+                    if btn_count > 1 { 68 } else { 34 }
+                })
+                .sum();
+            (180 + extra).clamp(180, 760)
+        }
         "custom" => 300,
         "clock" => 320,
         _ => 400,

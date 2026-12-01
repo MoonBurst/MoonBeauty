@@ -212,6 +212,7 @@ pub enum SettingsMessage {
     TestNotification,
     CopyIpc(String),
     SelectBarMonitor(String),
+    OpenUnifiedEditor,
     Dismiss,
 }
 
@@ -775,6 +776,7 @@ impl SettingsOverlay {
             // enum exhaustiveness when SettingsOverlay::update is
             // called directly.
             SettingsMessage::CopyIpc(_) => {}
+            SettingsMessage::OpenUnifiedEditor => {}
             SettingsMessage::Dismiss => {}
         }
 
