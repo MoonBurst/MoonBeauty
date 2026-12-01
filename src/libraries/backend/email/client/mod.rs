@@ -510,6 +510,7 @@ fn load_drafts_from_str(content: &str) -> Vec<NativeEnvelope> {
                 sender_email: to,
                 is_starred: false,
                 is_read: true,
+                dedup_key: String::new(),
             }
         })
         .collect();
@@ -721,15 +722,20 @@ pub async fn fetch_envelopes(folder: &str) -> Result<Vec<NativeEnvelope>, String
     if std::env::var_os("MBS_DEBUG").is_some() {
         eprintln!("[sync] fetch_envelopes called for {}", folder);
     }
-    let cached = load_index(folder);
+    let mut cached = load_index(folder);
     if !cached.is_empty() {
+        if folder == "Unread" {
+            cached.retain(|e| !e.is_read);
+        }
         if std::env::var_os("MBS_DEBUG").is_some() {
             eprintln!("[sync] loaded {} emails from cache", cached.len());
         }
         return Ok(cached);
     }
     let envs = fetch_from_network(folder).await?;
-    save_index(folder, &envs);
+    if folder != "Unread" {
+        save_index(folder, &envs);
+    }
     Ok(envs)
 }
 
@@ -798,17 +804,50 @@ pub async fn test_connection() -> Result<(bool, bool, String), String> {
     Ok((imap_ok, smtp_ok, r))
 }
 
-pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, String> {
-    if std::env::var_os("MBS_DEBUG").is_some() {
-        eprintln!("[sync] fetch_from_network called for {}", folder);
+fn extract_header_field(raw: &str, name_lower: &str) -> Option<String> {
+    let mut collecting = false;
+    let mut val = String::new();
+    for line in raw.lines() {
+        let line = line.trim_end_matches('\r');
+        if line.starts_with(' ') || line.starts_with('\t') {
+            if collecting {
+                val.push(' ');
+                val.push_str(line.trim());
+            }
+            continue;
+        }
+        if collecting {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(name_lower) {
+                val.push_str(v.trim());
+                collecting = true;
+            }
+        }
     }
-    // Validate folder name before reaching IMAP SELECT.
-    if !is_safe_imap_folder(folder) {
-        return Err(format!("unsafe folder name: {:?}", folder));
+    let trimmed = val.trim().to_string();
+    if trimmed.is_empty() { None } else { Some(trimmed) }
+}
+
+fn extract_dedup_key(header: &[u8], subject: &str, sender_email: &str) -> String {
+    let raw = String::from_utf8_lossy(header);
+    if let Some(mid) = extract_header_field(&raw, "message-id") {
+        return format!("mid:{}", mid.to_ascii_lowercase());
     }
-    let cfg = load_config();
-    let pass = resolve_password(&cfg);
-    let mut session = connect_and_login(&cfg.imap_host, cfg.imap_port, &cfg.email, &pass).await?;
+    let date = extract_header_field(&raw, "date").unwrap_or_default();
+    format!(
+        "hdr:{}|{}|{}",
+        date.to_ascii_lowercase(),
+        sender_email.trim().to_ascii_lowercase(),
+        subject.trim()
+    )
+}
+
+async fn fetch_envelopes_on_session(
+    session: &mut async_imap::Session<async_native_tls::TlsStream<TcpStream>>,
+    folder: &str,
+) -> Result<Vec<NativeEnvelope>, String> {
     session
         .select(map_gmail_folder(folder))
         .await
@@ -816,7 +855,7 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
     let fetches: Vec<AsyncFetch> = session
         .uid_fetch(
             "1:*",
-            "(FLAGS BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE)])",
+            "(FLAGS BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID)])",
         )
         .await
         .map_err(|e| e.to_string())?
@@ -857,6 +896,7 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
                 } else {
                     "Unknown".to_string()
                 };
+                let dedup_key = extract_dedup_key(header, &subj, &from_email);
                 envs.push(NativeEnvelope {
                     id: uid_str,
                     subject: subj,
@@ -864,10 +904,76 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
                     sender_email: from_email,
                     is_starred,
                     is_read,
+                    dedup_key,
                 });
             }
         }
     }
+    Ok(envs)
+}
+
+pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, String> {
+    if std::env::var_os("MBS_DEBUG").is_some() {
+        eprintln!("[sync] fetch_from_network called for {}", folder);
+    }
+    // Validate folder name before reaching IMAP SELECT.
+    if !is_safe_imap_folder(folder) {
+        return Err(format!("unsafe folder name: {:?}", folder));
+    }
+    let cfg = load_config();
+    let pass = resolve_password(&cfg);
+    let mut session = connect_and_login(&cfg.imap_host, cfg.imap_port, &cfg.email, &pass).await?;
+    let mut envs = fetch_envelopes_on_session(&mut session, folder).await?;
+
+    if folder == "INBOX" || folder == "Unread" {
+        let shell_cfg = crate::libraries::config::ShellSettings::load();
+        let mut exclude_folders: Vec<String> = if !shell_cfg.email_inbox_exclude_folders.is_empty() {
+            shell_cfg.email_inbox_exclude_folders
+        } else if shell_cfg.email_hide_labeled_from_inbox {
+            let cached_folders = load_folders_cache();
+            if !cached_folders.is_empty() {
+                cached_folders.into_iter().take(12).collect()
+            } else if let Ok(stream) = session.list(Some(""), Some("*")).await {
+                if let Ok(names) = stream.try_collect::<Vec<_>>().await {
+                    let discovered: Vec<String> = names
+                        .into_iter()
+                        .map(|n| n.name().to_string())
+                        .filter(|n| !n.is_empty() && n != "INBOX" && !n.starts_with("[Gmail]") && is_safe_imap_folder(n))
+                        .take(12)
+                        .collect();
+                    save_folders_cache(&discovered);
+                    discovered
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+
+        exclude_folders.retain(|f| {
+            !matches!(f.as_str(), "INBOX" | "Unread" | "Starred" | "Sent" | "Drafts" | "Trash" | "Spam")
+                && is_safe_imap_folder(f)
+        });
+
+        let mut excluded_keys = std::collections::HashSet::<String>::new();
+        for ex_folder in exclude_folders {
+            if let Ok(ex_envs) = fetch_envelopes_on_session(&mut session, &ex_folder).await {
+                save_index(&ex_folder, &ex_envs);
+                for e in ex_envs {
+                    if !e.dedup_key.is_empty() {
+                        excluded_keys.insert(e.dedup_key);
+                    }
+                }
+            }
+        }
+        if !excluded_keys.is_empty() {
+            envs.retain(|e| e.dedup_key.is_empty() || !excluded_keys.contains(&e.dedup_key));
+        }
+    }
+
     let _ = session.logout().await;
     if folder == "Unread" {
         envs.retain(|e| !e.is_read);
@@ -1666,5 +1772,22 @@ mod draft_tests {
                 ("".to_string(), "https://docs.example.org/help".to_string()),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod dedup_key_tests {
+    use super::extract_dedup_key;
+
+    #[test]
+    fn prefers_folded_message_id_and_falls_back_to_date() {
+        let hdr = b"From: Steam <noreply@steampowered.com>\r\nSubject: Receipt\r\nMessage-ID:\r\n <ABC123@steampowered.com>\r\nDate: Tue, 1 Dec 2026 12:00:00 +0000\r\n";
+        assert_eq!(
+            extract_dedup_key(hdr, "Receipt", "noreply@steampowered.com"),
+            "mid:<abc123@steampowered.com>"
+        );
+
+        let no_mid = b"Date: Tue, 1 Dec 2026 12:00:00 +0000\r\n";
+        assert!(extract_dedup_key(no_mid, "Receipt", "noreply@steampowered.com").starts_with("hdr:"));
     }
 }

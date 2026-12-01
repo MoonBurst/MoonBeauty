@@ -453,6 +453,16 @@ pub struct ShellSettings {
         alias = "emailAutoSortThreshold"
     )]
     pub email_auto_sort_threshold: usize,
+    #[serde(
+        default = "default_true",
+        alias = "emailHideLabeledFromInbox"
+    )]
+    pub email_hide_labeled_from_inbox: bool,
+    #[serde(
+        default,
+        alias = "emailInboxExcludeFolders"
+    )]
+    pub email_inbox_exclude_folders: Vec<String>,
 }
 
 fn default_bar_height() -> u32 {
@@ -746,6 +756,8 @@ impl Default for ShellSettings {
             music_dirs: Vec::new(),
             screenshot_save_format: ScreenshotSaveFormat::default(),
             email_auto_sort_threshold: default_email_auto_sort_threshold(),
+            email_hide_labeled_from_inbox: true,
+            email_inbox_exclude_folders: Vec::new(),
             overlay_cut: default_overlay_cut(),
             overlay_angle: default_overlay_angle(),
         }
