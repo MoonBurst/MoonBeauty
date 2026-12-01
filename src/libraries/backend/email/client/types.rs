@@ -10,6 +10,8 @@ pub struct NativeEnvelope {
     pub sender_email: String,
     pub is_starred: bool,
     pub is_read: bool,
+    #[serde(default)]
+    pub dedup_key: String,
 }
 
 #[derive(Debug, Clone)]

@@ -1902,6 +1902,7 @@ mod search_delete_tests {
             sender_email: "s@example.com".into(),
             is_starred: false,
             is_read: true,
+            dedup_key: String::new(),
         }
     }
 

@@ -475,7 +475,11 @@ impl MoonBeautyShellApp {
                 if folder == "Drafts" || folder != self.email.active_folder {
                     return Command::none();
                 }
+                let save_folder = if folder != "Unread" { Some(folder.clone()) } else { None };
                 self.email.update(EmailMessage::NetworkEnvelopesLoaded(folder, envs));
+                if let Some(ref sf) = save_folder {
+                    moonbeauty::libraries::backend::email::client::save_index(sf, &self.email.envelopes);
+                }
                 if self.email.active_mail_id.is_none()
                     && !self.email.is_composing
                     && !self.email.is_logging_in
@@ -554,10 +558,17 @@ impl MoonBeautyShellApp {
                         let next_id = self.email.select_after_removal(vis_pos);
                         let mut cmds = self.email_post_remove_commands(next_id);
 
-                        moonbeauty::libraries::backend::email::client::save_index(
-                            &folder,
-                            &self.email.envelopes,
-                        );
+                        if folder == "Unread" {
+                            let mut inbox_envs =
+                                moonbeauty::libraries::backend::email::client::load_index("INBOX");
+                            inbox_envs.retain(|e| e.id != id);
+                            moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
+                        } else {
+                            moonbeauty::libraries::backend::email::client::save_index(
+                                &folder,
+                                &self.email.envelopes,
+                            );
+                        }
                         if source != folder {
                             let mut src_envs =
                                 moonbeauty::libraries::backend::email::client::load_index(&source);
@@ -661,10 +672,17 @@ impl MoonBeautyShellApp {
                     self.email.envelopes.remove(self.email.selected_index);
                     let next_id = self.email.select_after_removal(vis_pos);
                     let mut cmds = self.email_post_remove_commands(next_id);
-                    moonbeauty::libraries::backend::email::client::save_index(
-                        &folder,
-                        &self.email.envelopes,
-                    );
+                    if folder == "Unread" {
+                        let mut inbox_envs =
+                            moonbeauty::libraries::backend::email::client::load_index("INBOX");
+                        inbox_envs.retain(|e| e.id != id);
+                        moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
+                    } else {
+                        moonbeauty::libraries::backend::email::client::save_index(
+                            &folder,
+                            &self.email.envelopes,
+                        );
+                    }
                     if source != folder {
                         let mut src_envs =
                             moonbeauty::libraries::backend::email::client::load_index(&source);
