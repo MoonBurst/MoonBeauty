@@ -133,7 +133,6 @@ pub fn main() -> Result<(), iced_layershell::Error> {
                 "(^|/)(moonbeauty|moon-beauty-shell) --notif-surface$",
             ])
             .status();
-        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 
     // Fast path: bar already set MBS_OUTPUT — child inherits it.
