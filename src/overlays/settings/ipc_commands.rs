@@ -132,7 +132,7 @@ impl SettingsOverlay {
             ),
         ];
 
-        let mut col = column![].spacing(20).width(Length::Fill);
+        let mut col = column![].spacing(20.0 * theme.scale).width(Length::Fill);
 
         col = col.push(
             container(
@@ -140,7 +140,7 @@ impl SettingsOverlay {
                     .size(fs_desc)
                     .color(theme.text),
             )
-            .padding([10, 14])
+            .padding([10.0 * theme.scale, 14.0 * theme.scale])
             .width(Length::Fill)
             .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0)),
         );
@@ -148,7 +148,7 @@ impl SettingsOverlay {
         for (title, entries) in sections {
             col = col.push(text(*title).size(fs_head).bold().color(theme.success));
 
-            let mut section_col = column![].spacing(6).width(Length::Fill);
+            let mut section_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
             for (desc, cmd) in entries.iter() {
                 let cmd_clone = (*cmd).to_string();
 
@@ -161,28 +161,28 @@ impl SettingsOverlay {
                     .wrapping(iced::widget::text::Wrapping::None);
 
                 let copy_btn = button(
-                    container(text("📋").size(14))
+                    container(text("📋").size(14.0 * theme.scale))
                         .width(Length::Fill)
                         .height(Length::Fill)
                         .center_x(Length::Fill)
                         .center_y(Length::Fill),
                 )
                 .on_press(SettingsMessage::CopyIpc(cmd_clone))
-                .padding(0)
-                .width(Length::Fixed(40.0))
-                .height(Length::Fixed(32.0))
+                .padding(0.0 * theme.scale)
+                .width(Length::Fixed(40.0 * theme.scale))
+                .height(Length::Fixed(32.0 * theme.scale))
                 .style(hover_btn_text(Some(theme.background), Some(theme.surface_alt), theme.text, 1.0, 4.0, theme.text, theme.text));
 
                 let row = container(
                     row![
-                        column![desc_el, cmd_el].spacing(2).width(Length::Fill),
+                        column![desc_el, cmd_el].spacing(2.0 * theme.scale).width(Length::Fill),
                         copy_btn,
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center)
                     .width(Length::Fill),
                 )
-                .padding([6, 10])
+                .padding([6.0 * theme.scale, 10.0 * theme.scale])
                 .width(Length::Fill)
                 .style(border_box(theme.border, 1.0, 4.0));
 

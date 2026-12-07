@@ -208,7 +208,7 @@ impl CalculatorOverlay {
         .id(CALC_INPUT_ID)
         .on_input(CalcMessage::InputChanged)
         .on_submit(CalcMessage::CopyResult(self.result_text.clone()))
-        .padding(14)
+        .padding(14.0 * theme.scale)
         .size((theme.font_size_overlay) as f32);
 
         let input_row = container(input).width(Length::Fill).padding(Padding {
@@ -237,7 +237,7 @@ impl CalculatorOverlay {
 
         let footer_row = container(
             text("Press [Enter] to copy result  •  [ESC] to dismiss")
-                .size(11)
+                .size(11.0 * theme.scale)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
         )
@@ -260,11 +260,11 @@ impl CalculatorOverlay {
             column![
                 header_row,
                 input_row,
-                container(result_display).padding(20).center_x(Length::Fill),
+                container(result_display).padding(20.0 * theme.scale).center_x(Length::Fill),
                 footer_row,
             ]
-            .spacing(16)
-            .padding(20),
+            .spacing(16.0 * theme.scale)
+            .padding(20.0 * theme.scale),
         )
     }
 }

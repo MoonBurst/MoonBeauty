@@ -13,7 +13,7 @@ impl SettingsOverlay {
             .size((scale_sz(0.95)) as f32)
             .bold()
             .color(theme.success),]
-        .spacing(12)
+        .spacing(12.0 * theme.scale)
         .width(Length::Fill);
 
         gpu_col = gpu_col.push(
@@ -31,7 +31,7 @@ impl SettingsOverlay {
                 labeled_slider("CPU Temp Danger (°C)", format!("{}°C", settings.cpu_temp_danger), theme, 0.72,
                     slider(50..=105, settings.cpu_temp_danger, SettingsMessage::CpuTempDanger).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(16),
+            ].spacing(16.0 * theme.scale),
         );
 
         gpu_col = gpu_col.push(
@@ -42,7 +42,7 @@ impl SettingsOverlay {
                 labeled_slider("CPU Usage Danger (%)", format!("{}%", settings.cpu_usage_danger), theme, 0.72,
                     slider(20..=100, settings.cpu_usage_danger, SettingsMessage::CpuUsageDanger).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(16),
+            ].spacing(16.0 * theme.scale),
         );
 
         gpu_col = gpu_col.push(
@@ -53,7 +53,7 @@ impl SettingsOverlay {
                 labeled_slider("RAM Remaining Danger (GiB)", format!("{} GiB", settings.ram_danger_gib), theme, 0.72,
                     slider(1..=32, settings.ram_danger_gib, SettingsMessage::RamDangerGib).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(16),
+            ].spacing(16.0 * theme.scale),
         );
 
         gpu_col = gpu_col.push(
@@ -64,7 +64,7 @@ impl SettingsOverlay {
         );
 
         let mut selector_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center);
 
         if self.detected_gpus.is_empty() {
@@ -114,7 +114,7 @@ impl SettingsOverlay {
                     labeled_slider("Temp Danger (°C)", format!("{}°C", th.temp_danger), theme, 0.72,
                         slider(50..=105, th.temp_danger, td_fn).width(Length::Fill),
                     ).width(Length::FillPortion(1)),
-                ].spacing(16),
+                ].spacing(16.0 * theme.scale),
             );
 
             gpu_col = gpu_col.push(
@@ -125,7 +125,7 @@ impl SettingsOverlay {
                     labeled_slider("Free VRAM Danger (GiB)", format!("{} GiB", th.vram_danger), theme, 0.72,
                         slider(0..=8, th.vram_danger, vd_fn).width(Length::Fill),
                     ).width(Length::FillPortion(1)),
-                ].spacing(16),
+                ].spacing(16.0 * theme.scale),
             );
         }
 

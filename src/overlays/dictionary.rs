@@ -192,7 +192,7 @@ impl DictionaryOverlay {
         });
 
         // Slanted definition rows
-        let mut list_col = column![].spacing(6).width(Length::Fill);
+        let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
         for item in &self.active_definitions {
             let def_clone = item.definition.clone();
 
@@ -204,12 +204,12 @@ impl DictionaryOverlay {
                 .background(theme.background)
                 .border(theme.border, theme.control_border_width)
                 .slant_width(8.0)
-                .size(Length::Fill, Length::Fixed(60.0));
+                .size(Length::Fill, Length::Fixed(60.0 * theme.scale));
 
             let item_content = container(
                 row![
                     text(format!("[{}]", item.part_of_speech))
-                        .size(12)
+                        .size(12.0 * theme.scale)
                         .color(theme.warning)
                         .bold(),
                     text(&item.definition)
@@ -217,7 +217,7 @@ impl DictionaryOverlay {
                         .color(theme.text)
                         .width(Length::Fill),
                 ]
-                .spacing(10)
+                .spacing(10.0 * theme.scale)
                 .align_y(Alignment::Center)
                 .padding(Padding {
                     top: 0.0,
@@ -232,9 +232,9 @@ impl DictionaryOverlay {
 
             let item_btn = button(Stack::new().push(item_bg.view()).push(item_content))
                 .on_press(DictMessage::CopyDefinition(def_clone))
-                .padding(0)
+                .padding(0.0 * theme.scale)
                 .width(Length::Fill)
-                .height(Length::Fixed(60.0))
+                .height(Length::Fixed(60.0 * theme.scale))
                 .style(flat_btn);
 
             list_col = list_col.push(item_btn);
@@ -256,7 +256,7 @@ impl DictionaryOverlay {
 
         let footer = container(
             text("Enter to search  •  Click definition to copy  •  ESC dismiss")
-                .size(11)
+                .size(11.0 * theme.scale)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
         )
@@ -271,7 +271,7 @@ impl DictionaryOverlay {
             theme.border,
             theme.border_width,
             column![input_row, list_container, footer]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

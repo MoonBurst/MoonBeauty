@@ -366,11 +366,11 @@ impl UnicodeOverlay {
                         .align_x(Alignment::Center),
                 ]
                 .align_x(Alignment::Center)
-                .spacing(2);
+                .spacing(2.0 * theme.scale);
 
                 let item_btn = button(
                     container(item_content)
-                        .padding([10, 4])
+                        .padding([10.0 * theme.scale, 4.0 * theme.scale])
                         .width(Length::Fill)
                         .height(Length::Fill)
                         .center_x(Length::Fill)
@@ -378,9 +378,9 @@ impl UnicodeOverlay {
                         .style(opt_box(bg, border_col, border_w, 4.0)),
                 )
                 .on_press(UnicodeMessage::CopySymbol(sym))
-                .padding(0)
+                .padding(0.0 * theme.scale)
                 .width(Length::Fixed(item_w))
-                .height(Length::Fixed(66.0))
+                .height(Length::Fixed(66.0 * theme.scale))
                 .style(flat_btn);
 
                 grid_row = grid_row.push(item_btn);
@@ -390,7 +390,7 @@ impl UnicodeOverlay {
                 grid_row = grid_row.push(
                     container(text(""))
                         .width(Length::Fixed(item_w))
-                        .height(Length::Fixed(66.0)),
+                        .height(Length::Fixed(66.0 * theme.scale)),
                 );
             }
             grid_col = grid_col.push(grid_row);
@@ -449,7 +449,7 @@ impl UnicodeOverlay {
             theme.border,
             theme.border_width,
             column![header_row, input_row, list_container, footer_row]
-                .spacing(14)
+                .spacing(14.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

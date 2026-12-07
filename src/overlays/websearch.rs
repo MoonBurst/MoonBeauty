@@ -99,7 +99,7 @@ impl WebSearchOverlay {
         let input = text_input("Type search query [!g, !d, !w, !nix, !gh]...", &self.query)
             .on_input(WebSearchMessage::InputChanged)
             .on_submit(WebSearchMessage::ExecuteSearch)
-            .padding(14)
+            .padding(14.0 * theme.scale)
             .size((theme.font_size_overlay) as f32);
 
         let card_bg = ShapeBox::new()
@@ -128,16 +128,16 @@ impl WebSearchOverlay {
                         .align_x(Alignment::Center),
                 )
                 .on_press(WebSearchMessage::ExecuteSearch)
-                .padding(12)
+                .padding(12.0 * theme.scale)
                 .width(Length::Fill)
                 .style(flat_btn),
                 text("Press [Enter] to open browser  •  ESC to dismiss")
-                    .size(11)
+                    .size(11.0 * theme.scale)
                     .color(theme.muted)
                     .align_x(Alignment::Center),
             ]
-            .spacing(16)
-            .padding(24),
+            .spacing(16.0 * theme.scale)
+            .padding(24.0 * theme.scale),
         )
         .width(Length::Fixed(win_w))
         .height(Length::Fixed(win_h));

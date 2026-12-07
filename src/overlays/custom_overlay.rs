@@ -233,18 +233,18 @@ impl CustomModuleOverlay {
                 iced::widget::space::horizontal(),
                 button(text("⚙ Edit").size(fs_sm).bold().color(text_col))
                     .on_press(CustomOverlayMessage::OpenEditor)
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(solid_btn(surf_col, border_col, 1.0, 4.0)),
                 button(text("↻").size(fs).bold().color(suc_col))
                     .on_press(CustomOverlayMessage::Refresh)
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(solid_btn(surf_col, suc_col, 1.0, 4.0)),
                 button(text("✕").size(fs).bold().color(danger_col))
                     .on_press(CustomOverlayMessage::Dismiss)
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(flat_btn),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -255,7 +255,7 @@ impl CustomModuleOverlay {
             left: header_inset,
         });
 
-        let mut body_col = column![].spacing(12).width(Length::Fill).height(Length::Fill);
+        let mut body_col = column![].spacing(12.0 * theme.scale).width(Length::Fill).height(Length::Fill);
 
         if let Some(ref def) = self.def {
             if let Some(prompt) = def.input_prompt.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -269,7 +269,7 @@ impl CustomModuleOverlay {
                         .id(CUSTOM_OVERLAY_INPUT_ID)
                         .on_input(CustomOverlayMessage::InputChanged)
                         .on_submit(on_sub)
-                        .padding(12)
+                        .padding(12.0 * theme.scale)
                         .size(fs),
                 );
             }
@@ -279,7 +279,7 @@ impl CustomModuleOverlay {
             } else {
                 let filtered = self.filtered_items();
                 if self.has_list() {
-                    let mut list_col = column![].spacing(6).width(Length::Fill);
+                    let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
                     if filtered.is_empty() {
                         list_col =
                             list_col.push(text("(no matching items)").size(fs_sm).color(muted_col));
@@ -297,7 +297,7 @@ impl CustomModuleOverlay {
                                         .color(text_col),
                                 )
                                 .on_press(CustomOverlayMessage::SelectListItem(idx))
-                                .padding([8, 12])
+                                .padding([8.0 * theme.scale, 12.0 * theme.scale])
                                 .width(Length::Fill)
                                 .style(solid_btn(r_bg, r_bc, r_bw, 4.0)),
                             );
@@ -321,16 +321,16 @@ impl CustomModuleOverlay {
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                         )
                         .height(if self.has_list() {
-                            Length::Fixed(160.0)
+                            Length::Fixed(160.0 * theme.scale)
                         } else {
                             Length::Fill
                         })
                         .width(Length::Fill),
                     )
-                    .padding(12)
+                    .padding(12.0 * theme.scale)
                     .width(Length::Fill)
                     .height(if self.has_list() {
-                        Length::Fixed(184.0)
+                        Length::Fixed(184.0 * theme.scale)
                     } else {
                         Length::Fill
                     })
@@ -340,7 +340,7 @@ impl CustomModuleOverlay {
             }
 
             if !def.buttons.is_empty() {
-                let mut btns_row = row![].spacing(8).align_y(Alignment::Center);
+                let mut btns_row = row![].spacing(8.0 * theme.scale).align_y(Alignment::Center);
                 for (i, b) in def.buttons.iter().enumerate() {
                     let lbl = if self.active_btn == Some(i) {
                         "Working...".to_string()
@@ -350,7 +350,7 @@ impl CustomModuleOverlay {
                     btns_row = btns_row.push(
                         button(text(lbl).size(fs_sm).bold().color(text_col))
                             .on_press(CustomOverlayMessage::PressButton(i))
-                            .padding([6, 14])
+                            .padding([6.0 * theme.scale, 14.0 * theme.scale])
                             .style(solid_btn(surf_col, text_col, 1.0, 4.0)),
                     );
                 }
@@ -403,7 +403,7 @@ impl CustomModuleOverlay {
             border_col,
             theme.border_width,
             column![header_row, body_container, footer_row]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .padding(Padding {
                     top: 20.0,
                     right: 0.0,

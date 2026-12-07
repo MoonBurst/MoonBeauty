@@ -67,7 +67,7 @@ impl SettingsOverlay {
                 .size((scale_sz(0.72)) as f32)
                 .color(theme.text),
         ]
-        .spacing(10);
+        .spacing(10.0 * theme.scale);
 
         let preset_colors = [
             "#0f0f0f", "#003399", "#f7f700", "#ff5555", "#04f100", "#675ddb", "#fabd2f", "#38fedc",
@@ -79,18 +79,18 @@ impl SettingsOverlay {
             let swatch_col = hex_to_color(current_hex);
 
             let swatch_box = container(text(""))
-                .width(Length::Fixed(24.0))
-                .height(Length::Fixed(24.0))
+                .width(Length::Fixed(24.0 * theme.scale))
+                .height(Length::Fixed(24.0 * theme.scale))
                 .style(bordered_box(swatch_col, Color::WHITE, 1.5, 4.0));
 
             let input = text_input("#ffffff", current_hex)
                 .on_input(move |h| SettingsMessage::ColorChanged(slot_clone.clone(), h))
-                .padding(5)
+                .padding(5.0 * theme.scale)
                 .size((scale_sz(0.72)) as f32)
-                .width(Length::Fixed(110.0));
+                .width(Length::Fixed(110.0 * theme.scale));
 
             let mut swatches_row = row![swatch_box, input]
-                .spacing(8)
+                .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center);
 
             for p_hex in preset_colors {
@@ -99,12 +99,12 @@ impl SettingsOverlay {
                 let s_clone = slot.to_string();
                 let p_btn = button(
                     container(text(""))
-                        .width(Length::Fixed(14.0))
-                        .height(Length::Fixed(14.0))
+                        .width(Length::Fixed(14.0 * theme.scale))
+                        .height(Length::Fixed(14.0 * theme.scale))
                         .style(opt_box(Some(p_val), Color::TRANSPARENT, 0.0, 3.0)),
                 )
                 .on_press(SettingsMessage::ColorChanged(s_clone, p_str))
-                .padding(2)
+                .padding(2.0 * theme.scale)
                 .style(flat_btn);
                 swatches_row = swatches_row.push(p_btn);
             }
@@ -117,7 +117,7 @@ impl SettingsOverlay {
                         .bold()
                         .color(theme.text),
                 ]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .align_y(Alignment::Center)
                 .wrap(),
             );

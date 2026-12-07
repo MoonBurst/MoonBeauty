@@ -384,7 +384,7 @@ impl RemindersOverlay {
             .id(REMINDER_TASK_ID)
             .on_input(ReminderMessage::TaskInputChanged)
             .on_submit(ReminderMessage::Refocus) // Jumps to When field on Enter
-            .padding(14)
+            .padding(14.0 * theme.scale)
             .size(fs);
 
         let when_input = text_input(
@@ -394,16 +394,16 @@ impl RemindersOverlay {
         .id(REMINDER_WHEN_ID)
         .on_input(ReminderMessage::WhenInputChanged)
         .on_submit(ReminderMessage::AddReminder)
-        .padding(14)
+        .padding(14.0 * theme.scale)
         .size(fs);
 
         let sched_btn = button(
-            container(text("+ Schedule").size(fs_sm).bold().color(theme.success)).padding([14, 20]),
+            container(text("+ Schedule").size(fs_sm).bold().color(theme.success)).padding([14.0 * theme.scale, 20.0 * theme.scale]),
         )
         .on_press(ReminderMessage::AddReminder)
         .style(solid_btn(theme.surface_alt, theme.success, 1.5, 6.0));
 
-        let mut list_col = column![].spacing(8);
+        let mut list_col = column![].spacing(8.0 * theme.scale);
         for (idx, item) in self.entries.iter().enumerate() {
             let is_sel = self.selected_idx == Some(idx);
             let id = item.id;
@@ -446,11 +446,11 @@ impl RemindersOverlay {
                         })
                 )
                 .on_press(ReminderMessage::ToggleSound(id))
-                .padding(4)
+                .padding(4.0 * theme.scale)
                 .style(flat_btn),
                 button(text("✕").size(fs_sm).color(theme.danger))
                     .on_press(ReminderMessage::DeleteReminder(id))
-                    .padding(4)
+                    .padding(4.0 * theme.scale)
                     .style(flat_btn),
             ]
             .align_y(Alignment::Center);
@@ -469,7 +469,7 @@ impl RemindersOverlay {
 
             list_col = list_col.push(
                 container(row_item)
-                    .padding([8, 12])
+                    .padding([8.0 * theme.scale, 12.0 * theme.scale])
                     .width(Length::Fill)
                     .style(bordered_box(row_bg, row_border, row_border_w, 4.0)),
             );

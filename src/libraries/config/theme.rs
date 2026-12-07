@@ -162,6 +162,8 @@ pub struct ShellTheme {
     pub gpu0_vram_danger: u32,
     pub overlay_cut: f32,
     pub overlay_angle: f32,
+    /// Ratio overlay controls and type are drawn at (1.0 for the bar).
+    pub scale: f32,
 }
 
 impl ShellTheme {
@@ -175,6 +177,7 @@ impl ShellTheme {
             return self.clone();
         }
         let mut scaled = self.clone();
+        scaled.scale = f;
         scaled.font_size_normal = ((scaled.font_size_normal as f32) * f).round().max(6.0) as u16;
         scaled.font_size_overlay = ((scaled.font_size_overlay as f32) * f).round().max(6.0) as u16;
         scaled
@@ -227,6 +230,7 @@ impl ShellTheme {
             gpu0_vram_danger: settings.gpu0.vram_danger,
             overlay_cut: settings.overlay_cut as f32,
             overlay_angle: settings.overlay_angle as f32,
+            scale: 1.0,
         }
     }
 }

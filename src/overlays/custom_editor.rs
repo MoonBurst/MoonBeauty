@@ -453,14 +453,14 @@ impl CustomEditorOverlay {
                 iced::widget::space::horizontal(),
                 button(text("+ New Module").size(fs_sm).bold().color(suc_col))
                     .on_press(CustomEditorMessage::NewItem)
-                    .padding([6, 12])
+                    .padding([6.0 * theme.scale, 12.0 * theme.scale])
                     .style(solid_btn(surf_col, suc_col, 1.0, 4.0)),
                 button(text("✕").size(fs).bold().color(danger_col))
                     .on_press(CustomEditorMessage::Dismiss)
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(flat_btn),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -471,7 +471,7 @@ impl CustomEditorOverlay {
             left: header_inset,
         });
 
-        let mut list_col = column![].spacing(8).width(Length::Fill);
+        let mut list_col = column![].spacing(8.0 * theme.scale).width(Length::Fill);
         if settings.custom_modules.is_empty() {
             list_col = list_col.push(
                 container(
@@ -480,7 +480,7 @@ impl CustomEditorOverlay {
                         .color(muted_col)
                         .align_x(Alignment::Center),
                 )
-                .padding(20)
+                .padding(20.0 * theme.scale)
                 .width(Length::Fill)
                 .center_x(Length::Fill),
             );
@@ -501,7 +501,7 @@ impl CustomEditorOverlay {
                         .font(iced::Font::MONOSPACE)
                         .color(muted_col),
                 ]
-                .spacing(2)
+                .spacing(2.0 * theme.scale)
                 .width(Length::Fill);
 
                 let select_btn = button(
@@ -509,23 +509,23 @@ impl CustomEditorOverlay {
                         info_col,
                         button(text("▲").size(fs_xs).color(text_col))
                             .on_press(CustomEditorMessage::MoveUp(idx))
-                            .padding([2, 6])
+                            .padding([2.0 * theme.scale, 6.0 * theme.scale])
                             .style(flat_btn),
                         button(text("▼").size(fs_xs).color(text_col))
                             .on_press(CustomEditorMessage::MoveDown(idx))
-                            .padding([2, 6])
+                            .padding([2.0 * theme.scale, 6.0 * theme.scale])
                             .style(flat_btn),
                         button(text("✕").size(fs_sm).bold().color(danger_col))
                             .on_press(CustomEditorMessage::DeleteItem(idx))
-                            .padding([2, 6])
+                            .padding([2.0 * theme.scale, 6.0 * theme.scale])
                             .style(flat_btn),
                     ]
-                    .spacing(4)
+                    .spacing(4.0 * theme.scale)
                     .align_y(Alignment::Center)
                     .width(Length::Fill),
                 )
                 .on_press(CustomEditorMessage::SelectItem(idx))
-                .padding([8, 12])
+                .padding([8.0 * theme.scale, 12.0 * theme.scale])
                 .width(Length::Fill)
                 .style(solid_btn(item_bg, item_bc, item_bw, 6.0));
                 list_col = list_col.push(select_btn);
@@ -540,7 +540,7 @@ impl CustomEditorOverlay {
                     .color(suc_col),
                 scrollable(list_col).height(Length::Fill).width(Length::Fill),
             ]
-            .spacing(8),
+            .spacing(8.0 * theme.scale),
         )
         .width(Length::FillPortion(4))
         .height(Length::Fill);
@@ -563,7 +563,7 @@ impl CustomEditorOverlay {
         let chip_btn = |lbl: &'static str, msg: CustomEditorMessage, col: iced::Color| {
             button(text(lbl).size(fs_xs).bold().color(col))
                 .on_press(msg)
-                .padding([4, 10])
+                .padding([4.0 * theme.scale, 10.0 * theme.scale])
                 .style(solid_btn(bg_col, col, 1.0, 4.0))
         };
 
@@ -582,14 +582,14 @@ impl CustomEditorOverlay {
                 chip_btn(json_lbl, CustomEditorMessage::ToggleJsonOutput, text_col),
                 chip_btn(open_mode_lbl, CustomEditorMessage::CycleOpenMode, suc_col),
             ]
-            .spacing(6)
+            .spacing(6.0 * theme.scale)
             .align_y(Alignment::Center),
             text("Name:").size(fs_xs).color(muted_col),
             text_input("e.g. VPN Status, Audio Bars, Updates", &self.draft_name)
                 .id(CUSTOM_EDITOR_NAME_ID)
                 .on_input(CustomEditorMessage::NameChanged)
                 .on_submit(CustomEditorMessage::SaveItem)
-                .padding(8)
+                .padding(8.0 * theme.scale)
                 .size(fs_sm),
             text("Bar Command (stdout lines for Stream; stdout/JSON for Poll):")
                 .size(fs_xs)
@@ -598,111 +598,111 @@ impl CustomEditorOverlay {
                 .on_input(CustomEditorMessage::ExecChanged)
                 .on_submit(CustomEditorMessage::SaveItem)
                 .font(iced::Font::MONOSPACE)
-                .padding(8)
+                .padding(8.0 * theme.scale)
                 .size(fs_sm),
             row![
                 text("Poll (ms):").size(fs_xs).color(muted_col),
                 text_input("2000", &self.draft_poll_ms)
                     .on_input(CustomEditorMessage::PollMsChanged)
-                    .padding(6)
+                    .padding(6.0 * theme.scale)
                     .size(fs_xs)
-                    .width(Length::Fixed(90.0)),
+                    .width(Length::Fixed(90.0 * theme.scale)),
                 text("Fixed Width (px):").size(fs_xs).color(muted_col),
                 text_input("auto", &self.draft_fixed_width)
                     .on_input(CustomEditorMessage::FixedWidthChanged)
-                    .padding(6)
+                    .padding(6.0 * theme.scale)
                     .size(fs_xs)
-                    .width(Length::Fixed(80.0)),
+                    .width(Length::Fixed(80.0 * theme.scale)),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
             row![
-                text("Left Click Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                text("Left Click Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                 text_input("optional command (when Click: Run Cmd)", &self.draft_left_click_cmd)
                     .on_input(CustomEditorMessage::LeftClickCmdChanged)
                     .font(iced::Font::MONOSPACE)
-                    .padding(6)
+                    .padding(6.0 * theme.scale)
                     .size(fs_xs)
                     .width(Length::Fill),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
             row![
-                text("Right Click Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                text("Right Click Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                 text_input("optional right-click shell command", &self.draft_right_click_cmd)
                     .on_input(CustomEditorMessage::RightClickCmdChanged)
                     .font(iced::Font::MONOSPACE)
-                    .padding(6)
+                    .padding(6.0 * theme.scale)
                     .size(fs_xs)
                     .width(Length::Fill),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
             row![
-                text("Body Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                text("Body Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                 text_input("optional tooltip/overlay body command", &self.draft_body_cmd)
                     .on_input(CustomEditorMessage::BodyCmdChanged)
                     .font(iced::Font::MONOSPACE)
-                    .padding(6)
+                    .padding(6.0 * theme.scale)
                     .size(fs_xs)
                     .width(Length::Fill),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
         ]
-        .spacing(8);
+        .spacing(8.0 * theme.scale);
 
         if self.draft_open_mode == CustomOpenMode::Overlay {
             form_col = form_col
                 .push(
                     row![
-                        text("Input Prompt:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                        text("Input Prompt:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                         text_input("optional search/input placeholder", &self.draft_input_prompt)
                             .on_input(CustomEditorMessage::InputPromptChanged)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs)
                             .width(Length::Fill),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                 )
                 .push(
                     row![
-                        text("Input Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                        text("Input Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                         text_input("optional cmd using $1 / $MBS_INPUT (blank = filter list)", &self.draft_input_cmd)
                             .on_input(CustomEditorMessage::InputCmdChanged)
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs)
                             .width(Length::Fill),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                 )
                 .push(
                     row![
-                        text("List Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                        text("List Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                         text_input("optional cmd outputting one row per line", &self.draft_list_cmd)
                             .on_input(CustomEditorMessage::ListCmdChanged)
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs)
                             .width(Length::Fill),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                 )
                 .push(
                     row![
-                        text("On Select Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0)),
+                        text("On Select Cmd:").size(fs_xs).color(muted_col).width(Length::Fixed(110.0 * theme.scale)),
                         text_input("cmd run with selected line as $1 / $MBS_INPUT", &self.draft_list_action_cmd)
                             .on_input(CustomEditorMessage::ListActionCmdChanged)
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs)
                             .width(Length::Fill),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                 );
         }
@@ -726,29 +726,29 @@ impl CustomEditorOverlay {
                         row![
                             text_input("Button label (e.g. Toggle or On|Off)", &db.label)
                                 .on_input(move |s| CustomEditorMessage::ButtonLabelChanged(i, s))
-                                .padding(6)
+                                .padding(6.0 * theme.scale)
                                 .size(fs_xs)
                                 .width(Length::Fill),
                             button(text("✕").size(fs_xs).bold().color(danger_col))
                                 .on_press(CustomEditorMessage::RemoveButton(i))
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(flat_btn),
                         ]
-                        .spacing(8),
+                        .spacing(8.0 * theme.scale),
                         text_input("Cmd / If OK", &db.command)
                             .on_input(move |s| CustomEditorMessage::ButtonCmdChanged(i, s))
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs),
                         text_input("Else / If Fail (optional)", &db.else_command)
                             .on_input(move |s| CustomEditorMessage::ButtonElseChanged(i, s))
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs),
                     ]
-                    .spacing(6),
+                    .spacing(6.0 * theme.scale),
                 )
-                .padding(8)
+                .padding(8.0 * theme.scale)
                 .width(Length::Fill)
                 .style(bordered_box(bg_col, border_col, 1.0, 6.0)),
             );
@@ -785,26 +785,26 @@ impl CustomEditorOverlay {
             row![
                 button(text("▶ Test").size(fs_sm).bold().color(text_col))
                     .on_press(CustomEditorMessage::TestCurrent)
-                    .padding([6, 12])
+                    .padding([6.0 * theme.scale, 12.0 * theme.scale])
                     .style(solid_btn(bg_col, border_col, 1.0, 4.0)),
                 iced::widget::space::horizontal(),
                 button(text(save_label).size(fs_sm).bold().color(bg_col))
                     .on_press(CustomEditorMessage::SaveItem)
-                    .padding([6, 16])
+                    .padding([6.0 * theme.scale, 16.0 * theme.scale])
                     .style(solid_btn(suc_col, suc_col, 1.0, 4.0)),
             ]
             .align_y(Alignment::Center),
         );
 
         let right_pane = container(scrollable(form_col).height(Length::Fill).width(Length::Fill))
-            .padding(16)
+            .padding(16.0 * theme.scale)
             .width(Length::FillPortion(6))
             .height(Length::Fill)
             .style(bordered_box(surf_col, border_col, 1.5, 6.0));
 
         let body_row = container(
             row![left_pane, right_pane]
-                .spacing(16)
+                .spacing(16.0 * theme.scale)
                 .height(Length::Fill)
                 .width(Length::Fill),
         )
@@ -840,7 +840,7 @@ impl CustomEditorOverlay {
             border_col,
             theme.border_width,
             column![header_row, body_row, footer_row]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .padding(Padding {
                     top: 20.0,
                     right: 0.0,

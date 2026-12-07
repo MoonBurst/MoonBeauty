@@ -141,7 +141,7 @@ impl PassOverlay {
         });
 
         // Slanted list of pass entries
-        let mut list_col = column![].spacing(6).width(Length::Fill);
+        let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
         for key in self.filtered_keys.iter().take(50) {
             let k_clone = key.clone();
 
@@ -153,16 +153,16 @@ impl PassOverlay {
                 .background(theme.background)
                 .border(theme.border, theme.control_border_width)
                 .slant_width(8.0)
-                .size(Length::Fill, Length::Fixed(48.0));
+                .size(Length::Fill, Length::Fixed(48.0 * theme.scale));
 
             let item_content = container(
                 row![
-                    text(">").size(16).color(theme.success),
+                    text(">").size(16.0 * theme.scale).color(theme.success),
                     text(key)
                         .size((theme.font_size_overlay) as f32)
                         .color(theme.text),
                 ]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .align_y(Alignment::Center)
                 .padding(Padding {
                     top: 0.0,
@@ -177,9 +177,9 @@ impl PassOverlay {
 
             let item = button(Stack::new().push(item_bg.view()).push(item_content))
                 .on_press(PassMessage::CopyKey(k_clone))
-                .padding(0)
+                .padding(0.0 * theme.scale)
                 .width(Length::Fill)
-                .height(Length::Fixed(48.0))
+                .height(Length::Fixed(48.0 * theme.scale))
                 .style(flat_btn);
 
             list_col = list_col.push(item);
@@ -201,7 +201,7 @@ impl PassOverlay {
 
         let footer = container(
             text("Enter to copy  •  ESC to dismiss")
-                .size(11)
+                .size(11.0 * theme.scale)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
         )
@@ -216,7 +216,7 @@ impl PassOverlay {
             theme.border,
             theme.border_width,
             column![input_row, list_container, footer]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

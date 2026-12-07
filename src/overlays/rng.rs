@@ -286,7 +286,7 @@ impl RngOverlay {
                                 } else {
                                     RngMessage::SetKeepN((val - 1).max(1) as u32)
                                 })
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(flat_btn),
                             container(text(val.to_string()).size(fs).bold().color(theme.text))
                                 .width(Length::Fill)
@@ -303,16 +303,16 @@ impl RngOverlay {
                                         (val + 1).min(self.dice_count as i32) as u32
                                     )
                                 })
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(flat_btn),
                         ]
                         .align_y(Alignment::Center)
                     )
-                    .height(Length::Fixed(36.0))
+                    .height(Length::Fixed(36.0 * theme.scale))
                     .width(Length::Fill)
                     .style(bordered_box(bg, border, 1.5, 4.0))
                 ]
-                .spacing(4)
+                .spacing(4.0 * theme.scale)
                 .width(Length::Fill)
                 .into()
             };
@@ -327,7 +327,7 @@ impl RngOverlay {
             stepper("Strength", self.strength, self.active_field == 1, 1),
             stepper("Flat Mod", self.flat_mod, self.active_field == 2, 2),
         ]
-        .spacing(10);
+        .spacing(10.0 * theme.scale);
 
         if self.keep_mode != KeepMode::All {
             steppers = steppers.push(stepper(
@@ -348,7 +348,7 @@ impl RngOverlay {
             let border = if is_sel { theme.text } else { theme.border };
             button(text(label).size(fs_sm).bold().color(theme.text))
                 .on_press(RngMessage::SetKeepMode(m))
-                .padding([8, 12])
+                .padding([8.0 * theme.scale, 12.0 * theme.scale])
                 .width(Length::FillPortion(1))
                 .style(solid_btn(bg, border, 1.0, 4.0))
                 .into()
@@ -359,7 +359,7 @@ impl RngOverlay {
             mode_btn(KeepMode::Highest, "Advantage"),
             mode_btn(KeepMode::Lowest, "Disadvantage"),
         ]
-        .spacing(8)
+        .spacing(8.0 * theme.scale)
         .width(Length::Fill);
 
         let dice_types = [
@@ -372,9 +372,9 @@ impl RngOverlay {
             ("d20", 20),
             ("d100", 100),
         ];
-        let mut dice_grid = column![].spacing(8);
+        let mut dice_grid = column![].spacing(8.0 * theme.scale);
         for chunk in dice_types.chunks(4) {
-            let mut r = row![].spacing(8).width(Length::Fill);
+            let mut r = row![].spacing(8.0 * theme.scale).width(Length::Fill);
             for &(label, sides) in chunk {
                 let is_sel = self.selected_sides == sides;
                 let bg = if is_sel {
@@ -387,7 +387,7 @@ impl RngOverlay {
                 r = r.push(
                     button(text(label).size(fs).bold().color(col))
                         .on_press(RngMessage::SelectSides(sides))
-                        .padding([8, 0])
+                        .padding([8.0 * theme.scale, 0.0 * theme.scale])
                         .width(Length::FillPortion(1))
                         .style(solid_btn(bg, border, 1.0, 4.0)),
                 );
@@ -406,7 +406,7 @@ impl RngOverlay {
                 .color(theme.success),
         )
         .on_press(RngMessage::ExecuteRoll)
-        .padding(12)
+        .padding(12.0 * theme.scale)
         .width(Length::Fill)
         .style(opt_btn_text(Some(theme.background), theme.success, 2.0, 6.0, theme.success));
 
@@ -423,7 +423,7 @@ impl RngOverlay {
             .center_y(Length::Fill)
             .into()
         } else {
-            let mut results_col = column![].spacing(10);
+            let mut results_col = column![].spacing(10.0 * theme.scale);
             results_col = results_col.push(
                 row![
                     text(&self.last_type_str).size(fs * 1.2).color(theme.text),
@@ -443,9 +443,9 @@ impl RngOverlay {
                 .align_y(Alignment::End),
             );
 
-            let mut flow = column![].spacing(6);
+            let mut flow = column![].spacing(6.0 * theme.scale);
             for chunk in self.last_rolls.chunks(10) {
-                let mut r = row![].spacing(6);
+                let mut r = row![].spacing(6.0 * theme.scale);
                 for (val, kept) in chunk {
                     let bg = if *kept {
                         theme.background
@@ -456,7 +456,7 @@ impl RngOverlay {
                     let col = if *kept { theme.text } else { theme.muted };
                     r = r.push(
                         container(text(val).size(fs).bold().color(col))
-                            .padding([4, 8])
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
                             .style(bordered_box(bg, border, 1.0, 4.0)),
                     );
                 }
@@ -471,7 +471,7 @@ impl RngOverlay {
 
         // History view
         let history_ui: Element<'a, RngMessage> = {
-            let mut h_col = column![].spacing(6);
+            let mut h_col = column![].spacing(6.0 * theme.scale);
             for item in &self.history {
                 h_col = h_col.push(
                     container(row![
@@ -482,14 +482,14 @@ impl RngOverlay {
                         iced::widget::space::horizontal(),
                         text(&item.summary).size(fs_sm).color(theme.success).bold()
                     ])
-                    .padding([8, 12])
+                    .padding([8.0 * theme.scale, 12.0 * theme.scale])
                     .width(Length::Fill)
                     .style(bordered_box(theme.background, theme.border, 1.0, 4.0)),
                 );
             }
             if self.history.is_empty() {
                 h_col = h_col.push(
-                    container(text("No history yet").size(fs).color(theme.muted)).padding(20),
+                    container(text("No history yet").size(fs).color(theme.muted)).padding(20.0 * theme.scale),
                 );
             }
             container(scrollable(h_col).height(Length::Fill))
@@ -501,7 +501,7 @@ impl RngOverlay {
         let header_btn = |label: String| -> Element<'a, RngMessage> {
             button(text(label).size(fs_sm).bold().color(theme.text))
                 .on_press(RngMessage::ToggleHistory)
-                .padding([6, 12])
+                .padding([6.0 * theme.scale, 12.0 * theme.scale])
                 .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0))
                 .into()
         };
@@ -548,9 +548,9 @@ impl RngOverlay {
                     container(results_ui)
                         .width(Length::Fill)
                         .height(Length::Fill)
-                        .padding([10, 0])
+                        .padding([10.0 * theme.scale, 0.0 * theme.scale])
                 ]
-                .spacing(16)
+                .spacing(16.0 * theme.scale)
                 .width(Length::Fill),
             )
             .padding(Padding {
@@ -587,7 +587,7 @@ impl RngOverlay {
                     left: footer_inset
                 })
             ]
-            .spacing(14)
+            .spacing(14.0 * theme.scale)
             .padding(Padding {
                 top: pad_top,
                 right: 0.0,

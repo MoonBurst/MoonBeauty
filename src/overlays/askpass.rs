@@ -149,17 +149,17 @@ impl AskpassApp {
             .secure(true)
             .on_input(Message::InputChanged)
             .on_submit(Message::Submit)
-            .padding(10)
+            .padding(10.0 * theme.scale)
             .size(fs);
 
         let cancel_btn = button(text("Cancel").size(fs_sm).bold().color(danger_col))
             .on_press(Message::Cancel)
-            .padding([6, 14])
+            .padding([6.0 * theme.scale, 14.0 * theme.scale])
             .style(solid_btn(surf_col, danger_col, 1.0, 4.0));
 
         let ok_btn = button(text("Authenticate").size(fs_sm).bold().color(bg_col))
             .on_press(Message::Submit)
-            .padding([6, 16])
+            .padding([6.0 * theme.scale, 16.0 * theme.scale])
             .style(solid_btn(suc_col, suc_col, 1.0, 4.0));
 
         let body = container(
@@ -171,10 +171,10 @@ impl AskpassApp {
                     cancel_btn,
                     ok_btn,
                 ]
-                .spacing(10)
+                .spacing(10.0 * theme.scale)
                 .align_y(Alignment::Center),
             ]
-            .spacing(12),
+            .spacing(12.0 * theme.scale),
         )
         .width(Length::Fill)
         .padding(Padding {
@@ -207,7 +207,7 @@ impl AskpassApp {
             border_col,
             theme.border_width,
             column![header, body, footer]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .padding(Padding {
                     top: 18.0,
                     right: 0.0,

@@ -145,7 +145,7 @@ impl PowerOverlay {
         ];
 
         let mut tiles = Row::new()
-            .spacing(16)
+            .spacing(16.0 * theme.scale)
             .width(Length::Fill)
             .height(Length::Fixed(TILE_HEIGHT));
 
@@ -186,7 +186,7 @@ impl PowerOverlay {
 
             let tile_content = container(
                 column![
-                    text(*icon).size(34),
+                    text(*icon).size(34.0 * theme.scale),
                     text(display_title)
                         .size((theme.font_size_overlay) as f32)
                         .bold()
@@ -200,13 +200,13 @@ impl PowerOverlay {
                         .width(Length::Fill)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 ]
-                .spacing(10)
+                .spacing(10.0 * theme.scale)
                 .align_x(Alignment::Center)
                 .width(Length::Fill),
             )
             .center_x(Length::Fill)
             .center_y(Length::Fill)
-            .padding(18);
+            .padding(18.0 * theme.scale);
 
             let tile = button(
                 container(Stack::new().push(tile_bg.view()).push(tile_content))
@@ -223,7 +223,7 @@ impl PowerOverlay {
 
         let footer = container(
             text("← → select  •  Enter to execute  •  ESC to dismiss")
-                .size(11)
+                .size(11.0 * theme.scale)
                 .color(theme.muted),
         )
         .width(Length::Fill)
@@ -245,8 +245,8 @@ impl PowerOverlay {
                     .center_y(Length::Fill),
                 footer,
             ]
-            .spacing(20)
-            .padding(28)
+            .spacing(20.0 * theme.scale)
+            .padding(28.0 * theme.scale)
             .width(Length::Fill)
             .height(Length::Fill),
         )

@@ -316,9 +316,9 @@ impl AmogusOverlay {
                             .width(Length::Fill),
                     )
                     .on_press(msg)
-                    .padding([4, 2])
+                    .padding([4.0 * theme.scale, 2.0 * theme.scale])
                     .width(Length::Fill)
-                    .height(Length::Fixed(26.0))
+                    .height(Length::Fixed(26.0 * theme.scale))
                     .style(opt_btn(if active { Some(color) } else { Some(theme.surface_alt) }, if active { color } else { theme.border }, 1.0, 3.0))
                     .into()
                 };
@@ -327,21 +327,21 @@ impl AmogusOverlay {
                     color: hex_to_color(c.hex),
                     dead: c.dead,
                 })
-                .width(Length::Fixed(60.0))
-                .height(Length::Fixed(60.0));
+                .width(Length::Fixed(60.0 * theme.scale))
+                .height(Length::Fixed(60.0 * theme.scale));
 
                 let bean_clickable = iced::widget::MouseArea::new(canvas)
                     .on_press(AmogusMessage::ToggleDead(actual_idx));
 
                 // Explicitly lock the stack size to 60x60 so it doesn't collapse
                 let mut bean_stack = iced::widget::Stack::new()
-                    .width(Length::Fixed(60.0))
-                    .height(Length::Fixed(60.0))
+                    .width(Length::Fixed(60.0 * theme.scale))
+                    .height(Length::Fixed(60.0 * theme.scale))
                     .push(bean_clickable);
 
                 let badge_fs = fs * 0.8;
                 let mut badge_col = column![]
-                    .spacing(2)
+                    .spacing(2.0 * theme.scale)
                     .align_x(iced::alignment::Horizontal::Right);
                 let mut has_badges = false;
                 if c.safe {
@@ -372,16 +372,16 @@ impl AmogusOverlay {
 
                 if has_badges {
                     let badge_box = container(badge_col)
-                        .padding([2, 4])
+                        .padding([2.0 * theme.scale, 4.0 * theme.scale])
                         .style(bordered_box(theme.background, theme.text, 1.0, 4.0));
 
                     bean_stack = bean_stack.push(
                         container(badge_box)
-                            .width(Length::Fixed(60.0))
-                            .height(Length::Fixed(60.0))
+                            .width(Length::Fixed(60.0 * theme.scale))
+                            .height(Length::Fixed(60.0 * theme.scale))
                             .align_x(iced::alignment::Horizontal::Right)
                             .align_y(iced::alignment::Vertical::Top)
-                            .padding(4),
+                            .padding(4.0 * theme.scale),
                     );
                 }
 
@@ -450,7 +450,7 @@ impl AmogusOverlay {
                             AmogusMessage::ToggleCaught(actual_idx)
                         ),
                     ]
-                    .spacing(4)
+                    .spacing(4.0 * theme.scale)
                     .width(Length::Fill),
                     row![
                         sub_btn(
@@ -466,7 +466,7 @@ impl AmogusOverlay {
                             AmogusMessage::ToggleImpostor(actual_idx)
                         ),
                     ]
-                    .spacing(4)
+                    .spacing(4.0 * theme.scale)
                     .width(Length::Fill),
                     row![sub_btn(
                         "Shapeshift",
@@ -474,17 +474,17 @@ impl AmogusOverlay {
                         theme.danger,
                         AmogusMessage::ToggleShapeshift(actual_idx)
                     ),]
-                    .spacing(4)
+                    .spacing(4.0 * theme.scale)
                     .width(Length::Fill),
                 ]
-                .spacing(4)
+                .spacing(4.0 * theme.scale)
                 .align_x(Alignment::Center)
                 .width(Length::Fill);
 
                 let tile_btn = container(card_item)
-                    .padding([8, 4])
+                    .padding([8.0 * theme.scale, 4.0 * theme.scale])
                     .width(Length::FillPortion(1))
-                    .height(Length::Fixed(245.0))
+                    .height(Length::Fixed(245.0 * theme.scale))
                     .align_x(iced::alignment::Horizontal::Center)
                     .align_y(iced::alignment::Vertical::Center)
                     .style(opt_box(tile_bg, tile_border, tile_border_w, 6.0));
@@ -497,7 +497,7 @@ impl AmogusOverlay {
                 grid_row = grid_row.push(
                     container(text(""))
                         .width(Length::FillPortion(1))
-                        .height(Length::Fixed(245.0)),
+                        .height(Length::Fixed(245.0 * theme.scale)),
                 );
             }
             grid_col = grid_col.push(grid_row);
@@ -505,7 +505,7 @@ impl AmogusOverlay {
 
         let reset_btn = button(text("↺ Reset").size(fs * 0.85).color(theme.warning))
             .on_press(AmogusMessage::ResetAll)
-            .padding([6, 12])
+            .padding([6.0 * theme.scale, 12.0 * theme.scale])
             .style(opt_btn_text(Some(theme.surface_alt), theme.warning, 1.0, 4.0, theme.warning));
 
         let scan_btn = button(
@@ -518,7 +518,7 @@ impl AmogusOverlay {
             .color(theme.success),
         )
         .on_press(AmogusMessage::TriggerScan)
-        .padding([6, 12])
+        .padding([6.0 * theme.scale, 12.0 * theme.scale])
         .style(opt_btn_text(Some(theme.surface_alt), theme.success, 1.0, 4.0, theme.success));
 
         let header_row = container(
@@ -528,7 +528,7 @@ impl AmogusOverlay {
                 scan_btn,
                 reset_btn,
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -567,7 +567,7 @@ impl AmogusOverlay {
             theme.border,
             theme.border_width,
             column![header_row, grid_container, footer_row]
-                .spacing(14)
+                .spacing(14.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

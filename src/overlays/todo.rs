@@ -479,7 +479,7 @@ impl TodoOverlay {
         }
 
         let (win_w, win_h) = settings.get_window_size("todo", 840, 650);
-        let mut cat_row = row![].spacing(8).align_y(Alignment::Center);
+        let mut cat_row = row![].spacing(8.0 * theme.scale).align_y(Alignment::Center);
         for cat in &self.db.categories {
             let is_sel = cat == &self.active_category;
             let col = if is_sel { theme.success } else { theme.text };
@@ -492,7 +492,7 @@ impl TodoOverlay {
                     .bold(),
             )
             .on_press(TodoMessage::SelectCategory(cat_clone))
-            .padding([6, 12])
+            .padding([6.0 * theme.scale, 12.0 * theme.scale])
             .style(flat_btn);
 
             cat_row = cat_row.push(cat_btn);
@@ -502,10 +502,10 @@ impl TodoOverlay {
             .id(TODO_INPUT_ID)
             .on_input(TodoMessage::NewTaskInputChanged)
             .on_submit(TodoMessage::AddTask)
-            .padding(14)
+            .padding(14.0 * theme.scale)
             .size(theme.font_size_overlay as f32);
 
-        let mut list_col = column![].spacing(6);
+        let mut list_col = column![].spacing(6.0 * theme.scale);
         for item in self.db.todos.iter().filter(|t| {
             t.category == self.active_category
                 && match self.filter {
@@ -534,7 +534,7 @@ impl TodoOverlay {
                         })
                 )
                 .on_press(TodoMessage::EditTask(id))
-                .padding(4)
+                .padding(4.0 * theme.scale)
                 .style(flat_btn),
                 button(
                     text("✕")
@@ -542,10 +542,10 @@ impl TodoOverlay {
                         .color(theme.danger)
                 )
                 .on_press(TodoMessage::DeleteTask(id))
-                .padding(4)
+                .padding(4.0 * theme.scale)
                 .style(flat_btn),
             ]
-            .spacing(16)
+            .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center);
 
             let is_sel = self.selected_task_id == Some(id);
@@ -578,7 +578,7 @@ impl TodoOverlay {
             list_col = list_col.push(
                 container(
                     container(row_item)
-                        .padding([10, 14])
+                        .padding([10.0 * theme.scale, 14.0 * theme.scale])
                         .width(Length::Fill)
                         .style(opt_box(bg, border_col, border_w, 4.0)),
                 )
@@ -631,7 +631,7 @@ impl TodoOverlay {
             .on_press(TodoMessage::FilterChanged(TodoFilter::Completed))
             .style(flat_btn),
         ]
-        .spacing(12)
+        .spacing(12.0 * theme.scale)
         .align_y(Alignment::Center);
 
         // Angled hexagon matches the rest of the shell (launcher, calc,
@@ -659,7 +659,7 @@ impl TodoOverlay {
                     .color(theme.text),
                 scrollable(cat_row).width(Length::Fill),
             ]
-            .spacing(16)
+            .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -707,7 +707,7 @@ impl TodoOverlay {
             theme.border,
             theme.border_width,
             column![header_row, input_row, list_container, filter_container]
-                .spacing(14)
+                .spacing(14.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

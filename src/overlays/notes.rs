@@ -248,7 +248,7 @@ impl NotesOverlay {
             .size(theme.font_size_overlay as f32);
 
         let visible_ids = self.visible_notes();
-        let mut list_col = column![].spacing(8);
+        let mut list_col = column![].spacing(8.0 * theme.scale);
 
         for id in &visible_ids {
             let Some(note) = self.notes.iter().find(|n| n.id == *id) else {
@@ -269,17 +269,17 @@ impl NotesOverlay {
                         .color(theme.text),
                 ]
                 .width(Length::Fill)
-                .spacing(4),
+                .spacing(4.0 * theme.scale),
                 button(
                     text("✕")
                         .size(theme.font_size_overlay as f32)
                         .color(theme.danger)
                 )
                 .on_press(NotesMessage::DeleteNote(id))
-                .padding(6)
+                .padding(6.0 * theme.scale)
                 .style(flat_btn),
             ]
-            .spacing(16)
+            .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center);
 
             let bg = if is_sel {
@@ -296,12 +296,12 @@ impl NotesOverlay {
 
             let note_card = button(
                 container(row_item)
-                    .padding([10, 14])
+                    .padding([10.0 * theme.scale, 14.0 * theme.scale])
                     .width(Length::Fill)
                     .style(opt_box(bg, border_col, border_w, 4.0)),
             )
             .on_press(NotesMessage::CopyNote(content_clone))
-            .padding(0)
+            .padding(0.0 * theme.scale)
             .width(Length::Fill)
             .style(flat_btn);
 
@@ -320,7 +320,7 @@ impl NotesOverlay {
                 .color(theme.text),
         )
         .on_press(NotesMessage::CycleSortMode)
-        .padding([6, 12])
+        .padding([6.0 * theme.scale, 12.0 * theme.scale])
         .style(opt_btn_text(Some(theme.surface_alt), theme.border, 1.0, 4.0, theme.text));
 
         let header_row = container(
@@ -381,7 +381,7 @@ impl NotesOverlay {
             theme.border,
             theme.border_width,
             column![header_row, input_row, list_container, footer_row]
-                .spacing(14)
+                .spacing(14.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

@@ -73,7 +73,7 @@ pub(super) fn labeled_slider<'a>(
         ],
         control.into(),
     ]
-    .spacing(2)
+    .spacing(2.0 * theme.scale)
 }
 
 pub(super) fn select_pill<'a>(
@@ -99,7 +99,7 @@ pub(super) fn settings_card<'a>(
     border_col: Color,
 ) -> Element<'a, SettingsMessage> {
     container(content)
-        .padding([10, 14])
+        .padding([10.0, 14.0])
         .style(bordered_box(Color::from_rgb8(18, 20, 26), border_col, 1.5, 6.0))
         .into()
 }
@@ -846,14 +846,14 @@ impl SettingsOverlay {
         let success_col = theme.success;
         let danger_col = theme.danger;
 
-        let mut nav_row = row![].spacing(8).align_y(Alignment::Center);
+        let mut nav_row = row![].spacing(8.0 * theme.scale).align_y(Alignment::Center);
 
         if let Some(parent) = current_dir.parent() {
             let p_buf = parent.to_path_buf();
             nav_row = nav_row.push(
                 button(text("⬆ Up").size(fs_lbl).bold().color(text_col))
                     .on_press(SettingsMessage::BrowseNavigate(p_buf))
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
             );
         }
@@ -862,7 +862,7 @@ impl SettingsOverlay {
             nav_row = nav_row.push(
                 button(text("🏠 Home").size(fs_lbl).bold().color(text_col))
                     .on_press(SettingsMessage::BrowseNavigate(home))
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
             );
         }
@@ -873,7 +873,7 @@ impl SettingsOverlay {
                     nav_row = nav_row.push(
                         button(text("🖼 Pictures").size(fs_lbl).bold().color(text_col))
                             .on_press(SettingsMessage::BrowseNavigate(pics))
-                            .padding([4, 10])
+                            .padding([4.0 * theme.scale, 10.0 * theme.scale])
                             .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
                     );
                 }
@@ -883,7 +883,7 @@ impl SettingsOverlay {
                     nav_row = nav_row.push(
                         button(text("📥 Downloads").size(fs_lbl).bold().color(text_col))
                             .on_press(SettingsMessage::BrowseNavigate(dl))
-                            .padding([4, 10])
+                            .padding([4.0 * theme.scale, 10.0 * theme.scale])
                             .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
                     );
                 }
@@ -896,7 +896,7 @@ impl SettingsOverlay {
                 nav_row = nav_row.push(
                     button(text(quick).size(fs_lbl).bold().color(text_col))
                         .on_press(SettingsMessage::BrowseNavigate(qp))
-                        .padding([4, 10])
+                        .padding([4.0 * theme.scale, 10.0 * theme.scale])
                         .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
                 );
             }
@@ -908,7 +908,7 @@ impl SettingsOverlay {
             nav_row = nav_row.push(
                 button(text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col))
                     .on_press(SettingsMessage::BrowseSelectCurrent)
-                    .padding([5, 12])
+                    .padding([5.0 * theme.scale, 12.0 * theme.scale])
                     .style(opt_btn(Some(success_col), success_col, 1.0, 4.0)),
             );
         }
@@ -916,11 +916,11 @@ impl SettingsOverlay {
         nav_row = nav_row.push(
             button(text("✕ Cancel").size(fs_lbl).bold().color(danger_col))
                 .on_press(SettingsMessage::BrowseCancel)
-                .padding([5, 12])
+                .padding([5.0 * theme.scale, 12.0 * theme.scale])
                 .style(opt_btn(Some(surf_col), danger_col, 1.0, 4.0)),
         );
 
-        let mut list_col = column![].spacing(6);
+        let mut list_col = column![].spacing(6.0 * theme.scale);
 
         for entry in &self.browse_entries {
             let name = entry
@@ -932,11 +932,11 @@ impl SettingsOverlay {
             let mut row_item = row![
                 button(text(format!("📁 {}", name)).size(fs_lbl).color(text_col))
                     .on_press(SettingsMessage::BrowseNavigate(nav_target))
-                    .padding([6, 10])
+                    .padding([6.0 * theme.scale, 10.0 * theme.scale])
                     .width(Length::Fill)
                     .style(hover_btn(Some(Color::from_rgb8(18, 20, 26)), Some(surf_col), border_col, 1.0, 4.0)),
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center);
 
             if matches!(mode, BrowseMode::MusicDir) {
@@ -944,7 +944,7 @@ impl SettingsOverlay {
                 row_item = row_item.push(
                     button(text("+ Add").size(fs_lbl).bold().color(success_col))
                         .on_press(SettingsMessage::MusicDirPicked(Some(add_str)))
-                        .padding([6, 10])
+                        .padding([6.0 * theme.scale, 10.0 * theme.scale])
                         .style(opt_btn(Some(surf_col), success_col, 1.0, 4.0)),
                 );
             }
@@ -969,7 +969,7 @@ impl SettingsOverlay {
                         .align_y(Alignment::Center),
                     )
                     .on_press(SettingsMessage::AvatarFilePicked(profile_idx, img_path))
-                    .padding([6, 10])
+                    .padding([6.0 * theme.scale, 10.0 * theme.scale])
                     .width(Length::Fill)
                     .style(hover_btn(Some(Color::from_rgb8(18, 20, 26)), Some(surf_col), success_col, 1.0, 4.0)),
                 );
@@ -1005,7 +1005,7 @@ impl SettingsOverlay {
                     nav_row,
                     scrollable(list_col).height(Length::Fill).width(Length::Fill),
                 ]
-                .spacing(10)
+                .spacing(10.0 * theme.scale)
                 .width(Length::Fill)
                 .height(Length::Fill),
             )
@@ -1048,7 +1048,7 @@ impl SettingsOverlay {
             (SettingsTab::IpcCommands, "Commands & Keybinds"),
         ];
 
-        let mut tab_row = row![].spacing(6).align_y(Alignment::Center);
+        let mut tab_row = row![].spacing(6.0 * theme.scale).align_y(Alignment::Center);
         for (tab, label) in tabs {
             let is_sel = self.active_tab == tab;
             let col = if is_sel { theme.background } else { theme.text };
@@ -1066,7 +1066,7 @@ impl SettingsOverlay {
                     .align_x(Alignment::Center),
             )
             .on_press(SettingsMessage::SelectTab(tab))
-            .padding([8, 14])
+            .padding([8.0 * theme.scale, 14.0 * theme.scale])
             .style(solid_btn(bg_col, theme.text, 1.5, 4.0));
 
             tab_row = tab_row.push(btn_item);
@@ -1095,7 +1095,7 @@ impl SettingsOverlay {
                         .color(theme.danger)
                 )
                 .on_press(SettingsMessage::Dismiss)
-                .padding([4, 10])
+                .padding([4.0 * theme.scale, 10.0 * theme.scale])
                 .style(flat_btn),
             ]
             .align_y(Alignment::Center),
@@ -1143,11 +1143,11 @@ impl SettingsOverlay {
                 container(body_content)
                     .width(Length::Fill)
                     .height(Length::Fill)
-                    .padding(8),
+                    .padding(8.0 * theme.scale),
                 footer_container,
             ]
-            .spacing(12)
-            .padding(20),
+            .spacing(12.0 * theme.scale)
+            .padding(20.0 * theme.scale),
         )
     }
 }

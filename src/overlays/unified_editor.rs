@@ -431,12 +431,12 @@ impl UnifiedEditorOverlay {
 
         let new_btn = button(text("+ New Module").size(fs_sm).bold().color(suc_col))
             .on_press(UnifiedEditorMessage::NewItem)
-            .padding([6, 12])
+            .padding([6.0 * theme.scale, 12.0 * theme.scale])
             .style(solid_btn(surf_col, suc_col, 1.0, 4.0));
 
         let close_btn = button(text("✕").size(fs).bold().color(danger_col))
             .on_press(UnifiedEditorMessage::Dismiss)
-            .padding([4, 10])
+            .padding([4.0 * theme.scale, 10.0 * theme.scale])
             .style(flat_btn);
 
         let header_row = container(
@@ -449,7 +449,7 @@ impl UnifiedEditorOverlay {
                 new_btn,
                 close_btn,
             ]
-            .spacing(10)
+            .spacing(10.0 * theme.scale)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -460,7 +460,7 @@ impl UnifiedEditorOverlay {
             left: header_inset,
         });
 
-        let mut list_col = column![].spacing(8).width(Length::Fill);
+        let mut list_col = column![].spacing(8.0 * theme.scale).width(Length::Fill);
         if settings.unified_items.is_empty() {
             list_col = list_col.push(
                 container(
@@ -469,7 +469,7 @@ impl UnifiedEditorOverlay {
                         .color(muted_col)
                         .align_x(Alignment::Center),
                 )
-                .padding(20)
+                .padding(20.0 * theme.scale)
                 .width(Length::Fill)
                 .center_x(Length::Fill),
             );
@@ -493,7 +493,7 @@ impl UnifiedEditorOverlay {
                         .font(iced::Font::MONOSPACE)
                         .color(muted_col),
                 ]
-                .spacing(2)
+                .spacing(2.0 * theme.scale)
                 .width(Length::Fill);
                 if !btns.is_empty() {
                     let labels: Vec<String> = btns.iter().map(|b| format!("[{}]", b.label)).collect();
@@ -507,25 +507,25 @@ impl UnifiedEditorOverlay {
 
                 let up_btn = button(text("▲").size(fs_xs).color(text_col))
                     .on_press(UnifiedEditorMessage::MoveUp(idx))
-                    .padding([2, 6])
+                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
                     .style(flat_btn);
                 let down_btn = button(text("▼").size(fs_xs).color(text_col))
                     .on_press(UnifiedEditorMessage::MoveDown(idx))
-                    .padding([2, 6])
+                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
                     .style(flat_btn);
                 let del_btn = button(text("✕").size(fs_sm).bold().color(danger_col))
                     .on_press(UnifiedEditorMessage::DeleteItem(idx))
-                    .padding([2, 6])
+                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
                     .style(flat_btn);
 
                 let select_btn = button(
                     row![info_col, up_btn, down_btn, del_btn]
-                        .spacing(4)
+                        .spacing(4.0 * theme.scale)
                         .align_y(Alignment::Center)
                         .width(Length::Fill),
                 )
                 .on_press(UnifiedEditorMessage::SelectItem(idx))
-                .padding([8, 12])
+                .padding([8.0 * theme.scale, 12.0 * theme.scale])
                 .width(Length::Fill)
                 .style(solid_btn(item_bg, item_bc, item_bw, 6.0));
 
@@ -541,7 +541,7 @@ impl UnifiedEditorOverlay {
                     .color(suc_col),
                 scrollable(list_col).height(Length::Fill).width(Length::Fill),
             ]
-            .spacing(8),
+            .spacing(8.0 * theme.scale),
         )
         .width(Length::FillPortion(4))
         .height(Length::Fill);
@@ -557,12 +557,12 @@ impl UnifiedEditorOverlay {
 
         let add_btn_btn = button(text("+ Add Button").size(fs_xs).bold().color(suc_col))
             .on_press(UnifiedEditorMessage::AddButton)
-            .padding([4, 10])
+            .padding([4.0 * theme.scale, 10.0 * theme.scale])
             .style(solid_btn(bg_col, suc_col, 1.0, 4.0));
 
         let add_rule_btn = button(text("+ Add Event Readout").size(fs_xs).bold().color(suc_col))
             .on_press(UnifiedEditorMessage::AddEventRule)
-            .padding([4, 10])
+            .padding([4.0 * theme.scale, 10.0 * theme.scale])
             .style(solid_btn(bg_col, suc_col, 1.0, 4.0));
 
         let bar_lbl = match self.draft_bar_display {
@@ -572,7 +572,7 @@ impl UnifiedEditorOverlay {
         };
         let bar_btn = button(text(bar_lbl).size(fs_xs).bold().color(text_col))
             .on_press(UnifiedEditorMessage::CycleBarDisplay)
-            .padding([4, 10])
+            .padding([4.0 * theme.scale, 10.0 * theme.scale])
             .style(solid_btn(bg_col, border_col, 1.0, 4.0));
         let mut form_col = column![
             row![
@@ -586,7 +586,7 @@ impl UnifiedEditorOverlay {
                 .id(UNIFIED_NAME_ID)
                 .on_input(UnifiedEditorMessage::NameChanged)
                 .on_submit(UnifiedEditorMessage::SaveItem)
-                .padding(8)
+                .padding(8.0 * theme.scale)
                 .size(fs_sm),
             text("Check Command (exit 0 = ●, non-zero = ○; stdout = status label):")
                 .size(fs_xs)
@@ -598,7 +598,7 @@ impl UnifiedEditorOverlay {
             .on_input(UnifiedEditorMessage::CheckCmdChanged)
             .on_submit(UnifiedEditorMessage::SaveItem)
             .font(iced::Font::MONOSPACE)
-            .padding(8)
+            .padding(8.0 * theme.scale)
             .size(fs_sm),
             row![
                 text(format!("BUTTONS ({})", self.draft_buttons.len()))
@@ -610,7 +610,7 @@ impl UnifiedEditorOverlay {
             ]
             .align_y(Alignment::Center),
         ]
-        .spacing(8);
+        .spacing(8.0 * theme.scale);
 
         if self.draft_buttons.is_empty() {
             form_col = form_col.push(
@@ -631,21 +631,21 @@ impl UnifiedEditorOverlay {
                                     UnifiedEditorMessage::ButtonLabelChanged(b_idx, s)
                                 })
                                 .on_submit(UnifiedEditorMessage::SaveItem)
-                                .padding(6)
+                                .padding(6.0 * theme.scale)
                                 .size(fs_xs)
                                 .width(Length::Fill),
                             button(text("✕").size(fs_xs).bold().color(danger_col))
                                 .on_press(UnifiedEditorMessage::RemoveButton(b_idx))
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(flat_btn),
                         ]
-                        .spacing(8)
+                        .spacing(8.0 * theme.scale)
                         .align_y(Alignment::Center),
                         row![
                             text("Cmd / If ●:")
                                 .size(fs_xs)
                                 .color(muted_col)
-                                .width(Length::Fixed(84.0)),
+                                .width(Length::Fixed(84.0 * theme.scale)),
                             text_input(
                                 "command or /path (leave blank for Reload)",
                                 &db.command,
@@ -653,17 +653,17 @@ impl UnifiedEditorOverlay {
                             .on_input(move |s| UnifiedEditorMessage::ButtonCmdChanged(b_idx, s))
                             .on_submit(UnifiedEditorMessage::SaveItem)
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs)
                             .width(Length::Fill),
                         ]
-                        .spacing(8)
+                        .spacing(8.0 * theme.scale)
                         .align_y(Alignment::Center),
                         row![
                             text("Else / If ○:")
                                 .size(fs_xs)
                                 .color(muted_col)
-                                .width(Length::Fixed(84.0)),
+                                .width(Length::Fixed(84.0 * theme.scale)),
                             text_input(
                                 "optional branch when check fails (blank = always run Cmd)",
                                 &db.else_command,
@@ -671,16 +671,16 @@ impl UnifiedEditorOverlay {
                             .on_input(move |s| UnifiedEditorMessage::ButtonElseChanged(b_idx, s))
                             .on_submit(UnifiedEditorMessage::SaveItem)
                             .font(iced::Font::MONOSPACE)
-                            .padding(6)
+                            .padding(6.0 * theme.scale)
                             .size(fs_xs)
                             .width(Length::Fill),
                         ]
-                        .spacing(8)
+                        .spacing(8.0 * theme.scale)
                         .align_y(Alignment::Center),
                     ]
-                    .spacing(6),
+                    .spacing(6.0 * theme.scale),
                 )
-                .padding(10)
+                .padding(10.0 * theme.scale)
                 .width(Length::Fill)
                 .style(bordered_box(bg_col, border_col, 1.0, 6.0));
                 form_col = form_col.push(btn_card);
@@ -731,47 +731,47 @@ impl UnifiedEditorOverlay {
                         row![
                             button(text(trig_lbl).size(fs_xs).bold().color(text_col))
                                 .on_press(UnifiedEditorMessage::CycleRuleTrigger(r_idx))
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(solid_btn(surf_col, border_col, 1.0, 4.0)),
                             button(text(sev_lbl).size(fs_xs).bold().color(sev_col))
                                 .on_press(UnifiedEditorMessage::CycleRuleSeverity(r_idx))
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(solid_btn(surf_col, sev_col, 1.0, 4.0)),
                             iced::widget::space::horizontal(),
                             button(text("✕").size(fs_xs).bold().color(danger_col))
                                 .on_press(UnifiedEditorMessage::RemoveEventRule(r_idx))
-                                .padding([4, 8])
+                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
                                 .style(flat_btn),
                         ]
-                        .spacing(8)
+                        .spacing(8.0 * theme.scale)
                         .align_y(Alignment::Center),
                         row![
-                            text("Match:").size(fs_xs).color(muted_col).width(Length::Fixed(64.0)),
+                            text("Match:").size(fs_xs).color(muted_col).width(Length::Fixed(64.0 * theme.scale)),
                             text_input(cond_placeholder, &dr.condition)
                                 .on_input(move |s| UnifiedEditorMessage::RuleConditionChanged(r_idx, s))
                                 .on_submit(UnifiedEditorMessage::SaveItem)
                                 .font(iced::Font::MONOSPACE)
-                                .padding(6)
+                                .padding(6.0 * theme.scale)
                                 .size(fs_xs)
                                 .width(Length::Fill),
                         ]
-                        .spacing(8)
+                        .spacing(8.0 * theme.scale)
                         .align_y(Alignment::Center),
                         row![
-                            text("Readout:").size(fs_xs).color(muted_col).width(Length::Fixed(64.0)),
+                            text("Readout:").size(fs_xs).color(muted_col).width(Length::Fixed(64.0 * theme.scale)),
                             text_input("e.g. Borg: Running  or  {name}: {output}", &dr.readout)
                                 .on_input(move |s| UnifiedEditorMessage::RuleReadoutChanged(r_idx, s))
                                 .on_submit(UnifiedEditorMessage::SaveItem)
-                                .padding(6)
+                                .padding(6.0 * theme.scale)
                                 .size(fs_xs)
                                 .width(Length::Fill),
                         ]
-                        .spacing(8)
+                        .spacing(8.0 * theme.scale)
                         .align_y(Alignment::Center),
                     ]
-                    .spacing(6),
+                    .spacing(6.0 * theme.scale),
                 )
-                .padding(10)
+                .padding(10.0 * theme.scale)
                 .width(Length::Fill)
                 .style(bordered_box(bg_col, border_col, 1.0, 6.0));
                 form_col = form_col.push(rule_card);
@@ -799,7 +799,7 @@ impl UnifiedEditorOverlay {
                     text(dot).size(fs_sm).color(col),
                     text(txt).size(fs_xs).color(col),
                 ]
-                .spacing(6)
+                .spacing(6.0 * theme.scale)
                 .align_y(Alignment::Center),
             );
             if let Some((ref bar_txt, sev)) = res.bar_readout {
@@ -833,18 +833,18 @@ impl UnifiedEditorOverlay {
         let mut btn_row = row![
             button(text("▶ Test Check").size(fs_sm).bold().color(text_col))
                 .on_press(UnifiedEditorMessage::TestCurrent)
-                .padding([6, 12])
+                .padding([6.0 * theme.scale, 12.0 * theme.scale])
                 .style(solid_btn(bg_col, border_col, 1.0, 4.0)),
             iced::widget::space::horizontal(),
         ]
-        .spacing(8)
+        .spacing(8.0 * theme.scale)
         .align_y(Alignment::Center);
 
         if let Some(idx) = self.editing_idx {
             btn_row = btn_row.push(
                 button(text("✕ Remove").size(fs_sm).bold().color(danger_col))
                     .on_press(UnifiedEditorMessage::DeleteItem(idx))
-                    .padding([6, 12])
+                    .padding([6.0 * theme.scale, 12.0 * theme.scale])
                     .style(solid_btn(bg_col, danger_col, 1.0, 4.0)),
             );
         }
@@ -852,21 +852,21 @@ impl UnifiedEditorOverlay {
         btn_row = btn_row.push(
             button(text(save_label).size(fs_sm).bold().color(bg_col))
                 .on_press(UnifiedEditorMessage::SaveItem)
-                .padding([6, 16])
+                .padding([6.0 * theme.scale, 16.0 * theme.scale])
                 .style(solid_btn(suc_col, suc_col, 1.0, 4.0)),
         );
 
         form_col = form_col.push(btn_row);
 
         let right_pane = container(scrollable(form_col).height(Length::Fill).width(Length::Fill))
-            .padding(16)
+            .padding(16.0 * theme.scale)
             .width(Length::FillPortion(6))
             .height(Length::Fill)
             .style(bordered_box(surf_col, border_col, 1.5, 6.0));
 
         let body_row = container(
             row![left_pane, right_pane]
-                .spacing(16)
+                .spacing(16.0 * theme.scale)
                 .height(Length::Fill)
                 .width(Length::Fill),
         )
@@ -902,7 +902,7 @@ impl UnifiedEditorOverlay {
             border_col,
             theme.border_width,
             column![header_row, body_row, footer_row]
-                .spacing(12)
+                .spacing(12.0 * theme.scale)
                 .padding(Padding {
                     top: pad_top,
                     right: 0.0,

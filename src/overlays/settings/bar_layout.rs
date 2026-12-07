@@ -25,13 +25,13 @@ impl SettingsOverlay {
             let border = if active { theme.success } else { theme.text };
             button(text(label).size((scale_sz(0.7)) as f32).bold().color(fg))
                 .on_press(msg)
-                .padding([4, 10])
+                .padding([4.0 * theme.scale, 10.0 * theme.scale])
                 .style(solid_btn(bg, border, 1.0, 4.0))
         };
 
         // ── Monitor picker ────────────────────────────────
         let mut mon_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center)
             .push(text("Bar Monitor:").size((scale_sz(0.85)) as f32).bold().color(theme.text));
         for m in ["All", "DP-1", "DP-2", "HDMI-A-1", "HDMI-A-2"] {
@@ -71,7 +71,7 @@ impl SettingsOverlay {
                 SettingsMessage::SelectBarShape("flat".into())
             ),
         ]
-        .spacing(8)
+        .spacing(8.0 * theme.scale)
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .wrap()
@@ -100,7 +100,7 @@ impl SettingsOverlay {
                 SettingsMessage::SelectSlantMode("right".into())
             ),
         ]
-        .spacing(8)
+        .spacing(8.0 * theme.scale)
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .wrap()
@@ -132,7 +132,7 @@ impl SettingsOverlay {
                 SettingsMessage::SelectModuleShape("flat".into())
             ),
         ]
-        .spacing(8)
+        .spacing(8.0 * theme.scale)
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .wrap()
@@ -146,7 +146,7 @@ impl SettingsOverlay {
                 labeled_slider("Global Font Size", format!("{}px", settings.global_font_size), theme, 0.8,
                     slider(8..=32, settings.global_font_size, SettingsMessage::GlobalFontSize).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(20).width(Length::Fill),
+            ].spacing(20.0 * theme.scale).width(Length::Fill),
             row![
                 labeled_slider("Capsule Spacing", format!("{}px", settings.capsule_spacing), theme, 0.8,
                     slider(-50..=40, settings.capsule_spacing, SettingsMessage::CapsuleSpacing).width(Length::Fill),
@@ -157,9 +157,9 @@ impl SettingsOverlay {
                 labeled_slider("Capsule Internal Padding", format!("{}px", settings.capsule_internal_padding), theme, 0.8,
                     slider(0..=60, settings.capsule_internal_padding, SettingsMessage::CapsuleInternalPadding).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(20).width(Length::Fill),
+            ].spacing(20.0 * theme.scale).width(Length::Fill),
         ]
-        .spacing(12)
+        .spacing(12.0 * theme.scale)
         .width(Length::Fill)
         .into();
 
@@ -183,20 +183,20 @@ impl SettingsOverlay {
                     .size((scale_sz(0.8)) as f32)
                     .bold()
                     .color(theme.text),
-                    button(text(if is_auto { " " } else { "↺" }).size(11))
+                    button(text(if is_auto { " " } else { "↺" }).size(11.0 * theme.scale))
                         .on_press_maybe(if is_auto {
                             None
                         } else {
                             Some(SettingsMessage::TooltipOffsetLeftReset)
                         })
-                        .padding([2, 6])
+                        .padding([2.0 * theme.scale, 6.0 * theme.scale])
                         .style(opt_btn_text(if is_auto { None } else { Some(theme.surface_alt) }, theme.warning, if is_auto { 0.0 } else { 1.0 }, 3.0, if is_auto { theme.text } else { theme.warning })),
                 ]
-                .spacing(4)
+                .spacing(4.0 * theme.scale)
                 .align_y(Alignment::Center),
                 slider(-50..=100, eff, SettingsMessage::TooltipOffsetLeft).width(Length::Fill),
             ]
-            .spacing(3)
+            .spacing(3.0 * theme.scale)
             .width(Length::FillPortion(1))
             .into()
         };
@@ -218,20 +218,20 @@ impl SettingsOverlay {
                     .size((scale_sz(0.8)) as f32)
                     .bold()
                     .color(theme.text),
-                    button(text(if is_auto { " " } else { "↺" }).size(11))
+                    button(text(if is_auto { " " } else { "↺" }).size(11.0 * theme.scale))
                         .on_press_maybe(if is_auto {
                             None
                         } else {
                             Some(SettingsMessage::TooltipOffsetRightReset)
                         })
-                        .padding([2, 6])
+                        .padding([2.0 * theme.scale, 6.0 * theme.scale])
                         .style(opt_btn_text(if is_auto { None } else { Some(theme.surface_alt) }, theme.warning, if is_auto { 0.0 } else { 1.0 }, 3.0, if is_auto { theme.text } else { theme.warning })),
                 ]
-                .spacing(4)
+                .spacing(4.0 * theme.scale)
                 .align_y(Alignment::Center),
                 slider(-50..=100, eff, SettingsMessage::TooltipOffsetRight).width(Length::Fill),
             ]
-            .spacing(3)
+            .spacing(3.0 * theme.scale)
             .width(Length::FillPortion(1))
             .into()
         };
@@ -243,7 +243,7 @@ impl SettingsOverlay {
                 labeled_slider("Tooltip Expand Speed", format!("{}ms", settings.tooltip_expand_ms), theme, 0.8,
                     slider(5..=100, (settings.tooltip_expand_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipExpandMs(v * 10)).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(20).width(Length::Fill),
+            ].spacing(20.0 * theme.scale).width(Length::Fill),
             row![
                 labeled_slider("Tooltip Pause Time", format!("{}ms", settings.tooltip_pause_ms), theme, 0.8,
                     slider(0..=100, (settings.tooltip_pause_ms / 10).min(100), |v: u32| SettingsMessage::TooltipPauseMs(v * 10)).width(Length::Fill),
@@ -251,10 +251,10 @@ impl SettingsOverlay {
                 labeled_slider("Tooltip Text Size", format!("{}px", settings.tooltip_font_size), theme, 0.8,
                     slider(8..=28, settings.tooltip_font_size, SettingsMessage::TooltipFontSize).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-            ].spacing(20).width(Length::Fill),
-            row![offset_left_col, offset_right_col].spacing(20).width(Length::Fill),
+            ].spacing(20.0 * theme.scale).width(Length::Fill),
+            row![offset_left_col, offset_right_col].spacing(20.0 * theme.scale).width(Length::Fill),
         ]
-        .spacing(12)
+        .spacing(12.0 * theme.scale)
         .width(Length::Fill)
         .into();
 
@@ -266,11 +266,11 @@ impl SettingsOverlay {
 
             let up = button(text("▲").size((scale_sz(0.6)) as f32).color(theme.text))
                 .on_press(SettingsMessage::MoveCapsuleUp(id.clone()))
-                .padding([2, 6])
+                .padding([2.0 * theme.scale, 6.0 * theme.scale])
                 .style(flat_btn);
             let down = button(text("▼").size((scale_sz(0.6)) as f32).color(theme.text))
                 .on_press(SettingsMessage::MoveCapsuleDown(id.clone()))
-                .padding([2, 6])
+                .padding([2.0 * theme.scale, 6.0 * theme.scale])
                 .style(flat_btn);
 
             let (min_w, min_h): (u32, u32) = min_size_for(id_str);
@@ -279,35 +279,35 @@ impl SettingsOverlay {
                 row![
                     text("W:").size((scale_sz(0.6)) as f32).color(theme.text),
                     slider(30..=400, settings.tray_width, SettingsMessage::TrayWidth)
-                        .width(Length::Fixed(80.0)),
+                        .width(Length::Fixed(80.0 * theme.scale)),
                     text(format!("{}", settings.tray_width))
                         .size((scale_sz(0.6)) as f32)
                         .color(theme.text)
-                        .width(Length::Fixed(25.0)),
+                        .width(Length::Fixed(25.0 * theme.scale)),
                     text("I:").size((scale_sz(0.6)) as f32).color(theme.text),
                     slider(
                         12..=48,
                         settings.tray_icon_size,
                         SettingsMessage::TrayIconSize
                     )
-                    .width(Length::Fixed(80.0)),
+                    .width(Length::Fixed(80.0 * theme.scale)),
                     text(format!("{}px", settings.tray_icon_size))
                         .size((scale_sz(0.6)) as f32)
                         .color(theme.text)
-                        .width(Length::Fixed(25.0)),
+                        .width(Length::Fixed(25.0 * theme.scale)),
                     text("T:").size((scale_sz(0.6)) as f32).color(theme.text),
                     slider(
                         0..=30,
                         settings.tray_timeout_sec,
                         SettingsMessage::TrayTimeout
                     )
-                    .width(Length::Fixed(80.0)),
+                    .width(Length::Fixed(80.0 * theme.scale)),
                     text(format!("{}s", settings.tray_timeout_sec))
                         .size((scale_sz(0.6)) as f32)
                         .color(theme.text)
-                        .width(Length::Fixed(25.0)),
+                        .width(Length::Fixed(25.0 * theme.scale)),
                 ]
-                .spacing(4)
+                .spacing(4.0 * theme.scale)
                 .align_y(Alignment::Center)
             } else {
                 let resizer = crate::overlays::size_resizer::SizeResizer {
@@ -337,10 +337,10 @@ impl SettingsOverlay {
                             })
                     )
                     .on_press(SettingsMessage::ResetTooltipSize(id_reset))
-                    .padding([2, 6])
+                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
                     .style(opt_btn(Some(theme.background), if has_override { theme.danger } else { theme.border }, 1.0, 3.0)),
                 ]
-                .spacing(6)
+                .spacing(6.0 * theme.scale)
                 .align_y(Alignment::Center)
             };
 
@@ -357,12 +357,12 @@ impl SettingsOverlay {
                     .color(Color::BLACK),
             )
             .on_press(SettingsMessage::ToggleCapsuleVisible(id.clone()))
-            .padding([4, 8])
+            .padding([4.0 * theme.scale, 8.0 * theme.scale])
             .style(solid_btn(btn_bg, btn_bg, 1.0, 4.0));
             let mk_move = |lbl: &'static str, target: &'static str| {
                 button(text(lbl).size((scale_sz(0.55)) as f32).color(theme.text))
                     .on_press(SettingsMessage::MoveCapsuleTo(id.clone(), target.into()))
-                    .padding([2, 4])
+                    .padding([2.0 * theme.scale, 4.0 * theme.scale])
                     .style(solid_btn(theme.background, theme.text, 1.0, 3.0))
             };
             let controls = row![
@@ -371,24 +371,24 @@ impl SettingsOverlay {
                 mk_move("R", "right"),
                 toggle_btn
             ]
-            .spacing(4)
+            .spacing(4.0 * theme.scale)
             .align_y(Alignment::Center);
 
             let base_row = row![
-                row![up, down].spacing(4),
+                row![up, down].spacing(4.0 * theme.scale),
                 text(id_str.to_uppercase())
                     .size((scale_sz(0.7)) as f32)
                     .bold()
                     .color(theme.text)
-                    .width(Length::Fixed(110.0)),
+                    .width(Length::Fixed(110.0 * theme.scale)),
                 size_controls,
                 controls
             ]
-            .spacing(8)
+            .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center)
             .wrap();
 
-            let mut content_col = column![base_row].spacing(8).width(Length::Fill);
+            let mut content_col = column![base_row].spacing(8.0 * theme.scale).width(Length::Fill);
 
             if id_str == "alarm" {
                 let audio_ui = column![
@@ -396,13 +396,13 @@ impl SettingsOverlay {
                         text("Sound:")
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(55.0)),
+                            .width(Length::Fixed(55.0 * theme.scale)),
                         text_input(
                             "filename.mp3",
                             settings.alarm_sound.as_deref().unwrap_or("")
                         )
                         .on_input(SettingsMessage::AlarmSoundChanged)
-                        .padding(4)
+                        .padding(4.0 * theme.scale)
                         .size((scale_sz(0.7)) as f32)
                         .width(Length::Fill),
                         button(
@@ -412,7 +412,7 @@ impl SettingsOverlay {
                                 .color(theme.text)
                         )
                         .on_press(SettingsMessage::ImportAlarmSound)
-                        .padding([4, 8])
+                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
                         .style(opt_btn(Some(theme.background), theme.text, 1.0, 4.0)),
                         button(
                             text("Test")
@@ -421,16 +421,16 @@ impl SettingsOverlay {
                                 .color(theme.text)
                         )
                         .on_press(SettingsMessage::TestAlarmSound)
-                        .padding([4, 8])
+                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
                         .style(opt_btn(Some(theme.background), theme.text, 1.0, 4.0)),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                     row![
                         text("Duration:")
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(55.0)),
+                            .width(Length::Fixed(55.0 * theme.scale)),
                         slider(
                             1..=60,
                             settings.alarm_sound_duration_sec,
@@ -440,15 +440,15 @@ impl SettingsOverlay {
                         text(format!("{}s", settings.alarm_sound_duration_sec))
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(25.0)),
+                            .width(Length::Fixed(25.0 * theme.scale)),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                     row![
                         text("Volume:")
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(55.0)),
+                            .width(Length::Fixed(55.0 * theme.scale)),
                         slider(
                             0..=100,
                             settings.alarm_sound_volume,
@@ -458,12 +458,12 @@ impl SettingsOverlay {
                         text(format!("{}%", settings.alarm_sound_volume))
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(25.0)),
+                            .width(Length::Fixed(25.0 * theme.scale)),
                     ]
-                    .spacing(8)
+                    .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
                 ]
-                .spacing(6)
+                .spacing(6.0 * theme.scale)
                 .width(Length::Fill);
 
                 content_col = content_col.push(audio_ui);
@@ -485,10 +485,10 @@ impl SettingsOverlay {
                             .color(suc_col)
                     )
                     .on_press(SettingsMessage::OpenUnifiedEditor)
-                    .padding([4, 10])
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(solid_btn(bg_col, suc_col, 1.0, 4.0)),
                 ]
-                .spacing(8)
+                .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center)
                 .width(Length::Fill);
                 content_col = content_col.push(unified_ui);
@@ -511,21 +511,21 @@ impl SettingsOverlay {
                     row![].width(Length::Fill),
                     button(text("Edit").size((scale_sz(0.68)) as f32).bold().color(suc_col))
                         .on_press(SettingsMessage::OpenCustomEditor(Some(cm_id)))
-                        .padding([4, 10])
+                        .padding([4.0 * theme.scale, 10.0 * theme.scale])
                         .style(solid_btn(bg_col, suc_col, 1.0, 4.0)),
                     button(text("Delete").size((scale_sz(0.68)) as f32).bold().color(danger_col))
                         .on_press(SettingsMessage::DeleteCustomModule(cm_del))
-                        .padding([4, 10])
+                        .padding([4.0 * theme.scale, 10.0 * theme.scale])
                         .style(solid_btn(bg_col, danger_col, 1.0, 4.0)),
                 ]
-                .spacing(8)
+                .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center)
                 .width(Length::Fill);
                 content_col = content_col.push(custom_ui);
             }
 
             container(content_col)
-                .padding([8, 10])
+                .padding([8.0 * theme.scale, 10.0 * theme.scale])
                 .width(Length::Fill)
                 .style(border_box(theme.text, 1.0, 6.0))
                 .into()
@@ -539,13 +539,13 @@ impl SettingsOverlay {
                     .color(color),
                 row![].width(Length::Fill),
             ])
-            .padding([4, 12])
+            .padding([4.0 * theme.scale, 12.0 * theme.scale])
             .style(border_box(color, 1.5, 6.0))
             .width(Length::Fill)
         };
 
         let mut sections: iced::widget::Column<'a, SettingsMessage> =
-            iced::widget::Column::new().spacing(16).width(Length::Fill);
+            iced::widget::Column::new().spacing(16.0 * theme.scale).width(Length::Fill);
 
         sections = sections.push(section_header("LEFT BAR SECTION", theme.success));
         for id in &settings.bar_left {
@@ -588,7 +588,7 @@ impl SettingsOverlay {
                 .color(theme.success),
         )
         .on_press(SettingsMessage::OpenCustomEditor(None))
-        .padding([6, 14])
+        .padding([6.0 * theme.scale, 14.0 * theme.scale])
         .style(solid_btn(theme.background, theme.success, 1.5, 4.0));
 
         container(
@@ -607,7 +607,7 @@ impl SettingsOverlay {
                     anim_sliders,
                     sections,
                 ]
-                .spacing(16)
+                .spacing(16.0 * theme.scale)
                 .width(Length::Fill),
             )
             .height(Length::Fill)
