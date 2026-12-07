@@ -253,6 +253,7 @@ pub fn layer_anchor_and_margin_for(
     cx: i32,
     sw: i32,
     cap_w: f32,
+    inset: i32,
     bias_l: i32,
     bias_r: i32,
 ) -> (iced_layershell::reexport::Anchor, (i32, i32, i32, i32)) {
@@ -263,8 +264,12 @@ pub fn layer_anchor_and_margin_for(
     let margin_top = (bar_h - s.control_border_width as i32 - 1).max(0);
     let half_cap = (cap_w / 2.0) as i32;
 
-    let adjust_left = s.effective_tooltip_offset_left() + bias_l;
-    let adjust_right = s.effective_tooltip_offset_right() + bias_r;
+    // The dropdown's slanted edge continues the capsule's own edge, so it
+    // starts where that edge ends at the bar's bottom: the capsule's inset
+    // (its slant width, or 0 when the edge already ends on the box corner).
+    // Anything else would leave a visible step at the junction.
+    let adjust_left = inset + bias_l;
+    let adjust_right = inset + bias_r;
 
     if center_on_capsule {
         let margin_left = (cx - (w as i32) / 2).max(0);

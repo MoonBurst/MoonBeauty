@@ -89,8 +89,10 @@ pub fn compute(
     expand_ms: f32,
 ) -> Anim {
     let pause_ms = tooltip_pause_ms();
-    let bar_h = bar_h.max(1.0);
-    let slant_at = |h: f32| slant_base * (h / bar_h);
+    // The capsule cuts `slant_base` px over its own (shorter) box, so the
+    // dropdown must divide by that height to keep the same slant angle.
+    let cap_h = crate::bar::geometry::capsule_height(bar_h);
+    let slant_at = |h: f32| slant_base * (h / cap_h);
     let cap_core = (cap_w - slant_base).max(1.0);
     let slant_end = slant_at(h_end);
     let final_core = (final_w - slant_end).max(cap_core);
@@ -130,8 +132,8 @@ pub fn compute_close_from(
     bar_h: f32,
     base_ms: f32,
 ) -> Anim {
-    let bar_h = bar_h.max(1.0);
-    let slant_at = |h: f32| slant_base * (h / bar_h);
+    let cap_h = crate::bar::geometry::capsule_height(bar_h);
+    let slant_at = |h: f32| slant_base * (h / cap_h);
     let cap_core = (cap_w - slant_base).max(1.0);
     let from_slant = slant_at(from_h);
     let from_core = (from_w - from_slant).max(cap_core);
@@ -447,11 +449,11 @@ impl TooltipShell {
 
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
         let total_h = self.h as f32;
-        let bar_h = self.settings.bar_height.max(1) as f32;
+        let cap_h = crate::bar::geometry::capsule_height(self.settings.bar_height.max(1) as f32);
         let slant_h = if self.is_octagon {
             0.0
         } else {
-            self.theme.slant_width * (total_h / bar_h)
+            self.theme.slant_width * (total_h / cap_h)
         };
         crate::overlays::tooltip_common::SlantedRowSpec {
             total_h,

@@ -7,6 +7,18 @@
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::SlantSide;
 
+/// Vertical space a capsule gives up to the bar's row padding and its own slot
+/// inset. A capsule box is therefore `bar_height - CAPSULE_VERTICAL_INSET`
+/// tall, and its slanted edge cuts `slant_width` over that height — not over
+/// the bar's full height.
+pub const CAPSULE_VERTICAL_INSET: f32 = 12.0;
+
+/// Height of a capsule box inside the bar row, which sets the capsule's slant
+/// angle. A tooltip that continues that edge must use the same height.
+pub fn capsule_height(bar_height: f32) -> f32 {
+    (bar_height - CAPSULE_VERTICAL_INSET).max(1.0)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BarRegion {
     Left,
@@ -162,7 +174,7 @@ pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::capsule_slants_for;
+    use super::{capsule_height, capsule_slants_for};
     use crate::libraries::config::ShellSettings;
     use crate::libraries::style::shape_box::SlantSide;
 
@@ -203,6 +215,12 @@ mod tests {
             capsule_slants_for(&s, "mic"),
             (SlantSide::Right, SlantSide::Right, false)
         );
+    }
+
+    #[test]
+    fn capsule_height_is_the_bar_minus_row_padding() {
+        assert_eq!(capsule_height(50.0), 38.0);
+        assert_eq!(capsule_height(4.0), 1.0);
     }
 
     #[test]

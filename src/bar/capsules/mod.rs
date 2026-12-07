@@ -105,6 +105,9 @@ pub struct TooltipSpec {
     /// Width the bar laid out for this capsule's tooltip.
     pub sw: u32,
     pub cap_w: f32,
+    /// Distance from the capsule's box corner to where its slanted edge meets
+    /// the bar's bottom; the dropdown starts exactly there.
+    pub anchor_inset: i32,
     pub grow_right: bool,
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
@@ -189,6 +192,19 @@ impl Capsule {
             .max(min_h);
         let (slant_l, slant_r, is_keystone) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
         let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
+        // Where the capsule's edge meets the bar's bottom: its slant width when
+        // the slant runs inward from that corner, otherwise the corner itself.
+        let inset_l = if slant_l == crate::libraries::style::shape_box::SlantSide::Left {
+            theme.slant_width as i32
+        } else {
+            0
+        };
+        let inset_r = if slant_r == crate::libraries::style::shape_box::SlantSide::Left {
+            theme.slant_width as i32
+        } else {
+            0
+        };
+        let anchor_inset = if grow_right { inset_l } else { inset_r };
         TooltipSpec {
             program: self.tooltip_program(),
             output,
@@ -197,6 +213,7 @@ impl Capsule {
             cx,
             sw,
             cap_w,
+            anchor_inset,
             grow_right,
             slant_l,
             slant_r,

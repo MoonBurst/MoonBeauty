@@ -89,6 +89,7 @@ impl MoonBeautyApp {
             spec.cx,
             spec.sw as i32,
             spec.cap_w,
+            spec.anchor_inset,
             spec.bias_l,
             spec.bias_r,
         );
