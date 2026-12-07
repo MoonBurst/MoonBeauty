@@ -5,6 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::flat_btn;
 
 #[derive(Debug, Clone)]
 pub struct UnicodeEntry {
@@ -388,10 +389,7 @@ impl UnicodeOverlay {
                 .padding(0)
                 .width(Length::Fixed(item_w))
                 .height(Length::Fixed(66.0))
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                });
+                .style(flat_btn);
 
                 grid_row = grid_row.push(item_btn);
             }

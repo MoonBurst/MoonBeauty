@@ -1,10 +1,11 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
-use iced::{Alignment, Color, Element, Length, Padding};
+use iced::{Alignment, Element, Length, Padding};
 use std::path::PathBuf;
 use walkdir::WalkDir;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
+use crate::libraries::style::flat_btn;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
 
 pub const PASS_SEARCH_ID: &str = "pass_search";
@@ -194,23 +195,7 @@ impl PassOverlay {
                 .padding(0)
                 .width(Length::Fill)
                 .height(Length::Fixed(48.0))
-                .style(|_t, status| {
-                    let is_hovered =
-                        matches!(status, button::Status::Hovered | button::Status::Pressed);
-                    button::Style {
-                        background: None,
-                        border: iced::Border {
-                            color: if is_hovered {
-                                Color::WHITE
-                            } else {
-                                Color::TRANSPARENT
-                            },
-                            width: 0.0,
-                            radius: 0.0.into(),
-                        },
-                        ..Default::default()
-                    }
-                });
+                .style(flat_btn);
 
             list_col = list_col.push(item);
         }

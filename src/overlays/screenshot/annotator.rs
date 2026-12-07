@@ -8,6 +8,7 @@
 
 use super::magick_or_convert;
 use crate::libraries::config::settings::ScreenshotSaveFormat;
+use crate::libraries::style::{opt_btn, opt_btn_text};
 use iced::widget::canvas::{self, Canvas, Frame, Geometry};
 use iced::widget::{button, container, text, text_input, Column, Row, Stack};
 use iced::{mouse, Alignment, Color, Element, Length, Point, Rectangle, Size};
@@ -589,20 +590,17 @@ impl AnnotatorOverlay {
                 button(text(t.glyph()).size(20))
                     .on_press(AnnotatorMessage::SetTool(t))
                     .padding([6, 12])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(if active {
+                    .style(opt_btn_text(
+                        Some(if active {
                             Color::from_rgb(0.04, 0.52, 1.0)
                         } else {
                             Color::from_rgba(0.15, 0.15, 0.20, 0.9)
-                        })),
-                        text_color: Color::WHITE,
-                        border: iced::Border {
-                            color: Color::WHITE,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                        }),
+                        Color::WHITE,
+                        1.0,
+                        4.0,
+                        Color::WHITE,
+                    )),
             );
         }
 
@@ -615,19 +613,7 @@ impl AnnotatorOverlay {
                     .width(Length::Fixed(24.0))
                     .height(Length::Fixed(24.0))
                     .padding(0)
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(c)),
-                        border: iced::Border {
-                            color: if active {
-                                Color::WHITE
-                            } else {
-                                Color::from_rgb(0.3, 0.3, 0.4)
-                            },
-                            width: if active { 2.5 } else { 1.0 },
-                            radius: 12.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(c), if active { Color::WHITE } else { Color::from_rgb(0.3, 0.3, 0.4) }, if active { 2.5 } else { 1.0 }, 12.0)),
             );
         }
 
@@ -646,37 +632,23 @@ impl AnnotatorOverlay {
         let reveal_btn = button(text(reveal_label).size(13))
             .on_press(AnnotatorMessage::ToggleReveal)
             .padding([6, 12])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if self.reveal_mode {
+            .style(opt_btn_text(
+                Some(if self.reveal_mode {
                     Color::from_rgb(0.45, 0.25, 0.85)
                 } else {
                     Color::from_rgb(0.04, 0.52, 1.0)
-                })),
-                text_color: Color::WHITE,
-                border: iced::Border {
-                    color: Color::WHITE,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+                }),
+                Color::WHITE,
+                1.0,
+                4.0,
+                Color::WHITE,
+            ));
 
         let mk = |lbl: &'static str, msg: AnnotatorMessage| {
             button(text(lbl).size(13))
                 .on_press(msg)
                 .padding([6, 12])
-                .style(|_t, _s| button::Style {
-                    background: Some(iced::Background::Color(Color::from_rgba(
-                        0.15, 0.15, 0.20, 0.9,
-                    ))),
-                    text_color: Color::WHITE,
-                    border: iced::Border {
-                        color: Color::WHITE,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(opt_btn_text(Some(Color::from_rgba(0.15, 0.15, 0.20, 0.9)), Color::WHITE, 1.0, 4.0, Color::WHITE))
         };
 
         let mut font_controls = Row::new().spacing(6).align_y(Alignment::Center);

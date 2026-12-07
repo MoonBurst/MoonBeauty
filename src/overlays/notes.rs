@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::{flat_btn, opt_btn_text};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteItem {
@@ -276,10 +277,7 @@ impl NotesOverlay {
                 )
                 .on_press(NotesMessage::DeleteNote(id))
                 .padding(6)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                }),
+                .style(flat_btn),
             ]
             .spacing(16)
             .align_y(Alignment::Center);
@@ -313,10 +311,7 @@ impl NotesOverlay {
             .on_press(NotesMessage::CopyNote(content_clone))
             .padding(0)
             .width(Length::Fill)
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            });
+            .style(flat_btn);
 
             // Inset the row slightly so highlight doesn't touch corners
             list_col = list_col.push(container(note_card).padding(Padding {
@@ -334,16 +329,7 @@ impl NotesOverlay {
         )
         .on_press(NotesMessage::CycleSortMode)
         .padding([6, 12])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(theme.surface_alt)),
-            border: iced::Border {
-                color: theme.border,
-                width: 1.0,
-                radius: 4.0.into(),
-            },
-            text_color: theme.text,
-            ..Default::default()
-        });
+        .style(opt_btn_text(Some(theme.surface_alt), theme.border, 1.0, 4.0, theme.text));
 
         let header_row = container(
             row![

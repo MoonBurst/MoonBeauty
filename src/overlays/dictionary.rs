@@ -9,6 +9,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::flat_btn;
 
 pub const DICT_SEARCH_ID: &str = "dict_search";
 
@@ -249,10 +250,7 @@ impl DictionaryOverlay {
                 .padding(0)
                 .width(Length::Fill)
                 .height(Length::Fixed(60.0))
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                });
+                .style(flat_btn);
 
             list_col = list_col.push(item_btn);
         }

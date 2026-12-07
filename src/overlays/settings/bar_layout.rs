@@ -1,3 +1,4 @@
+use crate::libraries::style::{flat_btn, opt_btn, opt_btn_text, solid_btn};
 use super::*;
 use iced::widget::column;
 
@@ -25,15 +26,7 @@ impl SettingsOverlay {
             button(text(label).size((scale_sz(0.7)) as f32).bold().color(fg))
                 .on_press(msg)
                 .padding([4, 10])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(bg)),
-                    border: iced::Border {
-                        color: border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(bg, border, 1.0, 4.0))
         };
 
         // ── Monitor picker ────────────────────────────────
@@ -197,24 +190,7 @@ impl SettingsOverlay {
                             Some(SettingsMessage::TooltipOffsetLeftReset)
                         })
                         .padding([2, 6])
-                        .style(move |_t, _s| button::Style {
-                            background: if is_auto {
-                                None
-                            } else {
-                                Some(iced::Background::Color(theme.surface_alt))
-                            },
-                            border: if is_auto {
-                                iced::Border::default()
-                            } else {
-                                iced::Border {
-                                    color: theme.warning,
-                                    width: 1.0,
-                                    radius: 3.0.into(),
-                                }
-                            },
-                            text_color: if is_auto { theme.text } else { theme.warning },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn_text(if is_auto { None } else { Some(theme.surface_alt) }, theme.warning, if is_auto { 0.0 } else { 1.0 }, 3.0, if is_auto { theme.text } else { theme.warning })),
                 ]
                 .spacing(4)
                 .align_y(Alignment::Center),
@@ -249,24 +225,7 @@ impl SettingsOverlay {
                             Some(SettingsMessage::TooltipOffsetRightReset)
                         })
                         .padding([2, 6])
-                        .style(move |_t, _s| button::Style {
-                            background: if is_auto {
-                                None
-                            } else {
-                                Some(iced::Background::Color(theme.surface_alt))
-                            },
-                            border: if is_auto {
-                                iced::Border::default()
-                            } else {
-                                iced::Border {
-                                    color: theme.warning,
-                                    width: 1.0,
-                                    radius: 3.0.into(),
-                                }
-                            },
-                            text_color: if is_auto { theme.text } else { theme.warning },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn_text(if is_auto { None } else { Some(theme.surface_alt) }, theme.warning, if is_auto { 0.0 } else { 1.0 }, 3.0, if is_auto { theme.text } else { theme.warning })),
                 ]
                 .spacing(4)
                 .align_y(Alignment::Center),
@@ -308,19 +267,11 @@ impl SettingsOverlay {
             let up = button(text("▲").size((scale_sz(0.6)) as f32).color(theme.text))
                 .on_press(SettingsMessage::MoveCapsuleUp(id.clone()))
                 .padding([2, 6])
-                .style(move |_t, _s| button::Style {
-                    background: None,
-                    border: iced::Border::default(),
-                    ..Default::default()
-                });
+                .style(flat_btn);
             let down = button(text("▼").size((scale_sz(0.6)) as f32).color(theme.text))
                 .on_press(SettingsMessage::MoveCapsuleDown(id.clone()))
                 .padding([2, 6])
-                .style(move |_t, _s| button::Style {
-                    background: None,
-                    border: iced::Border::default(),
-                    ..Default::default()
-                });
+                .style(flat_btn);
 
             let (min_w, min_h): (u32, u32) = min_size_for(id_str);
 
@@ -387,19 +338,7 @@ impl SettingsOverlay {
                     )
                     .on_press(SettingsMessage::ResetTooltipSize(id_reset))
                     .padding([2, 6])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.background)),
-                        border: iced::Border {
-                            color: if has_override {
-                                theme.danger
-                            } else {
-                                theme.border
-                            },
-                            width: 1.0,
-                            radius: 3.0.into()
-                        },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(theme.background), if has_override { theme.danger } else { theme.border }, 1.0, 3.0)),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center)
@@ -419,28 +358,12 @@ impl SettingsOverlay {
             )
             .on_press(SettingsMessage::ToggleCapsuleVisible(id.clone()))
             .padding([4, 8])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(btn_bg)),
-                border: iced::Border {
-                    color: btn_bg,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(btn_bg, btn_bg, 1.0, 4.0));
             let mk_move = |lbl: &'static str, target: &'static str| {
                 button(text(lbl).size((scale_sz(0.55)) as f32).color(theme.text))
                     .on_press(SettingsMessage::MoveCapsuleTo(id.clone(), target.into()))
                     .padding([2, 4])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.background)),
-                        border: iced::Border {
-                            color: theme.text,
-                            width: 1.0,
-                            radius: 3.0.into(),
-                        },
-                        ..Default::default()
-                    })
+                    .style(solid_btn(theme.background, theme.text, 1.0, 3.0))
             };
             let controls = row![
                 mk_move("L", "left"),
@@ -490,15 +413,7 @@ impl SettingsOverlay {
                         )
                         .on_press(SettingsMessage::ImportAlarmSound)
                         .padding([4, 8])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.background)),
-                            border: iced::Border {
-                                color: theme.text,
-                                width: 1.0,
-                                radius: 4.0.into()
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(theme.background), theme.text, 1.0, 4.0)),
                         button(
                             text("Test")
                                 .size((scale_sz(0.65)) as f32)
@@ -507,15 +422,7 @@ impl SettingsOverlay {
                         )
                         .on_press(SettingsMessage::TestAlarmSound)
                         .padding([4, 8])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.background)),
-                            border: iced::Border {
-                                color: theme.text,
-                                width: 1.0,
-                                radius: 4.0.into()
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(theme.background), theme.text, 1.0, 4.0)),
                     ]
                     .spacing(8)
                     .align_y(Alignment::Center),
@@ -579,15 +486,7 @@ impl SettingsOverlay {
                     )
                     .on_press(SettingsMessage::OpenUnifiedEditor)
                     .padding([4, 10])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(bg_col)),
-                        border: iced::Border {
-                            color: suc_col,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(bg_col, suc_col, 1.0, 4.0)),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center)
@@ -613,27 +512,11 @@ impl SettingsOverlay {
                     button(text("Edit").size((scale_sz(0.68)) as f32).bold().color(suc_col))
                         .on_press(SettingsMessage::OpenCustomEditor(Some(cm_id)))
                         .padding([4, 10])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(bg_col)),
-                            border: iced::Border {
-                                color: suc_col,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(solid_btn(bg_col, suc_col, 1.0, 4.0)),
                     button(text("Delete").size((scale_sz(0.68)) as f32).bold().color(danger_col))
                         .on_press(SettingsMessage::DeleteCustomModule(cm_del))
                         .padding([4, 10])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(bg_col)),
-                            border: iced::Border {
-                                color: danger_col,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(solid_btn(bg_col, danger_col, 1.0, 4.0)),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center)
@@ -720,15 +603,7 @@ impl SettingsOverlay {
         )
         .on_press(SettingsMessage::OpenCustomEditor(None))
         .padding([6, 14])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(theme.background)),
-            border: iced::Border {
-                color: theme.success,
-                width: 1.5,
-                radius: 4.0.into(),
-            },
-            ..Default::default()
-        });
+        .style(solid_btn(theme.background, theme.success, 1.5, 4.0));
 
         container(
             scrollable(

@@ -862,15 +862,7 @@ impl UnifiedEditorOverlay {
             .padding(16)
             .width(Length::FillPortion(6))
             .height(Length::Fill)
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(surf_col)),
-                border: iced::Border {
-                    color: border_col,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(bordered_box(surf_col, border_col, 1.5, 6.0));
 
         let body_row = container(
             row![left_pane, right_pane]

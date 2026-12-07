@@ -1,3 +1,4 @@
+use crate::libraries::style::flat_btn;
 use super::*;
 
 pub(super) fn make_slanted_button_styled(
@@ -40,11 +41,7 @@ pub(super) fn make_slanted_button_styled(
             .padding(0)
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_t, _s| button::Style {
-                background: None,
-                border: iced::Border::default(),
-                ..Default::default()
-            }),
+            .style(flat_btn),
         )
         .into()
 }

@@ -1302,15 +1302,7 @@ impl EmailOverlay {
                     )
                     .on_press(EmailMessage::EditDraft(draft_id))
                     .padding([6, 14])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.success)),
-                        border: iced::Border {
-                            color: theme.success,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.success, theme.success, 1.0, 4.0)),
                     button(
                         text("Delete Draft")
                             .size((theme.font_size_normal) as f32)
@@ -1318,15 +1310,7 @@ impl EmailOverlay {
                     )
                     .on_press(EmailMessage::DeleteSelected)
                     .padding([6, 14])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.danger)),
-                        border: iced::Border {
-                            color: theme.danger,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.danger, theme.danger, 1.0, 4.0)),
                 ]
                 .spacing(8)
             } else {
@@ -1345,15 +1329,7 @@ impl EmailOverlay {
                     )
                     .on_press(spam_msg)
                     .padding([6, 14])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.warning)),
-                        border: iced::Border {
-                            color: theme.warning,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.warning, theme.warning, 1.0, 4.0)),
                     button(
                         text("Move to Trash")
                             .size((theme.font_size_normal) as f32)
@@ -1361,15 +1337,7 @@ impl EmailOverlay {
                     )
                     .on_press(EmailMessage::DeleteSelected)
                     .padding([6, 14])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.danger)),
-                        border: iced::Border {
-                            color: theme.danger,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.danger, theme.danger, 1.0, 4.0)),
                     if email.links.len() == 1 {
                         let first_url = email.links[0].1.clone();
                         Element::from(
@@ -1380,15 +1348,7 @@ impl EmailOverlay {
                             )
                             .on_press(EmailMessage::OpenLink(first_url))
                             .padding([6, 14])
-                            .style(move |_t, _s| button::Style {
-                                background: Some(iced::Background::Color(theme.success)),
-                                border: iced::Border {
-                                    color: theme.success,
-                                    width: 1.0,
-                                    radius: 4.0.into(),
-                                },
-                                ..Default::default()
-                            }),
+                            .style(solid_btn(theme.success, theme.success, 1.0, 4.0)),
                         )
                     } else if !email.links.is_empty() {
                         Element::from(
@@ -1444,15 +1404,7 @@ impl EmailOverlay {
                         container(m_col)
                             .padding(10)
                             .width(Length::Fill)
-                            .style(move |_t| container::Style {
-                                background: Some(iced::Background::Color(theme.background)),
-                                border: iced::Border {
-                                    color: theme.success,
-                                    width: 1.0,
-                                    radius: 4.0.into(),
-                                },
-                                ..Default::default()
-                            }),
+                            .style(bordered_box(theme.background, theme.success, 1.0, 4.0)),
                     );
                 }
             }
@@ -1496,15 +1448,7 @@ impl EmailOverlay {
                         )
                         .on_press(EmailMessage::OpenLink(url.clone()))
                         .padding([6, 10])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.background)),
-                            border: iced::Border {
-                                color: theme.border,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(solid_btn(theme.background, theme.border, 1.0, 4.0)),
                     );
                 }
                 body_col = body_col.push(links_col);
@@ -1523,10 +1467,7 @@ impl EmailOverlay {
                     att_row = att_row.push(
                         button(text(format!("📎 Save {}", name)).color(theme.background))
                             .on_press(EmailMessage::SaveAttachment(name.clone()))
-                            .style(move |_t, _s| button::Style {
-                                background: Some(iced::Background::Color(theme.warning)),
-                                ..Default::default()
-                            })
+                            .style(opt_btn(Some(theme.warning), theme.warning, 0.0, 0.0))
                             .padding(6),
                     );
                 }
@@ -1587,15 +1528,7 @@ impl EmailOverlay {
             let back_btn = button(text("\u{2190} Back (Esc)").size(fs_sub).color(theme.text))
                 .on_press(EmailMessage::ExitFullscreen)
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0));
             let fullscreen_header = container(
                 row![
                     back_btn,
@@ -1607,15 +1540,7 @@ impl EmailOverlay {
                     button(text("↩ Reply").size(fs_sub).color(theme.text),)
                         .on_press(EmailMessage::ReplySelected)
                         .padding([4, 8])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            border: iced::Border {
-                                color: theme.border,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0)),
                 ]
                 .spacing(16)
                 .align_y(iced::alignment::Vertical::Center)
@@ -1663,29 +1588,13 @@ impl EmailOverlay {
                     )
                     .on_press(EmailMessage::OpenInBrowser)
                     .padding([4, 8])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.warning)),
-                        border: iced::Border {
-                            color: theme.warning,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.warning, theme.warning, 1.0, 4.0)),
                 )
                 .push(
                     button(text("Save Contact").size(fs_sub).color(theme.text))
                         .on_press(EmailMessage::SaveContact)
                         .padding([4, 8])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            border: iced::Border {
-                                color: theme.border,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0)),
                 );
         }
 
@@ -1700,29 +1609,13 @@ impl EmailOverlay {
                     EmailMessage::OpenSearch
                 })
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: if self.is_searching { theme.success } else { theme.text },
-                        width: 1.0,
-                        radius: 4.0.into()
-                    },
-                    ..Default::default()
-                }),
+                .style(opt_btn(Some(theme.surface_alt), if self.is_searching { theme.success } else { theme.text }, 1.0, 4.0)),
             )
             .push(
                 button(text("⚙ Settings").size(fs_main).bold().color(theme.text))
                     .on_press(EmailMessage::OpenLogin)
                     .padding([6, 12])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.surface_alt)),
-                        border: iced::Border {
-                            color: theme.text,
-                            width: 1.0,
-                            radius: 4.0.into()
-                        },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(theme.surface_alt), theme.text, 1.0, 4.0)),
             );
 
         if self.parsed_email.is_some() && !self.is_composing && !self.fullscreen_read {
@@ -1730,15 +1623,7 @@ impl EmailOverlay {
                 button(text("⛶ Full View (Enter)").size(fs_sub).color(theme.text))
                     .on_press(EmailMessage::ToggleFullscreen)
                     .padding([4, 8])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.surface_alt)),
-                        border: iced::Border {
-                            color: theme.border,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0)),
             );
         }
 
@@ -1746,15 +1631,7 @@ impl EmailOverlay {
             button(text("✏ Compose").size(fs_main).bold().color(theme.success))
                 .on_press(EmailMessage::OpenComposer)
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: theme.success,
-                        width: 1.0,
-                        radius: 4.0.into()
-                    },
-                    ..Default::default()
-                }),
+                .style(opt_btn(Some(theme.surface_alt), theme.success, 1.0, 4.0)),
         );
 
         let footer = container(
@@ -1805,10 +1682,7 @@ impl EmailOverlay {
                     button(text("✕").size(fs_main).color(theme.muted))
                         .on_press(EmailMessage::CloseSearch)
                         .padding([4, 8])
-                        .style(|_t, _s| button::Style {
-                            background: None,
-                            ..Default::default()
-                        }),
+                        .style(flat_btn),
                 ]
                 .spacing(8)
                 .align_y(iced::alignment::Vertical::Center),

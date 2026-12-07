@@ -8,6 +8,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::{bordered_box, flat_btn, opt_btn_text, solid_btn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepMode {
@@ -286,10 +287,7 @@ impl RngOverlay {
                                     RngMessage::SetKeepN((val - 1).max(1) as u32)
                                 })
                                 .padding([4, 8])
-                                .style(|_t, _s| button::Style {
-                                    background: None,
-                                    ..Default::default()
-                                }),
+                                .style(flat_btn),
                             container(text(val.to_string()).size(fs).bold().color(theme.text))
                                 .width(Length::Fill)
                                 .center_x(Length::Fill),
@@ -306,10 +304,7 @@ impl RngOverlay {
                                     )
                                 })
                                 .padding([4, 8])
-                                .style(|_t, _s| button::Style {
-                                    background: None,
-                                    ..Default::default()
-                                }),
+                                .style(flat_btn),
                         ]
                         .align_y(Alignment::Center)
                     )
@@ -363,15 +358,7 @@ impl RngOverlay {
                 .on_press(RngMessage::SetKeepMode(m))
                 .padding([8, 12])
                 .width(Length::FillPortion(1))
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(bg)),
-                    border: iced::Border {
-                        color: border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(bg, border, 1.0, 4.0))
                 .into()
         };
 
@@ -410,15 +397,7 @@ impl RngOverlay {
                         .on_press(RngMessage::SelectSides(sides))
                         .padding([8, 0])
                         .width(Length::FillPortion(1))
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(bg)),
-                            border: iced::Border {
-                                color: border,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(solid_btn(bg, border, 1.0, 4.0)),
                 );
             }
             // Fill missing columns
@@ -437,16 +416,7 @@ impl RngOverlay {
         .on_press(RngMessage::ExecuteRoll)
         .padding(12)
         .width(Length::Fill)
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(theme.background)),
-            border: iced::Border {
-                color: theme.success,
-                width: 2.0,
-                radius: 6.0.into(),
-            },
-            text_color: theme.success,
-            ..Default::default()
-        });
+        .style(opt_btn_text(Some(theme.background), theme.success, 2.0, 6.0, theme.success));
 
         // Results view
         let results_ui: Element<'a, RngMessage> = if self.last_rolls.is_empty() {
@@ -495,15 +465,7 @@ impl RngOverlay {
                     r = r.push(
                         container(text(val).size(fs).bold().color(col))
                             .padding([4, 8])
-                            .style(move |_t| container::Style {
-                                background: Some(iced::Background::Color(bg)),
-                                border: iced::Border {
-                                    color: border,
-                                    width: 1.0,
-                                    radius: 4.0.into(),
-                                },
-                                ..Default::default()
-                            }),
+                            .style(bordered_box(bg, border, 1.0, 4.0)),
                     );
                 }
                 flow = flow.push(r);
@@ -530,15 +492,7 @@ impl RngOverlay {
                     ])
                     .padding([8, 12])
                     .width(Length::Fill)
-                    .style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(theme.background)),
-                        border: iced::Border {
-                            color: theme.border,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(bordered_box(theme.background, theme.border, 1.0, 4.0)),
                 );
             }
             if self.history.is_empty() {
@@ -556,15 +510,7 @@ impl RngOverlay {
             button(text(label).size(fs_sm).bold().color(theme.text))
                 .on_press(RngMessage::ToggleHistory)
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0))
                 .into()
         };
 

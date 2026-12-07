@@ -8,6 +8,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::solid_btn;
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
 
@@ -154,28 +155,12 @@ impl AskpassApp {
         let cancel_btn = button(text("Cancel").size(fs_sm).bold().color(danger_col))
             .on_press(Message::Cancel)
             .padding([6, 14])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(surf_col)),
-                border: iced::Border {
-                    color: danger_col,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(surf_col, danger_col, 1.0, 4.0));
 
         let ok_btn = button(text("Authenticate").size(fs_sm).bold().color(bg_col))
             .on_press(Message::Submit)
             .padding([6, 16])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(suc_col)),
-                border: iced::Border {
-                    color: suc_col,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(suc_col, suc_col, 1.0, 4.0));
 
         let body = container(
             column![

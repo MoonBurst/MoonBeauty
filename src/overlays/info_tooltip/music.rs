@@ -1,3 +1,4 @@
+use crate::libraries::style::{opt_btn_text, solid_btn};
 use super::*;
 use iced::widget::column;
 
@@ -320,15 +321,7 @@ impl App {
                     .on_press(Message::MusicPlaySong(url_clone))
                     .padding(4)
                     .width(Length::Fill)
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(bg)),
-                        border: iced::Border {
-                            color: text_col_l,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    });
+                    .style(solid_btn(bg, text_col_l, 1.0, 4.0));
                 results_col = results_col.push(btn);
             }
             let scroll_results = scrollable(results_col)
@@ -357,16 +350,7 @@ impl App {
             .on_press(Message::MusicToggleSource(idx))
             .padding([0, 16])
             .height(Length::Fill)
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(bg)),
-                border: iced::Border {
-                    color: border,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                text_color: fg,
-                ..Default::default()
-            })
+            .style(opt_btn_text(Some(bg), border, 1.0, 4.0, fg))
             .into()
         };
 

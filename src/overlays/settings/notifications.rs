@@ -1,3 +1,4 @@
+use crate::libraries::style::{bordered_box, flat_btn, opt_btn, solid_btn};
 use super::*;
 use iced::widget::column;
 
@@ -60,11 +61,7 @@ impl SettingsOverlay {
                 button(text(lbl).size((scale_sz(0.6)) as f32).bold().color(fg))
                     .on_press(msg)
                     .padding([2, 6])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(bg)),
-                        border: iced::Border { color: bc, width: 1.0, radius: 3.0.into() },
-                        ..Default::default()
-                    })
+                    .style(opt_btn(Some(bg), bc, 1.0, 3.0))
             };
             let sound_btn = flag_btn("Sound", is_sound, SettingsMessage::ToggleProfileSound(idx));
             let tts_btn = flag_btn("TTS", is_tts, SettingsMessage::ToggleProfileTts(idx));
@@ -73,15 +70,7 @@ impl SettingsOverlay {
             let swatch = container(text(""))
                 .width(Length::Fixed(14.0))
                 .height(Length::Fixed(14.0))
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(p_color)),
-                    border: iced::Border {
-                        color: Color::WHITE,
-                        width: 1.0,
-                        radius: 7.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(bordered_box(p_color, Color::WHITE, 1.0, 7.0));
 
             let capsule_content = row![
                 swatch,
@@ -109,19 +98,16 @@ impl SettingsOverlay {
                 .on_press(SettingsMessage::SelectProfile(idx))
                 .padding([4, 10])
                 .width(Length::Fill)
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(if is_selected {
+                .style(opt_btn(
+                    Some(if is_selected {
                         Color::from_rgb8(34, 38, 50)
                     } else {
                         Color::from_rgb8(18, 20, 26)
-                    })),
-                    border: iced::Border {
-                        color: p_color,
-                        width: if is_selected { 2.0 } else { 1.5 },
-                        radius: 6.0.into(),
-                    },
-                    ..Default::default()
-                });
+                    }),
+                    p_color,
+                    if is_selected { 2.0 } else { 1.5 },
+                    6.0,
+                ));
 
             pings_list = pings_list.push(card_btn);
         }
@@ -136,15 +122,7 @@ impl SettingsOverlay {
         .on_press(SettingsMessage::AddNewProfile)
         .padding([6, 12])
         .width(Length::Fill)
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(Color::from_rgb8(15, 20, 15))),
-            border: iced::Border {
-                color: theme.success,
-                width: 1.5,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        });
+        .style(solid_btn(Color::from_rgb8(15, 20, 15), theme.success, 1.5, 6.0));
 
         pings_col = pings_col.push(
             scrollable(container(pings_list).padding(Padding {
@@ -173,23 +151,20 @@ impl SettingsOverlay {
         )
         .on_press(SettingsMessage::ToggleNotifications)
         .padding([4, 14])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(if settings.notifications_enabled {
+        .style(opt_btn(
+            Some(if settings.notifications_enabled {
                 theme.success
             } else {
                 theme.danger
-            })),
-            border: iced::Border {
-                color: if settings.notifications_enabled {
-                    theme.success
-                } else {
-                    theme.danger
-                },
-                width: 1.0,
-                radius: 4.0.into(),
+            }),
+            if settings.notifications_enabled {
+                theme.success
+            } else {
+                theme.danger
             },
-            ..Default::default()
-        });
+            1.0,
+            4.0,
+        ));
 
         let test_btn = button(
             text("Test Notification")
@@ -199,15 +174,7 @@ impl SettingsOverlay {
         )
         .on_press(SettingsMessage::TestNotification)
         .padding([6, 16])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(Color::from_rgb8(20, 22, 28))),
-            border: iced::Border {
-                color: theme.text,
-                width: 1.5,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        });
+        .style(solid_btn(Color::from_rgb8(20, 22, 28), theme.text, 1.5, 6.0));
 
         let pill_sz = scale_sz(0.65) as f32;
         let mut scr_row = row![text("Screen:").size((scale_sz(0.78)) as f32).bold().color(theme.text)]
@@ -331,10 +298,7 @@ impl SettingsOverlay {
                 )
                 .on_press(SettingsMessage::ProfileColorChanged(sel_idx, hex_str))
                 .padding(2)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                });
+                .style(flat_btn);
 
                 swatch_row = swatch_row.push(s_btn);
             }
@@ -353,15 +317,7 @@ impl SettingsOverlay {
                 )
                 .on_press(SettingsMessage::AddContentRule(sel_idx))
                 .padding([3, 8])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(Color::from_rgb8(20, 25, 20))),
-                    border: iced::Border {
-                        color: theme.success,
-                        width: 1.0,
-                        radius: 4.0.into()
-                    },
-                    ..Default::default()
-                }),
+                .style(opt_btn(Some(Color::from_rgb8(20, 25, 20)), theme.success, 1.0, 4.0)),
             ]
             .align_y(Alignment::Center),]
             .spacing(6);
@@ -394,10 +350,7 @@ impl SettingsOverlay {
                         button(text("✕").size(10).color(theme.danger))
                             .on_press(SettingsMessage::DeleteContentRule(sel_idx, r_idx))
                             .padding([3, 6])
-                            .style(|_t, _s| button::Style {
-                                background: None,
-                                ..Default::default()
-                            }),
+                            .style(flat_btn),
                     ]
                     .spacing(6)
                     .align_y(Alignment::Center),
@@ -419,15 +372,7 @@ impl SettingsOverlay {
                     )
                     .on_press(SettingsMessage::DeleteProfile(sel_idx))
                     .padding([3, 10])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(Color::from_rgb8(30, 15, 15))),
-                        border: iced::Border {
-                            color: theme.danger,
-                            width: 1.0,
-                            radius: 4.0.into()
-                        },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(Color::from_rgb8(30, 15, 15)), theme.danger, 1.0, 4.0)),
                 ]
                 .align_y(Alignment::Center),
                 row![
@@ -456,22 +401,11 @@ impl SettingsOverlay {
                     button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
                         .on_press(SettingsMessage::TestProfileSound(sel_idx))
                         .padding([4, 8])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(Color::from_rgb8(15, 20, 15))),
-                            border: iced::Border {
-                                color: theme.success,
-                                width: 1.0,
-                                radius: 4.0.into()
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(Color::from_rgb8(15, 20, 15)), theme.success, 1.0, 4.0)),
                     button(text("✕").size(10).color(theme.danger))
                         .on_press(SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()))
                         .padding([4, 8])
-                        .style(|_t, _s| button::Style {
-                            background: None,
-                            ..Default::default()
-                        }),
+                        .style(flat_btn),
                 ]
                 .align_y(Alignment::Center)
                 .spacing(8),
@@ -488,15 +422,7 @@ impl SettingsOverlay {
                     button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
                         .on_press(SettingsMessage::TestProfileTts(sel_idx))
                         .padding([4, 8])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(Color::from_rgb8(15, 20, 15))),
-                            border: iced::Border {
-                                color: theme.success,
-                                width: 1.0,
-                                radius: 4.0.into()
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(Color::from_rgb8(15, 20, 15)), theme.success, 1.0, 4.0)),
                 ]
                 .align_y(Alignment::Center)
                 .spacing(8),
@@ -515,15 +441,7 @@ impl SettingsOverlay {
                         .padding([5, 10])
                     )
                     .on_press(SettingsMessage::PickAvatar(sel_idx))
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.text)),
-                        border: iced::Border {
-                            color: theme.text,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.text, theme.text, 1.0, 4.0)),
                 ]
                 .align_y(Alignment::Center)
                 .spacing(8),

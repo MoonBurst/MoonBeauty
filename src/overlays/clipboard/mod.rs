@@ -4,6 +4,7 @@ use iced::{Alignment, Color, Element, Length, Padding};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::flat_btn;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ClipItem {
@@ -628,11 +629,7 @@ impl ClipboardOverlay {
         .on_press(ClipboardMessage::WipeAll)
         .height(Length::Fixed(48.0))
         .width(Length::Fixed(100.0))
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(Color::TRANSPARENT)),
-            border: iced::Border::default(),
-            ..Default::default()
-        });
+        .style(flat_btn);
 
         let wipe_bg = ShapeBox::new()
             .shape(ShapeType::Hexagon { cut })
@@ -660,11 +657,7 @@ impl ClipboardOverlay {
         )))
         .height(Length::Fixed(48.0))
         .width(Length::Fixed(80.0))
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(Color::TRANSPARENT)),
-            border: iced::Border::default(),
-            ..Default::default()
-        });
+        .style(flat_btn);
 
         let ocr_bg = ShapeBox::new()
             .shape(ShapeType::Hexagon { cut })
@@ -726,10 +719,7 @@ impl ClipboardOverlay {
             )
             .on_press(ClipboardMessage::SetFilter(filter))
             .padding(0)
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            })
+            .style(flat_btn)
             .into()
         };
 
@@ -773,10 +763,7 @@ impl ClipboardOverlay {
             None
         })
         .padding(0)
-        .style(|_t, _s| button::Style {
-            background: None,
-            ..Default::default()
-        });
+        .style(flat_btn);
 
         let reveal_bar = container(reveal_btn)
             .height(Length::Fixed(48.0))
@@ -884,11 +871,7 @@ impl ClipboardOverlay {
                 .on_press(ClipboardMessage::SelectEntry(item.id))
                 .width(Length::Fill)
                 .height(Length::Fixed(56.0))
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(Color::TRANSPARENT)),
-                    border: iced::Border::default(),
-                    ..Default::default()
-                });
+                .style(flat_btn);
 
             list_col = list_col.push(item_btn);
         }

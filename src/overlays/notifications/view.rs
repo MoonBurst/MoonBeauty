@@ -8,6 +8,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::{flat_btn, hover_btn_text, opt_btn};
 
 // ── History row geometry (single source of truth) ─────────────────
 // Used by both render_history() and scroll_offset_for_selected() so
@@ -300,24 +301,15 @@ pub fn render_toasts<'a>(
                 )
                 .on_press(NotifMessage::InvokeToastAction(id, key_owned))
                 .padding([3, 10])
-                .style(move |_t, status| {
-                    let (bg, tc) = match status {
-                        button::Status::Hovered | button::Status::Pressed => {
-                            (border_col, iced::Color::BLACK)
-                        }
-                        _ => (bg_col, fg_col),
-                    };
-                    button::Style {
-                        background: Some(iced::Background::Color(bg)),
-                        border: iced::Border {
-                            color: border_col,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        text_color: tc,
-                        ..Default::default()
-                    }
-                });
+                .style(hover_btn_text(
+                    Some(bg_col),
+                    Some(border_col),
+                    border_col,
+                    1.0,
+                    4.0,
+                    fg_col,
+                    iced::Color::BLACK,
+                ));
                 actions_row = actions_row.push(act_btn);
             }
             column![
@@ -342,10 +334,7 @@ pub fn render_toasts<'a>(
             .padding(0)
             .width(Length::Fixed(48.0))
             .height(Length::Fill)
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            });
+            .style(flat_btn);
 
         let content = row![left_col, close_btn]
             .spacing(0)
@@ -554,10 +543,7 @@ pub fn render_history<'a>(
                 .padding(0)
                 .width(Length::Fixed(row_w))
                 .height(Length::Fixed(row_h))
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                });
+                .style(flat_btn);
 
             list_col = list_col.push(btn);
         }
@@ -588,15 +574,7 @@ pub fn render_history<'a>(
             button(text("Clear All").size(fs_sm).bold().color(theme.danger))
                 .on_press(NotifMessage::ClearHistory)
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.background)),
-                    border: iced::Border {
-                        color: theme.danger,
-                        width: 1.0,
-                        radius: 4.0.into()
-                    },
-                    ..Default::default()
-                }),
+                .style(opt_btn(Some(theme.background), theme.danger, 1.0, 4.0)),
         ]
         .align_y(iced::alignment::Vertical::Center),
     )

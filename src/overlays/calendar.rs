@@ -8,7 +8,7 @@ use crate::libraries::backend::clock::{
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
-use crate::libraries::style::{flat_btn, solid_btn, TextExt};
+use crate::libraries::style::{bordered_box, flat_btn, solid_btn, TextExt};
 
 pub const CALENDAR_TITLE_ID: &str = "calendar_title_input";
 
@@ -597,15 +597,7 @@ impl CalendarOverlay {
         let editor_box = container(editor_col)
             .padding(12)
             .width(Length::Fill)
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(theme.surface_alt)),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(bordered_box(theme.surface_alt, theme.border, 1.5, 6.0));
 
         let filter_btn = |lbl: &'static str, f: CalendarFilter| -> Element<'a, CalendarMessage> {
             let active = self.filter == f;
@@ -706,15 +698,7 @@ impl CalendarOverlay {
                 )
                 .padding([8, 12])
                 .width(Length::Fill)
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0));
                 list_col = list_col.push(row_item);
             }
         }

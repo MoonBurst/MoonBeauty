@@ -1,3 +1,4 @@
+use crate::libraries::style::{bordered_box, flat_btn};
 use super::*;
 use iced::widget::column;
 
@@ -80,15 +81,7 @@ impl SettingsOverlay {
             let swatch_box = container(text(""))
                 .width(Length::Fixed(24.0))
                 .height(Length::Fixed(24.0))
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(swatch_col)),
-                    border: iced::Border {
-                        color: Color::WHITE,
-                        width: 1.5,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(bordered_box(swatch_col, Color::WHITE, 1.5, 4.0));
 
             let input = text_input("#ffffff", current_hex)
                 .on_input(move |h| SettingsMessage::ColorChanged(slot_clone.clone(), h))
@@ -119,10 +112,7 @@ impl SettingsOverlay {
                 )
                 .on_press(SettingsMessage::ColorChanged(s_clone, p_str))
                 .padding(2)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                });
+                .style(flat_btn);
                 swatches_row = swatches_row.push(p_btn);
             }
 

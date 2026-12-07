@@ -43,13 +43,14 @@ pub fn flat_btn(
     }
 }
 
-pub fn opt_btn(
+fn btn_style(
     bg: Option<iced::Color>,
     border: iced::Color,
     width: f32,
     radius: f32,
-) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
-    move |_t, _s| iced::widget::button::Style {
+    text: Option<iced::Color>,
+) -> iced::widget::button::Style {
+    let mut style = iced::widget::button::Style {
         background: bg.map(iced::Background::Color),
         border: iced::Border {
             color: border,
@@ -57,6 +58,87 @@ pub fn opt_btn(
             radius: radius.into(),
         },
         ..Default::default()
+    };
+    if let Some(text) = text {
+        style.text_color = text;
+    }
+    style
+}
+
+pub fn opt_btn(
+    bg: Option<iced::Color>,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
+    move |_t, _s| btn_style(bg, border, width, radius, None)
+}
+
+/// Like [`opt_btn`], but also sets the button's text colour.
+pub fn opt_btn_text(
+    bg: Option<iced::Color>,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+    text: iced::Color,
+) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
+    move |_t, _s| btn_style(bg, border, width, radius, Some(text))
+}
+
+fn status_style(
+    bg: Option<iced::Color>,
+    hover_bg: Option<iced::Color>,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+    text: Option<iced::Color>,
+    hover_text: Option<iced::Color>,
+    status: iced::widget::button::Status,
+) -> iced::widget::button::Style {
+    let hovered = matches!(
+        status,
+        iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
+    );
+    let (bg, text) = if hovered {
+        (hover_bg, hover_text)
+    } else {
+        (bg, text)
+    };
+    btn_style(bg, border, width, radius, text)
+}
+
+/// Button whose background changes while hovered or pressed.
+pub fn hover_btn(
+    bg: Option<iced::Color>,
+    hover_bg: Option<iced::Color>,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
+    move |_t, status| status_style(bg, hover_bg, border, width, radius, None, None, status)
+}
+
+/// Like [`hover_btn`], but also switches the text colour while hovered or pressed.
+pub fn hover_btn_text(
+    bg: Option<iced::Color>,
+    hover_bg: Option<iced::Color>,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+    text: iced::Color,
+    hover_text: iced::Color,
+) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
+    move |_t, status| {
+        status_style(
+            bg,
+            hover_bg,
+            border,
+            width,
+            radius,
+            Some(text),
+            Some(hover_text),
+            status,
+        )
     }
 }
 

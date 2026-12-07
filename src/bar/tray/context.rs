@@ -1,6 +1,7 @@
 use crate::bar::tray::watcher::TrayMenuItem;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
+use crate::libraries::style::hover_btn;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use iced::widget::{button, column, container, text, Stack};
 use iced::{Element, Length, Task};
@@ -131,18 +132,7 @@ impl App {
             .padding(0)
             .width(Length::Fill)
             .height(Length::Fixed(32.0))
-            .style(move |_t, status| {
-                let bg = match status {
-                    button::Status::Hovered | button::Status::Pressed => {
-                        Some(iced::Background::Color(surface_alt))
-                    }
-                    _ => None,
-                };
-                button::Style {
-                    background: bg,
-                    ..Default::default()
-                }
-            });
+            .style(hover_btn(None, Some(surface_alt), iced::Color::TRANSPARENT, 0.0, 0.0));
 
             col = col.push(btn);
         }

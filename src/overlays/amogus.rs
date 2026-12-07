@@ -5,7 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
-use crate::libraries::style::TextExt;
+use crate::libraries::style::{opt_btn, opt_btn_text, TextExt};
 
 #[derive(Debug, Clone)]
 pub struct CrewmateState {
@@ -319,19 +319,7 @@ impl AmogusOverlay {
                     .padding([4, 2])
                     .width(Length::Fill)
                     .height(Length::Fixed(26.0))
-                    .style(move |_t, _s| button::Style {
-                        background: if active {
-                            Some(iced::Background::Color(color))
-                        } else {
-                            Some(iced::Background::Color(theme.surface_alt))
-                        },
-                        border: iced::Border {
-                            color: if active { color } else { theme.border },
-                            width: 1.0,
-                            radius: 3.0.into(),
-                        },
-                        ..Default::default()
-                    })
+                    .style(opt_btn(if active { Some(color) } else { Some(theme.surface_alt) }, if active { color } else { theme.border }, 1.0, 3.0))
                     .into()
                 };
 
@@ -537,16 +525,7 @@ impl AmogusOverlay {
         let reset_btn = button(text("↺ Reset").size(fs * 0.85).color(theme.warning))
             .on_press(AmogusMessage::ResetAll)
             .padding([6, 12])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(theme.surface_alt)),
-                border: iced::Border {
-                    color: theme.warning,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                text_color: theme.warning,
-                ..Default::default()
-            });
+            .style(opt_btn_text(Some(theme.surface_alt), theme.warning, 1.0, 4.0, theme.warning));
 
         let scan_btn = button(
             text(if self.is_scanning {
@@ -559,16 +538,7 @@ impl AmogusOverlay {
         )
         .on_press(AmogusMessage::TriggerScan)
         .padding([6, 12])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(theme.surface_alt)),
-            border: iced::Border {
-                color: theme.success,
-                width: 1.0,
-                radius: 4.0.into(),
-            },
-            text_color: theme.success,
-            ..Default::default()
-        });
+        .style(opt_btn_text(Some(theme.surface_alt), theme.success, 1.0, 4.0, theme.success));
 
         let header_row = container(
             row![

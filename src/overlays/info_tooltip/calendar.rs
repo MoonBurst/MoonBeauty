@@ -1,3 +1,4 @@
+use crate::libraries::style::{flat_btn, opt_btn, solid_btn};
 use super::*;
 
 impl App {
@@ -38,15 +39,7 @@ impl App {
         )
         .on_press(Message::CalendarOpenEditor(None))
         .padding([3, 8])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(surf_col)),
-            border: iced::Border {
-                color: success,
-                width: 1.0,
-                radius: 4.0.into(),
-            },
-            ..Default::default()
-        });
+        .style(solid_btn(surf_col, success, 1.0, 4.0));
         let spec = self.shell.row_spec(safe);
         let header = row![
             text("CALENDAR")
@@ -67,15 +60,7 @@ impl App {
             button(text(lbl).size(fs as f32).bold().color(text_col))
                 .on_press(msg)
                 .padding([2, 10])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(surf_col)),
-                    border: iced::Border {
-                        color: border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(surf_col, border, 1.0, 4.0))
                 .into()
         };
         let month_btn = button(
@@ -90,10 +75,7 @@ impl App {
         .on_press(Message::CalendarToday)
         .padding([2, 4])
         .width(Length::Fill)
-        .style(|_t, _s| button::Style {
-            background: None,
-            ..Default::default()
-        });
+        .style(flat_btn);
         let month_el = row![
             nav_btn("<", Message::CalendarPrevMonth),
             month_btn,
@@ -157,7 +139,7 @@ impl App {
                         text_col
                     };
                     let cell_bg = if is_today || has_event {
-                        Some(iced::Background::Color(surf_col))
+                        Some(surf_col)
                     } else {
                         None
                     };
@@ -191,15 +173,7 @@ impl App {
                     .padding(0)
                     .width(Length::Fixed(cell_w))
                     .height(Length::Fixed(cell_h))
-                    .style(move |_t, _s| button::Style {
-                        background: cell_bg,
-                        border: iced::Border {
-                            color: cell_border,
-                            width: bw,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    });
+                    .style(opt_btn(cell_bg, cell_border, bw, 4.0));
 
                     row_widgets = row_widgets.push(cell);
                     day += 1;

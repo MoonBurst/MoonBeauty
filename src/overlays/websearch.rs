@@ -5,6 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::flat_btn;
 
 #[derive(Debug, Clone)]
 pub enum WebSearchMessage {
@@ -123,10 +124,7 @@ impl WebSearchOverlay {
                 .on_press(WebSearchMessage::ExecuteSearch)
                 .padding(12)
                 .width(Length::Fill)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                }),
+                .style(flat_btn),
                 text("Press [Enter] to open browser  •  ESC to dismiss")
                     .size(11)
                     .color(theme.muted)

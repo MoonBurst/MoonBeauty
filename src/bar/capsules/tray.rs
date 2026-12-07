@@ -7,6 +7,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::{bordered_box, hover_btn_text};
 
 pub(super) fn render<'a, Message: 'a>(
     theme: &ShellTheme,
@@ -79,23 +80,15 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
         .padding(0)
         .width(Length::Fixed(close_slot))
         .height(Length::Fixed(close_slot))
-        .style(move |_t, status| {
-            let bg = match status {
-                button::Status::Hovered | button::Status::Pressed => {
-                    Some(iced::Background::Color(hover_bg))
-                }
-                _ => None,
-            };
-            button::Style {
-                background: bg,
-                border: iced::Border {
-                    radius: 4.0.into(),
-                    ..Default::default()
-                },
-                text_color: fg,
-                ..Default::default()
-            }
-        });
+        .style(hover_btn_text(
+            None,
+            Some(hover_bg),
+            iced::Color::TRANSPARENT,
+            0.0,
+            4.0,
+            fg,
+            fg,
+        ));
 
     let mk_fallback = |item: &crate::bar::tray::TrayItem| -> Element<'a, Message> {
         let initial = item
@@ -111,15 +104,7 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
             .height(Length::Fixed(icon_size))
             .center_x(Length::Fill)
             .center_y(Length::Fill)
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(fallback_bg)),
-                border: iced::Border {
-                    color: fallback_border,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            })
+            .style(bordered_box(fallback_bg, fallback_border, 1.0, 4.0))
             .into()
     };
 
@@ -158,15 +143,7 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
                 clickable,
                 container(text(tt_text).size(11).color(tt_fg))
                     .padding(6)
-                    .style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(tt_bg)),
-                        border: iced::Border {
-                            color: tt_border,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(bordered_box(tt_bg, tt_border, 1.0, 4.0)),
                 tooltip::Position::Bottom,
             )
             .into()

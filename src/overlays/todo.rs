@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::flat_btn;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -492,10 +493,7 @@ impl TodoOverlay {
             )
             .on_press(TodoMessage::SelectCategory(cat_clone))
             .padding([6, 12])
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            });
+            .style(flat_btn);
 
             cat_row = cat_row.push(cat_btn);
         }
@@ -537,10 +535,7 @@ impl TodoOverlay {
                 )
                 .on_press(TodoMessage::EditTask(id))
                 .padding(4)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                }),
+                .style(flat_btn),
                 button(
                     text("✕")
                         .size(theme.font_size_overlay as f32)
@@ -548,10 +543,7 @@ impl TodoOverlay {
                 )
                 .on_press(TodoMessage::DeleteTask(id))
                 .padding(4)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                }),
+                .style(flat_btn),
             ]
             .spacing(16)
             .align_y(Alignment::Center);
@@ -623,10 +615,7 @@ impl TodoOverlay {
                     })
             )
             .on_press(TodoMessage::FilterChanged(TodoFilter::All))
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            }),
+            .style(flat_btn),
             button(
                 text("Active")
                     .size((theme.font_size_overlay as f32) * 0.85)
@@ -637,10 +626,7 @@ impl TodoOverlay {
                     })
             )
             .on_press(TodoMessage::FilterChanged(TodoFilter::Active))
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            }),
+            .style(flat_btn),
             button(
                 text("Completed")
                     .size((theme.font_size_overlay as f32) * 0.85)
@@ -651,10 +637,7 @@ impl TodoOverlay {
                     })
             )
             .on_press(TodoMessage::FilterChanged(TodoFilter::Completed))
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            }),
+            .style(flat_btn),
         ]
         .spacing(12)
         .align_y(Alignment::Center);

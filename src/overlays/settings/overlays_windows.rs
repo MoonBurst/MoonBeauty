@@ -1,5 +1,6 @@
 use super::*;
 use iced::widget::column;
+use crate::libraries::style::opt_btn;
 
 impl SettingsOverlay {
     pub(super) fn view_overlays_windows<'a>(
@@ -81,19 +82,7 @@ impl SettingsOverlay {
                         ))
                         .on_press(SettingsMessage::OverlayAngle(30))
                         .padding([2, 6])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            border: iced::Border {
-                                color: if settings.overlay_angle == 30 {
-                                    theme.focus
-                                } else {
-                                    theme.border
-                                },
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay_angle == 30 { theme.focus } else { theme.border }, 1.0, 4.0)),
                         button(text("45°").size(scale_sz(0.85) as f32).bold().color(
                             if settings.overlay_angle == 45 {
                                 theme.success
@@ -103,19 +92,7 @@ impl SettingsOverlay {
                         ))
                         .on_press(SettingsMessage::OverlayAngle(45))
                         .padding([2, 6])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            border: iced::Border {
-                                color: if settings.overlay_angle == 45 {
-                                    theme.focus
-                                } else {
-                                    theme.border
-                                },
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay_angle == 45 { theme.focus } else { theme.border }, 1.0, 4.0)),
                         button(text("60°").size(scale_sz(0.85) as f32).bold().color(
                             if settings.overlay_angle == 60 {
                                 theme.success
@@ -125,19 +102,7 @@ impl SettingsOverlay {
                         ))
                         .on_press(SettingsMessage::OverlayAngle(60))
                         .padding([2, 6])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            border: iced::Border {
-                                color: if settings.overlay_angle == 60 {
-                                    theme.focus
-                                } else {
-                                    theme.border
-                                },
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay_angle == 60 { theme.focus } else { theme.border }, 1.0, 4.0)),
                     ]
                     .spacing(8)
                     .align_y(Alignment::Center)
@@ -175,27 +140,15 @@ impl SettingsOverlay {
                 button(text("📁 Browse…").size(scale_sz(0.85) as f32).bold().color(theme.background))
                     .on_press(SettingsMessage::PickMusicDir)
                     .padding([3, 8])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.text)),
-                        border: iced::Border { color: theme.text, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(theme.text), theme.text, 1.0, 4.0)),
                 button(text("+ Add").size(scale_sz(0.85) as f32).bold().color(theme.success))
                     .on_press(SettingsMessage::AddMusicDir)
                     .padding([3, 8])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.surface_alt)),
-                        border: iced::Border { color: theme.success, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(theme.surface_alt), theme.success, 1.0, 4.0)),
                 button(text("↻ Rescan").size(scale_sz(0.85) as f32).bold().color(theme.text))
                     .on_press(SettingsMessage::RescanMusicLibrary)
                     .padding([3, 8])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.surface_alt)),
-                        border: iced::Border { color: theme.border, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(theme.surface_alt), theme.border, 1.0, 4.0)),
             ]
             .spacing(6)
             .align_y(Alignment::Center)
@@ -220,11 +173,7 @@ impl SettingsOverlay {
                         button(text("✕").size(scale_sz(0.85) as f32).bold().color(theme.danger))
                             .on_press(SettingsMessage::RemoveMusicDir(idx))
                             .padding([4, 8])
-                            .style(move |_t, _s| button::Style {
-                                background: Some(iced::Background::Color(theme.surface_alt)),
-                                border: iced::Border { color: theme.danger, width: 1.0, radius: 4.0.into() },
-                                ..Default::default()
-                            }),
+                            .style(opt_btn(Some(theme.surface_alt), theme.danger, 1.0, 4.0)),
                     ]
                     .spacing(6)
                     .align_y(Alignment::Center),

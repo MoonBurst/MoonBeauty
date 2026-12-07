@@ -4,6 +4,7 @@ use iced::{Alignment, Element, Length};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::flat_btn;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerAction {
@@ -130,10 +131,7 @@ impl PowerOverlay {
             .on_press(PowerMessage::Select(action))
             .padding(14)
             .width(Length::Fill)
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            });
+            .style(flat_btn);
 
             list_col = list_col.push(row_item);
         }

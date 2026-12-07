@@ -7,6 +7,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::shell_font;
+use crate::libraries::style::flat_btn;
 
 mod alarm;
 mod audio;
@@ -210,10 +211,7 @@ impl CapsuleRenderer {
         .on_press(on_action(action))
         .padding(0)
         .width(Length::Fixed(bounding_w))
-        .style(|_t, _s| button::Style {
-            background: None,
-            ..Default::default()
-        });
+        .style(flat_btn);
 
         if id == "alarm" {
             let id_str = id.to_string();

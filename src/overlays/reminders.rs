@@ -8,6 +8,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::{bordered_box, flat_btn, solid_btn};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 
@@ -400,15 +401,7 @@ impl RemindersOverlay {
             container(text("+ Schedule").size(fs_sm).bold().color(theme.success)).padding([14, 20]),
         )
         .on_press(ReminderMessage::AddReminder)
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(theme.surface_alt)),
-            border: iced::Border {
-                color: theme.success,
-                width: 1.5,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        });
+        .style(solid_btn(theme.surface_alt, theme.success, 1.5, 6.0));
 
         let mut list_col = column![].spacing(8);
         for (idx, item) in self.entries.iter().enumerate() {
@@ -454,17 +447,11 @@ impl RemindersOverlay {
                 )
                 .on_press(ReminderMessage::ToggleSound(id))
                 .padding(4)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                }),
+                .style(flat_btn),
                 button(text("✕").size(fs_sm).color(theme.danger))
                     .on_press(ReminderMessage::DeleteReminder(id))
                     .padding(4)
-                    .style(|_t, _s| button::Style {
-                        background: None,
-                        ..Default::default()
-                    }),
+                    .style(flat_btn),
             ]
             .align_y(Alignment::Center);
 
@@ -484,15 +471,7 @@ impl RemindersOverlay {
                 container(row_item)
                     .padding([8, 12])
                     .width(Length::Fill)
-                    .style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(row_bg)),
-                        border: iced::Border {
-                            color: row_border,
-                            width: row_border_w,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(bordered_box(row_bg, row_border, row_border_w, 4.0)),
             );
         }
 

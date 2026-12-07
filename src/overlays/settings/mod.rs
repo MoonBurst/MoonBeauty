@@ -44,6 +44,7 @@ fn mbs_dbg(msg: &str) {
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::{bordered_box, flat_btn, hover_btn, opt_btn, solid_btn};
 
 mod notifications;
 mod colors_styles;
@@ -89,15 +90,7 @@ pub(super) fn select_pill<'a>(
     button(text(label.into()).size(sz).bold().color(fg))
         .on_press(msg)
         .padding(pad)
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(bg)),
-            border: iced::Border {
-                color: bc,
-                width: 1.0,
-                radius: 4.0.into(),
-            },
-            ..Default::default()
-        })
+        .style(solid_btn(bg, bc, 1.0, 4.0))
         .into()
 }
 
@@ -107,15 +100,7 @@ pub(super) fn settings_card<'a>(
 ) -> Element<'a, SettingsMessage> {
     container(content)
         .padding([10, 14])
-        .style(move |_t| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-            border: iced::Border {
-                color: border_col,
-                width: 1.5,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        })
+        .style(bordered_box(Color::from_rgb8(18, 20, 26), border_col, 1.5, 6.0))
         .into()
 }
 
@@ -869,11 +854,7 @@ impl SettingsOverlay {
                 button(text("⬆ Up").size(fs_lbl).bold().color(text_col))
                     .on_press(SettingsMessage::BrowseNavigate(p_buf))
                     .padding([4, 10])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(surf_col)),
-                        border: iced::Border { color: border_col, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
             );
         }
 
@@ -882,11 +863,7 @@ impl SettingsOverlay {
                 button(text("🏠 Home").size(fs_lbl).bold().color(text_col))
                     .on_press(SettingsMessage::BrowseNavigate(home))
                     .padding([4, 10])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(surf_col)),
-                        border: iced::Border { color: border_col, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
             );
         }
 
@@ -897,11 +874,7 @@ impl SettingsOverlay {
                         button(text("🖼 Pictures").size(fs_lbl).bold().color(text_col))
                             .on_press(SettingsMessage::BrowseNavigate(pics))
                             .padding([4, 10])
-                            .style(move |_t, _s| button::Style {
-                                background: Some(iced::Background::Color(surf_col)),
-                                border: iced::Border { color: border_col, width: 1.0, radius: 4.0.into() },
-                                ..Default::default()
-                            }),
+                            .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
                     );
                 }
             }
@@ -911,11 +884,7 @@ impl SettingsOverlay {
                         button(text("📥 Downloads").size(fs_lbl).bold().color(text_col))
                             .on_press(SettingsMessage::BrowseNavigate(dl))
                             .padding([4, 10])
-                            .style(move |_t, _s| button::Style {
-                                background: Some(iced::Background::Color(surf_col)),
-                                border: iced::Border { color: border_col, width: 1.0, radius: 4.0.into() },
-                                ..Default::default()
-                            }),
+                            .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
                     );
                 }
             }
@@ -928,11 +897,7 @@ impl SettingsOverlay {
                     button(text(quick).size(fs_lbl).bold().color(text_col))
                         .on_press(SettingsMessage::BrowseNavigate(qp))
                         .padding([4, 10])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(surf_col)),
-                            border: iced::Border { color: border_col, width: 1.0, radius: 4.0.into() },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
                 );
             }
         }
@@ -944,11 +909,7 @@ impl SettingsOverlay {
                 button(text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col))
                     .on_press(SettingsMessage::BrowseSelectCurrent)
                     .padding([5, 12])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(success_col)),
-                        border: iced::Border { color: success_col, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(opt_btn(Some(success_col), success_col, 1.0, 4.0)),
             );
         }
 
@@ -956,11 +917,7 @@ impl SettingsOverlay {
             button(text("✕ Cancel").size(fs_lbl).bold().color(danger_col))
                 .on_press(SettingsMessage::BrowseCancel)
                 .padding([5, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(surf_col)),
-                    border: iced::Border { color: danger_col, width: 1.0, radius: 4.0.into() },
-                    ..Default::default()
-                }),
+                .style(opt_btn(Some(surf_col), danger_col, 1.0, 4.0)),
         );
 
         let mut list_col = column![].spacing(6);
@@ -977,14 +934,7 @@ impl SettingsOverlay {
                     .on_press(SettingsMessage::BrowseNavigate(nav_target))
                     .padding([6, 10])
                     .width(Length::Fill)
-                    .style(move |_t, status| button::Style {
-                        background: Some(iced::Background::Color(match status {
-                            button::Status::Hovered => surf_col,
-                            _ => Color::from_rgb8(18, 20, 26),
-                        })),
-                        border: iced::Border { color: border_col, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(hover_btn(Some(Color::from_rgb8(18, 20, 26)), Some(surf_col), border_col, 1.0, 4.0)),
             ]
             .spacing(8)
             .align_y(Alignment::Center);
@@ -995,11 +945,7 @@ impl SettingsOverlay {
                     button(text("+ Add").size(fs_lbl).bold().color(success_col))
                         .on_press(SettingsMessage::MusicDirPicked(Some(add_str)))
                         .padding([6, 10])
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(surf_col)),
-                            border: iced::Border { color: success_col, width: 1.0, radius: 4.0.into() },
-                            ..Default::default()
-                        }),
+                        .style(opt_btn(Some(surf_col), success_col, 1.0, 4.0)),
                 );
             }
             list_col = list_col.push(row_item);
@@ -1025,14 +971,7 @@ impl SettingsOverlay {
                     .on_press(SettingsMessage::AvatarFilePicked(profile_idx, img_path))
                     .padding([6, 10])
                     .width(Length::Fill)
-                    .style(move |_t, status| button::Style {
-                        background: Some(iced::Background::Color(match status {
-                            button::Status::Hovered => surf_col,
-                            _ => Color::from_rgb8(18, 20, 26),
-                        })),
-                        border: iced::Border { color: success_col, width: 1.0, radius: 4.0.into() },
-                        ..Default::default()
-                    }),
+                    .style(hover_btn(Some(Color::from_rgb8(18, 20, 26)), Some(surf_col), success_col, 1.0, 4.0)),
                 );
             }
             if self.browse_entries.is_empty() && self.browse_files.is_empty() {
@@ -1128,15 +1067,7 @@ impl SettingsOverlay {
             )
             .on_press(SettingsMessage::SelectTab(tab))
             .padding([8, 14])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(bg_col)),
-                border: iced::Border {
-                    color: theme.text,
-                    width: 1.5,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(bg_col, theme.text, 1.5, 4.0));
 
             tab_row = tab_row.push(btn_item);
         }
@@ -1165,10 +1096,7 @@ impl SettingsOverlay {
                 )
                 .on_press(SettingsMessage::Dismiss)
                 .padding([4, 10])
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                }),
+                .style(flat_btn),
             ]
             .align_y(Alignment::Center),
         )

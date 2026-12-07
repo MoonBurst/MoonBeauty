@@ -8,7 +8,7 @@ use super::dictionary::{DictionaryOverlay, MeaningEntry};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::{shell_font, TextExt};
+use crate::libraries::style::{flat_btn, opt_btn, opt_btn_text, shell_font, TextExt};
 use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::backend::music::MusicSources;
 
@@ -711,11 +711,7 @@ impl AppLauncher {
                     });
 
                 let btn_style = move |idx: usize| {
-                    move |_t: &iced::Theme, _s: button::Status| button::Style {
-                        background: Some(iced::Background::Color(focus_bg(idx))),
-                        border: iced::Border { color: focus_border(idx), width: 2.0, radius: 4.0.into() },
-                        text_color: theme.text, ..Default::default()
-                    }
+                    opt_btn_text(Some(focus_bg(idx)), focus_border(idx), 2.0, 4.0, theme.text)
                 };
 
                 let controls = row![
@@ -753,12 +749,7 @@ impl AppLauncher {
                     
                     button(text(label).size(12).bold().color(fg))
                         .on_press(LauncherMessage::MusicToggleSource(idx)).padding([4, 10]).width(Length::Fill)
-                        .style(move |_t, _s| button::Style { 
-                            background: Some(iced::Background::Color(bg)), 
-                            border: iced::Border { color: if focused { theme.focus } else { theme.border }, width: if focused { 3.0 } else { 1.0 }, radius: 4.0.into() }, 
-                            text_color: fg, 
-                            ..Default::default() 
-                        }).into()
+                        .style(opt_btn_text(Some(bg), if focused { theme.focus } else { theme.border }, if focused { 3.0 } else { 1.0 }, 4.0, fg)).into()
                 };
 
                 let src_row = row![
@@ -786,11 +777,7 @@ impl AppLauncher {
                     let fg = if is_sel { theme.background } else { theme.text };
                     
                     let btn = button(text(title).size(12).color(fg)).on_press(LauncherMessage::MusicPlaySong(url_clone)).padding(6).width(Length::Fill)
-                        .style(move |_t, _s| button::Style { 
-                            background: Some(iced::Background::Color(bg)), 
-                            border: iced::Border { color: if is_sel && self.music_focus_idx == 12 { theme.focus } else { theme.text }, width: if is_sel && self.music_focus_idx == 12 { 2.0 } else { 1.0 }, radius: 4.0.into() }, 
-                            ..Default::default() 
-                        });
+                        .style(opt_btn(Some(bg), if is_sel && self.music_focus_idx == 12 { theme.focus } else { theme.text }, if is_sel && self.music_focus_idx == 12 { 2.0 } else { 1.0 }, 4.0));
                     results_col = results_col.push(btn);
                 }
                 
@@ -869,7 +856,7 @@ impl AppLauncher {
 
                     let tile_inner = container(Stack::new().push(tile_bg.view()).push(tile_content)).width(Length::Fixed(tile_w)).height(Length::Fixed(tile_h)).clip(true);
                     let tile = button(tile_inner).on_press(LauncherMessage::ExecuteApp(exec_cmd)).padding(0).width(Length::Fixed(tile_w)).height(Length::Fixed(tile_h))
-                        .style(|_t, _s| button::Style { background: None, ..Default::default() });
+                        .style(flat_btn);
                     grid_row = grid_row.push(tile);
                 }
                 for _ in chunk.len()..3 { grid_row = grid_row.push(container("").width(Length::Fixed(tile_w)).height(Length::Fixed(tile_h))); }
@@ -921,7 +908,7 @@ impl AppLauncher {
                 let row_content = container(row_inner).width(Length::Fixed(row_w)).height(Length::Fixed(row_h)).padding(iced::Padding { top: inner_pad_y, right: inner_pad_x, bottom: inner_pad_y, left: inner_pad_x });
                 let row_stack = Stack::new().push(row_bg.view()).push(row_content);
                 let row_btn = button(row_stack).on_press(LauncherMessage::ExecuteApp(exec_cmd)).padding(0).width(Length::Fixed(row_w)).height(Length::Fixed(row_h))
-                    .style(|_t, _s| button::Style { background: None, ..Default::default() });
+                    .style(flat_btn);
                 grid_col = grid_col.push(row_btn);
             }
             content_col = content_col.push(grid_col);

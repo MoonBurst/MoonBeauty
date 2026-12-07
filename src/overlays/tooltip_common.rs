@@ -3,6 +3,7 @@
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Rectangle, Theme};
+use crate::libraries::style::flat_btn;
 
 fn padded_row<'a, M: 'a>(
     inner: Element<'a, M>,
@@ -342,10 +343,7 @@ pub fn proc_kill_row<'a, M: Clone + 'a>(
         .padding(0)
         .width(Length::Fixed(kill_w))
         .height(Length::Fixed(row_h))
-        .style(|_t, _s| iced::widget::button::Style {
-            background: None,
-            ..Default::default()
-        });
+        .style(flat_btn);
 
     let name_clip = container(
         iced::widget::text(name)

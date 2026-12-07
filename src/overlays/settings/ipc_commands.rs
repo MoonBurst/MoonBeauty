@@ -1,3 +1,4 @@
+use crate::libraries::style::{bordered_box, hover_btn_text};
 use super::*;
 use iced::widget::column;
 
@@ -141,15 +142,7 @@ impl SettingsOverlay {
             )
             .padding([10, 14])
             .width(Length::Fill)
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(theme.surface_alt)),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            }),
+            .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0)),
         );
 
         for (title, entries) in sections {
@@ -178,19 +171,7 @@ impl SettingsOverlay {
                 .padding(0)
                 .width(Length::Fixed(40.0))
                 .height(Length::Fixed(32.0))
-                .style(move |_t, status| button::Style {
-                    background: Some(iced::Background::Color(match status {
-                        button::Status::Hovered | button::Status::Pressed => theme.surface_alt,
-                        _ => theme.background,
-                    })),
-                    border: iced::Border {
-                        color: theme.text,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    text_color: theme.text,
-                    ..Default::default()
-                });
+                .style(hover_btn_text(Some(theme.background), Some(theme.surface_alt), theme.text, 1.0, 4.0, theme.text, theme.text));
 
                 let row = container(
                     row![

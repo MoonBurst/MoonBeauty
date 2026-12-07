@@ -12,6 +12,7 @@ use crate::overlays::tooltip_common::{
     InBarTooltipConfig, SlantedRowSpec,
 };
 use crate::overlays::tooltip_engine::TooltipShell;
+use crate::libraries::style::flat_btn;
 
 const AUTO_MS: u128 = 10_000;
 
@@ -690,10 +691,7 @@ impl App {
                         .on_press(Message::CycleGpu)
                         .padding(0)
                         .width(Length::Fill)
-                        .style(|_t, _s| button::Style {
-                            background: None,
-                            ..Default::default()
-                        })
+                        .style(flat_btn)
                         .into()
                     } else {
                         row![
