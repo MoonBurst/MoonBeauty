@@ -165,6 +165,21 @@ pub struct ShellTheme {
 }
 
 impl ShellTheme {
+    /// Copy of this theme with its type sizes multiplied by `f`.
+    ///
+    /// Overlay views are laid out against a 1000 px tall card, so they render
+    /// with `theme.scaled(settings.overlay_scale())`: resizing an overlay then
+    /// scales its type with it instead of only moving the edges.
+    pub fn scaled(&self, f: f32) -> Self {
+        if (f - 1.0).abs() < f32::EPSILON {
+            return self.clone();
+        }
+        let mut scaled = self.clone();
+        scaled.font_size_normal = ((scaled.font_size_normal as f32) * f).round().max(6.0) as u16;
+        scaled.font_size_overlay = ((scaled.font_size_overlay as f32) * f).round().max(6.0) as u16;
+        scaled
+    }
+
     pub fn from_settings(settings: &ShellSettings) -> Self {
         let palette = &settings.palette;
         let background = hex_to_color(&palette.base00);

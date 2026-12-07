@@ -181,6 +181,7 @@ impl MoonBeautyShellApp {
             unified_editor: UnifiedEditorOverlay::empty(),
             custom_editor: CustomEditorOverlay::empty(),
             custom_overlay: CustomModuleOverlay::empty(),
+            overlay_theme: theme.scaled(settings.overlay_scale()),
             settings,
             theme,
             telemetry: UnifiedTelemetry {

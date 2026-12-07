@@ -167,6 +167,9 @@ pub enum InBarTooltip {
 pub struct MoonBeautyShellApp {
     pub settings: ShellSettings,
     pub theme: ShellTheme,
+    /// `theme` with its type sizes scaled to the overlay size; used for
+    /// overlay views so resizing an overlay scales its type with it.
+    pub overlay_theme: ShellTheme,
     pub telemetry: UnifiedTelemetry,
     pub active_overlay: Option<OverlayTarget>,
     pub is_standalone: bool,

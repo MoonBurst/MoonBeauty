@@ -173,6 +173,7 @@ impl MoonBeautyShellApp {
             let prev_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
             self.settings_ui.update(msg, &mut self.settings);
             self.theme = ShellTheme::from_settings(&self.settings);
+                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
 
             if refresh_custom_streams && !self.is_standalone && !self.is_notif_surface {
                 self.sync_active_custom_streams();

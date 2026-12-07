@@ -879,6 +879,15 @@ impl ShellSettings {
             .unwrap_or_else(|| self.slant_width as i32 + 20)
     }
 
+    /// Scale overlay UI is drawn at.
+    ///
+    /// Overlay views are laid out against a 1000 px tall card, so they are
+    /// rendered with the theme scaled by this ratio: resizing the overlay then
+    /// scales its controls and type together.
+    pub fn overlay_scale(&self) -> f32 {
+        (self.overlay_height as f32 / 1000.0).clamp(0.6, 2.0)
+    }
+
     pub fn get_window_size(&self, id: &str, _def_w: u32, _def_h: u32) -> (f32, f32) {
         if let Some(win) = self.standalone_windows.get(id) {
             (win.width as f32, win.height as f32)

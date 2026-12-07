@@ -222,6 +222,7 @@ impl MoonBeautyShellApp {
             let prev_corner = self.settings.notif_corner.clone();
             self.settings = ShellSettings::load();
             self.theme = ShellTheme::from_settings(&self.settings);
+                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
             self.sync_active_custom_streams();
             if self.settings.notif_screen_name != prev_screen
                 || self.settings.notif_corner != prev_corner

@@ -358,6 +358,7 @@ impl MoonBeautyShellApp {
                 self.settings_json_mtime = mtime;
                 self.settings = ShellSettings::load();
                 self.theme = ShellTheme::from_settings(&self.settings);
+                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
             }
         }
         if let Some(cmd) = take_notif_cmd() {

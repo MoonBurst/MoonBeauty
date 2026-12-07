@@ -643,6 +643,7 @@ impl AppLauncher {
         settings: &ShellSettings,
     ) -> Element<'a, LauncherMessage> {
         let (win_w, win_h) = settings.get_window_size("launcher", 840, 650);
+        let us = (win_h / 1000.0).clamp(0.6, 2.0);
 
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
@@ -677,7 +678,7 @@ impl AppLauncher {
 
         let bottom_footer = container(
             text("↑↓ Select  •  Tab Focus  •  Enter Activate  •  ESC Dismiss")
-                .size(11).shell().color(theme.muted).align_x(Alignment::Center),
+                .size(us * 11.0).shell().color(theme.muted).align_x(Alignment::Center),
         ).width(Length::Fill).padding(Padding { top: 0.0, right: footer_inward, bottom: 0.0, left: footer_inward });
 
         if self.search_query.trim().to_lowercase() == "music" {
@@ -704,15 +705,15 @@ impl AppLauncher {
                 };
 
                 let controls = row![
-                    button(text("< Prev").size(14)).on_press(LauncherMessage::MusicPrev).padding([6, 12]).width(Length::Fill).style(btn_style(3)),
-                    button(text(playing_btn).size(14)).on_press(LauncherMessage::MusicPlayPause).padding([6, 12]).width(Length::Fill).style(btn_style(4)),
-                    button(text("Next >").size(14)).on_press(LauncherMessage::MusicNext).padding([6, 12]).width(Length::Fill).style(btn_style(5)),
-                    button(text("Cycle").size(14)).on_press(LauncherMessage::MusicCycle).padding([6, 12]).width(Length::Fill).style(btn_style(6)),
+                    button(text("< Prev").size(us * 14.0)).on_press(LauncherMessage::MusicPrev).padding([6, 12]).width(Length::Fill).style(btn_style(3)),
+                    button(text(playing_btn).size(us * 14.0)).on_press(LauncherMessage::MusicPlayPause).padding([6, 12]).width(Length::Fill).style(btn_style(4)),
+                    button(text("Next >").size(us * 14.0)).on_press(LauncherMessage::MusicNext).padding([6, 12]).width(Length::Fill).style(btn_style(5)),
+                    button(text("Cycle").size(us * 14.0)).on_press(LauncherMessage::MusicCycle).padding([6, 12]).width(Length::Fill).style(btn_style(6)),
                 ].spacing(10).width(Length::Fill);
 
                 let act_row = row![
-                    button(text("Folder").size(14)).on_press(LauncherMessage::MusicOpenFolder(m.url.clone())).padding([6, 12]).width(Length::Fill).style(btn_style(7)),
-                    button(text(if self.trash_confirm { "Confirm?" } else { "Trash" }).size(14).color(if self.trash_confirm { theme.danger } else { theme.text }))
+                    button(text("Folder").size(us * 14.0)).on_press(LauncherMessage::MusicOpenFolder(m.url.clone())).padding([6, 12]).width(Length::Fill).style(btn_style(7)),
+                    button(text(if self.trash_confirm { "Confirm?" } else { "Trash" }).size(us * 14.0).color(if self.trash_confirm { theme.danger } else { theme.text }))
                         .on_press(if self.trash_confirm { LauncherMessage::MusicTrashExecute(m.url.clone()) } else { LauncherMessage::MusicTrashConfirm })
                         .padding([6, 12]).width(Length::Fill).style(btn_style(8)),
                 ].spacing(10).width(Length::Fill);
@@ -736,13 +737,13 @@ impl AppLauncher {
                         theme.text
                     };
                     
-                    button(text(label).size(12).bold().color(fg))
+                    button(text(label).size(us * 12.0).bold().color(fg))
                         .on_press(LauncherMessage::MusicToggleSource(idx)).padding([4, 10]).width(Length::Fill)
                         .style(opt_btn_text(Some(bg), if focused { theme.focus } else { theme.border }, if focused { 3.0 } else { 1.0 }, 4.0, fg)).into()
                 };
 
                 let src_row = row![
-                    text("Sources:").size(12).bold().color(theme.text),
+                    text("Sources:").size(us * 12.0).bold().color(theme.text),
                     iced::widget::space::horizontal(),
                     src_btn("Local", 0), src_btn("Spotify", 1), src_btn("Browser", 2)
                 ].spacing(10).align_y(Alignment::Center).width(Length::Fill);
@@ -751,7 +752,7 @@ impl AppLauncher {
                     .id(MUSIC_SEARCH_ID)
                     .on_input(LauncherMessage::MusicSearchChanged)
                     .on_submit(LauncherMessage::MusicSearchSubmit)
-                    .padding(8).size(14)
+                    .padding(8).size(us * 14.0)
                     .style(framed_input(focus_bg(0), focus_border(0), focus_border(0), 2.0, 2.0, 4.0, theme.text, theme.text, theme.text));
 
                 let mut results_col = column![].spacing(2);
@@ -761,7 +762,7 @@ impl AppLauncher {
                     let bg = if is_sel { theme.text } else { theme.background };
                     let fg = if is_sel { theme.background } else { theme.text };
                     
-                    let btn = button(text(title).size(12).color(fg)).on_press(LauncherMessage::MusicPlaySong(url_clone)).padding(6).width(Length::Fill)
+                    let btn = button(text(title).size(us * 12.0).color(fg)).on_press(LauncherMessage::MusicPlaySong(url_clone)).padding(6).width(Length::Fill)
                         .style(opt_btn(Some(bg), if is_sel && self.music_focus_idx == 12 { theme.focus } else { theme.text }, if is_sel && self.music_focus_idx == 12 { 2.0 } else { 1.0 }, 4.0));
                     results_col = results_col.push(btn);
                 }
@@ -772,10 +773,10 @@ impl AppLauncher {
                     column![
                         search_input,
                         scroll_results,
-                        text(format!("{} - {}", title, artist)).size(18).bold().color(theme.text).align_x(Alignment::Center),
+                        text(format!("{} - {}", title, artist)).size(us * 18.0).bold().color(theme.text).align_x(Alignment::Center),
                         column![
-                            row![text("0:00").size(12).color(theme.text), seek_bar, text(format!("{}:{:02}", (m.length_sec as u32)/60, (m.length_sec as u32)%60)).size(12).color(theme.text)].spacing(10).align_y(Alignment::Center),
-                            row![text("VOL").size(12).bold().color(theme.text), vol_bar, text(format!("{}%", m.volume_pct)).size(12).color(theme.text)].spacing(10).align_y(Alignment::Center),
+                            row![text("0:00").size(us * 12.0).color(theme.text), seek_bar, text(format!("{}:{:02}", (m.length_sec as u32)/60, (m.length_sec as u32)%60)).size(us * 12.0).color(theme.text)].spacing(10).align_y(Alignment::Center),
+                            row![text("VOL").size(us * 12.0).bold().color(theme.text), vol_bar, text(format!("{}%", m.volume_pct)).size(us * 12.0).color(theme.text)].spacing(10).align_y(Alignment::Center),
                         ].spacing(10),
                         controls,
                         act_row,
@@ -784,7 +785,7 @@ impl AppLauncher {
                     ].spacing(14).align_x(Alignment::Center).width(Length::Fill).height(Length::Fill)
                 ).padding(20).width(Length::Fill).height(Length::Fill).into()
             } else {
-                container(text("Loading music...").size(20).color(theme.muted)).center_x(Length::Fill).padding(40).into()
+                container(text("Loading music...").size(us * 20.0).color(theme.muted)).center_x(Length::Fill).padding(40).into()
             };
 
             let music_list = container(music_ui).width(Length::Fill).height(Length::Fill).padding(Padding { top: 10.0, right: list_side_inset, bottom: 0.0, left: list_side_inset });
@@ -879,7 +880,7 @@ impl AppLauncher {
                         iced::widget::image(iced::widget::image::Handle::from_path(path.clone())).width(Length::Fixed(icon_size)).height(Length::Fixed(icon_size)).content_fit(iced::ContentFit::Contain).into()
                     }
                 } else {
-                    container(text(&app.icon).size(64).color(theme.text)).width(Length::Fixed(icon_size)).height(Length::Fixed(icon_size)).center_x(Length::Fill).center_y(Length::Fill).into()
+                    container(text(&app.icon).size(us * 64.0).color(theme.text)).width(Length::Fixed(icon_size)).height(Length::Fixed(icon_size)).center_x(Length::Fill).center_y(Length::Fill).into()
                 };
 
                 let icon_bg = ShapeBox::new().shape(ShapeType::Hexagon { cut: icon_hex_cut }).background(theme.background)

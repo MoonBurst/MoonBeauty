@@ -854,6 +854,7 @@ impl EmailOverlay {
         settings: &'a ShellSettings,
     ) -> Element<'a, EmailMessage> {
         let (win_w, win_h) = settings.get_window_size("email", 1280, 800);
+        let us = (win_h / 1000.0).clamp(0.6, 2.0);
         let fs_main = theme.font_size_overlay as f32;
         let fs_sub = (theme.font_size_overlay as f32) - 2.0;
         let fs_head = (theme.font_size_overlay as f32) + 4.0;
@@ -883,13 +884,13 @@ impl EmailOverlay {
             let sops_check = checkbox(self.use_sops)
                 .label("Encrypt with SOPS")
                 .on_toggle(EmailMessage::ToggleSops)
-                .size(16)
+                .size(us * 16.0)
                 .text_size(fs_main);
 
             let sops_key_input = if self.use_sops {
                 Some(column![
                     text_input("Age Key (age1... or path/to/keys.txt)", &self.login_sops_key).on_input(EmailMessage::LoginSopsKeyChanged).padding(10),
-                    text("Manual CLI equivalent: sops --encrypt --age <key> (or --pgp <fingerprint>) email.json").size(11).color(theme.muted)
+                    text("Manual CLI equivalent: sops --encrypt --age <key> (or --pgp <fingerprint>) email.json").size(us * 11.0).color(theme.muted)
                 ].spacing(4))
             } else {
                 None
@@ -906,7 +907,7 @@ impl EmailOverlay {
                 button(
                     container(
                         text("Get Google App Password ↗")
-                            .size(12)
+                            .size(us * 12.0)
                             .color(theme.background)
                     )
                     .width(Length::Fill)
@@ -930,7 +931,7 @@ impl EmailOverlay {
                     } else {
                         "Manual Server Setup"
                     })
-                    .size(12)
+                    .size(us * 12.0)
                     .color(theme.muted),
                 )
                 .on_press(EmailMessage::ToggleAdvancedServers)
@@ -1050,7 +1051,7 @@ impl EmailOverlay {
                     column![
                         text("IMAP Error").color(theme.danger),
                         text(err).color(theme.text),
-                        button(text("Reconfigure").size(12).color(theme.background))
+                        button(text("Reconfigure").size(us * 12.0).color(theme.background))
                             .on_press(EmailMessage::OpenLogin)
                             .style(solid_btn(theme.danger, theme.danger, 1.0, 4.0))
                             .padding(8)
@@ -1205,7 +1206,7 @@ impl EmailOverlay {
                     attach_row = attach_row.push(
                         button(
                             text(format!("📎 {} ✕", name.to_string_lossy()))
-                                .size(11)
+                                .size(us * 11.0)
                                 .color(theme.background),
                         )
                         .on_press(EmailMessage::RemoveAttachment(i))
@@ -1221,9 +1222,9 @@ impl EmailOverlay {
                     .on_input(EmailMessage::ManualAttachChanged)
                     .on_submit(EmailMessage::SubmitManualAttach)
                     .padding(6)
-                    .size(12)
+                    .size(us * 12.0)
                     .width(Length::Fill),
-                button(text("Add").size(12).color(theme.background))
+                button(text("Add").size(us * 12.0).color(theme.background))
                     .on_press(EmailMessage::SubmitManualAttach)
                     .style(solid_btn(theme.warning, Color::TRANSPARENT, 0.0, 0.0))
                     .padding(6)
@@ -1271,7 +1272,7 @@ impl EmailOverlay {
                         .style(solid_btn(theme.surface_alt, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(8),
                     text("Ctrl+S / Ctrl+Enter to send")
-                        .size(11)
+                        .size(us * 11.0)
                         .color(theme.muted),
                 ]
                 .spacing(10)
@@ -1636,7 +1637,7 @@ impl EmailOverlay {
 
         let footer = container(
             text("Ctrl+↑/↓: Folders  •  ↑/↓: Navigate  •  Enter: Open  •  Ctrl+F: Search  •  n: New  •  s: Star  •  d: Delete  •  c: Save Contact")
-                .size(11)
+                .size(us * 11.0)
                 .color(theme.muted)
         ).width(Length::Fill).align_x(iced::alignment::Horizontal::Center);
 
