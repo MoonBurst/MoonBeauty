@@ -126,8 +126,8 @@ impl NotifServer {
 
     fn get_server_information(&self) -> (String, String, String, String) {
         (
-            "MoonBeautyShell".into(),
-            "MoonBeauty".into(),
+            "moonbeauty".into(),
+            "moonbeauty".into(),
             "1.0".into(),
             "1.2".into(),
         )

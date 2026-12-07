@@ -140,7 +140,7 @@ fn label_moonbeauty_from_cmdline(name: &str, cmdline: &[u8]) -> String {
     if name != "moonbeauty" && name != "moon-beauty-shell" {
         return name.to_string();
     }
-    let display = "MoonBeauty";
+    let display = "moonbeauty";
     let args: Vec<&str> = cmdline
         .split(|b| *b == 0)
         .filter(|s| !s.is_empty())
@@ -1500,19 +1500,19 @@ mod tests {
     fn labels_moonbeauty_roles_from_cmdline() {
         assert_eq!(
             label_moonbeauty_from_cmdline("moonbeauty", b"/bin/moonbeauty\0"),
-            "MoonBeauty (bar)"
+            "moonbeauty (bar)"
         );
         assert_eq!(
             label_moonbeauty_from_cmdline("moonbeauty", b"/bin/moonbeauty\0--notif-surface\0"),
-            "MoonBeauty (notifs)"
+            "moonbeauty (notifs)"
         );
         assert_eq!(
             label_moonbeauty_from_cmdline("moonbeauty", b"/bin/moonbeauty\0--tray-context-menu\0"),
-            "MoonBeauty (tray)"
+            "moonbeauty (tray)"
         );
         assert_eq!(
             label_moonbeauty_from_cmdline("moonbeauty", b"/bin/moonbeauty\0--audio-daemon\0"),
-            "MoonBeauty (music)"
+            "moonbeauty (music)"
         );
         assert_eq!(
             label_moonbeauty_from_cmdline("firefox", b"/usr/bin/firefox\0"),

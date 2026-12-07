@@ -1,5 +1,5 @@
 {
-  description = "Moon-Beauty-Shell: High-performance Rust & Iced desktop shell";
+  description = "moonbeauty: High-performance Rust & Iced desktop shell";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -70,7 +70,7 @@
         };
 
         mkShellPackage = p: p.rustPlatform.buildRustPackage {
-          pname = "moon-beauty-shell";
+          pname = "moonbeauty";
           version = "0.2.0";
           src = source;
           cargoLock = { lockFile = ./Cargo.lock; };
@@ -114,28 +114,27 @@
               exit 1
             fi
 
-            mv $out/bin/moonbeauty $out/bin/moon-beauty-shell
 
-            wrapProgram $out/bin/moon-beauty-shell \
+            wrapProgram $out/bin/moonbeauty \
               --prefix PATH : ${p.lib.makeBinPath (runtimeTools p)}
           '';
 
           meta = with p.lib; {
             description = "High-performance Wayland desktop shell and overlay matrix";
-            mainProgram = "moon-beauty-shell";
+            mainProgram = "moonbeauty";
             platforms = platforms.linux;
           };
         };
       in {
         packages.default = mkShellPackage pkgs;
-        packages.moon-beauty-shell = mkShellPackage pkgs;
+        packages.moonbeauty = mkShellPackage pkgs;
 
         overlays.default = final: _prev: {
-          moon-beauty-shell = mkShellPackage final;
+          moonbeauty = mkShellPackage final;
         };
 
         devShells.default = pkgs.mkShell {
-          name = "moon-beauty-shell-dev";
+          name = "moonbeauty-dev";
           nativeBuildInputs = with pkgs; [
             rustc cargo rustfmt clippy pkg-config
             stdenv.cc gcc binutils mold lld
@@ -157,12 +156,12 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
 
         # ── Home Manager module ─────────────────────────────────────
         # Usage in home.nix:
-        #   imports = [ inputs.moon-beauty-shell.homeManagerModules.default ];
-        #   services.moon-beauty-shell.enable = true;
+        #   imports = [ inputs.moonbeauty.homeManagerModules.default ];
+        #   services.moonbeauty.enable = true;
         homeManagerModules.default = { config, lib, pkgs, ... }:
-          let cfg = config.services.moon-beauty-shell; in {
-            options.services.moon-beauty-shell = {
-              enable = lib.mkEnableOption "Moon Beauty Shell (bar, tooltips, overlays)";
+          let cfg = config.services.moonbeauty; in {
+            options.services.moonbeauty = {
+              enable = lib.mkEnableOption "moonbeauty (bar, tooltips, overlays)";
 
               harden = lib.mkOption {
                 type = lib.types.bool;
@@ -176,7 +175,7 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
               package = lib.mkOption {
                 type = lib.types.package;
                 default = self.packages.${pkgs.system}.default;
-                description = "The moon-beauty-shell package to run as a service";
+                description = "The moonbeauty package to run as a service";
               };
 
               output = lib.mkOption {
@@ -209,19 +208,19 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
                   text = ''
                     [D-BUS Service]
                     Name=org.freedesktop.Notifications
-                    Exec=${cfg.package}/bin/moon-beauty-shell --notif-surface
+                    Exec=${cfg.package}/bin/moonbeauty --notif-surface
                   '';
                 };
 
-              systemd.user.services.moon-beauty-shell = {
+              systemd.user.services.moonbeauty = {
                 Unit = {
-                  Description = "Moon Beauty Shell";
+                  Description = "moonbeauty";
                   After = [ "graphical-session.target" ];
                   PartOf = [ "graphical-session.target" ];
                 };
 
                 Service = {
-                  ExecStart = "${cfg.package}/bin/moon-beauty-shell";
+                  ExecStart = "${cfg.package}/bin/moonbeauty";
                   Restart = "always";
                   RestartSec = 2;
                   # Default KillMode=control-group reaps notif-surface
@@ -250,11 +249,11 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
               # screen stays unlocked after password entry.
               systemd.user.services.moonbeauty-lockscreen = {
                 Unit = {
-                  Description = "Moon Beauty Lockscreen Coordinator";
+                  Description = "moonbeauty lockscreen coordinator";
                   After = [ "graphical-session.target" ];
                 };
                 Service = {
-                  ExecStart = "${cfg.package}/bin/moon-beauty-shell --lockscreen";
+                  ExecStart = "${cfg.package}/bin/moonbeauty --lockscreen";
                   Restart = "on-failure";
                   RestartSec = "500ms";
                   Environment = [ "RUST_BACKTRACE=1" ];
@@ -269,12 +268,12 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
 
         # ── NixOS module ────────────────────────────────────────────
         # Usage in configuration.nix:
-        #   imports = [ inputs.moon-beauty-shell.nixosModules.default ];
-        #   services.moon-beauty-shell.enable = true;
+        #   imports = [ inputs.moonbeauty.nixosModules.default ];
+        #   services.moonbeauty.enable = true;
         nixosModules.default = { config, lib, pkgs, ... }:
-          let cfg = config.services.moon-beauty-shell; in {
-            options.services.moon-beauty-shell = {
-              enable = lib.mkEnableOption "Moon Beauty Shell for all users";
+          let cfg = config.services.moonbeauty; in {
+            options.services.moonbeauty = {
+              enable = lib.mkEnableOption "moonbeauty for all users";
 
               harden = lib.mkOption {
                 type = lib.types.bool;
@@ -308,7 +307,7 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
                 ''
                   [D-BUS Service]
                   Name=org.freedesktop.Notifications
-                  Exec=${cfg.package}/bin/moon-beauty-shell --notif-surface
+                  Exec=${cfg.package}/bin/moonbeauty --notif-surface
                 ''
               );
 
@@ -316,19 +315,19 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
               # --user so the service inherits them, then start the unit.
               # This snippet lands in /etc/sway/config.d/ and is merged
               # into the effective Sway config at startup.
-              environment.etc."sway/config.d/50-moon-beauty-shell.conf".text = ''
+              environment.etc."sway/config.d/50-moonbeauty.conf".text = ''
                 exec systemctl --user import-environment WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP
-                exec_always systemctl --user start moon-beauty-shell.service
+                exec_always systemctl --user start moonbeauty.service
               '';
 
-              systemd.user.services.moon-beauty-shell = {
+              systemd.user.services.moonbeauty = {
                 Unit = {
-                  Description = "Moon Beauty Shell";
+                  Description = "moonbeauty";
                   After = [ "graphical-session.target" ];
                   PartOf = [ "graphical-session.target" ];
                 };
                 Service = {
-                  ExecStart = "${cfg.package}/bin/moon-beauty-shell";
+                  ExecStart = "${cfg.package}/bin/moonbeauty";
                   Restart = "always";
                   RestartSec = 2;
                   Environment = [ "RUST_BACKTRACE=1" ];
@@ -347,11 +346,11 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
               # systemctl --user start.
               systemd.user.services.moonbeauty-lockscreen = {
                 Unit = {
-                  Description = "Moon Beauty Lockscreen Coordinator";
+                  Description = "moonbeauty lockscreen coordinator";
                   After = [ "graphical-session.target" ];
                 };
                 Service = {
-                  ExecStart = "${cfg.package}/bin/moon-beauty-shell --lockscreen";
+                  ExecStart = "${cfg.package}/bin/moonbeauty --lockscreen";
                   Restart = "on-failure";
                   RestartSec = "500ms";
                   Environment = [ "RUST_BACKTRACE=1" ];

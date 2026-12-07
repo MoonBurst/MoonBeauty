@@ -2,7 +2,7 @@
 name = "moonbeauty"
 version = "0.2.0"
 edition = "2021"
-authors = ["MoonBeauty"]
+authors = ["moonbeauty"]
 description = "High-performance Wayland desktop shell and overlay matrix in Rust & Iced"
 
 [dependencies]
