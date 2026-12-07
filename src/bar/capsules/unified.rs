@@ -33,7 +33,12 @@ pub(super) fn render<'a, Message: 'a>(
     let active_msg = telemetry
         .unified_items
         .iter()
-        .find(|i| i.bar_display != BarDisplay::Off && i.is_ok && !i.message.is_empty());
+        .find(|i| {
+            i.bar_display != BarDisplay::Off
+                && i.is_ok
+                && i.override_top_bar
+                && !i.message.is_empty()
+        });
     let event_readout = telemetry
         .unified_items
         .iter()
@@ -49,8 +54,6 @@ pub(super) fn render<'a, Message: 'a>(
             ReadoutSeverity::Normal => theme.text,
         };
         (cap_chars(readout_txt, 28), col)
-    } else if telemetry.podman.is_rate_limited {
-        ("Miner: Limited!".to_string(), theme.warning)
     } else if telemetry.borg.is_failed {
         ("Borg: Failed".to_string(), theme.danger)
     } else if telemetry.borg.is_active && !telemetry.borg.state_label.is_empty() {
@@ -65,15 +68,6 @@ pub(super) fn render<'a, Message: 'a>(
     } else if let Some(item) = active_msg {
         let s = format!("{}: {}", item.name, item.message);
         (cap_chars(&s, 28), theme.success)
-    } else if let Some(w) = telemetry
-        .podman
-        .watchers
-        .iter()
-        .find(|w| w.is_running && !w.streamer.is_empty())
-    {
-        (format!("📺 {}", w.streamer), theme.success)
-    } else if !telemetry.podman.summary_label.is_empty() {
-        (telemetry.podman.summary_label.clone(), theme.success)
     } else {
         ("Sys OK".to_string(), theme.success)
     };

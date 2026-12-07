@@ -36,13 +36,39 @@ impl MusicSources {
         crate::libraries::process::mbs_runtime_dir().join("mbs-music-sources.json")
     }
 
+    fn cache() -> &'static std::sync::Mutex<Option<(Option<std::time::SystemTime>, Self)>> {
+        type SourcesCache =
+            std::sync::Mutex<Option<(Option<std::time::SystemTime>, MusicSources)>>;
+        static CACHE: std::sync::OnceLock<SourcesCache> = std::sync::OnceLock::new();
+        CACHE.get_or_init(|| std::sync::Mutex::new(None))
+    }
+
     pub fn load() -> Self {
-        crate::libraries::process::read_json_capped(&Self::path(), 1024).unwrap_or_default()
+        let path = Self::path();
+        let mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+        if let Ok(g) = Self::cache().lock() {
+            if let Some((cached_mtime, cached)) = &*g {
+                if *cached_mtime == mtime {
+                    return cached.clone();
+                }
+            }
+        }
+        let loaded: Self =
+            crate::libraries::process::read_json_capped(&path, 1024).unwrap_or_default();
+        if let Ok(mut g) = Self::cache().lock() {
+            *g = Some((mtime, loaded.clone()));
+        }
+        loaded
     }
 
     pub fn save(&self) {
+        let path = Self::path();
         if let Ok(json) = serde_json::to_string(self) {
-            let _ = crate::libraries::process::private_write_file(&Self::path(), json.as_bytes());
+            let _ = crate::libraries::process::private_write_file(&path, json.as_bytes());
+            let mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+            if let Ok(mut g) = Self::cache().lock() {
+                *g = Some((mtime, self.clone()));
+            }
         }
     }
 }

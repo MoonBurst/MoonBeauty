@@ -1,7 +1,6 @@
 use crate::app::Message;
-use moonbeauty::overlays::email::EmailMessage;
-use moonbeauty::overlays::lockscreen::LockMessage;
-use moonbeauty::overlays::screenshot::annotator::AnnotatorMessage;
+use moonbeauty::overlays::screenshot::annotator::Tool;
+use moonbeauty::overlays::*;
 
 pub fn focused_app_id() -> Option<String> {
     let out = std::process::Command::new("swaymsg")
@@ -134,6 +133,9 @@ pub fn handle_email_keypress(
     };
     use iced::keyboard::{key::Named, Key};
 
+    if key == Key::Named(Named::Escape) {
+        return Some(Message::Email(EmailMessage::Dismiss));
+    }
     if key == Key::Named(Named::Enter) && (modifiers.control() || modifiers.alt()) {
         return Some(Message::Email(EmailMessage::SendMail));
     }
@@ -194,6 +196,9 @@ pub fn handle_annotator_text_input(
     };
     use iced::keyboard::{key::Named, Key};
 
+    if matches!(modified_key, Key::Named(Named::Escape)) {
+        return Some(Message::Annotator(AnnotatorMessage::CancelText));
+    }
     if modifiers.control() || modifiers.alt() || modifiers.logo() {
         return None;
     }
@@ -218,4 +223,149 @@ pub fn handle_annotator_text_input(
         }
     }
     None
+}
+
+fn key_pressed(event: iced::Event) -> Option<(iced::keyboard::Key, iced::keyboard::Modifiers)> {
+    match event {
+        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+            Some((key, modifiers))
+        }
+        _ => None,
+    }
+}
+
+pub fn handle_escape_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    matches!(key_pressed(event)?.0, Key::Named(Named::Escape)).then_some(Message::DismissActiveOverlay)
+}
+
+pub fn handle_annotator_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::Enter) => Some(Message::Annotator(AnnotatorMessage::Save)),
+        Key::Character(c) => match c.as_str() {
+            "r" | "R" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Rect))),
+            "o" | "O" | "c" | "C" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Ellipse))),
+            "a" | "A" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Arrow))),
+            "p" | "P" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Pen))),
+            "t" | "T" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Text))),
+            "n" | "N" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Counter))),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub fn handle_clipboard_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowUp) => Some(Message::Clipboard(ClipboardMessage::SelectPrev)),
+        Key::Named(Named::ArrowDown) => Some(Message::Clipboard(ClipboardMessage::SelectNext)),
+        Key::Named(Named::Enter) => Some(Message::Clipboard(ClipboardMessage::CopySelected)),
+        Key::Named(Named::Delete | Named::Backspace) => Some(Message::Clipboard(ClipboardMessage::DeleteSelected)),
+        _ => None,
+    }
+}
+
+pub fn handle_todo_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowLeft) => Some(Message::Todo(TodoMessage::CategoryPrev)),
+        Key::Named(Named::ArrowRight) => Some(Message::Todo(TodoMessage::CategoryNext)),
+        Key::Named(Named::ArrowUp) => Some(Message::Todo(TodoMessage::TaskSelectPrev)),
+        Key::Named(Named::ArrowDown) => Some(Message::Todo(TodoMessage::TaskSelectNext)),
+        Key::Named(Named::Delete) => Some(Message::Todo(TodoMessage::DeleteSelected)),
+        _ => None,
+    }
+}
+
+pub fn handle_reminders_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    let (key, modifiers) = key_pressed(event)?;
+    match key {
+        Key::Named(Named::Tab) if modifiers.shift() => Some(Message::Reminders(ReminderMessage::FocusPrevField)),
+        Key::Named(Named::Tab) => Some(Message::Reminders(ReminderMessage::FocusNextField)),
+        Key::Named(Named::ArrowUp) => Some(Message::Reminders(ReminderMessage::ScrollUp)),
+        Key::Named(Named::ArrowDown) => Some(Message::Reminders(ReminderMessage::ScrollDown)),
+        Key::Named(Named::Delete) => Some(Message::Reminders(ReminderMessage::DeleteSelected)),
+        Key::Named(Named::Home) => Some(Message::Reminders(ReminderMessage::SelectFirst)),
+        Key::Named(Named::End) => Some(Message::Reminders(ReminderMessage::SelectLast)),
+        Key::Character(c) if modifiers.control() && c.to_lowercase() == "s" => {
+            Some(Message::Reminders(ReminderMessage::ToggleSoundSelected))
+        }
+        _ => None,
+    }
+}
+
+pub fn handle_rng_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    let (key, modifiers) = key_pressed(event)?;
+    moonbeauty::overlays::rng::resolve_rng_key(&key, modifiers).map(Message::Rng)
+}
+
+pub fn handle_notes_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowDown) => Some(Message::Notes(NotesMessage::SelectNext)),
+        Key::Named(Named::ArrowUp) => Some(Message::Notes(NotesMessage::SelectPrev)),
+        Key::Named(Named::Delete) => Some(Message::Notes(NotesMessage::DeleteSelected)),
+        _ => None,
+    }
+}
+
+pub fn handle_unicode_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowLeft) => Some(Message::Unicode(UnicodeMessage::SelectPrev)),
+        Key::Named(Named::ArrowRight) => Some(Message::Unicode(UnicodeMessage::SelectNext)),
+        Key::Named(Named::ArrowUp) => Some(Message::Unicode(UnicodeMessage::SelectPrevRow)),
+        Key::Named(Named::ArrowDown) => Some(Message::Unicode(UnicodeMessage::SelectNextRow)),
+        Key::Named(Named::Enter) => Some(Message::Unicode(UnicodeMessage::CopySelected)),
+        _ => None,
+    }
+}
+
+pub fn handle_history_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowUp) => Some(Message::Notif(NotifMessage::HistorySelectPrev)),
+        Key::Named(Named::ArrowDown) => Some(Message::Notif(NotifMessage::HistorySelectNext)),
+        Key::Named(Named::Enter) => Some(Message::Notif(NotifMessage::HistoryActivateSelected)),
+        Key::Named(Named::Delete) => Some(Message::Notif(NotifMessage::HistoryDeleteSelected)),
+        _ => None,
+    }
+}
+
+pub fn handle_launcher_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowUp) => Some(Message::Launcher(LauncherMessage::SelectUp)),
+        Key::Named(Named::ArrowDown) => Some(Message::Launcher(LauncherMessage::SelectDown)),
+        Key::Named(Named::ArrowRight) => Some(Message::Launcher(LauncherMessage::SelectNext)),
+        Key::Named(Named::ArrowLeft) => Some(Message::Launcher(LauncherMessage::SelectPrev)),
+        Key::Named(Named::Enter) => Some(Message::Launcher(LauncherMessage::EnterPressed)),
+        _ => None,
+    }
+}
+
+pub fn handle_custom_overlay_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowDown) => Some(Message::CustomOverlay(CustomOverlayMessage::SelectNext)),
+        Key::Named(Named::ArrowUp) => Some(Message::CustomOverlay(CustomOverlayMessage::SelectPrev)),
+        Key::Named(Named::Enter) => Some(Message::CustomOverlay(CustomOverlayMessage::ActivateSelected)),
+        _ => None,
+    }
+}
+
+pub fn handle_in_bar_music_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    use iced::keyboard::{key::Named, Key};
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowDown) => Some(Message::InBarInfoTip(
+            moonbeauty::overlays::info_tooltip::Message::MusicSelectNext,
+        )),
+        Key::Named(Named::ArrowUp) => Some(Message::InBarInfoTip(
+            moonbeauty::overlays::info_tooltip::Message::MusicSelectPrev,
+        )),
+        _ => None,
+    }
 }

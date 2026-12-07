@@ -119,9 +119,7 @@ fn with_state_lock<T>(path: &Path, f: impl FnOnce() -> T) -> T {
 
 pub fn send_notif_cmd_to(path: &Path, cmd: &NotifRuntimeCmd) -> std::io::Result<()> {
     let json = serde_json::to_vec(cmd).map_err(std::io::Error::other)?;
-    let tmp = path.with_extension("tmp");
-    crate::libraries::process::private_write_file(&tmp, &json)?;
-    fs::rename(&tmp, path)
+    crate::libraries::process::atomic_write_private(path, &json)
 }
 
 pub fn send_notif_cmd(cmd: &NotifRuntimeCmd) -> std::io::Result<()> {
@@ -147,10 +145,7 @@ fn load_state_at(path: &Path) -> NotifRuntimeState {
 
 fn save_state_at(path: &Path, state: &NotifRuntimeState) {
     if let Ok(json) = serde_json::to_vec(state) {
-        let tmp = path.with_extension("tmp");
-        if crate::libraries::process::private_write_file(&tmp, &json).is_ok() {
-            let _ = fs::rename(&tmp, path);
-        }
+        let _ = crate::libraries::process::atomic_write_private(path, &json);
     }
 }
 

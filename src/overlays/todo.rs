@@ -1,11 +1,10 @@
-use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::PathBuf;
 
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -128,23 +127,10 @@ impl TodoOverlay {
     }
 
     fn storage_path() -> PathBuf {
-        let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
-        let mbs = base.join("moonbeauty").join("todos.json");
-        let qs = base.join("quickshell").join("todos.json");
-        // One-time migration: user's pre-migration todos lived at
-        // ~/.local/share/quickshell/todos.json (Quickshell convention).
-        // Copy them to the moon-beauty path on first launch so existing
-        // tasks aren't invisible.
-        if !mbs.exists() && qs.exists() {
-            if let Some(parent) = mbs.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            match fs::copy(&qs, &mbs) {
-                Ok(n) => eprintln!("[todo] migrated {} bytes from quickshell → moon-beauty", n),
-                Err(e) => eprintln!("[todo] quickshell migration failed: {e}"),
-            }
-        }
-        mbs
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("/tmp"))
+            .join("moonbeauty")
+            .join("todos.json")
     }
 
     pub fn load() -> TodoDb {
@@ -164,14 +150,8 @@ impl TodoOverlay {
             return;
         }
         let path = Self::storage_path();
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
         if let Ok(data) = serde_json::to_string_pretty(&self.db) {
-            let tmp = path.with_extension("tmp");
-            if crate::libraries::process::private_write_file(&tmp, data.as_bytes()).is_ok() {
-                let _ = fs::rename(tmp, path);
-            }
+            let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
         }
     }
 
@@ -695,15 +675,6 @@ impl TodoOverlay {
             "[todo-size] win={}x{} cut={} angle={} header_inset={:.1} body_inset={:.1} footer_inset={:.1}",
             win_w, win_h, cut_f, angle_deg, header_inset, body_inset, footer_inset
         );
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
         // Per-row containers get independent horizontal insets so content
         // clears the octagon diagonals at top and bottom.
         let header_row = container(
@@ -752,7 +723,14 @@ impl TodoOverlay {
             left: footer_inset,
         });
 
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![header_row, input_row, list_container, filter_container]
                 .spacing(14)
                 .padding(Padding {
@@ -762,15 +740,6 @@ impl TodoOverlay {
                     left: 0.0,
                 }),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
     }
 }
 

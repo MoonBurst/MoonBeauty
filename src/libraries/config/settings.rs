@@ -105,6 +105,61 @@ pub struct UnifiedItem {
     pub event_rules: Vec<UnifiedEventRule>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomExecMode {
+    #[default]
+    Poll,
+    Stream,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomOpenMode {
+    #[default]
+    Tooltip,
+    Overlay,
+    CommandOnly,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CustomModuleDef {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub exec: String,
+    #[serde(default)]
+    pub exec_mode: CustomExecMode,
+    #[serde(default = "default_custom_poll_ms")]
+    pub poll_ms: u64,
+    #[serde(default)]
+    pub json_output: bool,
+    #[serde(default)]
+    pub fixed_width_px: Option<u32>,
+    #[serde(default)]
+    pub open_mode: CustomOpenMode,
+    #[serde(default)]
+    pub left_click_cmd: Option<String>,
+    #[serde(default)]
+    pub right_click_cmd: Option<String>,
+    #[serde(default)]
+    pub body_cmd: Option<String>,
+    #[serde(default)]
+    pub input_prompt: Option<String>,
+    #[serde(default)]
+    pub input_cmd: Option<String>,
+    #[serde(default)]
+    pub list_cmd: Option<String>,
+    #[serde(default)]
+    pub list_action_cmd: Option<String>,
+    #[serde(default)]
+    pub buttons: Vec<UnifiedButton>,
+}
+
+fn default_custom_poll_ms() -> u64 {
+    2000
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FriendProfile {
     #[serde(default)]
@@ -175,7 +230,30 @@ pub fn save_friend_profiles(profiles: &[FriendProfile]) -> Result<(), std::io::E
     }
     let json = serde_json::to_string_pretty(profiles)?;
     crate::libraries::process::private_write_file(&path, json.as_bytes())?;
+    invalidate_settings_cache();
     Ok(())
+}
+
+type FileSig = Option<(Option<std::time::SystemTime>, u64, u64)>;
+
+fn file_sig(path: &std::path::Path) -> FileSig {
+    use std::os::unix::fs::MetadataExt as _;
+    let meta = fs::metadata(path).ok()?;
+    Some((meta.modified().ok(), meta.ino(), meta.len()))
+}
+
+type SettingsCacheEntry = ((FileSig, FileSig), ShellSettings);
+
+fn settings_cache() -> &'static std::sync::Mutex<Option<SettingsCacheEntry>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<SettingsCacheEntry>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn invalidate_settings_cache() {
+    if let Ok(mut g) = settings_cache().lock() {
+        *g = None;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -400,6 +478,8 @@ pub struct ShellSettings {
     pub bar_right: Vec<String>,
     #[serde(default, alias = "unifiedItems")]
     pub unified_items: Vec<UnifiedItem>,
+    #[serde(default, alias = "customModules")]
+    pub custom_modules: Vec<CustomModuleDef>,
     #[serde(default, alias = "visibleCapsules")]
     pub visible_capsules: HashMap<String, bool>,
     #[serde(default, alias = "standaloneWindows")]
@@ -735,6 +815,7 @@ impl Default for ShellSettings {
             alarm_sound_volume: default_alarm_sound_volume(),
             friend_profiles: load_friend_profiles(),
             unified_items: Vec::new(),
+            custom_modules: Vec::new(),
             bar_left: default_bar_left(),
             bar_center: default_bar_center(),
             bar_right: default_bar_right(),
@@ -770,6 +851,17 @@ impl ShellSettings {
         config_dir.join("moonbeauty").join("settings.json")
     }
 
+    pub fn custom_module(&self, id: &str) -> Option<&CustomModuleDef> {
+        self.custom_modules.iter().find(|m| m.id == id)
+    }
+
+    pub fn is_capsule_active(&self, id: &str) -> bool {
+        self.visible_capsules.get(id).copied().unwrap_or(true)
+            && (self.bar_left.iter().any(|x| x == id)
+                || self.bar_center.iter().any(|x| x == id)
+                || self.bar_right.iter().any(|x| x == id))
+    }
+
     pub fn tooltip_size(&self, id: &str) -> (u32, u32) {
         self.tooltip_sizes.get(id).copied().unwrap_or(match id {
             "alarm" => (500, 400),
@@ -797,6 +889,25 @@ impl ShellSettings {
     }
 
     pub fn load() -> Self {
+        let path = Self::config_path();
+        let fp_path = find_friend_profiles_path();
+        let sigs = (file_sig(&path), file_sig(&fp_path));
+        if let Ok(g) = settings_cache().lock() {
+            if let Some((cached_sigs, cached)) = &*g {
+                if *cached_sigs == sigs {
+                    return cached.clone();
+                }
+            }
+        }
+        let loaded = Self::load_uncached();
+        let new_sigs = (file_sig(&path), file_sig(&fp_path));
+        if let Ok(mut g) = settings_cache().lock() {
+            *g = Some((new_sigs, loaded.clone()));
+        }
+        loaded
+    }
+
+    fn load_uncached() -> Self {
         let path = Self::config_path();
         // Gate behind MBS_SETTINGS_DEBUG so 60fps view() calls don't spam logs.
         if std::env::var_os("MBS_SETTINGS_DEBUG").is_some() {
@@ -857,13 +968,9 @@ impl ShellSettings {
             );
         }
         let path = Self::config_path();
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let json = serde_json::to_string_pretty(self)?;
-        let tmp_path = path.with_extension("tmp");
-        crate::libraries::process::private_write_file(&tmp_path, json.as_bytes())?;
-        fs::rename(tmp_path, &path)?;
+        crate::libraries::process::atomic_write_private(&path, json.as_bytes())?;
+        invalidate_settings_cache();
 
         let _ = save_friend_profiles(&self.friend_profiles);
         if std::env::var_os("MBS_SETTINGS_DEBUG").is_some() {

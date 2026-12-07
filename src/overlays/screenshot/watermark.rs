@@ -1,5 +1,4 @@
-//! Visible plate watermark — exact match of the QML QuickshotEngine.lua
-//! `apply_watermark` function.
+//! Visible plate watermark (`add_plate_watermark` / `reveal`).
 //!
 //! - Tile 240x220 with the watermark text
 //! - Text rotated 30° to create the diagonal pattern
@@ -21,12 +20,12 @@ fn private_dir() -> PathBuf {
 }
 
 /// Build the watermark text that fills the 240x220 tile.
-/// The QML version repeats the name with whitespace to fill horizontally.
+/// Repeats the name with whitespace to fill horizontally.
 fn watermark_text(text: &str) -> String {
     format!("{}        {}        {}", text, text, text)
 }
 
-/// Add the watermark. Matches QuickshotEngine.lua's apply_watermark exactly:
+/// Add the watermark using ImageMagick:
 ///
 /// ```text
 ///     convert raw.png \
@@ -118,7 +117,7 @@ pub fn add_plate_watermark(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> 
 
 /// Reveal the plate watermark by high-pass filtering the blue channel.
 ///
-/// Exact port of QuickshotEngine.lua's C.reveal():
+/// ImageMagick pipeline:
 ///
 /// ```text
 ///     magick crop.png -channel B -separate \
@@ -132,8 +131,8 @@ pub fn add_plate_watermark(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> 
 /// subtracting leaves only the high-frequency watermark pattern. Auto-level
 /// stretches that faint signal to full 0–255 for legibility.
 ///
-/// Always returns the reveal image. The user reads the diagonal text pattern
-/// (or its absence) directly — same behavior as the QML build.
+/// Always returns the reveal image; the user reads the diagonal text pattern
+/// (or its absence) directly.
 pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let bin = magick_or_convert().ok_or("ImageMagick not installed")?;
 
@@ -152,10 +151,7 @@ pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
     // a JXL delegate; when it lacks one, a failed decode can still exit
     // 0 while creating a directory at the output path, which then makes
     // std::fs::read fail with EISDIR — silently breaking reveal.
-    let is_jxl = bytes.starts_with(&[0xFF, 0x0A])
-        || bytes.starts_with(&[
-            0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
-        ]);
+    let is_jxl = crate::libraries::process::is_jxl_bytes(bytes);
     if is_jxl {
         let tmp_raw = dir.join(format!("reveal-raw-{}.jxl", stamp));
         std::fs::write(&tmp_raw, bytes).map_err(|e| format!("write: {e}"))?;
@@ -218,21 +214,23 @@ pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
     // Diagnostic: compute signal strength as the standard deviation of the
     // auto-leveled image. High variance = distinctive pattern (watermark).
     // Low variance = flat noise (no watermark). Purely informational.
-    if let Ok(img) = image::load_from_memory(&result) {
-        let gray = img.to_luma8();
-        let n = gray.pixels().count() as f64;
-        if n > 0.0 {
-            let mean: f64 = gray.pixels().map(|p| p[0] as f64).sum::<f64>() / n;
-            let var: f64 = gray
-                .pixels()
-                .map(|p| (p[0] as f64 - mean).powi(2))
-                .sum::<f64>()
-                / n;
-            let std_dev = var.sqrt();
-            eprintln!(
-                "[reveal] signal std_dev={:.1} (high variance = pattern present)",
-                std_dev
-            );
+    if std::env::var_os("MBS_DEBUG").is_some() {
+        if let Ok(img) = image::load_from_memory(&result) {
+            let gray = img.to_luma8();
+            let n = gray.pixels().count() as f64;
+            if n > 0.0 {
+                let mean: f64 = gray.pixels().map(|p| p[0] as f64).sum::<f64>() / n;
+                let var: f64 = gray
+                    .pixels()
+                    .map(|p| (p[0] as f64 - mean).powi(2))
+                    .sum::<f64>()
+                    / n;
+                let std_dev = var.sqrt();
+                eprintln!(
+                    "[reveal] signal std_dev={:.1} (high variance = pattern present)",
+                    std_dev
+                );
+            }
         }
     }
 

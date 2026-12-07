@@ -128,62 +128,43 @@ impl SettingsOverlay {
 
             col = col.push(
                 row![
-                    swatches_row,
+                    swatches_row.wrap(),
                     text(name)
                         .size((scale_sz(0.75)) as f32)
                         .bold()
                         .color(theme.text),
                 ]
                 .spacing(12)
-                .align_y(Alignment::Center),
+                .align_y(Alignment::Center)
+                .wrap(),
             );
         }
 
-        col = col.push(
-            column![
-                row![
-                    text("Window & Card Border Width")
-                        .size((scale_sz(0.8)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.global_border_width as u32))
-                        .size((scale_sz(0.8)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    1..=10,
-                    settings.global_border_width as u32,
-                    SettingsMessage::BorderWidth
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(3),
-        );
-        col = col.push(
-            column![
-                row![
-                    text("Control / Button Border Width")
-                        .size((scale_sz(0.8)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.control_border_width as u32))
-                        .size((scale_sz(0.8)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    1..=8,
-                    settings.control_border_width as u32,
-                    SettingsMessage::ControlBorderWidth
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(3),
-        );
+        col = col.push(labeled_slider(
+            "Window & Card Border Width",
+            format!("{}px", settings.global_border_width as u32),
+            theme,
+            0.8,
+            slider(1..=10, settings.global_border_width as u32, SettingsMessage::BorderWidth).width(Length::Fill),
+        ));
+        col = col.push(labeled_slider(
+            "Control / Button Border Width",
+            format!("{}px", settings.control_border_width as u32),
+            theme,
+            0.8,
+            slider(1..=8, settings.control_border_width as u32, SettingsMessage::ControlBorderWidth).width(Length::Fill),
+        ));
 
-        col.into()
+        container(scrollable(col).height(Length::Fill).width(Length::Fill))
+            .padding(iced::Padding {
+                top: 0.0,
+                right: (settings.overlay_cut as f32) + 16.0,
+                bottom: (settings.overlay_cut as f32) + 16.0,
+                left: (settings.overlay_cut as f32) + 16.0,
+            })
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .clip(true)
+            .into()
     }
 }

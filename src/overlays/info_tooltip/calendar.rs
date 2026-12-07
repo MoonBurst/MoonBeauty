@@ -10,7 +10,7 @@ impl App {
         settings: &ShellSettings,
         total_h: f32,
         slant_h: f32,
-        slant_right: bool,
+        _slant_right: bool,
         safe: f32,
         w_f: f32,
         alpha: f32,
@@ -47,6 +47,7 @@ impl App {
             },
             ..Default::default()
         });
+        let spec = self.shell.row_spec(safe);
         let header = row![
             text("CALENDAR")
                 .size((fs.max(14)) as f32)
@@ -58,17 +59,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = col.push(slanted_row(
-            header.into(),
-            y + header_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            header_h,
-        ));
-        y += header_h + gap;
+        col = spec.push(col, &mut y, header.into(), header_h, gap);
 
         // Month navigation
         let month_h = fs as f32 + 12.0;
@@ -111,21 +102,16 @@ impl App {
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .into();
-        col = col.push(slanted_row(
-            month_el,
-            y + month_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            month_h,
-        ));
-        y += month_h + gap;
+        col = spec.push(col, &mut y, month_el, month_h, gap);
 
-        // Grid setup: slanted_row reserves (slant_h + 2*safe) horizontally.
+        // Grid setup: slanted/octagon rows reserve horizontal margin + 2*safe.
         let cell_h = fs as f32 + 10.0;
-        let cell_w = ((w_f - slant_h - safe * 2.0) / 7.0).max(20.0);
+        let horiz_margin = if spec.is_octagon {
+            2.0 * crate::overlays::tooltip_common::octagon_cut(w_f, total_h)
+        } else {
+            slant_h
+        };
+        let cell_w = ((w_f - horiz_margin - safe * 2.0) / 7.0).max(20.0);
 
         // Days of week
         let dow_h = fs as f32 + 4.0;
@@ -137,17 +123,7 @@ impl App {
                     .align_x(Alignment::Center),
             );
         }
-        col = col.push(slanted_row(
-            dow_row.into(),
-            y + dow_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            dow_h,
-        ));
-        y += dow_h + gap;
+        col = spec.push(col, &mut y, dow_row.into(), dow_h, gap);
 
         let mut day = 1;
         let mut grid_col = iced::widget::column![].spacing(2.0).width(Length::Fill);
@@ -232,14 +208,9 @@ impl App {
                         .push(container(text("")).width(Length::Fixed(cell_w)));
                 }
             }
-            grid_col = grid_col.push(slanted_row(
+            grid_col = grid_col.push(spec.row(
                 row_widgets.into(),
                 row_y + cell_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
                 cell_h,
             ));
             grid_rows += 1;
@@ -252,17 +223,7 @@ impl App {
 
         if !c.upcoming_events.is_empty() {
             let sec_h = fs_sm + 4.0;
-            col = col.push(slanted_row(
-                text("UPCOMING").size(fs_sm).bold().color(muted).into(),
-                y + sec_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                sec_h,
-            ));
-            y += sec_h + 4.0;
+            col = spec.push(col, &mut y, text("UPCOMING").size(fs_sm).bold().color(muted).into(), sec_h, 4.0);
             let item_h = fs_sm + 6.0;
             for up in c.upcoming_events.iter().take(4) {
                 let icon = match up.event.kind {
@@ -292,17 +253,7 @@ impl App {
                 .spacing(6)
                 .align_y(Alignment::Center)
                 .width(Length::Fill);
-                col = col.push(slanted_row(
-                    line.into(),
-                    y + item_h * 0.5,
-                    total_h,
-                    slant_h,
-                    slant_right,
-                    safe,
-                    w_f,
-                    item_h,
-                ));
-                y += item_h + 2.0;
+                col = spec.push(col, &mut y, line.into(), item_h, 2.0);
             }
         }
 

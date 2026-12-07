@@ -143,22 +143,26 @@ impl MoonBeautyShellApp {
         }
 
         let is_bar = !is_standalone && !is_notif_surface;
-        let notif_rx = if is_notif_surface {
+        if is_notif_surface || is_bar {
             // Bounded channel (256) so notification floods cannot OOM the shell.
-            let (tx, rx) = std::sync::mpsc::sync_channel(256);
-            moonbeauty::overlays::notifications::spawn(tx);
-            Some(rx)
-        } else {
-            None
-        };
+            let (tx, rx) = tokio::sync::mpsc::channel(256);
+            let _ = crate::app::subscription::NOTIF_RX
+                .set(std::sync::Arc::new(tokio::sync::Mutex::new(rx)));
+            moonbeauty::overlays::notifications::spawn_async(tx);
+        }
         if is_bar {
             moonbeauty::bar::tray::watcher::spawn();
+            let stream_rx = moonbeauty::libraries::backend::custom::init_stream_channel();
+            let _ = crate::app::subscription::CUSTOM_STREAM_RX
+                .set(std::sync::Arc::new(tokio::sync::Mutex::new(stream_rx)));
+            let active_streams: Vec<_> = settings
+                .custom_modules
+                .iter()
+                .filter(|m| settings.is_capsule_active(&m.id))
+                .cloned()
+                .collect();
+            moonbeauty::libraries::backend::custom::sync_stream_workers(&active_streams);
         }
-        let notif_surface_child = if is_bar {
-            crate::app::helpers::spawn_notif_surface_child()
-        } else {
-            None
-        };
 
         let (init_notify_paused, init_notify_count) = if is_bar {
             moonbeauty::overlays::notifications::read_bar_status()
@@ -167,17 +171,11 @@ impl MoonBeautyShellApp {
         };
 
         let notif_screen_at_startup = settings.notif_screen_name.clone();
-        let app = Self {
-            settings_ui: if matches!(standalone_target, Some(OverlayTarget::Settings)) {
-                SettingsOverlay::new(&settings)
-            } else {
-                SettingsOverlay::empty()
-            },
-            unified_editor: if matches!(standalone_target, Some(OverlayTarget::Unified)) {
-                UnifiedEditorOverlay::new(&settings)
-            } else {
-                UnifiedEditorOverlay::empty()
-            },
+        let mut app = Self {
+            settings_ui: SettingsOverlay::empty(),
+            unified_editor: UnifiedEditorOverlay::empty(),
+            custom_editor: CustomEditorOverlay::empty(),
+            custom_overlay: CustomModuleOverlay::empty(),
             settings,
             theme,
             telemetry: UnifiedTelemetry {
@@ -191,7 +189,6 @@ impl MoonBeautyShellApp {
                 mic: Default::default(),
                 mpris: None,
                 weather: None,
-                podman: Default::default(),
                 borg: Default::default(),
                 unified_items: Vec::new(),
                 bar_time: ClockBackend::get_bar_time(),
@@ -207,22 +204,25 @@ impl MoonBeautyShellApp {
                 },
                 notify_paused: init_notify_paused,
                 notify_count: init_notify_count,
+                custom_modules: std::collections::HashMap::new(),
             },
             active_overlay: standalone_target.clone(),
             in_bar_tooltip: None,
             tooltip_window_id: None,
             closing_tooltip_id: None,
-            notif_surface_child,
+            notif_window_id: None,
+            closing_notif_id: None,
+            overlay_window_id: None,
+            closing_overlay_id: None,
             is_standalone,
             system_collector: std::sync::Arc::new(std::sync::Mutex::new(SystemCollector::new())),
             standalone_child: None,
             is_notif_surface,
-            notif_rx,
             settings_json_mtime: std::fs::metadata(ShellSettings::config_path())
                 .ok()
                 .and_then(|m| m.modified().ok()),
             notif_screen_at_startup,
-            notif_surface_size: if is_notif_surface { (1, 1) } else { (0, 0) },
+            notif_surface_size: if is_notif_surface || is_bar { (1, 1) } else { (0, 0) },
             tray_expanded: false,
             tray_items: Vec::new(),
             tray_anim_width: tray_width_px,
@@ -230,7 +230,6 @@ impl MoonBeautyShellApp {
             tray_anim_start_width: tray_width_px,
             tray_anim_started_at: std::time::Instant::now(),
             tray_anim_duration_ms: 220,
-            tray_timeout_gen: 0,
             tray_opened_at: std::time::Instant::now(),
             detected_gpus: if is_notif_surface || is_standalone {
                 Vec::new()
@@ -238,50 +237,16 @@ impl MoonBeautyShellApp {
                 SystemCollector::list_gpus_sync()
             },
 
-            launcher: if matches!(standalone_target, Some(OverlayTarget::Launcher)) {
-                AppLauncher::new()
-            } else {
-                AppLauncher::new_empty()
-            },
-            calc: {
-                if let Ok(expr) = std::env::var("MBS_CALC_EXPR") {
-                    CalculatorOverlay::new_with_input(&expr)
-                } else {
-                    CalculatorOverlay::new()
-                }
-            },
-            calendar: if matches!(standalone_target, Some(OverlayTarget::Calendar)) {
-                CalendarOverlay::new()
-            } else {
-                CalendarOverlay::empty()
-            },
+            launcher: AppLauncher::new_empty(),
+            calc: CalculatorOverlay::new(),
+            calendar: CalendarOverlay::empty(),
             clipboard: ClipboardOverlay::new(),
-            notes: if matches!(standalone_target, Some(OverlayTarget::Notes)) {
-                NotesOverlay::new()
-            } else {
-                NotesOverlay::empty()
-            },
-            pass: if matches!(standalone_target, Some(OverlayTarget::Pass)) {
-                PassOverlay::new()
-            } else {
-                PassOverlay::empty()
-            },
+            notes: NotesOverlay::empty(),
+            pass: PassOverlay::empty(),
             power: PowerOverlay::new(),
-            todo: if matches!(standalone_target, Some(OverlayTarget::Todo)) {
-                TodoOverlay::new()
-            } else {
-                TodoOverlay::empty()
-            },
-            reminders: if matches!(standalone_target, Some(OverlayTarget::Reminders)) {
-                RemindersOverlay::new()
-            } else {
-                RemindersOverlay::empty()
-            },
-            dict: if matches!(standalone_target, Some(OverlayTarget::Dictionary)) {
-                DictionaryOverlay::new()
-            } else {
-                DictionaryOverlay::empty()
-            },
+            todo: TodoOverlay::empty(),
+            reminders: RemindersOverlay::empty(),
+            dict: DictionaryOverlay::empty(),
             unicode: UnicodeOverlay::new(),
             web: WebSearchOverlay::new(),
             amogus: AmogusOverlay::new(),
@@ -313,12 +278,9 @@ impl MoonBeautyShellApp {
                 a
             },
             rng: RngOverlay::new(),
-            email: if matches!(standalone_target, Some(OverlayTarget::Email)) {
-                EmailOverlay::new()
-            } else {
-                EmailOverlay::empty()
-            },
+            email: EmailOverlay::empty(),
             notifs: if is_notif_surface
+                || is_bar
                 || matches!(standalone_target, Some(OverlayTarget::NotificationsHistory))
             {
                 NotificationOverlay::new()
@@ -334,17 +296,20 @@ impl MoonBeautyShellApp {
             music_cycle_state: Default::default(),
             is_cycling: false,
 
-            last_cursor_x: 0.0,
-            last_cursor_time: std::time::Instant::now() - std::time::Duration::from_secs(30),
             last_toast_count: 0,
             last_active_pending_written: None,
         };
 
         // Bar-only init tasks. Overlays and the notif-surface don't render
         // weather/tray/email — the bar's TopBar::view is the only consumer.
-        let is_bar = !is_standalone && !is_notif_surface;
         let mut init_tasks: Vec<Command<Message>> = Vec::new();
         if is_bar {
+            let notif_wid = iced::window::Id::unique();
+            app.notif_window_id = Some(notif_wid);
+            init_tasks.push(Command::done(Message::OpenNotifLayer(
+                notif_wid,
+                app.build_notif_layer_settings(),
+            )));
             init_tasks.push(Command::done(Message::FetchTrayItems));
             init_tasks.push(Command::done(Message::TickHardware));
             init_tasks.push(Command::perform(
@@ -353,179 +318,10 @@ impl MoonBeautyShellApp {
             ));
         }
 
-        if matches!(app.active_overlay, Some(OverlayTarget::Launcher)) {
-            // Immediate focus attempt
-            init_tasks
-                .push(iced::widget::operation::focus("launcher_search").map(Message::Launcher));
-            // Delayed re-focus — catches compositor focus arriving after map
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Launcher(LauncherMessage::Refocus),
-            ));
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Calc)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::calc::CALC_INPUT_ID)
-                    .map(Message::Calc),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Calc(CalcMessage::Refocus),
-            ));
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Calendar)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::calendar::CALENDAR_TITLE_ID)
-                    .map(Message::Calendar),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Calendar(CalendarMessage::Refocus),
-            ));
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Pass)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::pass::PASS_SEARCH_ID)
-                    .map(Message::Pass),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Pass(PassMessage::Refocus),
-            ));
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Dictionary)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::dictionary::DICT_SEARCH_ID)
-                    .map(Message::Dict),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Dict(DictMessage::Refocus),
-            ));
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Lockscreen)) {
-            // No widget to focus — keyboard capture is via subscription
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Clipboard)) {
-            init_tasks.push(Command::perform(ClipboardOverlay::reload(), |entries| {
-                Message::Clipboard(ClipboardMessage::Reloaded(entries))
-            }));
-        } else if matches!(app.active_overlay, Some(OverlayTarget::Notes)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::notes::NOTES_INPUT_ID)
-                    .map(Message::Notes),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Notes(NotesMessage::Refocus),
-            ));
-        }
-
-        // Todo autofocus: schedule input focus, then retry after 100ms in case
-        // the compositor delivers window focus late on standalone layer surfaces.
-        if matches!(app.active_overlay, Some(OverlayTarget::Todo)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::todo::TODO_INPUT_ID)
-                    .map(Message::Todo),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Todo(TodoMessage::Refocus),
-            ));
-        }
-
-        if matches!(app.active_overlay, Some(OverlayTarget::Unicode)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::unicode::UNICODE_INPUT_ID)
-                    .map(Message::Unicode),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Unicode(UnicodeMessage::Refocus),
-            ));
-        }
-
-        if matches!(app.active_overlay, Some(OverlayTarget::Unified)) {
-            init_tasks.push(
-                iced::widget::operation::focus(
-                    moonbeauty::overlays::unified_editor::UNIFIED_NAME_ID,
-                )
-                .map(Message::UnifiedEditor),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::UnifiedEditor(UnifiedEditorMessage::Refocus),
-            ));
-        }
-
-        if matches!(app.active_overlay, Some(OverlayTarget::Email)) {
-            init_tasks.push(Command::done(Message::Email(EmailMessage::SetLoading)));
-            init_tasks.push(Command::perform(
-                async { moonbeauty::libraries::backend::email::client::fetch_folder_list().await },
-                |res| match res {
-                    Ok(folders) => Message::Email(EmailMessage::FoldersLoaded(folders)),
-                    Err(_) => Message::Email(EmailMessage::SyncDone),
-                },
-            ));
-            init_tasks.push(Command::perform(
-                async {
-                    moonbeauty::libraries::backend::email::client::fetch_envelopes("INBOX").await
-                },
-                |res| match res {
-                    Ok(envs) => {
-                        Message::Email(EmailMessage::EnvelopesLoaded("INBOX".to_string(), envs))
-                    }
-                    Err(e) => Message::Email(EmailMessage::Error(e)),
-                },
-            ));
-        }
-
-        if matches!(app.active_overlay, Some(OverlayTarget::Reminders)) {
-            init_tasks.push(
-                iced::widget::operation::focus(moonbeauty::overlays::reminders::REMINDER_TASK_ID)
-                    .map(Message::Reminders),
-            );
-            init_tasks.push(Command::perform(
-                async {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Reminders(ReminderMessage::InitialFocus),
-            ));
-        }
-
-        // History: on open, scroll to the auto-selected newest (bottom) row.
-        // The delayed retry catches the case where the scrollable hasn't been laid out yet.
-        if matches!(
-            app.active_overlay,
-            Some(OverlayTarget::NotificationsHistory)
-        ) {
-            // Force scroll to the absolute bottom on mount.
-            init_tasks.push(iced::widget::operation::scroll_to(
-                iced::widget::Id::new("history_list"),
-                iced::widget::scrollable::AbsoluteOffset {
-                    x: 0.0,
-                    y: f32::MAX,
-                },
-            ));
-
-            init_tasks.push(Command::perform(
-                async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                },
-                |_| Message::Notif(NotifMessage::HistoryScrollTo(f32::MAX)),
-            ));
+        if let Some(ref target) = standalone_target {
+            if !matches!(target, OverlayTarget::Annotator | OverlayTarget::Lockscreen) {
+                init_tasks.push(app.build_overlay_init_cmd(target));
+            }
         }
 
         (app, Command::batch(init_tasks))

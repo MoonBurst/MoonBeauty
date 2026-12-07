@@ -1,6 +1,5 @@
 use super::*;
 use iced::widget::column;
-use crate::overlays::tooltip_common::octagon_row;
 
 impl App {
     pub(super) fn render_clock<'a>(
@@ -10,9 +9,7 @@ impl App {
         y_ref: &mut f32,
         t: &ShellTheme,
         settings: &ShellSettings,
-        total_h: f32,
-        safe: f32,
-        w_f: f32,
+        spec: SlantedRowSpec,
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
@@ -33,17 +30,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        let cut_f = (w_f.min(total_h) * 0.15).max(0.0);
-        col = col.push(octagon_row(
-            header.into(),
-            y + header_h * 0.5,
-            total_h,
-            cut_f,
-            safe,
-            w_f,
-            header_h,
-        ));
-        y += header_h + gap;
+        col = spec.push(col, &mut y, header.into(), header_h, gap);
 
         let mut grid_row = row![].spacing(12).width(Length::Fill);
         for c in cols {
@@ -110,15 +97,7 @@ impl App {
         }
 
         let grid_h = 5.0 * 48.0;
-        col = col.push(octagon_row(
-            grid_row.into(),
-            y + grid_h * 0.5,
-            total_h,
-            cut_f,
-            safe,
-            w_f,
-            grid_h,
-        ));
+        col = col.push(spec.row(grid_row.into(), y + grid_h * 0.5, grid_h));
         *y_ref = y;
         col
     }

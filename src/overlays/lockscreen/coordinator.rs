@@ -90,27 +90,11 @@ fn find_bin(name: &str) -> Option<std::path::PathBuf> {
             "/nix/var/nix/profiles/default/bin/pamtester",
         ],
         "sudo" => &["/run/wrappers/bin/sudo", "/usr/bin/sudo", "/bin/sudo"],
-        "su" => &["/run/wrappers/bin/su", "/usr/bin/su", "/bin/su"],
         "swaymsg" => &["/run/current-system/sw/bin/swaymsg", "/usr/bin/swaymsg"],
         "id" => &["/usr/bin/id", "/bin/id"],
-        "script" => &["/usr/bin/script", "/bin/script"],
-        "which" => &["/usr/bin/which", "/bin/which"],
         _ => &[],
     };
-    for p in fallbacks {
-        if std::path::Path::new(p).exists() {
-            return Some(std::path::PathBuf::from(p));
-        }
-    }
-    if let Ok(path_env) = std::env::var("PATH") {
-        for dir in path_env.split(':') {
-            let c = std::path::Path::new(dir).join(name);
-            if c.exists() {
-                return Some(c);
-            }
-        }
-    }
-    None
+    crate::libraries::process::find_bin(name, fallbacks)
 }
 
 /// Sweep stale lockscreen sockets whose embedded PID is not a live
@@ -948,25 +932,10 @@ impl LockCoordinator {
 
     fn list_outputs() -> Vec<String> {
         let sway_bin = find_bin("swaymsg").unwrap_or_else(|| std::path::PathBuf::from("swaymsg"));
-        let out = Command::new(&sway_bin)
-            .args(["-t", "get_outputs", "-r"])
-            .output()
-            .ok();
-        let Some(out) = out else {
-            return Vec::new();
-        };
-        if !out.status.success() {
-            return Vec::new();
-        }
-        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
-            return Vec::new();
-        };
-        let Some(arr) = v.as_array() else {
-            return Vec::new();
-        };
-        arr.iter()
-            .filter(|o| o.get("active").and_then(|a| a.as_bool()) != Some(false))
-            .filter_map(|o| o.get("name").and_then(|n| n.as_str()).map(String::from))
+        crate::libraries::process::list_sway_outputs(Some(&sway_bin))
+            .into_iter()
+            .filter(|o| o.active)
+            .map(|o| o.name)
             .collect()
     }
 }

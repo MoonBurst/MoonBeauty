@@ -26,65 +26,52 @@ impl SettingsOverlay {
         ]
         .spacing(8);
 
-        col = col.push(
-            container(
-                column![
-                    row![
-                        text("Overlay Window Font Size")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.overlay_font_size))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(11..=32, settings.overlay_font_size as u32, |v| {
-                        SettingsMessage::OverlayFontSize(v as u16)
-                    })
-                    .width(Length::Fill),
-                ]
-                .spacing(6),
-            )
-            .padding([10, 14])
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
-        );
+        col = col.push(settings_card(
+            labeled_slider(
+                "Overlay Window Font Size",
+                format!("{}px", settings.overlay_font_size),
+                theme,
+                0.8,
+                slider(11..=32, settings.overlay_font_size as u32, |v| {
+                    SettingsMessage::OverlayFontSize(v as u16)
+                }).width(Length::Fill),
+            ),
+            theme.border,
+        ));
 
-        col = col.push(
-            container(
-                column![
-                    text("⬡ Global Overlay Hexagon Geometry")
+        col = col.push(settings_card(
+            column![
+                text("⬡ Global Overlay Hexagon Geometry")
                         .size(scale_sz(0.8) as f32)
                         .bold()
                         .color(theme.success),
                     row![
                         text("Cut:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(0..=200, settings.overlay_cut, SettingsMessage::OverlayCut)
-                            .width(Length::Fixed(180.0)),
+                            .width(Length::Fill),
                         text(format!("{}px", settings.overlay_cut))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(62.0)),
+                            .width(Length::Fixed(56.0)),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                    row![
                         text("Angle:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
                             5..=85,
                             settings.overlay_angle,
                             SettingsMessage::OverlayAngle
                         )
-                        .width(Length::Fixed(180.0)),
+                        .width(Length::Fill),
                         text(format!("{}°", settings.overlay_angle))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
-                            .width(Length::Fixed(48.0)),
+                            .width(Length::Fixed(42.0)),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                    row![
                         button(text("30°").size(scale_sz(0.85) as f32).bold().color(
                             if settings.overlay_angle == 30 {
                                 theme.success
@@ -153,51 +140,31 @@ impl SettingsOverlay {
                         }),
                     ]
                     .spacing(8)
-                    .align_y(Alignment::Center),
+                    .align_y(Alignment::Center)
+                    .wrap(),
                 ]
                 .spacing(6),
-            )
-            .padding([10, 14])
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
-        );
+            theme.border,
+        ));
 
-        col = col.push(
-            container(
-                column![
-                    text("📁 Attachment Download Directory")
-                        .size(scale_sz(0.8) as f32)
-                        .bold()
-                        .color(theme.success),
-                    text("Leave blank for default (~/Downloads).")
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text),
-                    text_input("Default (~/Downloads)", &settings.attachment_download_dir)
-                        .on_input(SettingsMessage::AttachmentDownloadDirChanged)
-                        .padding(8)
-                        .size(scale_sz(0.85) as f32)
-                        .width(Length::Fill),
-                ]
-                .spacing(8),
-            )
-            .padding([10, 14])
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
-        );
+        col = col.push(settings_card(
+            column![
+                text("📁 Attachment Download Directory")
+                    .size(scale_sz(0.8) as f32)
+                    .bold()
+                    .color(theme.success),
+                text("Leave blank for default (~/Downloads).")
+                    .size(scale_sz(0.85) as f32)
+                    .color(theme.text),
+                text_input("Default (~/Downloads)", &settings.attachment_download_dir)
+                    .on_input(SettingsMessage::AttachmentDownloadDirChanged)
+                    .padding(8)
+                    .size(scale_sz(0.85) as f32)
+                    .width(Length::Fill),
+            ]
+            .spacing(8),
+            theme.border,
+        ));
 
         let mut music_dirs_col = column![
             row![
@@ -205,7 +172,6 @@ impl SettingsOverlay {
                     .size(scale_sz(0.8) as f32)
                     .bold()
                     .color(theme.success),
-                row![].width(Length::Fill),
                 button(text("📁 Browse…").size(scale_sz(0.85) as f32).bold().color(theme.background))
                     .on_press(SettingsMessage::PickMusicDir)
                     .padding([3, 8])
@@ -232,7 +198,8 @@ impl SettingsOverlay {
                     }),
             ]
             .spacing(6)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            .wrap(),
             text("Leave empty for default (~/Music). Supports ~/ paths; subdirectories are scanned recursively.")
                 .size(scale_sz(0.85) as f32)
                 .color(theme.text),
@@ -265,31 +232,23 @@ impl SettingsOverlay {
             }
         }
 
-        col = col.push(
-            container(music_dirs_col)
-                .padding([10, 14])
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-                    border: iced::Border { color: theme.border, width: 1.5, radius: 6.0.into() },
-                    ..Default::default()
-                }),
-        );
+        col = col.push(settings_card(music_dirs_col, theme.border));
 
-        col = col.push(
-            container(
-                column![
-                    text("⬜ Global Overlay Dimensions")
+        col = col.push(settings_card(
+            column![
+                text("⬜ Global Overlay Dimensions")
                         .size(scale_sz(0.8) as f32)
                         .bold()
                         .color(theme.success),
                     row![
                         text("Width:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
-                            400..=2000,
-                            settings.overlay_width,
+                            500..=2000,
+                            settings.overlay_width.clamp(500, 2000),
                             SettingsMessage::OverlayWidth
                         )
-                        .width(Length::Fixed(240.0)),
+                        .step(25u32)
+                        .width(Length::Fill),
                         text(format!("{}px", settings.overlay_width))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
@@ -300,11 +259,12 @@ impl SettingsOverlay {
                     row![
                         text("Height:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
-                            250..=1500,
-                            settings.overlay_height,
+                            500..=1500,
+                            settings.overlay_height.clamp(500, 1500),
                             SettingsMessage::OverlayHeight
                         )
-                        .width(Length::Fixed(240.0)),
+                        .step(25u32)
+                        .width(Length::Fill),
                         text(format!("{}px", settings.overlay_height))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
@@ -319,7 +279,7 @@ impl SettingsOverlay {
                             settings.launcher_icon_size,
                             SettingsMessage::LauncherIconSize
                         )
-                        .width(Length::Fixed(240.0)),
+                        .width(Length::Fill),
                         text(format!("{}px", settings.launcher_icon_size))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
@@ -334,7 +294,7 @@ impl SettingsOverlay {
                             settings.clipboard_thumbnail_size,
                             SettingsMessage::ClipboardThumbnailSize
                         )
-                        .width(Length::Fixed(240.0)),
+                        .width(Length::Fill),
                         text(format!("{}px", settings.clipboard_thumbnail_size))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
@@ -344,80 +304,45 @@ impl SettingsOverlay {
                     .align_y(Alignment::Center),
                 ]
                 .spacing(8),
-            )
-            .padding([10, 14])
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
-        );
+            theme.border,
+        ));
 
         // ── Screenshot Save Format ─────────────────────────────
-        let fmt_btn =
-            |fmt: ScreenshotSaveFormat, label: &'static str| -> Element<'a, SettingsMessage> {
-                let is_sel = settings.screenshot_save_format == fmt;
-                button(text(label).size(scale_sz(0.85) as f32).bold().color(if is_sel {
-                    theme.background
-                } else {
-                    theme.text
-                }))
-                .on_press(SettingsMessage::ScreenshotSaveFormat(fmt))
-                .padding([3, 8])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(if is_sel {
-                        theme.text
-                    } else {
-                        Color::TRANSPARENT
-                    })),
-                    border: iced::Border {
-                        color: if is_sel { theme.text } else { theme.border },
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
-                .into()
-            };
-
-        col = col.push(
-            container(
-                column![
-                    text("🖼 Screenshot Save Format")
-                        .size(scale_sz(0.8) as f32)
-                        .bold()
-                        .color(theme.success),
-                    text("PNG saves in ~0.5s for 4K. JXL is 4-20x slower but 4-5x smaller.")
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text),
-                    row![
-                        text("Format:").size(scale_sz(0.85) as f32).bold().color(theme.text),
-                        fmt_btn(ScreenshotSaveFormat::Png, "PNG (fast, large)"),
-                        fmt_btn(ScreenshotSaveFormat::JxlFast, "JXL (balanced)"),
-                        fmt_btn(ScreenshotSaveFormat::JxlBest, "JXL (smallest)"),
-                    ]
-                    .spacing(8)
-                    .align_y(Alignment::Center),
-                ]
-                .spacing(8),
+        let fmt_btn = |fmt: ScreenshotSaveFormat, label: &'static str| {
+            select_pill(
+                label,
+                settings.screenshot_save_format == fmt,
+                scale_sz(0.85) as f32,
+                [3, 8],
+                theme,
+                SettingsMessage::ScreenshotSaveFormat(fmt),
             )
-            .padding([10, 14])
-            .style(move |_t| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            }),
-        );
+        };
 
-        container(scrollable(col).height(Length::Fill))
+        col = col.push(settings_card(
+            column![
+                text("🖼 Screenshot Save Format")
+                    .size(scale_sz(0.8) as f32)
+                    .bold()
+                    .color(theme.success),
+                text("PNG saves in ~0.5s for 4K. JXL is 4-20x slower but 4-5x smaller.")
+                    .size(scale_sz(0.85) as f32)
+                    .color(theme.text),
+                row![
+                    text("Format:").size(scale_sz(0.85) as f32).bold().color(theme.text),
+                    fmt_btn(ScreenshotSaveFormat::Png, "PNG (fast, large)"),
+                    fmt_btn(ScreenshotSaveFormat::JxlFast, "JXL (balanced)"),
+                    fmt_btn(ScreenshotSaveFormat::JxlBest, "JXL (smallest)"),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .wrap(),
+            ]
+            .spacing(8),
+            theme.border,
+        ));
+
+        container(scrollable(col).height(Length::Fill).width(Length::Fill))
             .padding(iced::Padding {
                 top: 0.0,
                 right: (settings.overlay_cut as f32) + 16.0,

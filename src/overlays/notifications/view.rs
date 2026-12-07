@@ -6,7 +6,7 @@ use iced::{Alignment, Element, Length, Padding};
 use super::ui::{NotifMessage, NotificationOverlay, NotificationToast};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 
 // ── History row geometry (single source of truth) ─────────────────
@@ -636,16 +636,14 @@ pub fn render_history<'a>(
         left: footer_inset,
     });
 
-    let card_bg = ShapeBox::new()
-        .shape(ShapeType::AngledHexagon {
-            cut: cut_f,
-            angle_deg,
-        })
-        .background(theme.background)
-        .border(theme.border, theme.border_width)
-        .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-    let card_content = container(
+    angled_hex_card(
+        win_w,
+        win_h,
+        cut_f,
+        angle_deg,
+        theme.background,
+        theme.border,
+        theme.border_width,
         column![header_row, list_container, footer_row]
             .spacing(14)
             .padding(Padding {
@@ -655,15 +653,4 @@ pub fn render_history<'a>(
                 left: 0.0,
             }),
     )
-    .width(Length::Fixed(win_w))
-    .height(Length::Fixed(win_h))
-    .style(|_t| iced::widget::container::Style::default());
-
-    let card = Stack::new().push(card_bg.view()).push(card_content);
-
-    container(card)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(|_t| iced::widget::container::Style::default())
-        .into()
 }

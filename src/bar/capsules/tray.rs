@@ -63,12 +63,6 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
     let spacing = 4.0_f32;
 
     let shown = items.len().min(8);
-    let empty_w = if items.is_empty() { 150.0 } else { 0.0 };
-    let content_w = close_slot
-        + if shown > 0 { spacing } else { 0.0 }
-        + (icon_slot + spacing) * shown as f32
-        + empty_w;
-    let _full_min_width = content_w + theme.slant_width * 2.0 + 32.0;
     let bounding_w = display_width + theme.slant_width * 2.0;
     let show_icons = display_width > settings.tray_width as f32 + 3.0;
 

@@ -12,6 +12,10 @@ use secure_fs::*;
 pub use types::*;
 pub use validation::*;
 
+pub const DEFAULT_FOLDERS: &[&str] = &[
+    "INBOX", "Unread", "Starred", "Sent", "Drafts", "Trash", "Spam",
+];
+
 use async_imap::types::Fetch as AsyncFetch;
 use futures_util::TryStreamExt;
 use lettre::message::Mailbox;
@@ -149,23 +153,18 @@ async fn connect_and_login(
 }
 
 fn find_sops() -> String {
-    use std::path::Path;
-    for p in [
-        "/run/current-system/sw/bin/sops",
-        "/usr/bin/sops",
-        "/usr/local/bin/sops",
-    ] {
-        if Path::new(p).exists() {
-            return p.into();
-        }
-    }
+    let mut fallbacks = vec![
+        "/run/current-system/sw/bin/sops".to_string(),
+        "/usr/bin/sops".to_string(),
+        "/usr/local/bin/sops".to_string(),
+    ];
     if let Some(home) = dirs::home_dir() {
-        let p = home.join(".nix-profile/bin/sops");
-        if p.exists() {
-            return p.to_string_lossy().to_string();
-        }
+        fallbacks.push(home.join(".nix-profile/bin/sops").to_string_lossy().into_owned());
     }
-    "sops".into()
+    let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
+    crate::libraries::process::find_bin("sops", &refs)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "sops".into())
 }
 
 pub fn save_config(cfg: &EmailConfig, use_sops: bool) -> Result<(), String> {
@@ -954,8 +953,7 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
         };
 
         exclude_folders.retain(|f| {
-            !matches!(f.as_str(), "INBOX" | "Unread" | "Starred" | "Sent" | "Drafts" | "Trash" | "Spam")
-                && is_safe_imap_folder(f)
+            !DEFAULT_FOLDERS.contains(&f.as_str()) && is_safe_imap_folder(f)
         });
 
         let mut excluded_keys = std::collections::HashSet::<String>::new();
@@ -1228,6 +1226,21 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
         }
 
         let img_dir = crate::libraries::process::mbs_subdir("mbs-email-images");
+        if let Ok(entries) = std::fs::read_dir(&img_dir) {
+            let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+            let mut files: Vec<_> = entries
+                .flatten()
+                .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+                .collect();
+            if files.len() > 50 {
+                files.sort_by_key(|(m, _)| std::cmp::Reverse(*m));
+                for (mtime, p) in files.into_iter().skip(50) {
+                    if mtime < cutoff {
+                        let _ = std::fs::remove_file(p);
+                    }
+                }
+            }
+        }
 
         // 2. Attachments (all non-text parts with a filename are attachments)
         for attachment in parsed.attachments() {

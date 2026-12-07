@@ -12,26 +12,12 @@ use moonbeauty::overlays::clipboard::{ClipboardMessage, ClipboardOverlay};
 impl MoonBeautyShellApp {
     pub(crate) fn handle_clipboard(&mut self, msg: ClipboardMessage) -> Command<Message> {
         match msg {
-            ClipboardMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            ClipboardMessage::Dismiss => return self.close_or_exit(),
             ClipboardMessage::CopyEntry(id) => {
-                if self.is_standalone {
-                    crate::app::helpers::run_then_exit(async move {
-                        ClipboardOverlay::copy(id).await;
-                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                    });
-                }
-                self.active_overlay = None;
-                return Command::perform(
-                    async move {
-                        ClipboardOverlay::copy(id).await;
-                    },
-                    |_| Message::DismissActiveOverlay,
-                );
+                return self.run_and_close_or_exit(async move {
+                    ClipboardOverlay::copy(id).await;
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                });
             }
             ClipboardMessage::DeleteEntry(id) => {
                 ClipboardOverlay::delete(id);
@@ -57,7 +43,7 @@ impl MoonBeautyShellApp {
                 self.clipboard.entries.clear();
                 self.clipboard.selected_id = None;
                 self.clipboard.preview_text.clear();
-                self.clipboard.preview_image_data = None;
+                self.clipboard.preview_image = None;
                 return Command::perform(
                     async move {
                         ClipboardOverlay::wipe().await;
@@ -69,7 +55,7 @@ impl MoonBeautyShellApp {
                 self.clipboard.filter = f;
                 self.clipboard.selected_id = None;
                 self.clipboard.preview_text.clear();
-                self.clipboard.preview_image_data = None;
+                self.clipboard.preview_image = None;
                 return Command::none();
             }
             ClipboardMessage::SearchChanged(q) => {
@@ -92,7 +78,7 @@ impl MoonBeautyShellApp {
                 } else {
                     self.clipboard.selected_id = None;
                     self.clipboard.preview_text.clear();
-                    self.clipboard.preview_image_data = None;
+                    self.clipboard.preview_image = None;
                 }
             }
             ClipboardMessage::Reloaded(entries) => {
@@ -204,10 +190,7 @@ impl MoonBeautyShellApp {
                 return Command::none();
             }
             ClipboardMessage::RevealImage(id) => {
-                let dir = dirs::data_dir()
-                    .unwrap_or_else(std::env::temp_dir)
-                    .join("moonbeauty")
-                    .join("clipboard");
+                let dir = ClipboardOverlay::clipboard_dir();
                 if let Some(path) = ClipboardOverlay::get_file_path(&dir, id) {
                     if let Ok(bytes) = std::fs::read(&path) {
                         if let Ok(revealed) =
@@ -241,84 +224,69 @@ impl MoonBeautyShellApp {
                     .map(|e| e.is_image)
                     .unwrap_or(false);
                 eprintln!("[ocr] entry found, is_image={}", is_img);
-                let tmp_path = moonbeauty::libraries::process::mbs_subdir("mbs-clip")
-                    .join(format!("mbs-ocr-{}.png", id));
-
-                // Do OCR synchronously — it's fast (~1s) and we're about to close anyway
-                // Read directly from our own clipboard store instead of cliphist.
-                let ocr_ready = if let Some(src) = ClipboardOverlay::resolve_path(id) {
-                    let ext = src
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
-                    if ext == "jxl" {
-                        std::process::Command::new("djxl")
-                            .arg(&src)
-                            .arg(&tmp_path)
-                            .status()
-                            .map(|s| s.success())
-                            .unwrap_or(false)
-                    } else {
-                        std::fs::copy(&src, &tmp_path).is_ok()
-                    }
-                } else {
-                    eprintln!("[ocr] could not resolve path for id={}", id);
-                    false
-                };
-                if ocr_ready {
-                    let tess_out = std::process::Command::new("tesseract")
-                        .args([tmp_path.to_str().unwrap(), "stdout"])
-                        .env_remove("LD_LIBRARY_PATH")
-                        .output();
-
-                    if let Ok(tess_out) = tess_out {
-                        let text = String::from_utf8_lossy(&tess_out.stdout).trim().to_string();
-                        if !text.is_empty() {
-                            eprintln!("[ocr] {} chars extracted", text.len());
-                            if let Ok(mut child) = std::process::Command::new("wl-copy")
-                                .stdin(std::process::Stdio::piped())
-                                .spawn()
-                            {
-                                use std::io::Write;
-                                if let Some(mut stdin) = child.stdin.take() {
-                                    let _ = stdin.write_all(text.as_bytes());
-                                }
-                                let _ = child.wait();
+                let ocr_fut = async move {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let tmp_path = moonbeauty::libraries::process::mbs_subdir("mbs-clip")
+                            .join(format!("mbs-ocr-{}.png", id));
+                        let ocr_ready = if let Some(src) = ClipboardOverlay::resolve_path(id) {
+                            let ext = src
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or("")
+                                .to_ascii_lowercase();
+                            if ext == "jxl" {
+                                std::process::Command::new("djxl")
+                                    .arg(&src)
+                                    .arg(&tmp_path)
+                                    .status()
+                                    .map(|s| s.success())
+                                    .unwrap_or(false)
+                            } else {
+                                std::fs::copy(&src, &tmp_path).is_ok()
                             }
                         } else {
-                            eprintln!(
-                                "[ocr] no text found — stderr: {}",
-                                String::from_utf8_lossy(&tess_out.stderr)
-                            );
-                        }
-                    }
-                }
-                let _ = std::fs::remove_file(&tmp_path);
+                            eprintln!("[ocr] could not resolve path for id={}", id);
+                            false
+                        };
+                        if ocr_ready {
+                            let tess_out = std::process::Command::new("tesseract")
+                                .args([tmp_path.to_str().unwrap_or(""), "stdout"])
+                                .env_remove("LD_LIBRARY_PATH")
+                                .output();
 
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-                return Command::none();
+                            if let Ok(tess_out) = tess_out {
+                                let text =
+                                    String::from_utf8_lossy(&tess_out.stdout).trim().to_string();
+                                if !text.is_empty() {
+                                    eprintln!("[ocr] {} chars extracted", text.len());
+                                    if let Ok(mut child) = std::process::Command::new("wl-copy")
+                                        .stdin(std::process::Stdio::piped())
+                                        .spawn()
+                                    {
+                                        use std::io::Write;
+                                        if let Some(mut stdin) = child.stdin.take() {
+                                            let _ = stdin.write_all(text.as_bytes());
+                                        }
+                                        let _ = child.wait();
+                                    }
+                                } else {
+                                    eprintln!(
+                                        "[ocr] no text found — stderr: {}",
+                                        String::from_utf8_lossy(&tess_out.stderr)
+                                    );
+                                }
+                            }
+                        }
+                        let _ = std::fs::remove_file(&tmp_path);
+                    })
+                    .await;
+                };
+
+                return self.run_and_close_or_exit(ocr_fut);
             }
             ClipboardMessage::CopySelected => {
-                // Delegate to ClipboardOverlay::copy — it knows about
-                // JXL (.preview.png) and picks the right MIME. The
-                // previous cliphist-based path silently no-op'd on
-                // JXL entries and served the wrong MIME for other
-                // images.
                 if let Some(id) = self.clipboard.selected_id {
-                    if self.is_standalone {
-                        crate::app::helpers::run_then_exit(ClipboardOverlay::copy(id));
-                    }
-                    self.active_overlay = None;
-                    return Command::perform(
-                        async move {
-                            ClipboardOverlay::copy(id).await;
-                        },
-                        |_| Message::DismissActiveOverlay,
-                    );
+                    return self.run_and_close_or_exit(ClipboardOverlay::copy(id));
                 }
             }
             ClipboardMessage::SelectEntry(id) => {
@@ -326,7 +294,7 @@ impl MoonBeautyShellApp {
                 // This prevents the UI from flashing "Loading..." when clicking the same image.
                 if self.clipboard.selected_id != Some(id) {
                     self.clipboard.preview_text = "Loading...".to_string();
-                    self.clipboard.preview_image_data = None;
+                    self.clipboard.preview_image = None;
                 }
                 self.clipboard.selected_id = Some(id);
                 return Command::perform(
@@ -348,7 +316,8 @@ impl MoonBeautyShellApp {
                 // Ignore stale async results from older clicks
                 if Some(id) == self.clipboard.selected_id {
                     self.clipboard.preview_text = text;
-                    self.clipboard.preview_image_data = image_data;
+                    self.clipboard.preview_image = image_data
+                        .map(|(w, h, data)| iced::widget::image::Handle::from_rgba(w, h, data));
                 }
             }
         }

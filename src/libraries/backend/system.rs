@@ -69,31 +69,43 @@ pub struct ProcessItem {
 }
 
 fn read_cpu_temp() -> u32 {
-    // Thermal zones first
-    for i in 0..10 {
-        let path = format!("/sys/class/thermal/thermal_zone{}/temp", i);
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(v) = raw.trim().parse::<u32>() {
-                let t = if v > 1000 { v / 1000 } else { v };
-                if t > 0 {
-                    return t;
+    static SENSOR_PATH: std::sync::OnceLock<Option<std::path::PathBuf>> =
+        std::sync::OnceLock::new();
+    let sensor = SENSOR_PATH.get_or_init(|| {
+        for i in 0..10 {
+            let path = std::path::PathBuf::from(format!(
+                "/sys/class/thermal/thermal_zone{}/temp",
+                i
+            ));
+            if let Ok(raw) = fs::read_to_string(&path) {
+                if let Ok(v) = raw.trim().parse::<u32>() {
+                    let t = if v > 1000 { v / 1000 } else { v };
+                    if t > 0 {
+                        return Some(path);
+                    }
                 }
             }
         }
-    }
-    // Fallback: k10temp / coretemp / zenpower
-    if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
-        for entry in entries.flatten() {
-            let dir = entry.path();
-            let name = fs::read_to_string(dir.join("name"))
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default();
-            if name == "k10temp" || name == "coretemp" || name == "zenpower" {
-                if let Ok(raw) = fs::read_to_string(dir.join("temp1_input")) {
-                    if let Ok(v) = raw.trim().parse::<u32>() {
-                        return v / 1000;
+        if let Ok(entries) = fs::read_dir("/sys/class/hwmon") {
+            for entry in entries.flatten() {
+                let dir = entry.path();
+                let name = fs::read_to_string(dir.join("name"))
+                    .map(|s| s.trim().to_string())
+                    .unwrap_or_default();
+                if name == "k10temp" || name == "coretemp" || name == "zenpower" {
+                    let p = dir.join("temp1_input");
+                    if p.exists() {
+                        return Some(p);
                     }
                 }
+            }
+        }
+        None
+    });
+    if let Some(path) = sensor {
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Ok(v) = raw.trim().parse::<u32>() {
+                return if v > 1000 { v / 1000 } else { v };
             }
         }
     }
@@ -203,14 +215,18 @@ impl SystemCollector {
     }
 
     pub async fn collect_all() -> (CpuMetrics, RamMetrics) {
-        Self::collect_all_inner(false).await
+        Self::collect_all_inner(false, true).await
     }
 
     pub async fn collect_all_pss() -> (CpuMetrics, RamMetrics) {
-        Self::collect_all_inner(true).await
+        Self::collect_all_inner(true, true).await
     }
 
-    async fn collect_all_inner(use_pss: bool) -> (CpuMetrics, RamMetrics) {
+    pub async fn collect_totals() -> (CpuMetrics, RamMetrics) {
+        Self::collect_all_inner(false, false).await
+    }
+
+    async fn collect_all_inner(use_pss: bool, include_procs: bool) -> (CpuMetrics, RamMetrics) {
         let temp_c = read_cpu_temp();
 
         tokio::task::spawn_blocking(move || {
@@ -219,7 +235,8 @@ impl SystemCollector {
             static PREV_TOTAL: Mutex<Option<(u64, u64)>> = Mutex::new(None);
             static PREV_PROCS: Mutex<Option<HashMap<u32, u64>>> = Mutex::new(None);
 
-            let is_first = PREV_TOTAL.lock().unwrap().is_none();
+            let is_first = PREV_TOTAL.lock().unwrap().is_none()
+                || (include_procs && PREV_PROCS.lock().unwrap().is_none());
             let loops = if is_first { 2 } else { 1 };
             let mut usage_pct = 0;
             let mut top_procs_cpu = Vec::new();
@@ -260,6 +277,7 @@ impl SystemCollector {
                 let mut seen_ram = std::collections::HashSet::new();
                 procs_ram_raw.clear();
 
+                if include_procs {
                 if let Ok(entries) = std::fs::read_dir("/proc") {
                     for entry in entries.flatten() {
                         if let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() {
@@ -291,11 +309,7 @@ impl SystemCollector {
                                                     };
                                                     procs_cpu.push((
                                                         pid,
-                                                        if i == loops - 1 {
-                                                            label_moonbeauty_role(pid, name)
-                                                        } else {
-                                                            name.to_string()
-                                                        },
+                                                        name.to_string(),
                                                         cpu_pct as f32,
                                                     ));
                                                 }
@@ -313,7 +327,7 @@ impl SystemCollector {
                                             if !name.contains(" #") {
                                                 procs_ram_raw.push((
                                                     pid,
-                                                    label_moonbeauty_role(pid, name),
+                                                    name.to_string(),
                                                     rss_bytes,
                                                 ));
                                             } else {
@@ -338,16 +352,17 @@ impl SystemCollector {
                     }
                 }
                 *PREV_PROCS.lock().unwrap() = Some(next_procs);
+                }
 
-                if i == loops - 1 {
+                if include_procs && i == loops - 1 {
                     procs_cpu
                         .sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
                     top_procs_cpu = procs_cpu
                         .into_iter()
-                        .take(250)
+                        .take(100)
                         .map(|(pid, name, pct)| ProcessItem {
                             pid,
-                            name,
+                            name: label_moonbeauty_role(pid, &name),
                             metric: format!("{:.1}%", pct),
                             is_highlight: false,
                         })
@@ -402,17 +417,21 @@ impl SystemCollector {
                 (1.0, 0.0)
             };
 
-            procs_ram_raw.sort_by_key(|x| std::cmp::Reverse(x.2));
-            let top_procs_ram = procs_ram_raw
-                .into_iter()
-                .take(500)
-                .map(|(pid, name, bytes)| ProcessItem {
-                    pid,
-                    name,
-                    metric: format!("{} MiB", bytes / (1024 * 1024)),
-                    is_highlight: false,
-                })
-                .collect();
+            let top_procs_ram = if include_procs {
+                procs_ram_raw.sort_by_key(|x| std::cmp::Reverse(x.2));
+                procs_ram_raw
+                    .into_iter()
+                    .take(150)
+                    .map(|(pid, name, bytes)| ProcessItem {
+                        pid,
+                        name: label_moonbeauty_role(pid, &name),
+                        metric: format!("{} MiB", bytes / (1024 * 1024)),
+                        is_highlight: false,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
 
             let ram = RamMetrics {
                 total_gib,
@@ -430,6 +449,15 @@ impl SystemCollector {
     }
 
     pub async fn collect_gpu(card_id: &str, is_nvidia: bool, nv_index: u32) -> GpuMetrics {
+        Self::collect_gpu_inner(card_id, is_nvidia, nv_index, true).await
+    }
+
+    async fn collect_gpu_inner(
+        card_id: &str,
+        is_nvidia: bool,
+        nv_index: u32,
+        include_procs: bool,
+    ) -> GpuMetrics {
         if is_nvidia {
             if let Ok(output) = Command::new("nvidia-smi")
                 .args([
@@ -467,32 +495,59 @@ impl SystemCollector {
             .and_then(|s| s.trim().parse::<u8>().ok())
             .unwrap_or(0);
 
-        // Enumerate all hwmon entries under the card's device; amdgpu
-        // typically registers as hwmon2 or hwmon3 rather than hwmon0.
         let mut temp_c: u32 = 0;
         let mut power_w: u32 = 0;
-        if let Ok(entries) = fs::read_dir(format!("{}/hwmon", base)) {
-            for entry in entries.flatten() {
-                let hw = entry.path();
-                if temp_c == 0 {
-                    if let Ok(raw) = fs::read_to_string(hw.join("temp1_input")) {
-                        if let Ok(v) = raw.trim().parse::<u32>() {
-                            temp_c = v / 1000;
-                        }
-                    }
-                }
-                if power_w == 0 {
-                    for fname in ["power1_average", "power1_input"] {
-                        if let Ok(raw) = fs::read_to_string(hw.join(fname)) {
-                            if let Ok(v) = raw.trim().parse::<u32>() {
-                                power_w = v / 1_000_000;
-                                break;
+        type GpuHwmonCache = std::sync::Mutex<
+            std::collections::HashMap<String, (Option<std::path::PathBuf>, Option<std::path::PathBuf>)>,
+        >;
+        static GPU_HWMON: std::sync::OnceLock<GpuHwmonCache> = std::sync::OnceLock::new();
+        let hwmon_cache = GPU_HWMON.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        let (temp_path, power_path) = {
+            let mut g = hwmon_cache.lock().unwrap();
+            if let Some(paths) = g.get(card_id) {
+                paths.clone()
+            } else {
+                let mut tp = None;
+                let mut pp = None;
+                if let Ok(entries) = fs::read_dir(format!("{}/hwmon", base)) {
+                    for entry in entries.flatten() {
+                        let hw = entry.path();
+                        if tp.is_none() {
+                            let candidate = hw.join("temp1_input");
+                            if candidate.exists() {
+                                tp = Some(candidate);
                             }
                         }
+                        if pp.is_none() {
+                            for fname in ["power1_average", "power1_input"] {
+                                let candidate = hw.join(fname);
+                                if candidate.exists() {
+                                    pp = Some(candidate);
+                                    break;
+                                }
+                            }
+                        }
+                        if tp.is_some() && pp.is_some() {
+                            break;
+                        }
                     }
                 }
-                if temp_c > 0 && power_w > 0 {
-                    break;
+                let paths = (tp, pp);
+                g.insert(card_id.to_string(), paths.clone());
+                paths
+            }
+        };
+        if let Some(ref p) = temp_path {
+            if let Ok(raw) = fs::read_to_string(p) {
+                if let Ok(v) = raw.trim().parse::<u32>() {
+                    temp_c = v / 1000;
+                }
+            }
+        }
+        if let Some(ref p) = power_path {
+            if let Ok(raw) = fs::read_to_string(p) {
+                if let Ok(v) = raw.trim().parse::<u32>() {
+                    power_w = v / 1_000_000;
                 }
             }
         }
@@ -518,7 +573,11 @@ impl SystemCollector {
             .map(|v| (v / (1024 * 1024 * 1024)) as u32)
             .unwrap_or(0);
 
-        let top_procs = Self::get_top_gpu_processes(card_id).await;
+        let top_procs = if include_procs {
+            Self::get_top_gpu_processes(card_id).await
+        } else {
+            Vec::new()
+        };
 
         GpuMetrics {
             name: card_id.to_uppercase(),
@@ -532,23 +591,24 @@ impl SystemCollector {
     }
 
     pub fn collect_battery() -> BatteryMetrics {
-        let ps = Path::new("/sys/class/power_supply");
-        if !ps.exists() {
-            return BatteryMetrics::default();
-        }
-
-        let mut bat_dir = None;
-        if let Ok(entries) = fs::read_dir(ps) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with("BAT") {
-                    bat_dir = Some(entry.path());
-                    break;
+        static BAT_DIR: std::sync::OnceLock<Option<std::path::PathBuf>> =
+            std::sync::OnceLock::new();
+        let bat_dir = BAT_DIR.get_or_init(|| {
+            let ps = Path::new("/sys/class/power_supply");
+            if !ps.exists() {
+                return None;
+            }
+            if let Ok(entries) = fs::read_dir(ps) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if name.starts_with("BAT") {
+                        return Some(entry.path());
+                    }
                 }
             }
-        }
-
-        let Some(b) = bat_dir else {
+            None
+        });
+        let Some(b) = bat_dir.as_ref() else {
             return BatteryMetrics {
                 has_battery: false,
                 percent: 100,
@@ -582,6 +642,14 @@ impl SystemCollector {
     }
 
     pub fn update_net(&mut self) -> NetMetrics {
+        self.update_net_totals()
+    }
+
+    pub fn update_net_totals(&mut self) -> NetMetrics {
+        self.update_net_inner(false)
+    }
+
+    fn update_net_inner(&mut self, include_procs: bool) -> NetMetrics {
         let mut chosen_iface = String::from("none");
         let mut chosen_rx = 0;
         let mut chosen_tx = 0;
@@ -685,7 +753,11 @@ impl SystemCollector {
             down_str: Self::format_bits(rx_rate),
             up_str: Self::format_bits(tx_rate),
             ping_str,
-            top_procs: Self::get_top_net_procs(),
+            top_procs: if include_procs {
+                Self::get_top_net_procs()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1082,6 +1154,16 @@ impl SystemCollector {
                 std::collections::HashMap::new();
 
             for fd in fds.flatten() {
+                let fd_link = Path::new("/proc")
+                    .join(pid.to_string())
+                    .join("fd")
+                    .join(fd.file_name());
+                let Ok(target) = fs::read_link(&fd_link) else {
+                    continue;
+                };
+                if !target.to_string_lossy().starts_with("/dev/dri/") {
+                    continue;
+                }
                 let Ok(content) = fs::read_to_string(fd.path()) else {
                     continue;
                 };
@@ -1397,7 +1479,7 @@ impl SystemCollector {
         } else {
             (false, 0)
         };
-        let mut m = Self::collect_gpu(card_id, is_nv, nv_idx).await;
+        let mut m = Self::collect_gpu_inner(card_id, is_nv, nv_idx, false).await;
         m.name = resolve_gpu_name_sync_cached(card_id);
         {
             let mut g = cache.lock().unwrap();

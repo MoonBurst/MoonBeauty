@@ -6,26 +6,14 @@ use std::time::Instant;
 use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::SlantSide;
 
 use crate::overlays::tooltip_common::{
-    proc_kill_row, slanted_row, slanted_search_bar, truncate_proc_name, InBarTooltipConfig,
+    octagon_cut, octagon_inset_at, proc_kill_row, slanted_search_bar, truncate_proc_name,
+    InBarTooltipConfig, SlantedRowSpec,
 };
-use crate::overlays::tooltip_engine::tick_diag_enabled;
+use crate::overlays::tooltip_engine::TooltipShell;
 
 const AUTO_MS: u128 = 10_000;
-
-/// Cached `MBS_TICK_MS` override (validated to 1..=100). Per-tick
-/// `getenv` was ~180 wasted syscalls/sec at 60 Hz.
-fn tick_ms_override() -> Option<u64> {
-    static V: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    *V.get_or_init(|| {
-        std::env::var("MBS_TICK_MS")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .filter(|n| *n >= 1 && *n <= 100)
-    })
-}
 
 #[derive(Debug, Clone)]
 pub enum Data {
@@ -48,69 +36,40 @@ pub enum Message {
 }
 
 pub struct App {
-    opened: Instant,
+    pub shell: TooltipShell,
     target: String,
     data: Option<Data>,
-    grow_right: bool,
-    w: u32,
-    h: u32,
-    drop_ms: f32,
-    expand_ms: f32,
-    w_start: f32,
-    slant_l: SlantSide,
-    closing_at: Option<crate::overlays::tooltip_engine::ClosingState>,
     search_query: String,
     scroll_y: f32,
     gpu_list: Vec<GpuInfo>,
     selected_gpu: usize,
-    anim_frame: u64,
-    settings: ShellSettings,
-    theme: ShellTheme,
-    pub should_close: bool,
+    last_poll: Instant,
 }
 
 impl App {
     pub fn new_in_bar(cfg: &InBarTooltipConfig) -> (Self, Task<Message>) {
         let target = cfg.id.clone();
-        let s = ShellSettings::load();
-        let mut w = cfg.w;
-        let mut h = cfg.h;
-        if target == "ram" {
-            w = w.max(540);
-            h = h.max(480);
-        }
+        let (min_w, min_h) = if target == "ram" { (540, 480) } else { (0, 0) };
+        let shell = TooltipShell::from_config(cfg, min_w, min_h);
         let gpu_list = if target == "gpu" {
             SystemCollector::list_gpus_sync()
         } else {
             Vec::new()
         };
         let selected_gpu = if target == "gpu" {
-            select_gpu_index(&gpu_list, &s.gpu_selected_id)
+            select_gpu_index(&gpu_list, &shell.settings.gpu_selected_id)
         } else {
             0
         };
-        let settings = s;
-        let theme = ShellTheme::from_settings(&settings);
         let app = Self {
-            opened: Instant::now(),
+            shell,
             target: target.clone(),
             data: None,
-            grow_right: cfg.grow_right,
-            w,
-            h,
-            drop_ms: cfg.drop_ms,
-            expand_ms: cfg.expand_ms,
-            w_start: cfg.cap_w,
-            slant_l: cfg.slant_l,
-            closing_at: None,
             search_query: String::new(),
             scroll_y: 0.0,
             gpu_list,
             selected_gpu,
-            anim_frame: 0,
-            settings,
-            theme,
-            should_close: false,
+            last_poll: Instant::now(),
         };
         Self::boot_with_app(app, target)
     }
@@ -146,59 +105,20 @@ impl App {
             );
             std::process::exit(2);
         };
-        (
-            app,
-            Task::batch(vec![
-                task,
-                Task::perform(
-                    async { tokio::time::sleep(std::time::Duration::from_millis(4)).await },
-                    |_| Message::Tick,
-                ),
-            ]),
-        )
-    }
-
-    fn snapshot_for_close(&self) -> crate::overlays::tooltip_engine::ClosingState {
-        crate::overlays::tooltip_common::snapshot_closing_state(
-            self.opened,
-            self.w_start,
-            self.w as f32,
-            self.h as f32,
-            self.theme.slant_width,
-            self.settings.bar_height,
-            self.drop_ms,
-            self.expand_ms,
-        )
+        (app, Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]))
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
         match m {
             Message::Tick => {
-                self.anim_frame = self.anim_frame.wrapping_add(1);
-                let elapsed_ms = self.opened.elapsed().as_millis() as u64;
-                if tick_diag_enabled() {
-                    eprintln!("[tick] frame={} elapsed={}ms", self.anim_frame, elapsed_ms);
-                }
-
-                if let Some(t) = &self.closing_at {
-                    if t.started.elapsed().as_millis() > (self.drop_ms * 3.0) as u128 {
-                        self.should_close = true;
-                        return Task::none();
-                    }
-                } else if self.opened.elapsed().as_millis() > AUTO_MS {
-                    self.should_close = true;
+                let Some(next_ms) = self.shell.step_tick(AUTO_MS, true, Some(1000)) else {
                     return Task::none();
-                }
-
-                let next_ms: u64 = if elapsed_ms < 2000 || self.closing_at.is_some() {
-                    tick_ms_override().unwrap_or(4)
-                } else {
-                    100
                 };
-
                 let mut tasks = Vec::new();
-
-                if self.anim_frame.is_multiple_of(250) && self.closing_at.is_none() {
+                if self.shell.closing_at.is_none()
+                    && self.last_poll.elapsed() >= std::time::Duration::from_secs(match self.target.as_str() { "ram" => 5, "gpu" => 2, _ => 1 })
+                {
+                    self.last_poll = Instant::now();
                     let target = self.target.clone();
                     let gpu_info = self.gpu_list.get(self.selected_gpu).cloned().unwrap_or_default();
                     tasks.push(Task::perform(
@@ -212,12 +132,7 @@ impl App {
                         Message::Loaded,
                     ));
                 }
-
-                tasks.push(Task::perform(
-                    async move { tokio::time::sleep(std::time::Duration::from_millis(next_ms)).await },
-                    |_| Message::Tick,
-                ));
-
+                tasks.push(TooltipShell::sleep_tick(next_ms, Message::Tick));
                 return Task::batch(tasks);
             }
             Message::SearchChanged(q) => {
@@ -243,9 +158,8 @@ impl App {
                 self.data = Some(d);
             }
             Message::Dismiss => {
-                if self.closing_at.is_none() {
-                    let snap = self.snapshot_for_close();
-                    self.closing_at = Some(snap);
+                if self.shell.dismiss() {
+                    return TooltipShell::sleep_tick(8, Message::Tick);
                 }
             }
             Message::KillProcess(pid) => {
@@ -294,68 +208,9 @@ impl App {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let settings = &self.settings;
-        let theme = &self.theme;
-        let effective_h = self.h as f32;
-
-        let anim = if let Some(t) = &self.closing_at {
-            crate::overlays::tooltip_engine::compute_close_from(
-                t.started.elapsed().as_millis() as f32,
-                t.from_w,
-                t.from_h,
-                t.from_opacity,
-                self.w_start,
-                self.w as f32,
-                theme.slant_width,
-                settings.bar_height as f32,
-                self.drop_ms,
-            )
-        } else {
-            crate::overlays::tooltip_engine::compute(
-                self.opened.elapsed().as_millis() as f32,
-                self.w_start,
-                self.w as f32,
-                effective_h,
-                theme.slant_width,
-                settings.bar_height as f32,
-                self.drop_ms,
-                self.expand_ms,
-            )
-        };
-        let slant_h = theme.slant_width * (anim.h / settings.bar_height.max(1) as f32);
-        let bg = crate::overlays::tooltip_engine::ParallelogramBg {
-            w: anim.w,
-            h: anim.h,
-            slant: slant_h,
-            slant_right: self.slant_l == SlantSide::Right,
-            background: theme.background,
-            border_color: theme.text,
-            border_width: theme.control_border_width,
-            frame: self.opened.elapsed().as_millis() as u64,
-        };
-        let content: Element<'_, Message> = self.build_content(theme, settings, anim.opacity);
-        let clipped = crate::overlays::tooltip_engine::clip_content(
-            content,
-            anim.w,
-            anim.h,
-            if self.grow_right {
-                iced::alignment::Horizontal::Left
-            } else {
-                iced::alignment::Horizontal::Right
-            },
-        );
-        let stacked = iced::widget::container(Stack::new().push(bg.view()).push(clipped))
-            .width(Length::Fixed(anim.w))
-            .height(Length::Fixed(anim.h))
-            .clip(true);
-        crate::overlays::tooltip_engine::align_to_side(
-            stacked.into(),
-            if self.grow_right {
-                iced::alignment::Horizontal::Left
-            } else {
-                iced::alignment::Horizontal::Right
-            },
-        )
+        let anim = self.shell.anim();
+        let content = self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity);
+        self.shell.render_frame(&anim, content)
     }
 }
 
@@ -405,6 +260,7 @@ struct DiagonalScrollbar {
     w_f: f32,
     slant_h: f32,
     slant_right: bool,
+    is_octagon: bool,
     half_tt: f32,
     rail_color: Color,
     thumb_color: Color,
@@ -413,11 +269,16 @@ struct DiagonalScrollbar {
 impl DiagonalScrollbar {
     fn track_cx(&self, local_y: f32) -> f32 {
         let global_y = self.y_top + local_y;
-        let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
-        let border_x = if self.slant_right {
-            self.w_f - self.slant_h * frac - self.half_tt
+        let border_x = if self.is_octagon {
+            let cut = octagon_cut(self.w_f, self.total_h);
+            self.w_f - octagon_inset_at(global_y, self.total_h, cut) - self.half_tt
         } else {
-            self.w_f - self.slant_h * (1.0 - frac) - self.half_tt
+            let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
+            if self.slant_right {
+                self.w_f - self.slant_h * frac - self.half_tt
+            } else {
+                self.w_f - self.slant_h * (1.0 - frac) - self.half_tt
+            }
         };
         border_x - 8.0
     }
@@ -534,7 +395,7 @@ impl App {
             .iter()
             .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
             .count();
-        let fs = self.settings.tooltip_font_size;
+        let fs = self.shell.settings.tooltip_font_size;
         let proc_h = fs as f32 + 10.0;
         let proc_gap = 2.0;
         let vpad = 14.0;
@@ -542,7 +403,7 @@ impl App {
         let header_h = fs as f32 + 16.0;
         let search_h = 40.0;
         let y = vpad + header_h + gap + search_h + gap;
-        let list_h = (self.h as f32 - vpad - y).max(60.0);
+        let list_h = (self.shell.h as f32 - vpad - y).max(60.0);
         let content_h = (count as f32) * proc_h + (count.saturating_sub(1) as f32) * proc_gap;
         (content_h - list_h).max(0.0)
     }
@@ -553,19 +414,15 @@ impl App {
         settings: &ShellSettings,
         alpha: f32,
         y: f32,
-        total_h: f32,
-        slant_h: f32,
-        slant_right: bool,
-        safe: f32,
-        w_f: f32,
+        spec: SlantedRowSpec,
         fs: u16,
         tooltip_slope: f32,
         gap: f32,
     ) -> (Element<'a, Message>, f32) {
         slanted_search_bar(
             &self.search_query, Message::SearchChanged, t, settings.control_border_width,
-            alpha, y, total_h, slant_h, slant_right, safe, w_f, fs, tooltip_slope, gap,
-            self.opened.elapsed().as_millis() as u64,
+            alpha, y, spec, fs, tooltip_slope, gap,
+            self.shell.opened.elapsed().as_millis() as u64,
         )
     }
 
@@ -580,18 +437,16 @@ impl App {
         fs: u16,
         alpha: f32,
         y: f32,
-        total_h: f32,
         vpad: f32,
-        slant_h: f32,
-        slant_right: bool,
-        safe: f32,
-        w_f: f32,
+        spec: SlantedRowSpec,
         tooltip_slope: f32,
     ) -> Element<'a, Message> {
         let muted = Color {
             a: t.muted.a * alpha,
             ..t.muted
         };
+        let total_h = spec.total_h;
+        let w_f = spec.w_f;
         let proc_h = fs as f32 + 10.0;
         let proc_gap = 2.0;
         let q = self.search_query.to_lowercase();
@@ -618,16 +473,7 @@ impl App {
                     .wrapping(iced::widget::text::Wrapping::None),
             )
             .into();
-            return slanted_row(
-                empty_el,
-                y + 10.0,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                20.0,
-            );
+            return spec.row(empty_el, y + 10.0, 20.0);
         }
 
         let list_h = (total_h - vpad - y).max(60.0);
@@ -635,12 +481,7 @@ impl App {
         for (i, &p) in items.iter().enumerate() {
             let screen_y = (y + (i as f32) * (proc_h + proc_gap) - self.scroll_y + proc_h * 0.5)
                 .clamp(0.0, total_h);
-            let frac = (screen_y / total_h.max(1.0)).clamp(0.0, 1.0);
-            let (lp, rp) = if slant_right {
-                (slant_h * (1.0 - frac) + safe, slant_h * frac + safe)
-            } else {
-                (slant_h * frac + safe, slant_h * (1.0 - frac) + safe)
-            };
+            let (lp, rp) = spec.row_insets(screen_y, proc_h);
             let inner_w = (w_f - lp - rp).max(10.0);
             let proc_row = render_proc_row(
                 p,
@@ -651,19 +492,10 @@ impl App {
                 alpha,
                 inner_w,
                 proc_h,
-                slant_right,
+                spec.slant_right,
                 tooltip_slope,
             );
-            procs_col = procs_col.push(slanted_row(
-                proc_row,
-                screen_y,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                proc_h,
-            ));
+            procs_col = procs_col.push(spec.row(proc_row, screen_y, proc_h));
         }
 
         let content_h =
@@ -678,7 +510,7 @@ impl App {
             .on_scroll(|vp| Message::Scrolled(vp.absolute_offset().y))
             .into();
 
-        let half_tt = self.settings.control_border_width * 0.5;
+        let half_tt = self.shell.settings.control_border_width * 0.5;
         let diag_bar: Element<'a, Message> = iced::widget::canvas::Canvas::new(DiagonalScrollbar {
             y_top: y,
             list_h,
@@ -686,8 +518,9 @@ impl App {
             scroll_y: self.scroll_y,
             total_h,
             w_f,
-            slant_h,
-            slant_right,
+            slant_h: spec.slant_h,
+            slant_right: spec.slant_right,
+            is_octagon: spec.is_octagon,
             half_tt,
             rail_color: Color {
                 a: t.muted.a * alpha * 0.35,
@@ -723,12 +556,16 @@ impl App {
         let muted = a(t.muted);
 
         let fs = settings.tooltip_font_size;
-        let total_h = self.h as f32;
-        let bar_h = settings.bar_height.max(1) as f32;
-        let slant_h = t.slant_width * (total_h / bar_h);
+        let spec = self.shell.row_spec(16.0);
+        let total_h = spec.total_h;
+        let slant_h = spec.slant_h;
         let half_tt = settings.control_border_width * 0.5;
         // The tooltip's actual edge slope: slant measured over the path height (h - 2 * half_border)
-        let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
+        let tooltip_slope = if spec.is_octagon {
+            0.0
+        } else {
+            slant_h / (total_h - 2.0 * half_tt)
+        };
         // One-time diagnostic
         {
             use std::sync::atomic::{AtomicBool, Ordering};
@@ -740,11 +577,8 @@ impl App {
                 );
             }
         }
-        let slant_right = self.slant_l == SlantSide::Right;
-        let safe = 16.0;
         let vpad = 14.0;
         let gap = 8.0;
-        let w_f = self.w as f32;
 
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
@@ -777,28 +611,14 @@ impl App {
                     .align_y(Alignment::Center)
                     .width(Length::Fill)
                     .into();
-                    col = col.push(slanted_row(
-                        header,
-                        y + header_h * 0.5,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        header_h,
-                    ));
-                    y += header_h + gap;
+                    col = spec.push(col, &mut y, header, header_h, gap);
 
                     let (search_el, new_y) = self.render_search_bar(
                         t,
                         settings,
                         alpha,
                         y,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
+                        spec,
                         fs,
                         tooltip_slope,
                         gap,
@@ -816,12 +636,8 @@ impl App {
                         fs,
                         alpha,
                         y,
-                        total_h,
                         vpad,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
+                        spec,
                         tooltip_slope,
                     ));
                 }
@@ -892,28 +708,14 @@ impl App {
                         .width(Length::Fill)
                         .into()
                     };
-                    col = col.push(slanted_row(
-                        header_el,
-                        y + header_h * 0.5,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        header_h,
-                    ));
-                    y += header_h + gap;
+                    col = spec.push(col, &mut y, header_el, header_h, gap);
 
                     let (search_el, new_y) = self.render_search_bar(
                         t,
                         settings,
                         alpha,
                         y,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
+                        spec,
                         fs,
                         tooltip_slope,
                         gap,
@@ -931,12 +733,8 @@ impl App {
                         fs,
                         alpha,
                         y,
-                        total_h,
                         vpad,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
+                        spec,
                         tooltip_slope,
                     ));
                 }
@@ -972,28 +770,14 @@ impl App {
                     .align_y(Alignment::Center)
                     .width(Length::Fill)
                     .into();
-                    col = col.push(slanted_row(
-                        header,
-                        y + header_h * 0.5,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        header_h,
-                    ));
-                    y += header_h + gap;
+                    col = spec.push(col, &mut y, header, header_h, gap);
 
                     let (search_el, new_y) = self.render_search_bar(
                         t,
                         settings,
                         alpha,
                         y,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
+                        spec,
                         fs,
                         tooltip_slope,
                         gap,
@@ -1011,12 +795,8 @@ impl App {
                         fs,
                         alpha,
                         y,
-                        total_h,
                         vpad,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
+                        spec,
                         tooltip_slope,
                     ));
                 }
@@ -1033,16 +813,7 @@ impl App {
             .align_y(Alignment::Center)
             .width(Length::Fill)
             .into();
-            col = col.push(slanted_row(
-                header,
-                y + header_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                header_h,
-            ));
+            col = col.push(spec.row(header, y + header_h * 0.5, header_h));
         }
 
         container(col)
@@ -1052,8 +823,8 @@ impl App {
                 bottom: vpad,
                 left: 0.0,
             })
-            .width(Length::Fixed(self.w as f32))
-            .height(Length::Fixed(self.h as f32))
+            .width(Length::Fixed(self.shell.w as f32))
+            .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()
     }

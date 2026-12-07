@@ -147,8 +147,10 @@ pub fn ensure_image_preview(path: &std::path::Path) -> Option<std::path::PathBuf
     if ext == "jxl" {
         let token = crate::libraries::process::random_token();
         let tmp = png_path.with_file_name(format!(".preview-{}.tmp.png", token));
-        let djxl_paths = ["djxl", "/run/current-system/sw/bin/djxl", "/usr/bin/djxl"];
-        for djxl in djxl_paths {
+        if let Some(djxl) = crate::libraries::process::find_bin(
+            "djxl",
+            &["/run/current-system/sw/bin/djxl", "/usr/bin/djxl"],
+        ) {
             if std::process::Command::new(djxl)
                 .arg(path)
                 .arg(&tmp)
@@ -180,7 +182,7 @@ pub struct ClipboardOverlay {
     pub entries: Vec<ClipItem>,
     pub selected_id: Option<u64>,
     pub preview_text: String,
-    pub preview_image_data: Option<(u32, u32, Vec<u8>)>,
+    pub preview_image: Option<iced::widget::image::Handle>,
     pub filter: ClipFilter,
 }
 
@@ -218,7 +220,7 @@ impl ClipboardOverlay {
         if vis_after.is_empty() {
             self.selected_id = None;
             self.preview_text.clear();
-            self.preview_image_data = None;
+            self.preview_image = None;
             None
         } else {
             let next_pos = vis_pos.map(|p| p.min(vis_after.len() - 1)).unwrap_or(0);
@@ -228,13 +230,20 @@ impl ClipboardOverlay {
         }
     }
 
+    pub fn clipboard_dir() -> std::path::PathBuf {
+        dirs::data_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("moonbeauty")
+            .join("clipboard")
+    }
+
     pub fn new() -> Self {
         Self {
             search_query: String::new(),
             entries: Vec::new(),
             selected_id: None,
             preview_text: String::new(),
-            preview_image_data: None,
+            preview_image: None,
             filter: ClipFilter::All,
         }
     }
@@ -267,10 +276,7 @@ impl ClipboardOverlay {
             use sha2::Digest as _;
             format!("{:x}", sha2::Sha256::digest(&bytes))
         };
-        let dir = dirs::data_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("moonbeauty")
-            .join("clipboard");
+        let dir = Self::clipboard_dir();
         std::fs::create_dir_all(&dir).ok()?;
         let index_path = dir.join("index.json");
         let mut items: Vec<ClipItem> = std::fs::read_to_string(&index_path)
@@ -340,13 +346,11 @@ impl ClipboardOverlay {
             },
         );
         items.truncate(2000);
-        let tmp = dir.join("index.json.tmp");
-        crate::libraries::process::private_write_file(
-            &tmp,
+        crate::libraries::process::atomic_write_private(
+            &index_path,
             serde_json::to_string(&items).ok()?.as_bytes(),
         )
         .ok()?;
-        std::fs::rename(&tmp, &index_path).ok()?;
         // Purge AFTER successful write: if the write fails, the old
         // index still references files we would have deleted.
         Self::purge_orphans(&dir, &items);
@@ -355,10 +359,7 @@ impl ClipboardOverlay {
 
     /// Resolve the preferred paste path: cache copy if present, else source_path.
     pub fn resolve_path(id: u64) -> Option<std::path::PathBuf> {
-        let dir = dirs::data_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("moonbeauty")
-            .join("clipboard");
+        let dir = Self::clipboard_dir();
         let index = std::fs::read_to_string(dir.join("index.json")).ok()?;
         let items: Vec<ClipItem> = serde_json::from_str(&index).ok()?;
         let item = items.into_iter().find(|i| i.id == id)?;
@@ -432,10 +433,7 @@ impl ClipboardOverlay {
     }
 
     pub async fn reload() -> Vec<ClipItem> {
-        let dir = dirs::data_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("moonbeauty")
-            .join("clipboard");
+        let dir = Self::clipboard_dir();
         let index_path = dir.join("index.json");
 
         let mut list = Vec::new();
@@ -539,10 +537,7 @@ impl ClipboardOverlay {
     }
 
     pub fn delete(id: u64) {
-        let dir = dirs::data_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("moonbeauty")
-            .join("clipboard");
+        let dir = Self::clipboard_dir();
         let index_path = dir.join("index.json");
 
         let mut ext_opt: Option<String> = None;
@@ -551,12 +546,10 @@ impl ClipboardOverlay {
                 ext_opt = items.iter().find(|i| i.id == id).and_then(|i| i.ext.clone());
                 items.retain(|i| i.id != id);
                 if let Ok(new_json) = serde_json::to_string(&items) {
-                    let tmp = dir.join("index.json.tmp");
-                    if crate::libraries::process::private_write_file(&tmp, new_json.as_bytes())
-                        .is_ok()
-                    {
-                        let _ = std::fs::rename(&tmp, &index_path);
-                    }
+                    let _ = crate::libraries::process::atomic_write_private(
+                        &index_path,
+                        new_json.as_bytes(),
+                    );
                 }
             }
         }
@@ -568,10 +561,7 @@ impl ClipboardOverlay {
     }
 
     pub async fn wipe() {
-        let dir = dirs::data_dir()
-            .unwrap_or_else(std::env::temp_dir)
-            .join("moonbeauty")
-            .join("clipboard");
+        let dir = Self::clipboard_dir();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -806,6 +796,20 @@ impl ClipboardOverlay {
 
         // Left Pane (List)
         let mut list_col = column![].spacing(8);
+        let q = self.search_query.to_lowercase();
+        let selected_pos = self.selected_id.and_then(|sel| {
+            self.entries
+                .iter()
+                .filter(|e| match self.filter {
+                    ClipFilter::All => true,
+                    ClipFilter::Text => !e.is_image,
+                    ClipFilter::Images => e.is_image,
+                })
+                .filter(|e| q.is_empty() || e.text.to_lowercase().contains(&q))
+                .position(|e| e.id == sel)
+        });
+        let render_limit = selected_pos.map_or(100, |p| (p + 25).max(100));
+        let mut rendered = 0usize;
         for item in &self.entries {
             if let ClipFilter::Text = self.filter {
                 if item.is_image {
@@ -817,14 +821,13 @@ impl ClipboardOverlay {
                 }
             }
 
-            if !self.search_query.is_empty()
-                && !item
-                    .text
-                    .to_lowercase()
-                    .contains(&self.search_query.to_lowercase())
-            {
+            if !q.is_empty() && !item.text.to_lowercase().contains(&q) {
                 continue;
             }
+            if rendered >= render_limit {
+                break;
+            }
+            rendered += 1;
 
             let is_sel = self.selected_id == Some(item.id);
             let border_color = if is_sel { theme.danger } else { theme.border };
@@ -916,11 +919,10 @@ impl ClipboardOverlay {
         };
 
         let preview_content: Element<'a, ClipboardMessage> =
-            if let Some((w, h, data)) = &self.preview_image_data {
-                let handle = iced::widget::image::Handle::from_rgba(*w, *h, data.clone());
+            if let Some(handle) = &self.preview_image {
                 container(
                     container(
-                        iced::widget::image(handle)
+                        iced::widget::image(handle.clone())
                             .width(Length::Fill)
                             .content_fit(iced::ContentFit::Contain),
                     )

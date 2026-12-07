@@ -28,6 +28,26 @@ impl MoonBeautyShellApp {
         cmds
     }
 
+    fn remove_from_email_indexes(&self, id: &str, folder: &str, source: &str) {
+        if folder == "Unread" {
+            let mut inbox_envs =
+                moonbeauty::libraries::backend::email::client::load_index("INBOX");
+            inbox_envs.retain(|e| e.id != id);
+            moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
+        } else {
+            moonbeauty::libraries::backend::email::client::save_index(
+                folder,
+                &self.email.envelopes,
+            );
+        }
+        if source != folder {
+            let mut src_envs =
+                moonbeauty::libraries::backend::email::client::load_index(source);
+            src_envs.retain(|e| e.id != id);
+            moonbeauty::libraries::backend::email::client::save_index(source, &src_envs);
+        }
+    }
+
     pub(crate) fn handle_email(&mut self, msg: EmailMessage) -> Command<Message> {
         match msg {
             EmailMessage::Dismiss => {
@@ -52,10 +72,7 @@ impl MoonBeautyShellApp {
                     }
                     return Command::none();
                 } else {
-                    if self.is_standalone {
-                        std::process::exit(0);
-                    }
-                    self.active_overlay = None;
+                    return self.close_or_exit();
                 }
             }
             EmailMessage::SelectFolder(f) => {
@@ -558,26 +575,7 @@ impl MoonBeautyShellApp {
                         let next_id = self.email.select_after_removal(vis_pos);
                         let mut cmds = self.email_post_remove_commands(next_id);
 
-                        if folder == "Unread" {
-                            let mut inbox_envs =
-                                moonbeauty::libraries::backend::email::client::load_index("INBOX");
-                            inbox_envs.retain(|e| e.id != id);
-                            moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
-                        } else {
-                            moonbeauty::libraries::backend::email::client::save_index(
-                                &folder,
-                                &self.email.envelopes,
-                            );
-                        }
-                        if source != folder {
-                            let mut src_envs =
-                                moonbeauty::libraries::backend::email::client::load_index(&source);
-                            src_envs.retain(|e| e.id != id);
-                            moonbeauty::libraries::backend::email::client::save_index(
-                                &source,
-                                &src_envs,
-                            );
-                        }
+                        self.remove_from_email_indexes(&id, &folder, &source);
 
                         let is_trash = folder == "Trash" || source == "Trash";
 
@@ -672,26 +670,7 @@ impl MoonBeautyShellApp {
                     self.email.envelopes.remove(self.email.selected_index);
                     let next_id = self.email.select_after_removal(vis_pos);
                     let mut cmds = self.email_post_remove_commands(next_id);
-                    if folder == "Unread" {
-                        let mut inbox_envs =
-                            moonbeauty::libraries::backend::email::client::load_index("INBOX");
-                        inbox_envs.retain(|e| e.id != id);
-                        moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
-                    } else {
-                        moonbeauty::libraries::backend::email::client::save_index(
-                            &folder,
-                            &self.email.envelopes,
-                        );
-                    }
-                    if source != folder {
-                        let mut src_envs =
-                            moonbeauty::libraries::backend::email::client::load_index(&source);
-                        src_envs.retain(|e| e.id != id);
-                        moonbeauty::libraries::backend::email::client::save_index(
-                            &source,
-                            &src_envs,
-                        );
-                    }
+                    self.remove_from_email_indexes(&id, &folder, &source);
                     cmds.push(Command::perform(
                         async move {
                             moonbeauty::libraries::backend::email::client::move_to_spam(
@@ -851,6 +830,19 @@ impl MoonBeautyShellApp {
                 }
             }
             _ => self.email.update(msg),
+        }
+        Command::none()
+    }
+
+    pub(crate) fn handle_compose_tab_pressed(&mut self, shift: bool) -> Command<Message> {
+        if self.email.is_composing {
+            if !self.email.get_autocomplete_matches().is_empty() {
+                self.email.update(EmailMessage::ConfirmAutocomplete);
+                return Command::none();
+            }
+            // Iced 0.14 only has focus_next, so Shift+Tab will just go forward.
+            let _ = shift;
+            return iced::widget::operation::focus_next();
         }
         Command::none()
     }

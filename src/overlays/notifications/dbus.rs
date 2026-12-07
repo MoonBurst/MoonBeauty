@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::mpsc::SyncSender;
 use zbus::zvariant::OwnedValue;
 
 #[derive(Debug, Clone)]
@@ -18,7 +17,7 @@ pub struct IncomingNotification {
 
 pub struct NotifServer {
     // Bounded channel so a flood of notifications cannot OOM the shell.
-    tx: SyncSender<IncomingNotification>,
+    tx: tokio::sync::mpsc::Sender<IncomingNotification>,
 }
 
 fn next_id() -> u32 {
@@ -101,7 +100,7 @@ impl NotifServer {
         );
         // Non-blocking try_send: drop payload on full channel while still returning
         // id immediately per the freedesktop notifications spec.
-        if let Err(e) = self.tx.try_send(IncomingNotification {
+        let notif = IncomingNotification {
             id,
             app_name,
             summary,
@@ -112,7 +111,8 @@ impl NotifServer {
             actions,
             room_id,
             event_id,
-        }) {
+        };
+        if let Err(e) = self.tx.try_send(notif) {
             crate::dbg_log!("[notif] dropped (channel not ready: {:?})", e);
         }
         id
@@ -229,7 +229,7 @@ pub async fn emit_notification_closed(id: u32, reason: u32) {
 }
 
 
-pub fn spawn(tx: SyncSender<IncomingNotification>) {
+pub fn spawn_async(tx: tokio::sync::mpsc::Sender<IncomingNotification>) {
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()

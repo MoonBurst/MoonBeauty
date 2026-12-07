@@ -2,13 +2,12 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input,
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
 use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 
 pub const DICT_SEARCH_ID: &str = "dict_search";
@@ -96,7 +95,7 @@ impl DictionaryOverlay {
     fn save_cache(&self) {
         let path = Self::cache_path();
         if let Ok(data) = serde_json::to_string(&self.cache) {
-            let _ = fs::write(path, data);
+            let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
         }
     }
 
@@ -280,35 +279,24 @@ impl DictionaryOverlay {
         )
         .width(Length::Fill);
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![input_row, list_container, footer]
                 .spacing(12)
+                .padding(Padding {
+                    top: pad_top,
+                    right: 0.0,
+                    bottom: pad_bottom,
+                    left: 0.0,
+                })
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
-        .padding(Padding {
-            top: pad_top,
-            right: 0.0,
-            bottom: pad_bottom,
-            left: 0.0,
-        })
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
     }
 }

@@ -104,20 +104,15 @@ pub fn compute_expanded_visible_width(settings: &ShellSettings, item_count: usiz
 #[derive(Debug, Clone)]
 pub enum CapsuleAction {
     OpenOverlay(String),
-    TogglePlayPause,
-    NextTrack,
-    PreviousTrack,
-    CycleAudioSink,
     ToggleSinkMute,
     ToggleSourceMute,
-    CycleGpu,
     CycleGpuTarget,
     ToggleNotificationDnd,
-    ToggleCustomMode,
     ToggleTrayExpanded,
     TrayActivate(crate::bar::tray::TrayItem),
     TrayContextMenu(crate::bar::tray::TrayItem),
     CancelTooltip(String),
+    CustomRightClick(String),
 }
 
 pub struct CapsuleRenderer;
@@ -153,7 +148,13 @@ impl CapsuleRenderer {
             "battery" => battery::render::<Message>(telemetry, theme),
             "custom" => custom::render::<Message>(theme),
             "tray" => tray::render::<Message>(theme, region),
-            _ => custom::fallback::<Message>(id, theme),
+            _ => {
+                if let Some(def) = settings.custom_module(id) {
+                    custom::render_user::<Message>(def, telemetry, theme)
+                } else {
+                    custom::fallback::<Message>(id, theme)
+                }
+            }
         };
 
         let text_w = LABEL_W.with(|w| w.get());
@@ -162,6 +163,8 @@ impl CapsuleRenderer {
         // Fira Code (monospace) ensures numbers don't cause jitter.
         let bounding_w = if id == "tray" {
             settings.tray_width as f32 + theme.slant_width * 2.0
+        } else if let Some(fw) = settings.custom_module(id).and_then(|m| m.fixed_width_px) {
+            fw as f32 + theme.slant_width * 2.0
         } else {
             // Add a 16px buffer so the text never touches the slanted edges
             text_w + theme.slant_width * 2.0 + settings.capsule_internal_padding as f32 + 16.0
@@ -220,6 +223,11 @@ impl CapsuleRenderer {
         } else if id == "gpu" {
             MouseArea::new(action_btn)
                 .on_right_press(on_action(CapsuleAction::CycleGpuTarget))
+                .into()
+        } else if settings.custom_module(id).is_some() {
+            let id_str = id.to_string();
+            MouseArea::new(action_btn)
+                .on_right_press(on_action(CapsuleAction::CustomRightClick(id_str)))
                 .into()
         } else {
             action_btn.into()

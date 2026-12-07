@@ -81,6 +81,8 @@ pub enum AnnotatorMessage {
     FontSizeUp,
     FontSizeDown,
     NewLinePressed,
+    RevealReady(Result<Vec<u8>, String>),
+    SaveDone(Result<(), String>),
 }
 
 pub const PALETTE: [Color; 8] = [
@@ -111,7 +113,7 @@ pub struct AnnotatorOverlay {
     pub status: String,
     pub source_path: Option<PathBuf>,
     pub watermark_input: String,
-    pub watermark_cli: Option<String>,
+    pub saving: bool,
     drawing: bool,
     pub reveal_mode: bool,
     pub reveal_text: Option<String>,
@@ -144,7 +146,7 @@ impl AnnotatorOverlay {
             status: "Draw · Enter saves & closes · ESC cancels · 👁 reveals watermark".into(),
             source_path: None,
             watermark_input: String::new(),
-            watermark_cli: None,
+            saving: false,
             drawing: false,
             reveal_mode: false,
             reveal_text: None,

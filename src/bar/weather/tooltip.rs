@@ -1,16 +1,15 @@
-use iced::widget::{column, container, row, text, Stack};
+use iced::widget::{column, container, row, text};
 use iced::{Alignment, Color, Element, Length, Padding, Task};
-use std::time::Instant;
 
 use crate::bar::weather::client::{WeatherAlert, WeatherData};
 use crate::bar::weather::WeatherBackend;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::SlantSide;
 use crate::libraries::style::TextExt;
 
-pub use crate::overlays::tooltip_common::slanted_row;
+pub use crate::overlays::tooltip_common::{slanted_row, SlantedRowSpec};
 use crate::overlays::tooltip_common::InBarTooltipConfig;
+use crate::overlays::tooltip_engine::TooltipShell;
 
 const AUTO_MS: u128 = 20_000;
 
@@ -22,192 +21,48 @@ pub enum Message {
 }
 
 pub struct App {
-    opened: Instant,
+    pub shell: TooltipShell,
     weather: Option<WeatherData>,
     fetched: bool,
-    grow_right: bool,
-    w: u32,
-    h: u32,
-    drop_ms: f32,
-    expand_ms: f32,
-    w_start: f32,
-    slant_l: SlantSide,
-    #[allow(dead_code)]
-    slant_r: SlantSide,
-    closing_at: Option<crate::overlays::tooltip_engine::ClosingState>,
-    anim_frame: u64,
-    // Cached at boot so view() doesn't reload from disk at 60fps
-    // during the drop/expand animation (~400ms of ~24 frames each).
-    settings: ShellSettings,
-    theme: ShellTheme,
-    pub should_close: bool,
 }
 
 impl App {
     pub fn new_in_bar(cfg: &InBarTooltipConfig) -> (Self, Task<Message>) {
-        let s = ShellSettings::load();
         let app = Self {
-            opened: Instant::now(),
+            shell: TooltipShell::from_config(cfg, 0, 0),
             weather: None,
             fetched: false,
-            grow_right: cfg.grow_right,
-            w: cfg.w,
-            w_start: cfg.cap_w,
-            slant_l: cfg.slant_l,
-            slant_r: cfg.slant_r,
-            h: cfg.h,
-            drop_ms: cfg.drop_ms,
-            expand_ms: cfg.expand_ms,
-            closing_at: None,
-            anim_frame: 0,
-            settings: s.clone(),
-            theme: ShellTheme::from_settings(&s),
-            should_close: false,
         };
         let task = Task::perform(
             async { WeatherBackend::fetch().await.ok() },
             Message::Loaded,
         );
-        (
-            app,
-            Task::batch(vec![
-                task,
-                Task::perform(
-                    async { tokio::time::sleep(std::time::Duration::from_millis(4)).await },
-                    |_| Message::Tick,
-                ),
-            ]),
-        )
-    }
-
-    fn snapshot_for_close(&self) -> crate::overlays::tooltip_engine::ClosingState {
-        crate::overlays::tooltip_common::snapshot_closing_state(
-            self.opened,
-            self.w_start,
-            self.w as f32,
-            self.h as f32,
-            self.theme.slant_width,
-            self.settings.bar_height,
-            self.drop_ms,
-            self.expand_ms,
-        )
+        (app, Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]))
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
         match m {
             Message::Tick => {
-                self.anim_frame = self.anim_frame.wrapping_add(1);
-                let elapsed_ms = self.opened.elapsed().as_millis() as u64;
-                if std::env::var_os("MBS_TICK_DIAG").is_some() {
-                    eprintln!("[tick] frame={} elapsed={}ms", self.anim_frame, elapsed_ms);
+                if let Some(next_ms) = self.shell.step_tick(AUTO_MS, true, None) {
+                    return TooltipShell::sleep_tick(next_ms, Message::Tick);
                 }
-
-                if let Some(t) = &self.closing_at {
-                    if t.started.elapsed().as_millis() > (self.drop_ms * 3.0) as u128 {
-                        self.should_close = true;
-                        return Task::none();
-                    }
-                } else if self.opened.elapsed().as_millis() > AUTO_MS {
-                    self.should_close = true;
-                    return Task::none();
-                }
-
-                let next_ms: u64 = if elapsed_ms < 2000 || self.closing_at.is_some() {
-                    std::env::var("MBS_TICK_MS")
-                        .ok()
-                        .and_then(|s| s.parse().ok())
-                        .filter(|n| *n >= 1 && *n <= 100)
-                        .unwrap_or(4)
-                } else {
-                    100
-                };
-
-                return Task::perform(
-                    async move { tokio::time::sleep(std::time::Duration::from_millis(next_ms)).await },
-                    |_| Message::Tick,
-                );
             }
             Message::Loaded(w) => {
                 self.weather = w;
                 self.fetched = true;
             }
             Message::Dismiss => {
-                if self.closing_at.is_none() {
-                    let snap = self.snapshot_for_close();
-                    self.closing_at = Some(snap);
-                }
-                // Reschedule Tick so the close animation advances to should_close.
-                return Task::perform(
-                    async {
-                        tokio::time::sleep(std::time::Duration::from_millis(4)).await
-                    },
-                    |_| Message::Tick,
-                );
+                self.shell.dismiss();
+                return TooltipShell::sleep_tick(8, Message::Tick);
             }
         }
         Task::none()
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let settings = &self.settings;
-        let theme = &self.theme;
-        let anim = if let Some(t) = &self.closing_at {
-            crate::overlays::tooltip_engine::compute_close_from(
-                t.started.elapsed().as_millis() as f32,
-                t.from_w,
-                t.from_h,
-                t.from_opacity,
-                self.w_start,
-                self.w as f32,
-                theme.slant_width,
-                settings.bar_height as f32,
-                self.drop_ms,
-            )
-        } else {
-            crate::overlays::tooltip_engine::compute(
-                self.opened.elapsed().as_millis() as f32,
-                self.w_start,
-                self.w as f32,
-                self.h as f32,
-                theme.slant_width,
-                settings.bar_height as f32,
-                self.drop_ms,
-                self.expand_ms,
-            )
-        };
-
-        let slant_h = theme.slant_width * (anim.h / settings.bar_height.max(1) as f32);
-        let bg = crate::overlays::tooltip_engine::ParallelogramBg {
-            w: anim.w,
-            h: anim.h,
-            slant: slant_h,
-            slant_right: self.slant_l == SlantSide::Right,
-            background: theme.background,
-            border_color: theme.text,
-            border_width: theme.control_border_width,
-            frame: self.opened.elapsed().as_millis() as u64,
-        };
-
-        let content: Element<'_, Message> = self.build_content(theme, settings, anim.opacity);
-        let clipped = crate::overlays::tooltip_engine::clip_content(
-            content,
-            anim.w,
-            anim.h,
-            if self.grow_right {
-                iced::alignment::Horizontal::Left
-            } else {
-                iced::alignment::Horizontal::Right
-            },
-        );
-        let stacked: Element<'_, Message> = Stack::new().push(bg.view()).push(clipped).into();
-        crate::overlays::tooltip_engine::align_to_side(
-            stacked,
-            if self.grow_right {
-                iced::alignment::Horizontal::Left
-            } else {
-                iced::alignment::Horizontal::Right
-            },
-        )
+        let anim = self.shell.anim();
+        let content = self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity);
+        self.shell.render_frame(&anim, content)
     }
 
     fn build_content<'a>(
@@ -221,20 +76,13 @@ impl App {
             ..c
         };
         let text_col = a(t.text);
-        let _muted = a(t.muted);
         let danger = a(t.danger);
         let warning = a(t.warning);
 
         let fs = settings.tooltip_font_size;
-        let total_h = self.h as f32;
-        let bar_h = settings.bar_height.max(1) as f32;
-        let slant_h = t.slant_width * (total_h / bar_h);
-        let slant_right = self.slant_l == SlantSide::Right;
-        let _half_tt = settings.control_border_width * 0.5;
-        let safe = 16.0;
+        let spec = self.shell.row_spec(16.0);
         let vpad = 14.0;
         let gap = 8.0;
-        let w_f = self.w as f32;
 
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
@@ -259,17 +107,7 @@ impl App {
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .into();
-        col = col.push(slanted_row(
-            header_el,
-            y + header_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            header_h,
-        ));
-        y += header_h + gap;
+        col = spec.push(col, &mut y, header_el, header_h, gap);
 
         if let Some(wx) = &self.weather {
             let cell_h = fs as f32 + 12.0;
@@ -284,50 +122,21 @@ impl App {
                     text_col
                 };
 
-                let txt = if i == 0 {
-                    text(line)
-                        .size((fs) as f32)
-                        .font(iced::Font::MONOSPACE)
-                        .bold()
-                        .color(color)
-                        .wrapping(iced::widget::text::Wrapping::None)
-                } else {
-                    text(line)
-                        .size((fs) as f32)
-                        .font(iced::Font::MONOSPACE)
-                        .color(color)
-                        .wrapping(iced::widget::text::Wrapping::None)
-                };
-                let row_el = row![txt]
-                    .align_y(Alignment::Center)
-                    .width(Length::Fill)
-                    .into();
-
-                list_col = list_col.push(slanted_row(
-                    row_el,
-                    y + cell_h * 0.5,
-                    total_h,
-                    slant_h,
-                    slant_right,
-                    safe,
-                    w_f,
-                    cell_h,
-                ));
-                y += cell_h + 2.0;
+                let mut txt = text(line)
+                    .size((fs) as f32)
+                    .font(iced::Font::MONOSPACE)
+                    .color(color)
+                    .wrapping(iced::widget::text::Wrapping::None);
+                if i == 0 {
+                    txt = txt.bold();
+                }
+                let row_el = row![txt].align_y(Alignment::Center).width(Length::Fill).into();
+                list_col = spec.push(list_col, &mut y, row_el, cell_h, 2.0);
             }
 
             col = col.push(list_col);
         } else if self.fetched {
-            col = col.push(slanted_row(
-                text("Weather unavailable").into(),
-                y + 20.0,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                40.0,
-            ));
+            col = spec.push(col, &mut y, text("Weather unavailable").into(), 40.0, 0.0);
         }
 
         container(col)
@@ -335,10 +144,10 @@ impl App {
                 top: vpad,
                 right: 0.0,
                 bottom: vpad,
-                left: 20.0,
+                left: if self.shell.is_octagon { 0.0 } else { 20.0 },
             })
-            .width(Length::Fixed(self.w as f32))
-            .height(Length::Fixed(self.h as f32))
+            .width(Length::Fixed(self.shell.w as f32))
+            .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()
     }

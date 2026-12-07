@@ -68,18 +68,8 @@ impl MoonBeautyShellApp {
         &mut self,
         items: Vec<moonbeauty::bar::tray::TrayItem>,
     ) -> Command<Message> {
-        // Merge the new list with the old list.
-        // If D-Bus temporarily drops an app, we keep its old icon instead of losing it.
-        let mut merged = items;
-        for old_item in &self.tray_items {
-            // Check if the old item is missing from the new list
-            if !merged.iter().any(|new_item| new_item.id == old_item.id || new_item.bus == old_item.bus) {
-                merged.push(old_item.clone());
-            }
-        }
-        
-        if !merged.is_empty() {
-            self.tray_items = merged;
+        if !items.is_empty() {
+            self.tray_items = items;
         }
         if self.tray_expanded {
             let new_target = moonbeauty::bar::capsules::compute_expanded_visible_width(

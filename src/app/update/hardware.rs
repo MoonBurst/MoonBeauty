@@ -12,6 +12,27 @@ impl MoonBeautyShellApp {
         self.telemetry.net = m.net;
         self.telemetry.borg = m.borg;
         self.telemetry.unified_items = m.unified_items;
+        let active_ids: std::collections::HashSet<&str> = self
+            .settings
+            .custom_modules
+            .iter()
+            .map(|cm| cm.id.as_str())
+            .collect();
+        self.telemetry
+            .custom_modules
+            .retain(|id, _| active_ids.contains(id.as_str()));
+        for (id, st) in m.custom_modules {
+            self.telemetry.custom_modules.insert(id, st);
+        }
+        Command::none()
+    }
+
+    pub(crate) fn handle_custom_stream_frame(
+        &mut self,
+        id: String,
+        status: moonbeauty::libraries::backend::custom::CustomModuleStatus,
+    ) -> Command<Message> {
+        self.telemetry.custom_modules.insert(id, status);
         Command::none()
     }
 
@@ -21,37 +42,102 @@ impl MoonBeautyShellApp {
             .iter()
             .position(|g| g.card_id == self.settings.gpu_selected_id)
             .unwrap_or(0);
-        let bat = SystemCollector::collect_battery();
-        self.telemetry.battery = bat;
+        let is_cap_visible = |target: &str| -> bool {
+            self.settings.visible_capsules.get(target).copied().unwrap_or(true)
+                && (self.settings.bar_left.iter().any(|x| x == target)
+                    || self.settings.bar_center.iter().any(|x| x == target)
+                    || self.settings.bar_right.iter().any(|x| x == target))
+        };
+        let need_cpu_ram = is_cap_visible("cpu") || is_cap_visible("ram");
+        let need_gpu = is_cap_visible("gpu");
+        let need_audio = is_cap_visible("audio");
+        let need_mic = is_cap_visible("mic");
+        let need_music = is_cap_visible("music");
+        let need_net = is_cap_visible("net");
+        let need_bat = is_cap_visible("battery");
+        let need_unified = is_cap_visible("unified");
+
+        self.telemetry.battery = if need_bat {
+            SystemCollector::collect_battery()
+        } else {
+            Default::default()
+        };
 
         let gpu_id = self.settings.gpu_selected_id.clone();
-        let unified_cfg = self.settings.unified_items.clone();
-        // update_net() blocks on TcpStream::connect_timeout and an `ss` subprocess,
-        // so run it inside the async task on a blocking thread instead of the UI thread.
+        let unified_cfg = if need_unified {
+            self.settings.unified_items.clone()
+        } else {
+            Vec::new()
+        };
+        let custom_poll_defs: Vec<moonbeauty::libraries::config::settings::CustomModuleDef> = self
+            .settings
+            .custom_modules
+            .iter()
+            .filter(|m| {
+                m.exec_mode == moonbeauty::libraries::config::settings::CustomExecMode::Poll
+                    && self.settings.is_capsule_active(&m.id)
+            })
+            .cloned()
+            .collect();
         let net_collector = self.system_collector.clone();
 
         Command::perform(
             async move {
-                let (cpu, ram) = SystemCollector::collect_all().await;
-                let gpu = SystemCollector::collect_gpu_by_card_id(&gpu_id).await;
-                let audio = AudioBackend::get_sink().await;
-                let mic = AudioBackend::get_source().await;
-                // Prefer the dedicated music daemon over incidental browser media when both are playing.
-                let (mpris, _source) = moonbeauty::libraries::backend::poll_track().await;
-                let borg = moonbeauty::libraries::backend::unified::borg::BorgBackend::poll().await;
-                let unified_items =
+                let (cpu, ram) = if need_cpu_ram {
+                    SystemCollector::collect_totals().await
+                } else {
+                    Default::default()
+                };
+                let gpu = if need_gpu {
+                    SystemCollector::collect_gpu_by_card_id(&gpu_id).await
+                } else {
+                    Default::default()
+                };
+                let audio = if need_audio {
+                    AudioBackend::get_sink().await
+                } else {
+                    Default::default()
+                };
+                let mic = if need_mic {
+                    AudioBackend::get_source().await
+                } else {
+                    Default::default()
+                };
+                let (mpris, _source) = if need_music {
+                    moonbeauty::libraries::backend::poll_track().await
+                } else {
+                    (None, moonbeauty::libraries::backend::TrackSource::None)
+                };
+                let borg = if need_unified {
+                    moonbeauty::libraries::backend::unified::borg::BorgBackend::poll().await
+                } else {
+                    Default::default()
+                };
+                let unified_items = if need_unified && !unified_cfg.is_empty() {
                     moonbeauty::libraries::backend::unified::checks::check_unified_items(
                         &unified_cfg,
                     )
-                    .await;
-                // Blocking net poll on a dedicated thread, not the async executor or UI thread.
-                let net =
-                    tokio::task::spawn_blocking(move || net_collector.lock().unwrap().update_net())
-                        .await
-                        .unwrap_or_default();
-                (cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items)
+                    .await
+                } else {
+                    Vec::new()
+                };
+                let net = if need_net {
+                    tokio::task::spawn_blocking(move || {
+                        net_collector.lock().unwrap().update_net_totals()
+                    })
+                    .await
+                    .unwrap_or_default()
+                } else {
+                    Default::default()
+                };
+                let custom_modules = if !custom_poll_defs.is_empty() {
+                    moonbeauty::libraries::backend::custom::poll_due_modules(custom_poll_defs).await
+                } else {
+                    std::collections::HashMap::new()
+                };
+                (cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items, custom_modules)
             },
-            |(cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items)| {
+            |(cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items, custom_modules)| {
                 Message::MetricsCollected(Box::new(CollectedMetrics {
                     cpu,
                     ram,
@@ -62,6 +148,7 @@ impl MoonBeautyShellApp {
                     net,
                     borg,
                     unified_items,
+                    custom_modules,
                 }))
             },
         )
@@ -83,11 +170,22 @@ impl MoonBeautyShellApp {
     }
 
     pub(crate) fn handle_tick_clock(&mut self) -> Command<Message> {
-        self.telemetry.bar_time = ClockBackend::get_bar_time();
+        let now_time = ClockBackend::get_bar_time();
+        if self.telemetry.bar_time != now_time {
+            self.telemetry.bar_time = now_time;
+        }
         if !self.is_standalone && !self.is_notif_surface {
-            let (paused, count) = moonbeauty::overlays::notifications::read_bar_status();
-            self.telemetry.notify_paused = paused;
-            self.telemetry.notify_count = count;
+            if self.notif_window_id.is_some() {
+                let state = self.notifs.state_reader.read();
+                let active_pending =
+                    self.notifs.active_toasts.len() + self.notifs.pending_toasts.len();
+                self.telemetry.notify_paused = state.dnd_active;
+                self.telemetry.notify_count = state.held_notifs.len() + active_pending;
+            } else {
+                let (paused, count) = moonbeauty::overlays::notifications::read_bar_status();
+                self.telemetry.notify_paused = paused;
+                self.telemetry.notify_count = count;
+            }
         }
         self.check_reminder_alerts()
     }
@@ -100,31 +198,26 @@ impl MoonBeautyShellApp {
                 self.standalone_child = None;
             }
         }
-        let dead = match self.notif_surface_child.as_mut() {
-            Some(c) => matches!(c.try_wait(), Ok(Some(_))),
-            None => true,
-        };
-        if dead {
-            self.notif_surface_child = crate::app::helpers::spawn_notif_surface_child();
-        }
         let mtime = std::fs::metadata(ShellSettings::config_path())
             .ok()
             .and_then(|m| m.modified().ok());
+        let mut notif_cmd = Command::none();
         if mtime != self.settings_json_mtime {
             self.settings_json_mtime = mtime;
             let prev_screen = self.settings.notif_screen_name.clone();
             let prev_corner = self.settings.notif_corner.clone();
             self.settings = ShellSettings::load();
             self.theme = ShellTheme::from_settings(&self.settings);
+            self.sync_active_custom_streams();
             if self.settings.notif_screen_name != prev_screen
                 || self.settings.notif_corner != prev_corner
             {
                 self.notif_screen_at_startup = self.settings.notif_screen_name.clone();
-                self.restart_notif_surface();
+                notif_cmd = self.recreate_notif_layer();
             }
         }
         let c1 = self.update(Message::TickClock);
         let c2 = self.update(Message::TickHardware);
-        Command::batch(vec![c1, c2])
+        Command::batch(vec![c1, c2, notif_cmd])
     }
 }

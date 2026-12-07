@@ -155,47 +155,6 @@ impl AudioBackend {
             .await;
     }
 
-    pub async fn cycle_sinks() {
-        if let Ok(out) = Command::new("wpctl").arg("status").output().await {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let mut sinks = Vec::new();
-            let mut in_sinks = false;
-            let mut current_id = None;
-
-            for line in text.lines() {
-                if line.contains("Sinks:") {
-                    in_sinks = true;
-                } else if line.contains("Sources:") || line.contains("Filters:") {
-                    in_sinks = false;
-                } else if in_sinks {
-                    if let Some(num_str) = line.split('.').next() {
-                        let id_str = num_str.trim().trim_start_matches('*').trim();
-                        if let Ok(id) = id_str.parse::<u32>() {
-                            sinks.push(id);
-                            if line.contains('*') {
-                                current_id = Some(id);
-                            }
-                        }
-                    }
-                }
-            }
-
-            if sinks.len() > 1 {
-                let next_id = if let Some(cur) = current_id {
-                    let idx = sinks.iter().position(|&x| x == cur).unwrap_or(0);
-                    sinks[(idx + 1) % sinks.len()]
-                } else {
-                    sinks[0]
-                };
-
-                let _ = Command::new("wpctl")
-                    .args(["set-default", &next_id.to_string()])
-                    .status()
-                    .await;
-            }
-        }
-    }
-
     fn parse_wpctl(text: &str) -> AudioStatus {
         let is_muted = text.contains("[MUTED]");
         let mut volume_pct = 0;

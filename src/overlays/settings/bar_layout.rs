@@ -37,41 +37,19 @@ impl SettingsOverlay {
         };
 
         // ── Monitor picker ────────────────────────────────
-        let monitors = ["All", "DP-1", "DP-2", "HDMI-A-1", "HDMI-A-2"];
         let mut mon_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
             .spacing(8)
             .align_y(Alignment::Center)
-            .push(
-                text("Bar Monitor:")
-                    .size((scale_sz(0.85)) as f32)
-                    .bold()
-                    .color(theme.text),
-            );
-        for m in monitors {
-            let is_sel = settings.bar_monitor == m;
-            let m_str = m.to_string();
-            let btn = button(
-                text(m)
-                    .size((scale_sz(0.65)) as f32)
-                    .bold()
-                    .color(if is_sel { Color::BLACK } else { theme.text }),
-            )
-            .on_press(SettingsMessage::SelectBarMonitor(m_str))
-            .padding([3, 10])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_sel {
-                    theme.text
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_sel { theme.text } else { theme.border },
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
-            mon_row = mon_row.push(btn);
+            .push(text("Bar Monitor:").size((scale_sz(0.85)) as f32).bold().color(theme.text));
+        for m in ["All", "DP-1", "DP-2", "HDMI-A-1", "HDMI-A-2"] {
+            mon_row = mon_row.push(select_pill(
+                m,
+                settings.bar_monitor == m,
+                scale_sz(0.65) as f32,
+                [3, 10],
+                theme,
+                SettingsMessage::SelectBarMonitor(m.to_string()),
+            ));
         }
 
         let bg_bar_row: Element<'a, SettingsMessage> = row![
@@ -103,6 +81,7 @@ impl SettingsOverlay {
         .spacing(8)
         .align_y(Alignment::Center)
         .width(Length::Fill)
+        .wrap()
         .into();
 
         let module_slants_row: Element<'a, SettingsMessage> = row![
@@ -131,6 +110,7 @@ impl SettingsOverlay {
         .spacing(8)
         .align_y(Alignment::Center)
         .width(Length::Fill)
+        .wrap()
         .into();
 
         let module_shape_row: Element<'a, SettingsMessage> = row![
@@ -162,118 +142,29 @@ impl SettingsOverlay {
         .spacing(8)
         .align_y(Alignment::Center)
         .width(Length::Fill)
+        .wrap()
         .into();
 
         let top_sliders: Element<'a, SettingsMessage> = column![
             row![
-                column![
-                    row![
-                        text("Top Bar Height")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.bar_height))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(28..=90, settings.bar_height, SettingsMessage::BarHeight)
-                        .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-                column![
-                    row![
-                        text("Global Font Size")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.global_font_size))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        8..=32,
-                        settings.global_font_size,
-                        SettingsMessage::GlobalFontSize
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-            ]
-            .spacing(20)
-            .width(Length::Fill),
+                labeled_slider("Top Bar Height", format!("{}px", settings.bar_height), theme, 0.8,
+                    slider(28..=90, settings.bar_height, SettingsMessage::BarHeight).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+                labeled_slider("Global Font Size", format!("{}px", settings.global_font_size), theme, 0.8,
+                    slider(8..=32, settings.global_font_size, SettingsMessage::GlobalFontSize).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+            ].spacing(20).width(Length::Fill),
             row![
-                column![
-                    row![
-                        text("Capsule Spacing")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.capsule_spacing))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        -50..=40,
-                        settings.capsule_spacing,
-                        SettingsMessage::CapsuleSpacing
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-                column![
-                    row![
-                        text("Capsule Slant Width")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.slant_width as u32))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        0..=40,
-                        settings.slant_width as u32,
-                        SettingsMessage::SlantWidth
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-                column![
-                    row![
-                        text("Capsule Internal Padding")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.capsule_internal_padding))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        0..=60,
-                        settings.capsule_internal_padding,
-                        SettingsMessage::CapsuleInternalPadding
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-            ]
-            .spacing(20)
-            .width(Length::Fill),
+                labeled_slider("Capsule Spacing", format!("{}px", settings.capsule_spacing), theme, 0.8,
+                    slider(-50..=40, settings.capsule_spacing, SettingsMessage::CapsuleSpacing).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+                labeled_slider("Capsule Slant Width", format!("{}px", settings.slant_width as u32), theme, 0.8,
+                    slider(0..=40, settings.slant_width as u32, SettingsMessage::SlantWidth).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+                labeled_slider("Capsule Internal Padding", format!("{}px", settings.capsule_internal_padding), theme, 0.8,
+                    slider(0..=60, settings.capsule_internal_padding, SettingsMessage::CapsuleInternalPadding).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+            ].spacing(20).width(Length::Fill),
         ]
         .spacing(12)
         .width(Length::Fill)
@@ -387,99 +278,22 @@ impl SettingsOverlay {
         };
         let anim_sliders: Element<'a, SettingsMessage> = column![
             row![
-                column![
-                    row![
-                        text("Tooltip Drop Speed")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}ms", settings.tooltip_drop_ms))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        5..=100,
-                        (settings.tooltip_drop_ms / 10).clamp(5, 100),
-                        |v: u32| SettingsMessage::TooltipDropMs(v * 10)
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-                column![
-                    row![
-                        text("Tooltip Expand Speed")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}ms", settings.tooltip_expand_ms))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        5..=100,
-                        (settings.tooltip_expand_ms / 10).clamp(5, 100),
-                        |v: u32| SettingsMessage::TooltipExpandMs(v * 10)
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-            ]
-            .spacing(20)
-            .width(Length::Fill),
+                labeled_slider("Tooltip Drop Speed", format!("{}ms", settings.tooltip_drop_ms), theme, 0.8,
+                    slider(5..=100, (settings.tooltip_drop_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipDropMs(v * 10)).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+                labeled_slider("Tooltip Expand Speed", format!("{}ms", settings.tooltip_expand_ms), theme, 0.8,
+                    slider(5..=100, (settings.tooltip_expand_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipExpandMs(v * 10)).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+            ].spacing(20).width(Length::Fill),
             row![
-                column![
-                    row![
-                        text("Tooltip Pause Time")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}ms", settings.tooltip_pause_ms))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        0..=100,
-                        (settings.tooltip_pause_ms / 10).min(100),
-                        |v: u32| SettingsMessage::TooltipPauseMs(v * 10)
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-                column![
-                    row![
-                        text("Tooltip Text Size")
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text),
-                        row![].width(Length::Fill),
-                        text(format!("{}px", settings.tooltip_font_size))
-                            .size((scale_sz(0.8)) as f32)
-                            .bold()
-                            .color(theme.text)
-                    ],
-                    slider(
-                        8..=28,
-                        settings.tooltip_font_size,
-                        SettingsMessage::TooltipFontSize
-                    )
-                    .width(Length::Fill),
-                ]
-                .spacing(3)
-                .width(Length::FillPortion(1)),
-                offset_left_col,
-                offset_right_col,
-            ]
-            .spacing(20)
-            .width(Length::Fill),
+                labeled_slider("Tooltip Pause Time", format!("{}ms", settings.tooltip_pause_ms), theme, 0.8,
+                    slider(0..=100, (settings.tooltip_pause_ms / 10).min(100), |v: u32| SettingsMessage::TooltipPauseMs(v * 10)).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+                labeled_slider("Tooltip Text Size", format!("{}px", settings.tooltip_font_size), theme, 0.8,
+                    slider(8..=28, settings.tooltip_font_size, SettingsMessage::TooltipFontSize).width(Length::Fill),
+                ).width(Length::FillPortion(1)),
+            ].spacing(20).width(Length::Fill),
+            row![offset_left_col, offset_right_col].spacing(20).width(Length::Fill),
         ]
         .spacing(12)
         .width(Length::Fill)
@@ -488,8 +302,6 @@ impl SettingsOverlay {
         let render_row = |id_str: &str, is_visible: bool| -> Element<'a, SettingsMessage> {
             let id = id_str.to_string();
             let (w_val, h_val) = settings.tooltip_size(id_str);
-            let _id_w = id_str.to_string();
-            let _id_h = id_str.to_string();
             let id_reset = id_str.to_string();
             let has_override = settings.tooltip_sizes.contains_key(id_str);
 
@@ -647,11 +459,11 @@ impl SettingsOverlay {
                     .color(theme.text)
                     .width(Length::Fixed(110.0)),
                 size_controls,
-                row![].width(Length::Fill),
                 controls
             ]
             .spacing(8)
-            .align_y(Alignment::Center);
+            .align_y(Alignment::Center)
+            .wrap();
 
             let mut content_col = column![base_row].spacing(8).width(Length::Fill);
 
@@ -783,6 +595,52 @@ impl SettingsOverlay {
                 content_col = content_col.push(unified_ui);
             }
 
+            if let Some(cm) = settings.custom_module(id_str) {
+                let cm_id = cm.id.clone();
+                let cm_del = cm.id.clone();
+                let bg_col = theme.background;
+                let suc_col = theme.success;
+                let danger_col = theme.danger;
+                let mode_lbl = match cm.exec_mode {
+                    crate::libraries::config::settings::CustomExecMode::Stream => "Stream",
+                    crate::libraries::config::settings::CustomExecMode::Poll => "Poll",
+                };
+                let custom_ui = row![
+                    text(format!("Custom: {} ({})", cm.name, mode_lbl))
+                        .size((scale_sz(0.7)) as f32)
+                        .color(theme.text),
+                    row![].width(Length::Fill),
+                    button(text("Edit").size((scale_sz(0.68)) as f32).bold().color(suc_col))
+                        .on_press(SettingsMessage::OpenCustomEditor(Some(cm_id)))
+                        .padding([4, 10])
+                        .style(move |_t, _s| button::Style {
+                            background: Some(iced::Background::Color(bg_col)),
+                            border: iced::Border {
+                                color: suc_col,
+                                width: 1.0,
+                                radius: 4.0.into(),
+                            },
+                            ..Default::default()
+                        }),
+                    button(text("Delete").size((scale_sz(0.68)) as f32).bold().color(danger_col))
+                        .on_press(SettingsMessage::DeleteCustomModule(cm_del))
+                        .padding([4, 10])
+                        .style(move |_t, _s| button::Style {
+                            background: Some(iced::Background::Color(bg_col)),
+                            border: iced::Border {
+                                color: danger_col,
+                                width: 1.0,
+                                radius: 4.0.into(),
+                            },
+                            ..Default::default()
+                        }),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .width(Length::Fill);
+                content_col = content_col.push(custom_ui);
+            }
+
             container(content_col)
                 .padding([8, 10])
                 .width(Length::Fill)
@@ -839,7 +697,11 @@ impl SettingsOverlay {
             }
         }
         sections = sections.push(section_header("HIDDEN MODULES", theme.danger));
-        for id_str in all_capsules {
+        for id_str in all_capsules
+            .iter()
+            .copied()
+            .chain(settings.custom_modules.iter().map(|m| m.id.as_str()))
+        {
             let id = id_str.to_string();
             let is_vis = settings.visible_capsules.get(&id).copied().unwrap_or(true);
             let in_left = settings.bar_left.contains(&id);
@@ -850,6 +712,24 @@ impl SettingsOverlay {
             }
         }
 
+        let new_custom_btn = button(
+            text("+ Create Custom Bar / Overlay Module")
+                .size((scale_sz(0.75)) as f32)
+                .bold()
+                .color(theme.success),
+        )
+        .on_press(SettingsMessage::OpenCustomEditor(None))
+        .padding([6, 14])
+        .style(move |_t, _s| button::Style {
+            background: Some(iced::Background::Color(theme.background)),
+            border: iced::Border {
+                color: theme.success,
+                width: 1.5,
+                radius: 4.0.into(),
+            },
+            ..Default::default()
+        });
+
         container(
             scrollable(
                 column![
@@ -857,7 +737,8 @@ impl SettingsOverlay {
                         .size((scale_sz(1.0)) as f32)
                         .bold()
                         .color(theme.success),
-                    mon_row,
+                    new_custom_btn,
+                    mon_row.wrap(),
                     bg_bar_row,
                     module_slants_row,
                     module_shape_row,

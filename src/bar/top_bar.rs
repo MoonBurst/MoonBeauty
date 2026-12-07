@@ -2,6 +2,7 @@ use iced::widget::{container, row, Row, Stack};
 use iced::{Alignment, Element, Length};
 
 use super::capsules::{CapsuleAction, CapsuleRenderer};
+use super::geometry::{region_capsule_slants, BarRegion};
 use crate::bar::tray::TrayItem;
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::ShellSettings;
@@ -59,11 +60,7 @@ impl TopBar {
         let mut left_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_left {
             if settings.visible_capsules.get(id).copied().unwrap_or(true) {
-                let (sl, sr) = match settings.slant_mode.as_str() {
-                    "left" => (SlantSide::Left, SlantSide::Left),
-                    "right" => (SlantSide::Right, SlantSide::Right),
-                    _ => (SlantSide::Left, SlantSide::Left),
-                };
+                let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0);
                 left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left", tray_expanded, tray_items, tray_anim_width));
             }
         }
@@ -74,33 +71,21 @@ impl TopBar {
             .iter()
             .filter(|id| settings.visible_capsules.get(*id).copied().unwrap_or(true))
             .collect();
-        let keystone_idx = visible_center.len() / 2;
 
         for (i, id) in visible_center.iter().enumerate() {
-            let (sl, sr) = match settings.slant_mode.as_str() {
-                "left" => (SlantSide::Left, SlantSide::Left),
-                "right" => (SlantSide::Right, SlantSide::Right),
-                _ => {
-                    if i == keystone_idx {
-                        (SlantSide::Left, SlantSide::Right)
-                    } else if i < keystone_idx {
-                        (SlantSide::Left, SlantSide::Left)
-                    } else {
-                        (SlantSide::Right, SlantSide::Right)
-                    }
-                }
-            };
+            let (sl, sr, _) = region_capsule_slants(
+                &settings.slant_mode,
+                BarRegion::Center,
+                i,
+                visible_center.len(),
+            );
             center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center", tray_expanded, tray_items, tray_anim_width));
         }
 
         let mut right_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_right {
             if settings.visible_capsules.get(id).copied().unwrap_or(true) {
-                let (sl, sr) = match settings.slant_mode.as_str() {
-                    "left" => (SlantSide::Left, SlantSide::Left),
-                    "right" => (SlantSide::Right, SlantSide::Right),
-                    _ => (SlantSide::Right, SlantSide::Right),
-                };
+                let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
                 right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right", tray_expanded, tray_items, tray_anim_width));
             }
         }

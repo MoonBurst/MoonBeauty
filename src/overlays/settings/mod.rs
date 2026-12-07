@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, slider, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, slider, text, text_input};
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::libraries::backend::system::{GpuInfo, SystemCollector};
@@ -42,7 +42,7 @@ fn mbs_dbg(msg: &str) {
     }
 }
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 
 mod notifications;
@@ -51,6 +51,73 @@ mod hardware;
 mod bar_layout;
 mod overlays_windows;
 mod ipc_commands;
+
+pub(super) fn scale_sz(theme: &ShellTheme, factor: f32) -> u16 {
+    ((theme.font_size_overlay as f32) * factor).round().max(9.0) as u16
+}
+
+pub(super) fn labeled_slider<'a>(
+    label: &'a str,
+    val_str: String,
+    theme: &ShellTheme,
+    factor: f32,
+    control: impl Into<Element<'a, SettingsMessage>>,
+) -> iced::widget::Column<'a, SettingsMessage> {
+    let sz = scale_sz(theme, factor) as f32;
+    column![
+        row![
+            text(label).size(sz).bold().color(theme.text),
+            row![].width(Length::Fill),
+            text(val_str).size(sz).bold().color(theme.text),
+        ],
+        control.into(),
+    ]
+    .spacing(2)
+}
+
+pub(super) fn select_pill<'a>(
+    label: impl Into<String>,
+    selected: bool,
+    sz: f32,
+    pad: [u16; 2],
+    theme: &ShellTheme,
+    msg: SettingsMessage,
+) -> Element<'a, SettingsMessage> {
+    let fg = if selected { theme.background } else { theme.text };
+    let bg = if selected { theme.text } else { Color::TRANSPARENT };
+    let bc = if selected { theme.text } else { theme.border };
+    button(text(label.into()).size(sz).bold().color(fg))
+        .on_press(msg)
+        .padding(pad)
+        .style(move |_t, _s| button::Style {
+            background: Some(iced::Background::Color(bg)),
+            border: iced::Border {
+                color: bc,
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+pub(super) fn settings_card<'a>(
+    content: impl Into<Element<'a, SettingsMessage>>,
+    border_col: Color,
+) -> Element<'a, SettingsMessage> {
+    container(content)
+        .padding([10, 14])
+        .style(move |_t| container::Style {
+            background: Some(iced::Background::Color(Color::from_rgb8(18, 20, 26))),
+            border: iced::Border {
+                color: border_col,
+                width: 1.5,
+                radius: 6.0.into(),
+            },
+            ..Default::default()
+        })
+        .into()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowseMode {
@@ -80,8 +147,6 @@ pub enum SettingsMessage {
     SlantWidth(u32),
     TooltipDropMs(u32),
     TooltipExpandMs(u32),
-    TooltipWidthPx(u32),
-    TooltipHeightPx(u32),
     TooltipPauseMs(u32),
     TooltipOffsetLeft(i32),
     TooltipOffsetRight(i32),
@@ -105,7 +170,6 @@ pub enum SettingsMessage {
 
     // Notifications
     ToggleNotifications,
-    ToggleNotifReadBody,
     SelectNotifCorner(String),
     SelectNotifShape(String),
     SelectNotifScreen(String),
@@ -170,8 +234,6 @@ pub enum SettingsMessage {
     // Window Sizing & Geometry
     OverlayWidth(u32),
     OverlayHeight(u32),
-    WindowWidth(String, u32),
-    WindowHeight(String, u32),
     AttachmentDownloadDirChanged(String),
     AddMusicDir,
     PickMusicDir,
@@ -208,11 +270,12 @@ pub enum SettingsMessage {
     Gpu1VramWarn(u32),
     Gpu1VramDanger(u32),
 
-    SaveSettings,
     TestNotification,
     CopyIpc(String),
     SelectBarMonitor(String),
     OpenUnifiedEditor,
+    OpenCustomEditor(Option<String>),
+    DeleteCustomModule(String),
     Dismiss,
 }
 
@@ -265,10 +328,8 @@ impl SettingsOverlay {
         let should_persist = matches!(
             &message,
             SettingsMessage::Dismiss
-                | SettingsMessage::SaveSettings
                 | SettingsMessage::SelectTab(_)
                 | SettingsMessage::ToggleNotifications
-                | SettingsMessage::ToggleNotifReadBody
                 | SettingsMessage::SelectNotifCorner(_)
                 | SettingsMessage::SelectNotifShape(_)
                 | SettingsMessage::SelectNotifScreen(_)
@@ -305,6 +366,7 @@ impl SettingsOverlay {
                 | SettingsMessage::MusicDirChanged(_, _)
                 | SettingsMessage::RemoveMusicDir(_)
                 | SettingsMessage::BrowseSelectCurrent
+                | SettingsMessage::DeleteCustomModule(_)
         );
         match message {
             SettingsMessage::TrayIconSize(v) => settings.tray_icon_size = v.clamp(12, 48),
@@ -363,8 +425,6 @@ impl SettingsOverlay {
             SettingsMessage::SlantWidth(v) => settings.slant_width = (v as f32).clamp(0.0, 40.0),
             SettingsMessage::TooltipDropMs(v) => settings.tooltip_drop_ms = v.clamp(50, 1000),
             SettingsMessage::TooltipExpandMs(v) => settings.tooltip_expand_ms = v.clamp(50, 1000),
-            SettingsMessage::TooltipWidthPx(v) => settings.tooltip_width_px = v.clamp(200, 1000),
-            SettingsMessage::TooltipHeightPx(v) => settings.tooltip_height_px = v.clamp(100, 1000),
             SettingsMessage::TooltipPauseMs(v) => settings.tooltip_pause_ms = v.clamp(0, 1000),
             SettingsMessage::TooltipOffsetLeft(v) => {
                 settings.tooltip_offset_left = Some(v.clamp(-100, 200))
@@ -396,9 +456,6 @@ impl SettingsOverlay {
 
             SettingsMessage::ToggleNotifications => {
                 settings.notifications_enabled = !settings.notifications_enabled
-            }
-            SettingsMessage::ToggleNotifReadBody => {
-                settings.notif_tts_read_body = !settings.notif_tts_read_body
             }
             SettingsMessage::SelectNotifCorner(c) => settings.notif_corner = c,
             SettingsMessage::SelectNotifShape(s) => settings.notif_shape = s,
@@ -438,42 +495,27 @@ impl SettingsOverlay {
             SettingsMessage::ToggleProfileSound(idx) => {
                 if let Some(p) = settings.friend_profiles.get_mut(idx) {
                     p.sound = !p.sound;
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::ToggleProfileTts(idx) => {
                 if let Some(p) = settings.friend_profiles.get_mut(idx) {
                     p.tts = !p.tts;
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::ToggleProfileReadBody(idx) => {
                 if let Some(p) = settings.friend_profiles.get_mut(idx) {
                     p.read_body = !p.read_body;
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::ProfileSummaryChanged(idx, val) => {
                 if let Some(p) = settings.friend_profiles.get_mut(idx) {
                     p.summary = val.clone();
                     p.name = val.to_lowercase().replace(' ', "_");
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::ProfileColorChanged(idx, col) => {
                 if let Some(p) = settings.friend_profiles.get_mut(idx) {
                     p.color = col;
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::ProfileSoundPathChanged(idx, path) => {
@@ -483,9 +525,6 @@ impl SettingsOverlay {
                     } else {
                         Some(path.trim().to_string())
                     };
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::ProfileTtsTemplateChanged(idx, tpl) => {
@@ -495,9 +534,6 @@ impl SettingsOverlay {
                     } else {
                         Some(tpl.trim().to_string())
                     };
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::DeleteProfile(idx) => {
@@ -506,9 +542,6 @@ impl SettingsOverlay {
                     if self.selected_profile >= settings.friend_profiles.len() {
                         self.selected_profile = settings.friend_profiles.len().saturating_sub(1);
                     }
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::PickAvatar(idx) => {
@@ -536,9 +569,6 @@ impl SettingsOverlay {
                     }],
                 });
                 self.selected_profile = settings.friend_profiles.len().saturating_sub(1);
-                let _ = crate::libraries::config::settings::save_friend_profiles(
-                    &settings.friend_profiles,
-                );
             }
 
             SettingsMessage::AddContentRule(p_idx) => {
@@ -548,18 +578,12 @@ impl SettingsOverlay {
                         readout: "{name} has logged in".into(),
                         sound_path: None,
                     });
-                    let _ = crate::libraries::config::settings::save_friend_profiles(
-                        &settings.friend_profiles,
-                    );
                 }
             }
             SettingsMessage::DeleteContentRule(p_idx, r_idx) => {
                 if let Some(p) = settings.friend_profiles.get_mut(p_idx) {
                     if r_idx < p.content_rules.len() {
                         p.content_rules.remove(r_idx);
-                        let _ = crate::libraries::config::settings::save_friend_profiles(
-                            &settings.friend_profiles,
-                        );
                     }
                 }
             }
@@ -567,9 +591,6 @@ impl SettingsOverlay {
                 if let Some(p) = settings.friend_profiles.get_mut(p_idx) {
                     if let Some(r) = p.content_rules.get_mut(r_idx) {
                         r.pattern = val;
-                        let _ = crate::libraries::config::settings::save_friend_profiles(
-                            &settings.friend_profiles,
-                        );
                     }
                 }
             }
@@ -577,9 +598,6 @@ impl SettingsOverlay {
                 if let Some(p) = settings.friend_profiles.get_mut(p_idx) {
                     if let Some(r) = p.content_rules.get_mut(r_idx) {
                         r.readout = val;
-                        let _ = crate::libraries::config::settings::save_friend_profiles(
-                            &settings.friend_profiles,
-                        );
                     }
                 }
             }
@@ -660,32 +678,8 @@ impl SettingsOverlay {
                 }
             }
 
-            SettingsMessage::OverlayWidth(v) => settings.overlay_width = v.clamp(400, 3000),
-            SettingsMessage::OverlayHeight(v) => settings.overlay_height = v.clamp(250, 2000),
-            SettingsMessage::WindowWidth(id, w) => {
-                let entry = settings.standalone_windows.entry(id).or_insert(
-                    crate::libraries::config::settings::WindowDim {
-                        width: w,
-                        height: 650,
-                        field_height: None,
-                        dismiss_on_blur: Some(true),
-                        escape_closes: Some(true),
-                    },
-                );
-                entry.width = w;
-            }
-            SettingsMessage::WindowHeight(id, h) => {
-                let entry = settings.standalone_windows.entry(id).or_insert(
-                    crate::libraries::config::settings::WindowDim {
-                        width: 840,
-                        height: h,
-                        field_height: None,
-                        dismiss_on_blur: Some(true),
-                        escape_closes: Some(true),
-                    },
-                );
-                entry.height = h;
-            }
+            SettingsMessage::OverlayWidth(v) => settings.overlay_width = v.clamp(500, 3000),
+            SettingsMessage::OverlayHeight(v) => settings.overlay_height = v.clamp(500, 2000),
             SettingsMessage::AttachmentDownloadDirChanged(v) => {
                 settings.attachment_download_dir = v
             }
@@ -759,7 +753,6 @@ impl SettingsOverlay {
                     );
                 }
             }
-            SettingsMessage::SaveSettings => {}
             SettingsMessage::AlarmSoundVolumeChanged(v) => {
                 settings.alarm_sound_volume = v.clamp(0, 100);
             }
@@ -777,6 +770,15 @@ impl SettingsOverlay {
             // called directly.
             SettingsMessage::CopyIpc(_) => {}
             SettingsMessage::OpenUnifiedEditor => {}
+            SettingsMessage::OpenCustomEditor(_) => {}
+            SettingsMessage::DeleteCustomModule(id) => {
+                settings.custom_modules.retain(|m| m.id != id);
+                settings.bar_left.retain(|x| x != &id);
+                settings.bar_center.retain(|x| x != &id);
+                settings.bar_right.retain(|x| x != &id);
+                settings.visible_capsules.remove(&id);
+                settings.tooltip_sizes.remove(&id);
+            }
             SettingsMessage::Dismiss => {}
         }
 
@@ -1148,15 +1150,6 @@ impl SettingsOverlay {
             SettingsTab::IpcCommands => self.view_ipc_commands(settings, theme),
         };
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(card_w), Length::Fixed(card_h));
-
         let header_row = container(
             row![
                 text("⚙ SYSTEM SETTINGS & PREFERENCES")
@@ -1187,7 +1180,7 @@ impl SettingsOverlay {
             left: header_inset,
         });
 
-        let tab_container = container(tab_row).width(Length::Fill).padding(Padding {
+        let tab_container = container(tab_row.wrap()).width(Length::Fill).padding(Padding {
             top: 0.0,
             right: tab_inset,
             bottom: 0.0,
@@ -1208,7 +1201,14 @@ impl SettingsOverlay {
             left: footer_inset,
         });
 
-        let card_content = container(
+        angled_hex_card(
+            card_w,
+            card_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![
                 header_row,
                 tab_container,
@@ -1221,15 +1221,6 @@ impl SettingsOverlay {
             .spacing(12)
             .padding(20),
         )
-        .width(Length::Fixed(card_w))
-        .height(Length::Fixed(card_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
     }
 }
 

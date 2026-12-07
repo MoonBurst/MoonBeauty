@@ -19,13 +19,20 @@ impl MoonBeautyShellApp {
                         moonbeauty::libraries::backend::email::client::fetch_from_network(&folder)
                             .await
                     {
-                        moonbeauty::libraries::backend::email::client::save_index(
-                            &folder, &new_envs,
-                        );
-                        moonbeauty::libraries::backend::email::client::sync_bodies_background(
-                            folder,
-                        )
-                        .await;
+                        let old_ids: std::collections::HashSet<&str> =
+                            old_envs.iter().map(|e| e.id.as_str()).collect();
+                        let has_new = new_envs.iter().any(|e| !old_ids.contains(e.id.as_str()));
+                        if has_new || new_envs.len() != old_envs.len() {
+                            moonbeauty::libraries::backend::email::client::save_index(
+                                &folder, &new_envs,
+                            );
+                        }
+                        if has_new {
+                            moonbeauty::libraries::backend::email::client::sync_bodies_background(
+                                folder,
+                            )
+                            .await;
+                        }
                         Ok::<_, String>((old_envs, new_envs))
                     } else {
                         Err("fetch failed".into())
@@ -52,6 +59,11 @@ impl MoonBeautyShellApp {
             new.len()
         );
 
+        let old_ids: std::collections::HashSet<String> = old.iter().map(|e| e.id.clone()).collect();
+        if !new.iter().any(|env| !old_ids.contains(&env.id)) {
+            return Command::none();
+        }
+
         // Cross-process dedup file: prevent two processes from notifying the same email
         let dedup_path = dirs::runtime_dir()
             .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
@@ -66,7 +78,6 @@ impl MoonBeautyShellApp {
             })
             .unwrap_or_default();
 
-        let old_ids: std::collections::HashSet<String> = old.iter().map(|e| e.id.clone()).collect();
         for env in new {
             if !old_ids.contains(&env.id) && !notified.contains(&env.id) {
                 eprintln!("[sync] New email from {}: {}", env.sender, env.subject);

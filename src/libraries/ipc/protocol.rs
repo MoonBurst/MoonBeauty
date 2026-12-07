@@ -25,36 +25,52 @@ pub enum OverlayTarget {
     Lockscreen,
     Annotator,
     Unified,
+    Custom(String),
+    CustomEditor,
 }
 
 impl OverlayTarget {
-    pub fn as_arg(&self) -> &'static str {
+    pub fn as_arg(&self) -> std::borrow::Cow<'static, str> {
+        use std::borrow::Cow;
         match self {
-            Self::Launcher => "launcher",
-            Self::Calc => "calc",
-            Self::Calendar => "calendar",
-            Self::Clipboard => "clipboard",
-            Self::Dictionary => "dict",
-            Self::Unicode => "unicode",
-            Self::Notes => "notes",
-            Self::Pass => "pass",
-            Self::Power => "power",
-            Self::Todo => "todo",
-            Self::Settings => "settings",
-            Self::Web => "web",
-            Self::Email => "email",
-            Self::Reminders => "reminders",
-            Self::Rng => "rng",
-            Self::Amogus => "amogus",
-            Self::NotificationsHistory => "history",
-            Self::Lockscreen => "lockscreen",
-            Self::Annotator => "annotator",
-            Self::Unified => "unified",
+            Self::Launcher => Cow::Borrowed("launcher"),
+            Self::Calc => Cow::Borrowed("calc"),
+            Self::Calendar => Cow::Borrowed("calendar"),
+            Self::Clipboard => Cow::Borrowed("clipboard"),
+            Self::Dictionary => Cow::Borrowed("dict"),
+            Self::Unicode => Cow::Borrowed("unicode"),
+            Self::Notes => Cow::Borrowed("notes"),
+            Self::Pass => Cow::Borrowed("pass"),
+            Self::Power => Cow::Borrowed("power"),
+            Self::Todo => Cow::Borrowed("todo"),
+            Self::Settings => Cow::Borrowed("settings"),
+            Self::Web => Cow::Borrowed("web"),
+            Self::Email => Cow::Borrowed("email"),
+            Self::Reminders => Cow::Borrowed("reminders"),
+            Self::Rng => Cow::Borrowed("rng"),
+            Self::Amogus => Cow::Borrowed("amogus"),
+            Self::NotificationsHistory => Cow::Borrowed("history"),
+            Self::Lockscreen => Cow::Borrowed("lockscreen"),
+            Self::Annotator => Cow::Borrowed("annotator"),
+            Self::Unified => Cow::Borrowed("unified"),
+            Self::Custom(id) => Cow::Owned(id.clone()),
+            Self::CustomEditor => Cow::Borrowed("custom-editor"),
         }
     }
 
     pub fn from_str(s: &str) -> Option<Self> {
-        match s.to_lowercase().trim() {
+        let lower = s.trim().to_lowercase();
+        if let Some(rest) = lower.strip_prefix("custom:") {
+            if !rest.is_empty()
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            {
+                return Some(Self::Custom(format!("custom:{}", rest)));
+            }
+            return None;
+        }
+        match lower.as_str() {
             "launcher" | "app" | "run" => Some(Self::Launcher),
             "calc" | "calculator" => Some(Self::Calc),
             "calendar" | "cal" | "events" | "birthdays" => Some(Self::Calendar),
@@ -75,6 +91,7 @@ impl OverlayTarget {
             "lockscreen" | "lock" => Some(Self::Lockscreen),
             "annotator" | "annotate" => Some(Self::Annotator),
             "unified" | "unified-editor" => Some(Self::Unified),
+            "custom-editor" => Some(Self::CustomEditor),
             _ => None,
         }
     }
@@ -86,6 +103,7 @@ pub enum IpcCommand {
     Open(OverlayTarget, Option<String>),
     Close(OverlayTarget),
     DismissLatestNotif,
+    ActivateLatestNotif,
     JumpToLatestNotif,
     ToggleHistory,
     ReloadSettings,
@@ -117,19 +135,4 @@ pub async fn send_client_command(
     let mut response = String::new();
     stream.read_to_string(&mut response).await?;
     Ok(response)
-}
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum AnnotatorCommand {
-    Show {
-        path: String,
-        watermark_cli: Option<String>,
-    },
-    Close,
-}
-
-pub fn get_annotator_socket_path() -> std::path::PathBuf {
-    let runtime_dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| {
-        panic!("XDG_RUNTIME_DIR is not set; refusing to place annotator socket in shared /tmp");
-    });
-    std::path::PathBuf::from(runtime_dir).join("mbs-annotator-ctl.sock")
 }

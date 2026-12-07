@@ -28,6 +28,92 @@ fn padded_row<'a, M: 'a>(
     .into()
 }
 
+pub fn octagon_cut(w: f32, h: f32) -> f32 {
+    (w.min(h) * 0.15).max(0.0).min(w * 0.35).min(h * 0.45)
+}
+
+pub fn octagon_inset_at(y: f32, total_h: f32, cut: f32) -> f32 {
+    if cut <= 0.0 {
+        return 0.0;
+    }
+    if y < cut {
+        cut - y
+    } else if y > total_h - cut {
+        y - (total_h - cut)
+    } else {
+        0.0
+    }
+}
+
+fn slanted_insets(
+    y_mid: f32,
+    total_h: f32,
+    slant: f32,
+    slant_right: bool,
+    safe: f32,
+) -> (f32, f32) {
+    let frac = (y_mid / total_h.max(1.0)).clamp(0.0, 1.0);
+    if slant_right {
+        (slant * (1.0 - frac) + safe, slant * frac + safe)
+    } else {
+        (slant * frac + safe, slant * (1.0 - frac) + safe)
+    }
+}
+
+fn octagon_insets(y_mid: f32, total_h: f32, cut: f32, safe: f32, row_h: f32) -> (f32, f32) {
+    let half_row = row_h * 0.5;
+    let y_top = (y_mid - half_row).max(0.0);
+    let y_bot = (y_mid + half_row).min(total_h);
+    // Take the max of top/bottom insets so a row that straddles the
+    // diagonal doesn't poke out on one corner.
+    let inset = octagon_inset_at(y_top, total_h, cut).max(octagon_inset_at(y_bot, total_h, cut));
+    (inset + safe, inset + safe)
+}
+
+#[derive(Clone, Copy)]
+pub struct SlantedRowSpec {
+    pub total_h: f32,
+    pub slant_h: f32,
+    pub slant_right: bool,
+    pub safe: f32,
+    pub w_f: f32,
+    pub is_octagon: bool,
+}
+
+impl SlantedRowSpec {
+    pub fn row_insets(&self, y_mid: f32, row_h: f32) -> (f32, f32) {
+        if self.is_octagon {
+            let cut = octagon_cut(self.w_f, self.total_h);
+            octagon_insets(y_mid, self.total_h, cut, self.safe, row_h)
+        } else {
+            slanted_insets(y_mid, self.total_h, self.slant_h, self.slant_right, self.safe)
+        }
+    }
+
+    pub fn row<'a, M: 'a>(
+        &self,
+        inner: Element<'a, M>,
+        y_mid: f32,
+        row_h: f32,
+    ) -> Element<'a, M> {
+        let (lp, rp) = self.row_insets(y_mid, row_h);
+        padded_row(inner, lp, rp, self.w_f, row_h)
+    }
+
+    pub fn push<'a, M: 'a>(
+        &self,
+        col: iced::widget::Column<'a, M>,
+        y: &mut f32,
+        inner: Element<'a, M>,
+        row_h: f32,
+        gap: f32,
+    ) -> iced::widget::Column<'a, M> {
+        let out = col.push(self.row(inner, *y + row_h * 0.5, row_h));
+        *y += row_h + gap;
+        out
+    }
+}
+
 pub fn slanted_row<'a, M: 'a>(
     inner: Element<'a, M>,
     y_mid: f32,
@@ -38,12 +124,7 @@ pub fn slanted_row<'a, M: 'a>(
     total_w: f32,
     row_h: f32,
 ) -> Element<'a, M> {
-    let frac = (y_mid / total_h.max(1.0)).clamp(0.0, 1.0);
-    let (lp, rp) = if slant_right {
-        (slant * (1.0 - frac) + safe, slant * frac + safe)
-    } else {
-        (slant * frac + safe, slant * (1.0 - frac) + safe)
-    };
+    let (lp, rp) = slanted_insets(y_mid, total_h, slant, slant_right, safe);
     padded_row(inner, lp, rp, total_w, row_h)
 }
 
@@ -56,29 +137,8 @@ pub fn octagon_row<'a, M: 'a>(
     total_w: f32,
     row_h: f32,
 ) -> Element<'a, M> {
-    let half_row = row_h * 0.5;
-    let y_top = (y_mid - half_row).max(0.0);
-    let y_bot = (y_mid + half_row).min(total_h);
-
-    // Inset at row boundary: 0 in the middle band, rises linearly from 0
-    // to `cut` as you approach the top or bottom edge.
-    let inset_at = |y: f32| -> f32 {
-        if cut <= 0.0 {
-            return 0.0;
-        }
-        if y < cut {
-            cut - y
-        } else if y > total_h - cut {
-            y - (total_h - cut)
-        } else {
-            0.0
-        }
-    };
-
-    // Take the max of top/bottom insets so a row that straddles the
-    // diagonal doesn't poke out on one corner.
-    let inset = inset_at(y_top).max(inset_at(y_bot));
-    padded_row(inner, inset + safe, inset + safe, total_w, row_h)
+    let (lp, rp) = octagon_insets(y_mid, total_h, cut, safe, row_h);
+    padded_row(inner, lp, rp, total_w, row_h)
 }
 
 pub struct KillButtonShape {
@@ -183,6 +243,7 @@ pub struct InBarTooltipConfig {
     pub grow_right: bool,
     pub slant_l: crate::libraries::style::shape_box::SlantSide,
     pub slant_r: crate::libraries::style::shape_box::SlantSide,
+    pub is_keystone: bool,
     pub drop_ms: f32,
     pub expand_ms: f32,
 }
@@ -327,11 +388,7 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
     control_border_width: f32,
     alpha: f32,
     y: f32,
-    total_h: f32,
-    slant_h: f32,
-    slant_right: bool,
-    safe: f32,
-    w_f: f32,
+    spec: SlantedRowSpec,
     fs: u16,
     tooltip_slope: f32,
     gap: f32,
@@ -339,21 +396,20 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
 ) -> (Element<'a, M>, f32) {
     let search_h = 40.0;
     let y_mid_search = y + search_h * 0.5;
-    let frac_s = (y_mid_search / total_h.max(1.0)).clamp(0.0, 1.0);
-    let (lp_s, rp_s) = if slant_right {
-        (slant_h * (1.0 - frac_s) + safe, slant_h * frac_s + safe)
-    } else {
-        (slant_h * frac_s + safe, slant_h * (1.0 - frac_s) + safe)
-    };
-    let search_w = (w_f - lp_s - rp_s).max(100.0);
+    let (lp_s, rp_s) = spec.row_insets(y_mid_search, search_h);
+    let search_w = (spec.w_f - lp_s - rp_s).max(100.0);
     let half_s = control_border_width * 0.5;
-    let search_slant = tooltip_slope * (search_h - 2.0 * half_s);
+    let search_slant = if spec.is_octagon {
+        0.0
+    } else {
+        tooltip_slope * (search_h - 2.0 * half_s)
+    };
 
     let search_bg = crate::overlays::tooltip_engine::ParallelogramBg {
         w: search_w,
         h: search_h,
         slant: search_slant,
-        slant_right,
+        slant_right: spec.slant_right,
         background: Color {
             a: t.surface_alt.a * alpha,
             ..t.surface_alt
@@ -402,16 +458,7 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
         .height(Length::Fixed(search_h))
         .into();
 
-    let row_el = slanted_row(
-        search_layer,
-        y_mid_search,
-        total_h,
-        slant_h,
-        slant_right,
-        safe,
-        w_f,
-        search_h,
-    );
+    let row_el = spec.row(search_layer, y_mid_search, search_h);
 
     (row_el, y + search_h + gap)
 }
@@ -445,30 +492,39 @@ pub fn snapshot_closing_state(
     }
 }
 
-pub fn next_tooltip_tick_ms(
-    opened: std::time::Instant,
-    closing_at: Option<&crate::overlays::tooltip_engine::ClosingState>,
-    drop_ms: f32,
-    auto_ms: u128,
-) -> Option<u64> {
-    if let Some(t) = closing_at {
-        if t.started.elapsed().as_millis() > (drop_ms * 3.0) as u128 {
-            return None;
-        }
-    } else if opened.elapsed().as_millis() > auto_ms {
-        return None;
-    }
+#[cfg(test)]
+mod tests {
+    use super::{octagon_cut, SlantedRowSpec};
 
-    let elapsed_ms = opened.elapsed().as_millis() as u64;
-    if elapsed_ms < 2000 || closing_at.is_some() {
-        Some(
-            std::env::var("MBS_TICK_MS")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .filter(|n| *n >= 1 && *n <= 100)
-                .unwrap_or(4),
-        )
-    } else {
-        Some(100)
+    #[test]
+    fn row_insets_switch_between_octagon_and_slanted() {
+        let spec_oct = SlantedRowSpec {
+            total_h: 320.0,
+            slant_h: 0.0,
+            slant_right: false,
+            safe: 16.0,
+            w_f: 540.0,
+            is_octagon: true,
+        };
+        let cut = octagon_cut(540.0, 320.0);
+        // Middle band is symmetric with only `safe` padding.
+        assert_eq!(spec_oct.row_insets(160.0, 30.0), (16.0, 16.0));
+        // Top row takes symmetric corner cut inset.
+        let (lp_top, rp_top) = spec_oct.row_insets(15.0, 30.0);
+        assert!((lp_top - rp_top).abs() < 0.01);
+        assert!((lp_top - (cut + 16.0)).abs() < 0.01);
+
+        let spec_slant = SlantedRowSpec {
+            total_h: 320.0,
+            slant_h: 80.0,
+            slant_right: false,
+            safe: 16.0,
+            w_f: 540.0,
+            is_octagon: false,
+        };
+        let (lp_s, rp_s) = spec_slant.row_insets(0.0, 30.0);
+        assert!((lp_s - 16.0).abs() < 0.01);
+        assert!((rp_s - 96.0).abs() < 0.01);
     }
 }
+

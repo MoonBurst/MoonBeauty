@@ -1,11 +1,11 @@
 use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input, Stack};
-use iced::{Element, Length};
+use iced::{Color, Element, Length};
 use std::collections::HashMap;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::TextExt;
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::{bordered_box, flat_btn, opt_btn, solid_btn, TextExt};
 
 pub const COMPOSE_TO_ID: &str = "compose_to";
 pub const COMPOSE_SUBJ_ID: &str = "compose_subj";
@@ -25,6 +25,10 @@ pub fn is_safe_to_auto_open(path: &std::path::Path) -> bool {
         Some(ext) => ALLOW_EXT.iter().any(|a| ext.eq_ignore_ascii_case(a)),
         None => false,
     }
+}
+
+fn envelope_tombstone_key(folder: &str, id: &str) -> String {
+    format!("{}|{}", folder, id)
 }
 
 #[derive(Debug, Clone)]
@@ -152,6 +156,10 @@ pub struct EmailOverlay {
     /// every successful load; cleared on folder switch. Eliminates the
     /// Some->None->Some flicker when re-viewing an already-seen email.
     pub parsed_cache: HashMap<String, crate::libraries::backend::email::client::ParsedEmail>,
+    /// Tombstones for in-flight deletes, keyed `"<folder>|<id>"`. An
+    /// optimistic delete inserts here so a poll that predates the IMAP ack
+    /// can't resurrect the row. Pruned when a response omits the item.
+    pub pending_deletes: std::collections::HashSet<String>,
 }
 
 impl Default for EmailOverlay {
@@ -208,20 +216,16 @@ impl EmailOverlay {
             search_query: String::new(),
             status_notice: None,
             parsed_cache: HashMap::new(),
+            pending_deletes: std::collections::HashSet::new(),
         }
     }
 
     pub fn new() -> Self {
         let is_logging_in = !crate::libraries::backend::email::client::config_exists();
-        let mut folders: Vec<String> = vec![
-            "INBOX".into(),
-            "Unread".into(),
-            "Starred".into(),
-            "Sent".into(),
-            "Drafts".into(),
-            "Trash".into(),
-            "Spam".into(),
-        ];
+        let mut folders: Vec<String> = crate::libraries::backend::email::client::DEFAULT_FOLDERS
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
         for f in crate::libraries::backend::email::client::load_folders_cache() {
             if !f.is_empty() && !folders.contains(&f) {
                 folders.push(f);
@@ -265,6 +269,7 @@ impl EmailOverlay {
             search_query: String::new(),
             status_notice: None,
             parsed_cache: HashMap::new(),
+            pending_deletes: std::collections::HashSet::new(),
         }
     }
 
@@ -289,6 +294,17 @@ impl EmailOverlay {
                     .is_some_and(|p| p.text.to_lowercase().contains(&q))
             })
             .collect()
+    }
+
+    /// Called by the delete path (app/update/email.rs) before issuing the
+    /// IMAP delete. Hides the row immediately and tombstones it so an
+    /// in-flight poll can't resurrect it after the ack lands.
+    pub fn optimistic_delete(&mut self, folder: &str, id: &str) {
+        self.pending_deletes
+            .insert(envelope_tombstone_key(folder, id));
+        if folder == self.active_folder {
+            self.envelopes.retain(|m| m.id != id);
+        }
     }
 
     pub fn select_after_removal(&mut self, vis_pos: Option<usize>) -> Option<String> {
@@ -361,17 +377,55 @@ impl EmailOverlay {
                     }
                 }
             }
-            EmailMessage::EnvelopesLoaded(_, envs)
-            | EmailMessage::NetworkEnvelopesLoaded(_, envs) => {
-                self.envelopes = envs;
+            EmailMessage::EnvelopesLoaded(folder, envs)
+            | EmailMessage::NetworkEnvelopesLoaded(folder, envs) => {
+                // Drop stale responses for a folder the user has since left.
+                // Without this a slow INBOX fetch can overwrite the Drafts
+                // list (and re-show a mail the user just deleted).
+                if folder != self.active_folder {
+                    return;
+                }
+
+                // Prune tombstones the server no longer reports (ack landed).
+                let prefix = format!("{}|", folder);
+                let present: std::collections::HashSet<String> = envs
+                    .iter()
+                    .map(|m| envelope_tombstone_key(&folder, &m.id))
+                    .collect();
+                self.pending_deletes.retain(|k| {
+                    if !k.starts_with(&prefix) {
+                        return true;
+                    }
+                    present.contains(k)
+                });
+
+                // Hide rows whose delete is still in flight.
+                let tombstones = self.pending_deletes.clone();
+                self.envelopes = envs
+                    .into_iter()
+                    .filter(|m| {
+                        !tombstones.contains(&envelope_tombstone_key(&folder, &m.id))
+                    })
+                    .collect();
+
+                if self.selected_index >= self.envelopes.len() {
+                    self.selected_index = self.envelopes.len().saturating_sub(1);
+                }
+                let active_gone = self
+                    .active_mail_id
+                    .as_ref()
+                    .is_some_and(|id| !self.envelopes.iter().any(|m| &m.id == id));
+                if active_gone {
+                    self.active_mail_id = None;
+                    self.parsed_email = None;
+                }
+
                 self.is_loading = false;
                 self.imap_error = None;
             }
             EmailMessage::SyncDone => {}
             EmailMessage::FoldersLoaded(raw) => {
-                let aliases = [
-                    "INBOX", "Unread", "Starred", "Sent", "Drafts", "Trash", "Spam",
-                ];
+                let aliases = crate::libraries::backend::email::client::DEFAULT_FOLDERS;
                 let mut merged: Vec<String> = aliases.iter().map(|s| s.to_string()).collect();
                 let mut user_folders: Vec<String> = raw
                     .into_iter()
@@ -396,12 +450,15 @@ impl EmailOverlay {
             }
             EmailMessage::MessageLoadedFor(folder, id, b) => {
                 let cache_key = format!("{}|{}", folder, id);
-                if self.parsed_cache.len() >= 5 && !self.parsed_cache.contains_key(&cache_key) {
-                    if let Some(oldest) = self.parsed_cache.keys().next().cloned() {
-                        self.parsed_cache.remove(&oldest);
+                let total_att_bytes: usize = b.attachments.iter().map(|(_, d)| d.len()).sum();
+                if total_att_bytes <= 1024 * 1024 {
+                    if self.parsed_cache.len() >= 5 && !self.parsed_cache.contains_key(&cache_key) {
+                        if let Some(oldest) = self.parsed_cache.keys().next().cloned() {
+                            self.parsed_cache.remove(&oldest);
+                        }
                     }
+                    self.parsed_cache.insert(cache_key, b.clone());
                 }
-                self.parsed_cache.insert(cache_key, b.clone());
                 if self.active_folder == folder
                     && self.active_mail_id.as_deref() == Some(id.as_str())
                 {
@@ -411,7 +468,8 @@ impl EmailOverlay {
             EmailMessage::MessageLoaded(b) => {
                 let trimmed = b.text.trim_start();
                 let is_synthetic = trimmed.starts_with('✓') || trimmed.starts_with('✗');
-                if !is_synthetic {
+                let total_att_bytes: usize = b.attachments.iter().map(|(_, d)| d.len()).sum();
+                if !is_synthetic && total_att_bytes <= 1024 * 1024 {
                     if let Some(id) = self.active_mail_id.clone() {
                         let cache_key = format!("{}|{}", self.active_folder, id);
                         if self.parsed_cache.len() >= 5 && !self.parsed_cache.contains_key(&cache_key) {
@@ -496,7 +554,12 @@ impl EmailOverlay {
             }
             EmailMessage::SendMail => {
                 if let Some(draft_id) = self.editing_draft_id.take() {
-                    let _ = crate::libraries::backend::email::client::delete_draft(&draft_id);
+                    if let Err(e) =
+                        crate::libraries::backend::email::client::delete_draft(&draft_id)
+                    {
+                        eprintln!("[draft] delete failed for {}: {e}", draft_id);
+                        self.imap_error = Some(format!("Draft delete failed: {e}"));
+                    }
                     if self.active_folder == "Drafts" {
                         self.envelopes = crate::libraries::backend::email::client::load_drafts();
                         if self.selected_index >= self.envelopes.len() && !self.envelopes.is_empty() {
@@ -517,7 +580,12 @@ impl EmailOverlay {
             }
             EmailMessage::CancelCompose => {
                 if let Some(draft_id) = self.editing_draft_id.take() {
-                    let _ = crate::libraries::backend::email::client::delete_draft(&draft_id);
+                    if let Err(e) =
+                        crate::libraries::backend::email::client::delete_draft(&draft_id)
+                    {
+                        eprintln!("[draft] delete failed for {}: {e}", draft_id);
+                        self.imap_error = Some(format!("Draft delete failed: {e}"));
+                    }
                 }
                 self.save_current_draft();
                 let was_reply = self.reply_from_fullview;
@@ -596,9 +664,7 @@ impl EmailOverlay {
                 let name = self.new_folder_name.trim().to_string();
                 if !name.is_empty() && !self.folders.contains(&name) {
                     self.folders.push(name);
-                    let aliases = [
-                        "INBOX", "Unread", "Starred", "Sent", "Drafts", "Trash", "Spam",
-                    ];
+                    let aliases = crate::libraries::backend::email::client::DEFAULT_FOLDERS;
                     let user_folders: Vec<String> = self
                         .folders
                         .iter()
@@ -610,13 +676,7 @@ impl EmailOverlay {
                 self.is_adding_folder = false;
             }
             EmailMessage::RemoveFolder(f) => {
-                if f != "INBOX"
-                    && f != "Unread"
-                    && f != "Starred"
-                    && f != "Sent"
-                    && f != "Drafts"
-                    && f != "Trash"
-                    && f != "Spam"
+                if !crate::libraries::backend::email::client::DEFAULT_FOLDERS.contains(&f.as_str())
                 {
                     self.folders.retain(|x| x != &f);
                     if self.active_folder == f {
@@ -805,14 +865,6 @@ impl EmailOverlay {
         let (header_inset, body_inset, footer_inset) =
             AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).standard_insets();
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width);
-
         if self.is_logging_in {
             let email_input = text_input("you@gmail.com", &self.login_email)
                 .on_input(EmailMessage::LoginEmailChanged)
@@ -862,15 +914,7 @@ impl EmailOverlay {
                 )
                 .on_press(EmailMessage::GetAppPassword)
                 .width(Length::Fill)
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.success)),
-                    border: iced::Border {
-                        color: theme.success,
-                        width: 1.0,
-                        radius: 4.0.into()
-                    },
-                    ..Default::default()
-                })
+.style(solid_btn(theme.success, theme.success, 1.0, 4.0))
                 .padding(8),
             ]
             .spacing(12);
@@ -890,10 +934,7 @@ impl EmailOverlay {
                     .color(theme.muted),
                 )
                 .on_press(EmailMessage::ToggleAdvancedServers)
-                .style(|_t, _s| button::Style {
-                    background: None,
-                    ..Default::default()
-                })
+.style(flat_btn)
                 .padding(0),
             );
 
@@ -912,32 +953,31 @@ impl EmailOverlay {
                 row![
                     button(text("Save & Login").color(theme.background))
                         .on_press(EmailMessage::SaveLogin)
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.success)),
-                            ..Default::default()
-                        })
+                        .style(solid_btn(theme.success, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(10),
                     button(text("Cancel").color(theme.text))
                         .on_press(EmailMessage::DismissLogin)
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            ..Default::default()
-                        })
+                        .style(solid_btn(theme.surface_alt, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(10),
                 ]
                 .spacing(10),
             );
 
             let login_form = form_col.spacing(16).padding(40).width(Length::Fixed(500.0));
-            let card_content = container(login_form)
-                .width(Length::Fixed(win_w))
-                .height(Length::Fixed(win_h))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill);
-            return container(Stack::new().push(card_bg.view()).push(card_content))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .into();
+            return angled_hex_card(
+                win_w,
+                win_h,
+                cut_f,
+                angle_deg,
+                theme.background,
+                theme.border,
+                theme.border_width,
+                container(login_form)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill),
+            );
         }
 
         // Main Mail UI
@@ -945,26 +985,13 @@ impl EmailOverlay {
         for f in &self.folders {
             let is_sel = &self.active_folder == f;
             let col = if is_sel { theme.background } else { theme.text };
-            let bg = if is_sel {
-                Some(iced::Background::Color(theme.success))
-            } else {
-                None
-            };
             let f_clone = f.clone();
 
             let f_btn = button(text(f).size(fs_main).bold().color(col))
                 .on_press(EmailMessage::SelectFolder(f_clone))
                 .padding([8, 12])
                 .width(Length::Fill)
-                .style(move |_t, _s| button::Style {
-                    background: bg,
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(opt_btn(is_sel.then_some(theme.success), theme.border, 1.0, 4.0));
             folder_col = folder_col.push(f_btn);
         }
 
@@ -977,28 +1004,19 @@ impl EmailOverlay {
         } else {
             let add_btn = button(text("+").size(fs_main).bold().color(theme.background))
                 .on_press(EmailMessage::StartAddFolder)
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.success)),
-                    ..Default::default()
-                })
+                .style(solid_btn(theme.success, Color::TRANSPARENT, 0.0, 0.0))
                 .padding(8)
                 .width(Length::FillPortion(1));
 
             let rem_btn = button(text("-").size(fs_main).bold().color(theme.background))
                 .on_press(EmailMessage::RemoveFolder(self.active_folder.clone()))
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.danger)),
-                    ..Default::default()
-                })
+                .style(solid_btn(theme.danger, Color::TRANSPARENT, 0.0, 0.0))
                 .padding(8)
                 .width(Length::FillPortion(1));
 
             let copy_filter_btn = button(text("📋").size(fs_main).color(theme.background))
                 .on_press(EmailMessage::CopyGmailFilter)
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.text)),
-                    ..Default::default()
-                })
+                .style(solid_btn(theme.text, Color::TRANSPARENT, 0.0, 0.0))
                 .padding(8)
                 .width(Length::FillPortion(1));
 
@@ -1034,15 +1052,7 @@ impl EmailOverlay {
                         text(err).color(theme.text),
                         button(text("Reconfigure").size(12).color(theme.background))
                             .on_press(EmailMessage::OpenLogin)
-                            .style(move |_t, _s| button::Style {
-                                background: Some(iced::Background::Color(theme.danger)),
-                                border: iced::Border {
-                                    color: theme.danger,
-                                    width: 1.0,
-                                    radius: 4.0.into()
-                                },
-                                ..Default::default()
-                            })
+                            .style(solid_btn(theme.danger, theme.danger, 1.0, 4.0))
                             .padding(8)
                     ]
                     .spacing(10),
@@ -1067,11 +1077,6 @@ impl EmailOverlay {
                     theme.text_strong
                 } else {
                     theme.text
-                };
-                let bg_color = if is_sel {
-                    Some(iced::Background::Color(theme.surface_alt))
-                } else {
-                    None
                 };
                 let border_color = if is_sel { theme.text } else { theme.border };
                 let border_width = if is_sel { 2.0 } else { 1.0 };
@@ -1107,15 +1112,7 @@ impl EmailOverlay {
                 .on_press(EmailMessage::SelectMail(id))
                 .padding(10)
                 .width(Length::Fill)
-                .style(move |_t, _s| button::Style {
-                    background: bg_color,
-                    border: iced::Border {
-                        color: border_color,
-                        width: border_width,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+.style(opt_btn(is_sel.then_some(theme.surface_alt), border_color, border_width, 4.0));
                 mail_col = mail_col.push(row_item);
             }
         }
@@ -1189,15 +1186,7 @@ impl EmailOverlay {
                         col = col.push(
                             button(text(m.clone()).size(fs_main).color(fg))
                                 .on_press(EmailMessage::SelectContact(m.clone()))
-                                .style(move |_t, _s| button::Style {
-                                    background: Some(iced::Background::Color(bg)),
-                                    border: iced::Border {
-                                        color: theme.border,
-                                        width: 1.0,
-                                        radius: 4.0.into(),
-                                    },
-                                    ..Default::default()
-                                })
+                                .style(solid_btn(bg, theme.border, 1.0, 4.0))
                                 .padding(4)
                                 .width(Length::Fill),
                         );
@@ -1220,10 +1209,7 @@ impl EmailOverlay {
                                 .color(theme.background),
                         )
                         .on_press(EmailMessage::RemoveAttachment(i))
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.warning)),
-                            ..Default::default()
-                        })
+                        .style(solid_btn(theme.warning, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(4),
                     );
                 }
@@ -1239,10 +1225,7 @@ impl EmailOverlay {
                     .width(Length::Fill),
                 button(text("Add").size(12).color(theme.background))
                     .on_press(EmailMessage::SubmitManualAttach)
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.warning)),
-                        ..Default::default()
-                    })
+                    .style(solid_btn(theme.warning, Color::TRANSPARENT, 0.0, 0.0))
                     .padding(6)
             ]
             .spacing(4)
@@ -1262,16 +1245,11 @@ impl EmailOverlay {
             .spacing(10);
 
             if let Some(s) = suggestions {
-                compose_col =
-                    compose_col.push(container(s).padding(4).style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(theme.background)),
-                        border: iced::Border {
-                            color: theme.border,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }));
+                compose_col = compose_col.push(
+                    container(s)
+                        .padding(4)
+                        .style(bordered_box(theme.background, theme.border, 1.0, 4.0)),
+                );
             }
 
             compose_col = compose_col.push(subj_input);
@@ -1282,24 +1260,15 @@ impl EmailOverlay {
                 row![
                     button(text("Send").color(theme.background))
                         .on_press(EmailMessage::SendMail)
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.success)),
-                            ..Default::default()
-                        })
+                        .style(solid_btn(theme.success, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(8),
                     button(text("📎 Attach").color(theme.background))
                         .on_press(EmailMessage::AddAttachment)
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.warning)),
-                            ..Default::default()
-                        })
+                        .style(solid_btn(theme.warning, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(8),
                     button(text("Cancel").color(theme.text))
                         .on_press(EmailMessage::Dismiss)
-                        .style(move |_t, _s| button::Style {
-                            background: Some(iced::Background::Color(theme.surface_alt)),
-                            ..Default::default()
-                        })
+                        .style(solid_btn(theme.surface_alt, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(8),
                     text("Ctrl+S / Ctrl+Enter to send")
                         .size(11)
@@ -1855,23 +1824,21 @@ impl EmailOverlay {
         }
         root_col = root_col.push(main_row_container).push(footer_container);
 
-        let card_content = container(
-            root_col
-                .padding(iced::Padding {
-                    top: pad_top,
-                    right: 0.0,
-                    bottom: pad_bottom,
-                    left: 0.0,
-                })
-                .width(Length::Fixed(win_w))
-                .height(Length::Fixed(win_h)),
-        );
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
+            root_col.padding(iced::Padding {
+                top: pad_top,
+                right: 0.0,
+                bottom: pad_bottom,
+                left: 0.0,
+            }),
+        )
     }
 }
 
@@ -1885,7 +1852,11 @@ impl EmailOverlay {
             return;
         }
         println!("[draft] saving from overlay: to={:?}, subj={:?}, body_len={}", to, sub, body.len());
-        let _ = crate::libraries::backend::email::client::save_draft_sync(to, sub, &body);
+        if let Err(e) =
+            crate::libraries::backend::email::client::save_draft_sync(to, sub, &body)
+        {
+            eprintln!("[draft] save failed: {e}");
+        }
     }
 }
 

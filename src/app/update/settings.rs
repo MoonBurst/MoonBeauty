@@ -1,8 +1,6 @@
 //! Settings-related update handlers, extracted from `app/update.rs`.
 //!
 //! Covers `Message::Settings(msg)` — the entire settings overlay dispatch.
-//! The dead `{ let s = format!("{:?}", msg); ... }` debug block at the top
-//! of this handler is left verbatim; removing it is a separate cleanup.
 
 #![allow(clippy::collapsible_match)]
 
@@ -51,10 +49,18 @@ impl MoonBeautyShellApp {
                 tokio::spawn(async {
                     let _ = send_client_command(IpcCommand::Open(OverlayTarget::Unified, None)).await;
                 });
+                return Command::none();
             } else {
-                self.spawn_standalone(OverlayTarget::Unified);
+                return self.open_in_process_overlay(OverlayTarget::Unified);
             }
-            return Command::none();
+        }
+
+        if let SettingsMessage::OpenCustomEditor(id_opt) = msg {
+            let cmd = self.open_in_process_overlay(OverlayTarget::CustomEditor);
+            if let Some(id) = id_opt {
+                self.custom_editor.select_by_id(&id, &self.settings);
+            }
+            return cmd;
         }
 
         match msg {
@@ -96,10 +102,6 @@ impl MoonBeautyShellApp {
                                 }
                             })
                             .await;
-
-                            let _ = std::process::Command::new("pkill")
-                                .args(["-SIGUSR1", "-f", "(^|/)moonbeauty --notif-surface$"])
-                                .status();
                         },
                         |_| Message::Settings(SettingsMessage::AvatarUpdated),
                     );
@@ -152,33 +154,62 @@ impl MoonBeautyShellApp {
                 | SettingsMessage::RemoveMusicDir(_)
                 | SettingsMessage::BrowseSelectCurrent
         );
+        let refresh_custom_streams = matches!(
+            msg,
+            SettingsMessage::ToggleCapsuleVisible(_)
+                | SettingsMessage::MoveCapsuleTo(_, _)
+                | SettingsMessage::DeleteCustomModule(_)
+        );
 
         if is_test {
             return self.test_notification();
         } else if matches!(msg, SettingsMessage::Dismiss) {
             // Persist before closing / exiting the settings process.
             let _ = self.settings.save();
-            if self.is_standalone {
-                std::process::exit(0);
-            }
-            self.active_overlay = None;
+            return self.close_or_exit();
         } else {
+            let prev_screen = self.settings.notif_screen_name.clone();
+            let prev_corner = self.settings.notif_corner.clone();
+            let prev_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
             self.settings_ui.update(msg, &mut self.settings);
             self.theme = ShellTheme::from_settings(&self.settings);
+
+            if refresh_custom_streams && !self.is_standalone && !self.is_notif_surface {
+                self.sync_active_custom_streams();
+            }
 
             if self.is_standalone {
                 tokio::spawn(async {
                     let _ = send_client_command(IpcCommand::ReloadSettings).await;
                 });
             }
+            let mut cmds = Vec::new();
+            if !self.is_standalone
+                && (self.settings.notif_screen_name != prev_screen
+                    || self.settings.notif_corner != prev_corner)
+            {
+                self.notif_screen_at_startup = self.settings.notif_screen_name.clone();
+                cmds.push(self.recreate_notif_layer());
+            }
+            if !self.is_standalone {
+                let new_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
+                if new_ov_size != prev_ov_size {
+                    if let Some(wid) = self.overlay_window_id {
+                        cmds.push(Command::done(Message::ResizeNotifSurface(Some(wid), new_ov_size.0, new_ov_size.1)));
+                    }
+                }
+            }
             if rescan_music {
-                return Command::perform(
+                cmds.push(Command::perform(
                     async move {
                         moonbeauty::libraries::backend::music::LocalMusicBackend::rescan_library()
                             .await;
                     },
                     |_| Message::Noop,
-                );
+                ));
+            }
+            if !cmds.is_empty() {
+                return Command::batch(cmds);
             }
         }
 

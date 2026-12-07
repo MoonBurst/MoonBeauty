@@ -165,9 +165,12 @@ impl WeatherBackend {
     }
 
     async fn detect_coords() -> (String, String) {
-        // ip-api.com's free tier is HTTP-only (HTTPS is a paid upgrade).
-        // Use ipapi.co (HTTPS on free tier) so a network attacker can't
-        // inject a fake lat/lon. Response keys differ: latitude/longitude.
+        static CACHE: std::sync::OnceLock<tokio::sync::Mutex<Option<(String, String)>>> =
+            std::sync::OnceLock::new();
+        let lock = CACHE.get_or_init(|| tokio::sync::Mutex::new(None));
+        if let Some(cached) = lock.lock().await.clone() {
+            return cached;
+        }
         if let Ok(out) = Command::new("curl")
             .args(["-s", "--max-time", "3", "https://ipapi.co/json/"])
             .output()
@@ -177,7 +180,9 @@ impl WeatherBackend {
                 if let (Some(lat), Some(lon)) =
                     (val["latitude"].as_f64(), val["longitude"].as_f64())
                 {
-                    return (lat.to_string(), lon.to_string());
+                    let coords = (lat.to_string(), lon.to_string());
+                    *lock.lock().await = Some(coords.clone());
+                    return coords;
                 }
             }
         }

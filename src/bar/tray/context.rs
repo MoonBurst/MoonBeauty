@@ -59,7 +59,7 @@ impl App {
             Message::ClickItem(id) => {
                 let bus = self.bus.clone();
                 let menu_path = self.menu_path.clone();
-                std::thread::spawn(move || {
+                let _ = std::thread::spawn(move || {
                     if let Ok(rt) = tokio::runtime::Runtime::new() {
                         rt.block_on(async {
                             let _ =
@@ -67,7 +67,8 @@ impl App {
                                     .await;
                         });
                     }
-                });
+                })
+                .join();
                 std::process::exit(0);
             }
         }

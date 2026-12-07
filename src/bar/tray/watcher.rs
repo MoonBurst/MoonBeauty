@@ -192,8 +192,17 @@ async fn resolve_icon_handle(
         .flatten()
 }
 
+async fn tray_session_conn() -> zbus::Result<zbus::Connection> {
+    static SESSION_CONN: tokio::sync::OnceCell<zbus::Connection> =
+        tokio::sync::OnceCell::const_new();
+    SESSION_CONN
+        .get_or_try_init(zbus::Connection::session)
+        .await
+        .cloned()
+}
+
 pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
-    let conn = match zbus::Connection::session().await {
+    let conn = match tray_session_conn().await {
         Ok(c) => c,
         Err(e) => {
             eprintln!("[tray-fetch] session bus: {e}");
@@ -400,7 +409,7 @@ pub struct TrayMenuItem {
 }
 
 pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMenuItem>)> {
-    let conn = zbus::Connection::session().await.ok()?;
+    let conn = tray_session_conn().await.ok()?;
     let proxy = zbus::Proxy::new(&conn, bus, path, "org.kde.StatusNotifierItem")
         .await
         .ok()?;
@@ -508,7 +517,7 @@ pub async fn trigger_menu_item(
     menu_path: &str,
     id: i32,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let conn = zbus::Connection::session().await?;
+    let conn = tray_session_conn().await?;
     let proxy = zbus::Proxy::new(&conn, bus, menu_path, "com.canonical.dbusmenu").await?;
     proxy
         .call_method(
@@ -523,7 +532,7 @@ pub async fn activate_tray_item(
     bus: &str,
     path: &str,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let conn = zbus::Connection::session().await?;
+    let conn = tray_session_conn().await?;
     let proxy = zbus::Proxy::new(&conn, bus, path, "org.kde.StatusNotifierItem").await?;
     proxy.call_method("Activate", &(0i32, 0i32)).await?;
     Ok(())
@@ -550,22 +559,28 @@ fn parse_registered(s: &str) -> Option<(String, String)> {
 /// Cached hits bypass this check; only new resolutions are declined when over budget.
 fn tray_cache_budget_ok(dir: &std::path::Path) -> bool {
     const MAX: u64 = 20 * 1024 * 1024;
-    let total: u64 = std::fs::read_dir(dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.metadata().ok())
-        .map(|m| m.len())
-        .sum();
+    const TARGET: u64 = 10 * 1024 * 1024;
+    let mut entries: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> =
+        std::fs::read_dir(dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let meta = e.metadata().ok()?;
+                let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                Some((mtime, meta.len(), e.path()))
+            })
+            .collect();
+    let mut total: u64 = entries.iter().map(|(_, len, _)| *len).sum();
     if total >= MAX {
-        eprintln!(
-            "[tray-icon] cache budget exceeded ({}/{}) — refusing new icons",
-            total, MAX
-        );
-        return false;
+        entries.sort_by_key(|(mtime, _, _)| *mtime);
+        for (_, len, path) in entries {
+            if total <= TARGET { break; }
+            if std::fs::remove_file(&path).is_ok() { total = total.saturating_sub(len); }
+        }
     }
-    true
+    total < MAX
 }
 
 /// Resolve an SNI icon name to a normalized, content-hashed PNG/SVG in
@@ -613,23 +628,29 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
         })
         .collect();
 
-    // Fast path: if a previously-normalized version is already cached, reuse.
-    // Files are named "icon-<safe>.<ext>" — we check all possible extensions.
-    for ext in ["png", "svg", "xpm"] {
-        let cached = runtime_dir.join(format!("icon-{}.{}", safe_name, ext));
-        if cached.exists()
-            && std::fs::metadata(&cached)
-                .map(|m| m.len() > 0)
-                .unwrap_or(false)
-        {
-            // Validate that the file is actually a fully decodable image
-            // AND that it's larger than a minimum threshold (Steam's is 3KB but structurally broken)
-            let is_valid = std::fs::metadata(&cached).map(|m| m.len() > 100).unwrap_or(false)
-                && std::fs::read(&cached)
-                    .ok()
-                    .and_then(|bytes| image::load_from_memory(&bytes).ok())
-                    .is_some();
-            
+    let prefix = format!("icon-{}-", safe_name);
+    if let Ok(entries) = std::fs::read_dir(&runtime_dir) {
+        for entry in entries.flatten() {
+            let fname = entry.file_name();
+            let Some(name_str) = fname.to_str() else {
+                continue;
+            };
+            let is_png = name_str.starts_with(&prefix) && name_str.ends_with(".png");
+            let is_svg = name_str.starts_with(&prefix) && name_str.ends_with(".svg");
+            if !is_png && !is_svg {
+                continue;
+            }
+            let cached = entry.path();
+            let len = std::fs::metadata(&cached).map(|m| m.len()).unwrap_or(0);
+            let is_valid = if is_svg {
+                len > 0
+            } else {
+                len > 100
+                    && std::fs::read(&cached)
+                        .ok()
+                        .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                        .is_some()
+            };
             if is_valid {
                 return Some(cached.to_string_lossy().into_owned());
             } else {
@@ -644,56 +665,8 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
         return None;
     }
 
-    // Locate the source file via icon theme search only.
-    let source: std::path::PathBuf = {
-        let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
-        let roots = [
-            std::path::PathBuf::from("/run/current-system/sw/share/icons/hicolor"),
-            std::path::PathBuf::from("/usr/share/icons/hicolor"),
-            std::path::PathBuf::from("/usr/local/share/icons/hicolor"),
-            home.join(".local/share/icons/hicolor"),
-            home.join(".local/share/flatpak/exports/share/icons/hicolor"),
-            home.join(".nix-profile/share/icons/hicolor"),
-        ];
-        let sizes = [
-            "48x48", "64x64", "128x128", "256x256", "512x512", "scalable", "symbolic",
-        ];
-        let exts = ["png", "svg", "xpm"];
-
-        let mut found: Option<std::path::PathBuf> = None;
-        'search: for root in &roots {
-            for size in &sizes {
-                for ext in &exts {
-                    let candidate = root
-                        .join(size)
-                        .join("apps")
-                        .join(format!("{}.{}", icon_name, ext));
-                    if candidate.exists() {
-                        // Canonicalize + verify under root to block symlink escapes.
-                        if let Some(canon) = crate::libraries::process::safe_icon_candidate(&candidate, root) {
-                            found = Some(canon);
-                            break 'search;
-                        }
-                    }
-                }
-            }
-        }
-        if found.is_none() {
-            'search2: for pix in ["/run/current-system/sw/share/pixmaps", "/usr/share/pixmaps"] {
-                let pix_root = std::path::PathBuf::from(pix);
-                for ext in &exts {
-                    let candidate = pix_root.join(format!("{}.{}", icon_name, ext));
-                    if candidate.exists() {
-                        if let Some(canon) = crate::libraries::process::safe_icon_candidate(&candidate, &pix_root) {
-                            found = Some(canon);
-                            break 'search2;
-                        }
-                    }
-                }
-            }
-        }
-        found?
-    };
+    // Locate the source file via the shared icon theme search.
+    let source: std::path::PathBuf = crate::libraries::process::resolve_icon_path(icon_name)?;
 
     // Cap source file size before decode so oversized theme assets cannot OOM the shell.
     const MAX_ICON_BYTES: u64 = 4 * 1024 * 1024;
@@ -739,6 +712,9 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
         let final_path = path.with_file_name(final_name);
         if final_path != path {
             std::fs::rename(path, &final_path).ok()?;
+        }
+        if let Some(dir) = final_path.parent() {
+            prune_stale_icon_variants(dir, &format!("{}-", stem), &final_path);
         }
         Some(final_path.to_string_lossy().into_owned())
     };
@@ -825,5 +801,21 @@ fn save_pixmap(id: &str, w: u32, h: u32, data: &[u8]) -> Option<String> {
     let tmp_path = path.with_file_name(format!(".tmp-{}.png", short));
     img.save(&tmp_path).ok()?;
     std::fs::rename(&tmp_path, &path).ok()?;
+    prune_stale_icon_variants(&icon_dir, &format!("mbs-tray-{}-", safe), &path);
     Some(path.to_string_lossy().into_owned())
+}
+
+fn prune_stale_icon_variants(dir: &std::path::Path, prefix: &str, keep: &std::path::Path) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p != keep
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(prefix))
+            {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
 }

@@ -22,6 +22,7 @@ pub struct UnifiedItemStatus {
     pub name: String,
     pub is_ok: bool,
     pub message: String,
+    pub override_top_bar: bool,
     pub buttons: Vec<UnifiedButtonStatus>,
     pub bar_display: BarDisplay,
     pub bar_readout: Option<(String, ReadoutSeverity)>,
@@ -119,7 +120,7 @@ async fn match_event_rule(
             if cond.is_empty() {
                 return None;
             }
-            let (cond_ok, cond_out) = run_shell_check(cond).await;
+            let (cond_ok, cond_out, _) = run_shell_check(cond).await;
             if cond_ok {
                 let out = if cond_out.is_empty() { message } else { cond_out.as_str() };
                 Some((format_readout_template(&rule.readout, item_name, out), rule.severity))
@@ -156,44 +157,59 @@ async fn match_event_rule(
 }
 
 pub async fn check_unified_items(items: &[UnifiedItem]) -> Vec<UnifiedItemStatus> {
-    let mut out = Vec::new();
-    for item in items {
-        let (is_ok, message) = check_item(&item.check).await;
-        let buttons = effective_buttons(item)
-            .iter()
-            .enumerate()
-            .filter_map(|(button_idx, btn)| {
-                resolve_button_label(&btn.label, is_ok).map(|label| UnifiedButtonStatus {
-                    button_idx,
-                    label,
-                })
-            })
-            .collect();
-        let mut bar_readout = None;
-        if item.bar_display != BarDisplay::Off {
-            for rule in &item.event_rules {
-                if let Some(matched) = match_event_rule(rule, &item.name, is_ok, &message).await {
-                    bar_readout = Some(matched);
-                    break;
-                }
-            }
-        }
-        out.push(UnifiedItemStatus {
-            name: item.name.clone(),
-            is_ok,
-            message,
-            buttons,
-            bar_display: item.bar_display,
-            bar_readout,
-        });
+    let ctx = std::sync::Arc::new(CheckCtx::new());
+    let mut set = tokio::task::JoinSet::new();
+    for (idx, item) in items.iter().enumerate() {
+        let item = item.clone();
+        let ctx = ctx.clone();
+        set.spawn(async move { (idx, check_one(&item, &ctx).await) });
     }
-    out
+    let mut slots: Vec<Option<UnifiedItemStatus>> = (0..items.len()).map(|_| None).collect();
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok((idx, status)) => slots[idx] = Some(status),
+            Err(e) => eprintln!("[unified-check] task failed: {e}"),
+        }
+    }
+    slots.into_iter().flatten().collect()
 }
 
-async fn check_item(check: &UnifiedCheck) -> (bool, String) {
-    match check {
+async fn check_one(item: &UnifiedItem, ctx: &CheckCtx) -> UnifiedItemStatus {
+    let (is_ok, message, override_top_bar) = check_item(&item.check, ctx).await;
+    let buttons = effective_buttons(item)
+        .iter()
+        .enumerate()
+        .filter_map(|(button_idx, btn)| {
+            resolve_button_label(&btn.label, is_ok).map(|label| UnifiedButtonStatus {
+                button_idx,
+                label,
+            })
+        })
+        .collect();
+    let mut bar_readout = None;
+    if item.bar_display != BarDisplay::Off {
+        for rule in &item.event_rules {
+            if let Some(matched) = match_event_rule(rule, &item.name, is_ok, &message).await {
+                bar_readout = Some(matched);
+                break;
+            }
+        }
+    }
+    UnifiedItemStatus {
+        name: item.name.clone(),
+        is_ok,
+        message,
+        override_top_bar,
+        buttons,
+        bar_display: item.bar_display,
+        bar_readout,
+    }
+}
+
+async fn check_item(check: &UnifiedCheck, ctx: &CheckCtx) -> (bool, String, bool) {
+    let (ok, msg) = match check {
         UnifiedCheck::Process { name } => {
-            let ok = process_running(name);
+            let ok = ctx.proc_names().contains(name);
             (
                 ok,
                 if ok {
@@ -251,7 +267,7 @@ async fn check_item(check: &UnifiedCheck) -> (bool, String) {
             )
         }
         UnifiedCheck::Mounted { path } => {
-            let ok = is_mounted(path);
+            let ok = is_mounted(ctx.mounts.as_deref().unwrap_or(""), path);
             (
                 ok,
                 if ok {
@@ -261,8 +277,9 @@ async fn check_item(check: &UnifiedCheck) -> (bool, String) {
                 },
             )
         }
-        UnifiedCheck::Command { command } => run_shell_check(command).await,
-    }
+        UnifiedCheck::Command { command } => return run_shell_check(command).await,
+    };
+    (ok, msg, true)
 }
 
 fn expand_home(raw: &str) -> String {
@@ -302,7 +319,7 @@ pub async fn trigger_button(item: &UnifiedItem, button_idx: usize) -> Result<(),
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let chosen = if let Some(else_cmd) = else_trimmed {
-        let (is_ok, _) = check_item(&item.check).await;
+        let (is_ok, _, _) = check_item(&item.check, &CheckCtx::new()).await;
         if is_ok {
             btn.command.trim()
         } else {
@@ -328,7 +345,7 @@ pub async fn trigger_button(item: &UnifiedItem, button_idx: usize) -> Result<(),
     run_shell_toggle(chosen).await
 }
 
-fn open_path_target(raw: &str) -> Result<(), String> {
+pub fn open_path_target(raw: &str) -> Result<(), String> {
     let expanded = expand_home(raw);
     if !std::path::Path::new(&expanded).exists() {
         return Err(format!("not found: {}", expanded));
@@ -415,19 +432,12 @@ pub async fn toggle_item(item: &UnifiedItem) -> Result<(), String> {
     }
 }
 
-async fn run_shell_check(command: &str) -> (bool, String) {
+async fn run_shell_check(command: &str) -> (bool, String, bool) {
     use std::process::Stdio;
-
-    let current_path = std::env::var("PATH").unwrap_or_default();
-    let augmented_path = if current_path.is_empty() {
-        "/run/wrappers/bin:/run/current-system/sw/bin:/usr/bin:/bin".to_string()
-    } else {
-        format!("/run/wrappers/bin:/run/current-system/sw/bin:{current_path}")
-    };
 
     let mut cmd = tokio::process::Command::new("sh");
     cmd.args(["-c", command])
-        .env("PATH", augmented_path)
+        .env("PATH", crate::libraries::process::augmented_path())
         .stdin(Stdio::null());
 
     match timeout(Duration::from_secs(3), cmd.output()).await {
@@ -436,17 +446,37 @@ async fn run_shell_check(command: &str) -> (bool, String) {
             let out_str = String::from_utf8_lossy(&o.stdout);
             let first_out = out_str.lines().map(str::trim).find(|l| !l.is_empty());
             if let Some(line) = first_out {
-                return (ok, truncate(line, 24));
+                let (display, override_top_bar) = if ok {
+                    let lower = line.to_ascii_lowercase();
+                    let stripped = if lower.starts_with("tooltip:") {
+                        Some(&line["tooltip:".len()..])
+                    } else if lower.starts_with("info:") {
+                        Some(&line["info:".len()..])
+                    } else {
+                        None
+                    };
+                    match stripped {
+                        Some(rest) => (rest.trim(), false),
+                        None => (line, true),
+                    }
+                } else {
+                    (line, true)
+                };
+                return (ok, truncate(display, 24), override_top_bar);
             }
             if !ok {
                 let err_str = String::from_utf8_lossy(&o.stderr);
                 let first_err = err_str.lines().map(str::trim).find(|l| !l.is_empty());
-                return (false, first_err.map(|l| truncate(l, 24)).unwrap_or_default());
+                return (
+                    false,
+                    first_err.map(|l| truncate(l, 24)).unwrap_or_default(),
+                    true,
+                );
             }
-            (true, String::new())
+            (true, String::new(), true)
         }
-        Ok(Err(e)) => (false, truncate(&e.to_string(), 24)),
-        Err(_) => (false, "check timed out".to_string()),
+        Ok(Err(e)) => (false, truncate(&e.to_string(), 24), true),
+        Err(_) => (false, "check timed out".to_string(), true),
     }
 }
 
@@ -521,16 +551,11 @@ fn askpass_popup_active() -> bool {
     })
 }
 
-async fn run_shell_toggle(command: &str) -> Result<(), String> {
+pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
     use std::process::Stdio;
     use tokio::io::AsyncReadExt as _;
 
-    let current_path = std::env::var("PATH").unwrap_or_default();
-    let base_path = if current_path.is_empty() {
-        "/run/wrappers/bin:/run/current-system/sw/bin:/usr/bin:/bin".to_string()
-    } else {
-        format!("/run/wrappers/bin:/run/current-system/sw/bin:{current_path}")
-    };
+    let base_path = crate::libraries::process::augmented_path();
 
     let mut cmd = tokio::process::Command::new("sh");
     cmd.args(["-c", command])
@@ -605,25 +630,42 @@ async fn run_shell_toggle(command: &str) -> Result<(), String> {
     }
 }
 
-fn process_running(name: &str) -> bool {
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let fname = entry.file_name();
-        let Some(pid_str) = fname.to_str() else {
-            continue;
-        };
-        if !pid_str.bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        if let Ok(comm) = std::fs::read_to_string(format!("/proc/{}/comm", pid_str)) {
-            if comm.trim() == name {
-                return true;
-            }
+struct CheckCtx {
+    proc_names: std::sync::OnceLock<std::collections::HashSet<String>>,
+    mounts: Option<String>,
+}
+
+impl CheckCtx {
+    fn new() -> Self {
+        Self {
+            proc_names: std::sync::OnceLock::new(),
+            mounts: std::fs::read_to_string("/proc/mounts").ok(),
         }
     }
-    false
+
+    fn proc_names(&self) -> &std::collections::HashSet<String> {
+        self.proc_names.get_or_init(scan_proc_names)
+    }
+}
+
+fn scan_proc_names() -> std::collections::HashSet<String> {
+    let mut set = std::collections::HashSet::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return set;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name.to_str() else {
+            continue;
+        };
+        if !pid.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        if let Ok(comm) = std::fs::read_to_string(format!("/proc/{}/comm", pid)) {
+            set.insert(comm.trim().to_string());
+        }
+    }
+    set
 }
 
 async fn port_open(port: u16) -> bool {
@@ -634,12 +676,19 @@ async fn port_open(port: u16) -> bool {
         .unwrap_or(false)
 }
 
-async fn systemd_state(unit: &str) -> Result<String, String> {
-    let conn = zbus::Connection::system()
+static SYSTEM_BUS: tokio::sync::OnceCell<zbus::Connection> = tokio::sync::OnceCell::const_new();
+
+async fn systemd_conn() -> Result<&'static zbus::Connection, String> {
+    SYSTEM_BUS
+        .get_or_try_init(zbus::Connection::system)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())
+}
+
+async fn systemd_state(unit: &str) -> Result<String, String> {
+    let conn = systemd_conn().await?;
     let mgr = zbus::Proxy::new(
-        &conn,
+        conn,
         "org.freedesktop.systemd1",
         "/org/freedesktop/systemd1",
         "org.freedesktop.systemd1.Manager",
@@ -655,7 +704,7 @@ async fn systemd_state(unit: &str) -> Result<String, String> {
         reply.body().deserialize().map_err(|e| format!("{:?}", e))?;
 
     let unit_proxy = zbus::Proxy::new(
-        &conn,
+        conn,
         "org.freedesktop.systemd1",
         unit_path.as_str(),
         "org.freedesktop.systemd1.Unit",
@@ -679,12 +728,9 @@ fn normalize_mount_path(p: &str) -> &str {
     }
 }
 
-fn is_mounted(path: &str) -> bool {
+fn is_mounted(mounts: &str, path: &str) -> bool {
     let target = normalize_mount_path(path);
-    let Ok(content) = std::fs::read_to_string("/proc/mounts") else {
-        return false;
-    };
-    content
+    mounts
         .lines()
         .any(|line| line.split_whitespace().nth(1) == Some(target))
 }

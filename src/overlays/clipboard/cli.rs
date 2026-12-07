@@ -43,10 +43,7 @@ pub fn run(args: &[String]) {
                     MAX_INGEST / (1024 * 1024)
                 );
             }
-            let dir = dirs::data_dir()
-                .unwrap_or_else(std::env::temp_dir)
-                .join("moonbeauty")
-                .join("clipboard");
+            let dir = crate::overlays::clipboard::ClipboardOverlay::clipboard_dir();
             let _ = std::fs::create_dir_all(&dir);
             let index_path = dir.join("index.json");
 
@@ -54,42 +51,6 @@ pub fn run(args: &[String]) {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_millis() as u64;
-
-            // Detect images by Magic Bytes (PNG, JPEG, GIF, WebP)
-            // JPEG XL: either the 12-byte container signature or a bare
-            // codestream (starts with 0xFF 0x0A).
-            let is_jxl = bytes.starts_with(&[0xFF, 0x0A])
-                || bytes.starts_with(&[
-                    0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
-                ]);
-            let is_image = is_jxl
-                || bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47])
-                || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
-                || bytes.starts_with(b"GIF89a")
-                || bytes.starts_with(b"GIF87a")
-                || (bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP");
-
-            let ext = if is_jxl {
-                "jxl"
-            } else if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-                "png"
-            } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-                "jpg"
-            } else if bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a") {
-                "gif"
-            } else if bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
-                "webp"
-            } else {
-                "txt"
-            };
-            let path = dir.join(format!("{}.{}", id, ext));
-            let _ = crate::libraries::process::private_write_file(&path, &bytes);
-
-            // Pre-generate the 512x512 preview so the long-running UI
-            // process never has to decode the full 4K image later.
-            if is_image {
-                let _ = crate::overlays::clipboard::ensure_image_preview(&path);
-            }
 
             // URI-list ingest (annotator saves, file-manager copies).
             if bytes.starts_with(b"file:") {
@@ -121,6 +82,39 @@ pub fn run(args: &[String]) {
                 }
                 eprintln!("[clipboard-ingest] URI batch: {} new", ingested);
                 std::process::exit(0);
+            }
+
+            // Detect images by Magic Bytes (PNG, JPEG, GIF, WebP)
+            // JPEG XL: either the 12-byte container signature or a bare
+            // codestream (starts with 0xFF 0x0A).
+            let is_jxl = crate::libraries::process::is_jxl_bytes(&bytes);
+            let is_image = is_jxl
+                || bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47])
+                || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+                || bytes.starts_with(b"GIF89a")
+                || bytes.starts_with(b"GIF87a")
+                || (bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP");
+
+            let ext = if is_jxl {
+                "jxl"
+            } else if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+                "png"
+            } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+                "jpg"
+            } else if bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a") {
+                "gif"
+            } else if bytes.len() > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+                "webp"
+            } else {
+                "txt"
+            };
+            let path = dir.join(format!("{}.{}", id, ext));
+            let _ = crate::libraries::process::private_write_file(&path, &bytes);
+
+            // Pre-generate the 512x512 preview so the long-running UI
+            // process never has to decode the full 4K image later.
+            if is_image {
+                let _ = crate::overlays::clipboard::ensure_image_preview(&path);
             }
 
             let mut items: Vec<crate::overlays::clipboard::ClipItem> = Vec::new();
@@ -184,10 +178,9 @@ pub fn run(args: &[String]) {
             items.truncate(2000);
 
             if let Ok(json) = serde_json::to_string(&items) {
-                let tmp = dir.join("index.json.tmp");
-                if crate::libraries::process::private_write_file(&tmp, json.as_bytes()).is_ok()
+                if crate::libraries::process::atomic_write_private(&index_path, json.as_bytes())
+                    .is_ok()
                 {
-                    let _ = std::fs::rename(&tmp, &index_path);
                     // Purge AFTER successful write: if the write fails,
                     // the old index still references files we would
                     // have deleted.

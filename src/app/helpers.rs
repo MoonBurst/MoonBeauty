@@ -13,22 +13,6 @@ impl MoonBeautyShellApp {
             self.tray_target_width = self.settings.tray_width as f32;
             self.tray_anim_duration_ms = 180;
         }
-        // Invalidate any pending timeout timers
-        self.tray_timeout_gen = self.tray_timeout_gen.wrapping_add(1);
-    }
-
-    pub fn standalone_running(&mut self) -> Option<OverlayTarget> {
-        if let Some((t, child)) = self.standalone_child.as_mut() {
-            if matches!(child.try_wait(), Ok(None)) {
-                return Some(t.clone());
-            }
-        }
-        if self.standalone_child.is_some() {
-            if let Some((_, mut child)) = self.standalone_child.take() {
-                let _ = child.wait();
-            }
-        }
-        None
     }
 
     pub fn kill_standalone(&mut self) {
@@ -78,10 +62,6 @@ impl MoonBeautyShellApp {
                     .map(Message::InBarInfoTip),
             };
         }
-        // Recent click => use cursor position for dynamic placement.
-        // Fallback to capsule_center_x if no click in last 5s (e.g. IPC trigger).
-        let recent_click = self.last_cursor_time.elapsed() < std::time::Duration::from_secs(5);
-
         let target_output = if self.settings.notif_screen_name != "Auto"
             && self.settings.notif_screen_name != "Auto (Primary)"
             && !self.settings.notif_screen_name.is_empty()
@@ -92,49 +72,10 @@ impl MoonBeautyShellApp {
         };
         let sw = get_screen_width_for(target_output);
         let in_left = self.settings.bar_left.contains(&id);
-        let in_center = self.settings.bar_center.contains(&id);
         let in_right = self.settings.bar_right.contains(&id);
-        // Right-side capsules use capsule_center_x rather than last_cursor_x:
-        // right-anchored margin math assumes cx is the capsule center, so a
-        // click near the right edge would shift the tooltip off-screen.
-        let cx = if id == "clock" {
-            capsule_center_x(&self.settings, sw, &id)
-        } else if recent_click && self.last_cursor_x > 0.0 && in_left {
-            self.last_cursor_x as i32
-        } else {
-            capsule_center_x(&self.settings, sw, &id)
-        };
-        let (slant_l, slant_r): (&str, &str) = match self.settings.slant_mode.as_str() {
-            "left" => ("L", "L"),
-            "right" => ("R", "R"),
-            _ => {
-                if in_center {
-                    let vis: Vec<&String> = self
-                        .settings
-                        .bar_center
-                        .iter()
-                        .filter(|x| {
-                            self.settings
-                                .visible_capsules
-                                .get(*x)
-                                .copied()
-                                .unwrap_or(true)
-                        })
-                        .collect();
-                    let k = vis.len() / 2;
-                    match vis.iter().position(|x| **x == id) {
-                        Some(i) if i == k => ("L", "R"),
-                        Some(i) if i < k => ("L", "L"),
-                        Some(_) => ("R", "R"),
-                        None => ("L", "R"),
-                    }
-                } else if in_right {
-                    ("R", "R")
-                } else {
-                    ("L", "L")
-                }
-            }
-        };
+        let cx = capsule_center_x(&self.settings, sw, &id);
+        let (slant_l, slant_r, is_keystone) =
+            moonbeauty::bar::geometry::capsule_slants_for(&self.settings, &id);
         let cap_w = capsule_actual_width(&id);
         let grow_right = if in_left {
             true
@@ -152,14 +93,6 @@ impl MoonBeautyShellApp {
             &self.settings,
             &self.telemetry,
         );
-        use moonbeauty::libraries::style::shape_box::SlantSide;
-        let parse_slant = |s: &str| {
-            if s == "R" {
-                SlantSide::Right
-            } else {
-                SlantSide::Left
-            }
-        };
         let final_w = if id == "ram" {
             tip_w.max(cap_w as u32).max(540)
         } else if id == "calendar" {
@@ -178,15 +111,16 @@ impl MoonBeautyShellApp {
             sw,
             cap_w,
             grow_right,
-            slant_l: parse_slant(slant_l),
-            slant_r: parse_slant(slant_r),
+            slant_l,
+            slant_r,
+            is_keystone,
             drop_ms: self.settings.tooltip_drop_ms as f32,
             expand_ms: self.settings.tooltip_expand_ms as f32,
         };
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
             &self.settings,
             final_w,
-            id == "clock",
+            is_keystone,
             cx,
             sw as i32,
             cap_w,
@@ -196,7 +130,7 @@ impl MoonBeautyShellApp {
         let (tip_state, init_cmd) = if id == "weather" {
             let (app, cmd) = moonbeauty::bar::weather::tooltip::App::new_in_bar(&cfg);
             (InBarTooltip::Weather(app), cmd.map(Message::InBarWeatherTip))
-        } else if matches!(
+        } else if id.starts_with("custom:") || matches!(
             id.as_str(),
             "calendar" | "music" | "unified" | "net" | "custom" | "clock"
         ) {
@@ -222,7 +156,13 @@ impl MoonBeautyShellApp {
         };
         self.in_bar_tooltip = Some(tip_state);
         self.tooltip_window_id = Some(win_id);
+        let ov_close = if self.overlay_window_id.is_some() {
+            self.close_in_process_overlay()
+        } else {
+            Command::none()
+        };
         Command::batch([
+            ov_close,
             Command::done(Message::OpenNotifLayer(win_id, layer_settings)),
             init_cmd,
         ])
@@ -234,13 +174,34 @@ impl MoonBeautyShellApp {
             CapsuleAction::OpenOverlay(id) => {
                 eprintln!("[topbar-action] OpenOverlay: id = {:?}", id);
 
+                if let Some(def) = self.settings.custom_module(&id).cloned() {
+                    use moonbeauty::libraries::config::settings::CustomOpenMode;
+                    match def.open_mode {
+                        CustomOpenMode::Tooltip => return self.toggle_tooltip(&id),
+                        CustomOpenMode::Overlay => {
+                            return self.toggle_in_process_overlay(OverlayTarget::Custom(id));
+                        }
+                        CustomOpenMode::CommandOnly => {
+                            if let Some(cmd) = def.left_click_cmd {
+                                return Command::perform(
+                                    async move {
+                                        let _ = moonbeauty::libraries::backend::unified::checks::run_shell_toggle(&cmd).await;
+                                    },
+                                    |_| Message::TickHardware,
+                                );
+                            }
+                            return Command::done(Message::TickHardware);
+                        }
+                    }
+                }
+
                 // 1. ALARM — standalone reminders overlay.
                 // Handled before the tooltip block so an open tooltip can't
                 // hijack the click and "alarm" never falls into sys-tooltip.
                 if id == "alarm" {
                     let cmd = self.dismiss_tooltip_child();
-                    self.toggle_standalone(OverlayTarget::Reminders);
-                    return cmd;
+                    let ov = self.toggle_in_process_overlay(OverlayTarget::Reminders);
+                    return Command::batch([cmd, ov]);
                 }
 
                 // 2. DROPDOWN TOOLTIPS
@@ -266,6 +227,9 @@ impl MoonBeautyShellApp {
                     _ => OverlayTarget::from_str(&id),
                 };
                 if let Some(target) = mapped {
+                    if !self.is_standalone && !self.is_notif_surface {
+                        return self.open_in_process_overlay(target);
+                    }
                     if matches!(
                         target,
                         OverlayTarget::Launcher
@@ -278,14 +242,6 @@ impl MoonBeautyShellApp {
                         self.active_overlay = Some(target);
                     }
                 }
-            }
-            CapsuleAction::TogglePlayPause => return self.music_toggle_play_pause(),
-            CapsuleAction::NextTrack => return self.music_next_track(),
-            CapsuleAction::PreviousTrack => return self.music_previous_track(),
-            CapsuleAction::CycleAudioSink => {
-                return Command::perform(AudioBackend::cycle_sinks(), |_| {
-                    Message::TopBar(TopBarMessage::Noop)
-                });
             }
             CapsuleAction::ToggleSinkMute => {
                 return Command::perform(AudioBackend::toggle_sink_mute(), |_| {
@@ -304,6 +260,19 @@ impl MoonBeautyShellApp {
                 }
                 return cmd;
             }
+            CapsuleAction::CustomRightClick(id) => {
+                if let Some(def) = self.settings.custom_module(&id).cloned() {
+                    if let Some(cmd) = def.right_click_cmd {
+                        return Command::perform(
+                            async move {
+                                let _ = moonbeauty::libraries::backend::unified::checks::run_shell_toggle(&cmd).await;
+                            },
+                            |_| Message::TickHardware,
+                        );
+                    }
+                }
+                return Command::done(Message::TickHardware);
+            }
             CapsuleAction::ToggleSourceMute => {
                 return Command::perform(AudioBackend::toggle_source_mute(), |_| {
                     Message::TopBar(TopBarMessage::Noop)
@@ -312,9 +281,6 @@ impl MoonBeautyShellApp {
             CapsuleAction::ToggleTrayExpanded => {
                 if !self.tray_expanded {
                     // OPENING
-                    self.tray_timeout_gen = self.tray_timeout_gen.wrapping_add(1);
-                    let _my_gen = self.tray_timeout_gen;
-
                     self.tray_opened_at = std::time::Instant::now();
                     self.tray_expanded = true;
                     self.tray_anim_start_width = self.tray_anim_width;
@@ -405,7 +371,6 @@ impl MoonBeautyShellApp {
                     return Command::done(Message::TickHardware);
                 }
             }
-            _ => {}
         }
         Command::none()
     }
@@ -427,7 +392,7 @@ impl MoonBeautyShellApp {
             cmd.arg("--lockscreen");
         } else {
             cmd.arg("--overlay");
-            cmd.arg(tag);
+            cmd.arg(tag.as_ref());
         }
         if let Some(sf) = stderr_file {
             cmd.stderr(sf);
@@ -447,13 +412,6 @@ impl MoonBeautyShellApp {
                 self.standalone_child = Some((target, c));
             }
             Err(e) => eprintln!("[ipc] spawn {:?} failed: {e}", target),
-        }
-    }
-
-    pub fn toggle_standalone(&mut self, target: OverlayTarget) {
-        match self.standalone_running() {
-            Some(ref t) if t == &target => self.kill_standalone(),
-            _ => self.spawn_standalone(target),
         }
     }
 
@@ -509,48 +467,421 @@ where
     std::process::exit(0)
 }
 
-pub(crate) fn spawn_notif_surface_child() -> Option<std::process::Child> {
-    let exe = resolve_exe();
-    let mut cmd = std::process::Command::new(exe);
-    cmd.arg("--notif-surface");
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::process::CommandExt;
+impl MoonBeautyShellApp {
+    pub fn build_notif_layer_settings(&self) -> iced_layershell::reexport::NewLayerShellSettings {
+        use iced_layershell::reexport::{
+            Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
+        };
+        let corner = &self.settings.notif_corner;
+        let is_top = corner.contains("top");
+        let is_right = corner.contains("right");
+        let anchor = match (is_top, is_right) {
+            (true, true) => Anchor::Top | Anchor::Right,
+            (true, false) => Anchor::Top | Anchor::Left,
+            (false, true) => Anchor::Bottom | Anchor::Right,
+            (false, false) => Anchor::Bottom | Anchor::Left,
+        };
+        let target = self.settings.notif_screen_name.trim();
+        let output_option =
+            if !target.is_empty() && target != "Auto" && target != "Auto (Primary)" {
+                OutputOption::TargetScreen(target.to_string())
+            } else if let Some(primary) = moonbeauty::bar::tooltip_spawn::resolve_primary_output()
+            {
+                OutputOption::TargetScreen(primary)
+            } else {
+                OutputOption::None
+            };
+        NewLayerShellSettings {
+            size: Some((1, 1)),
+            exclusive_zone: Some(-1),
+            anchor,
+            layer: Layer::Overlay,
+            margin: None,
+            keyboard_interactivity: KeyboardInteractivity::None,
+            output_option,
+            events_transparent: false,
+            namespace: Some("mbs-notif-surface".to_string()),
+        }
+    }
+
+    pub(crate) fn recreate_notif_layer(&mut self) -> Command<Message> {
+        let mut cmds = Vec::new();
+        if let Some(old_id) = self.notif_window_id.take() {
+            self.closing_notif_id = Some(old_id);
+            cmds.push(Command::done(Message::CloseNotifLayer(old_id)));
+        }
+        let new_id = iced::window::Id::unique();
+        self.notif_window_id = Some(new_id);
+        self.notif_surface_size = (1, 1);
+        self.last_toast_count = 0;
+        cmds.push(Command::done(Message::OpenNotifLayer(
+            new_id,
+            self.build_notif_layer_settings(),
+        )));
+        Command::batch(cmds)
+    }
+
+    pub(crate) fn reset_overlay_state(&mut self) {
+        self.launcher = AppLauncher::new_empty();
+        self.clipboard = ClipboardOverlay::new();
+        self.email = EmailOverlay::empty();
+        self.pass = PassOverlay::empty();
+        self.dict = DictionaryOverlay::empty();
+        self.notes = NotesOverlay::empty();
+        self.todo = TodoOverlay::empty();
+        self.calendar = CalendarOverlay::empty();
+        self.reminders = RemindersOverlay::empty();
+        self.settings_ui = SettingsOverlay::empty();
+        self.unified_editor = UnifiedEditorOverlay::empty();
+        self.annotator = AnnotatorOverlay::new();
+        self.custom_overlay = CustomModuleOverlay::empty();
+        self.custom_editor = CustomEditorOverlay::empty();
+        #[cfg(target_os = "linux")]
         #[allow(unsafe_code)]
         unsafe {
-            cmd.pre_exec(|| {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-                Ok(())
-            });
+            libc::malloc_trim(0);
         }
     }
-    match cmd.spawn() {
-        Ok(c) => {
-            eprintln!("[bar] spawned --notif-surface pid={}", c.id());
-            Some(c)
-        }
-        Err(e) => {
-            eprintln!("[bar] failed to spawn --notif-surface: {e}");
-            None
-        }
-    }
-}
 
-impl MoonBeautyShellApp {
-    pub(crate) fn restart_notif_surface(&mut self) {
-        if let Some(mut c) = self.notif_surface_child.take() {
-            let _ = c.kill();
-            let _ = c.wait();
+    pub(crate) fn overlay_surface_size(&self, target: &OverlayTarget) -> (u32, u32) {
+        let (w, h) = match target {
+            OverlayTarget::Annotator | OverlayTarget::Lockscreen => (1600.0, 1000.0),
+            OverlayTarget::Power => (680.0, 520.0),
+            OverlayTarget::Web => (740.0, 300.0),
+            OverlayTarget::Dictionary => self.settings.get_window_size("dictionary", 0, 0),
+            _ => self.settings.get_window_size(target.as_arg().as_ref(), 0, 0),
+        };
+        ((w.round() as u32).max(200), (h.round() as u32).max(200))
+    }
+
+    pub(crate) fn build_overlay_init_cmd(&mut self, target: &OverlayTarget) -> Command<Message> {
+        match target {
+            OverlayTarget::Launcher => {
+                self.launcher = AppLauncher::new();
+                Command::batch([
+                    iced::widget::operation::focus("launcher_search").map(Message::Launcher),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Launcher(LauncherMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Calc => {
+                self.calc = if let Ok(expr) = std::env::var("MBS_CALC_EXPR") {
+                    CalculatorOverlay::new_with_input(&expr)
+                } else {
+                    CalculatorOverlay::new()
+                };
+                Command::batch([
+                    iced::widget::operation::focus(moonbeauty::overlays::calc::CALC_INPUT_ID)
+                        .map(Message::Calc),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Calc(CalcMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Calendar => {
+                self.calendar = CalendarOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(
+                        moonbeauty::overlays::calendar::CALENDAR_TITLE_ID,
+                    )
+                    .map(Message::Calendar),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Calendar(CalendarMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Pass => {
+                self.pass = PassOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(moonbeauty::overlays::pass::PASS_SEARCH_ID)
+                        .map(Message::Pass),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Pass(PassMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Dictionary => {
+                self.dict = DictionaryOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(
+                        moonbeauty::overlays::dictionary::DICT_SEARCH_ID,
+                    )
+                    .map(Message::Dict),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Dict(DictMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Clipboard => {
+                self.clipboard = ClipboardOverlay::new();
+                Command::perform(ClipboardOverlay::reload(), |entries| {
+                    Message::Clipboard(ClipboardMessage::Reloaded(entries))
+                })
+            }
+            OverlayTarget::Notes => {
+                self.notes = NotesOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(moonbeauty::overlays::notes::NOTES_INPUT_ID)
+                        .map(Message::Notes),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Notes(NotesMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Todo => {
+                self.todo = TodoOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(moonbeauty::overlays::todo::TODO_INPUT_ID)
+                        .map(Message::Todo),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Todo(TodoMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Unicode => {
+                self.unicode = UnicodeOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(
+                        moonbeauty::overlays::unicode::UNICODE_INPUT_ID,
+                    )
+                    .map(Message::Unicode),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Unicode(UnicodeMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Unified => {
+                self.unified_editor = UnifiedEditorOverlay::new(&self.settings);
+                Command::batch([
+                    iced::widget::operation::focus(
+                        moonbeauty::overlays::unified_editor::UNIFIED_NAME_ID,
+                    )
+                    .map(Message::UnifiedEditor),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::UnifiedEditor(UnifiedEditorMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::CustomEditor => {
+                self.custom_editor = CustomEditorOverlay::new(&self.settings);
+                Command::batch([
+                    iced::widget::operation::focus(
+                        moonbeauty::overlays::custom_editor::CUSTOM_EDITOR_NAME_ID,
+                    )
+                    .map(Message::CustomEditor),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::CustomEditor(CustomEditorMessage::Refocus),
+                    ),
+                ])
+            }
+            OverlayTarget::Custom(id) => {
+                self.custom_overlay = CustomModuleOverlay::new(id, &self.settings);
+                let mut cmds = Vec::new();
+                if self.custom_overlay.has_input() {
+                    cmds.push(
+                        iced::widget::operation::focus(
+                            moonbeauty::overlays::custom_overlay::CUSTOM_OVERLAY_INPUT_ID,
+                        )
+                        .map(Message::CustomOverlay),
+                    );
+                    cmds.push(Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::CustomOverlay(CustomOverlayMessage::Refocus),
+                    ));
+                }
+                if let Some(def) = self.settings.custom_module(id).cloned() {
+                    cmds.push(Command::perform(
+                        moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
+                        |(body, items, err)| {
+                            Message::CustomOverlay(CustomOverlayMessage::Loaded { body, items, err })
+                        },
+                    ));
+                }
+                Command::batch(cmds)
+            }
+            OverlayTarget::Email => {
+                self.email = EmailOverlay::new();
+                Command::batch([
+                    Command::done(Message::Email(EmailMessage::SetLoading)),
+                    Command::perform(
+                        async {
+                            moonbeauty::libraries::backend::email::client::fetch_folder_list().await
+                        },
+                        |res| match res {
+                            Ok(folders) => Message::Email(EmailMessage::FoldersLoaded(folders)),
+                            Err(_) => Message::Email(EmailMessage::SyncDone),
+                        },
+                    ),
+                    Command::perform(
+                        async {
+                            moonbeauty::libraries::backend::email::client::fetch_envelopes("INBOX")
+                                .await
+                        },
+                        |res| match res {
+                            Ok(envs) => Message::Email(EmailMessage::EnvelopesLoaded(
+                                "INBOX".to_string(),
+                                envs,
+                            )),
+                            Err(e) => Message::Email(EmailMessage::Error(e)),
+                        },
+                    ),
+                ])
+            }
+            OverlayTarget::Reminders => {
+                self.reminders = RemindersOverlay::new();
+                Command::batch([
+                    iced::widget::operation::focus(
+                        moonbeauty::overlays::reminders::REMINDER_TASK_ID,
+                    )
+                    .map(Message::Reminders),
+                    Command::perform(
+                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
+                        |_| Message::Reminders(ReminderMessage::InitialFocus),
+                    ),
+                ])
+            }
+            OverlayTarget::NotificationsHistory => {
+                self.notifs.sync_history_from_disk_if_changed();
+                if self.notifs.selected_history_id.is_none() {
+                    self.notifs.selected_history_id = self.notifs.history.first().map(|t| t.id);
+                }
+                Command::batch([
+                    iced::widget::operation::scroll_to(
+                        iced::widget::Id::new("history_list"),
+                        iced::widget::scrollable::AbsoluteOffset {
+                            x: 0.0,
+                            y: f32::MAX,
+                        },
+                    ),
+                    Command::perform(
+                        async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        },
+                        |_| Message::Notif(NotifMessage::HistoryScrollTo(f32::MAX)),
+                    ),
+                ])
+            }
+            OverlayTarget::Settings => {
+                self.settings_ui = SettingsOverlay::new(&self.settings);
+                Command::none()
+            }
+            OverlayTarget::Power => {
+                self.power = PowerOverlay::new();
+                Command::none()
+            }
+            OverlayTarget::Web => {
+                self.web = WebSearchOverlay::new();
+                Command::none()
+            }
+            OverlayTarget::Amogus => {
+                self.amogus = AmogusOverlay::new();
+                Command::none()
+            }
+            OverlayTarget::Rng => {
+                self.rng = RngOverlay::new();
+                Command::none()
+            }
+            OverlayTarget::Annotator | OverlayTarget::Lockscreen => Command::none(),
         }
-        let _ = std::process::Command::new("pkill")
-            .args([
-                "-9",
-                "-f",
-                "--",
-                "(^|/)(moonbeauty|moon-beauty-shell) --notif-surface$",
-            ])
-            .status();
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        self.notif_surface_child = spawn_notif_surface_child();
+    }
+
+    pub(crate) fn open_in_process_overlay(&mut self, target: OverlayTarget) -> Command<Message> {
+        if matches!(target, OverlayTarget::Lockscreen) {
+            return self.start_lockscreen_service();
+        }
+        let tip_cmd = self.dismiss_tooltip_child();
+        if !matches!(target, OverlayTarget::Annotator) {
+            self.reset_overlay_state();
+        }
+        let init_cmd = self.build_overlay_init_cmd(&target);
+        self.active_overlay = Some(target.clone());
+        let mut cmds = vec![tip_cmd, init_cmd];
+        let (surf_w, surf_h) = self.overlay_surface_size(&target);
+        if self.overlay_window_id.is_none() {
+            use iced_layershell::reexport::{
+                Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
+            };
+            let wid = iced::window::Id::unique();
+            self.overlay_window_id = Some(wid);
+            let layer_settings = NewLayerShellSettings {
+                size: Some((surf_w, surf_h)),
+                exclusive_zone: Some(-1),
+                anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+                layer: Layer::Overlay,
+                margin: None,
+                keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                output_option: OutputOption::None,
+                events_transparent: false,
+                namespace: Some(format!("mbs-overlay-{}", target.as_arg())),
+            };
+            cmds.push(Command::done(Message::OpenNotifLayer(wid, layer_settings)));
+        } else if let Some(wid) = self.overlay_window_id {
+            cmds.push(Command::done(Message::ResizeNotifSurface(Some(wid), surf_w, surf_h)));
+        }
+        Command::batch(cmds)
+    }
+
+    pub(crate) fn close_in_process_overlay(&mut self) -> Command<Message> {
+        if matches!(
+            self.active_overlay,
+            Some(OverlayTarget::Settings | OverlayTarget::Unified | OverlayTarget::CustomEditor)
+        ) {
+            let _ = self.settings.save();
+        }
+        self.active_overlay = None;
+        self.reset_overlay_state();
+        if let Some(wid) = self.overlay_window_id.take() {
+            self.closing_overlay_id = Some(wid);
+            return Command::done(Message::CloseNotifLayer(wid));
+        }
+        Command::none()
+    }
+
+    pub(crate) fn close_or_exit(&mut self) -> Command<Message> {
+        if self.is_standalone {
+            std::process::exit(0);
+        }
+        self.close_in_process_overlay()
+    }
+
+    pub(crate) fn run_and_close_or_exit(
+        &mut self,
+        future: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> Command<Message> {
+        if self.is_standalone {
+            run_then_exit(future);
+        }
+        let close_cmd = self.close_in_process_overlay();
+        Command::batch([close_cmd, Command::perform(future, |_| Message::Noop)])
+    }
+
+    pub(crate) fn sync_active_custom_streams(&self) {
+        let active_streams: Vec<_> = self
+            .settings
+            .custom_modules
+            .iter()
+            .filter(|m| self.settings.is_capsule_active(&m.id))
+            .cloned()
+            .collect();
+        moonbeauty::libraries::backend::custom::sync_stream_workers(&active_streams);
+    }
+
+    pub(crate) fn toggle_in_process_overlay(&mut self, target: OverlayTarget) -> Command<Message> {
+        if self.active_overlay.as_ref() == Some(&target) && self.overlay_window_id.is_some() {
+            self.close_in_process_overlay()
+        } else {
+            self.open_in_process_overlay(target)
+        }
     }
 }

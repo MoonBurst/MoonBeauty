@@ -63,9 +63,29 @@ fn safe_mpris_file_path(url: &str) -> Option<std::path::PathBuf> {
     Some(path)
 }
 
+async fn session_conn() -> Option<Connection> {
+    static SESSION_CONN: tokio::sync::OnceCell<Connection> = tokio::sync::OnceCell::const_new();
+    SESSION_CONN
+        .get_or_try_init(Connection::session)
+        .await
+        .ok()
+        .cloned()
+}
+
+fn bus_allowed_by_sources(bus: &str, sources: &super::cycle::MusicSources) -> bool {
+    let b = bus.to_lowercase();
+    let is_spotify = b.contains("spotify");
+    let is_browser = b.contains("firefox")
+        || b.contains("chrome")
+        || b.contains("chromium")
+        || b.contains("brave")
+        || b.contains("vivaldi");
+    !(is_spotify && !sources.spotify || is_browser && !sources.browser)
+}
+
 impl MprisBackend {
     async fn get_active_player() -> Option<(Connection, String)> {
-        let conn = Connection::session().await.ok()?;
+        let conn = session_conn().await?;
 
         let reply = conn
             .call_method(
@@ -79,11 +99,13 @@ impl MprisBackend {
             .ok()?;
 
         let names: Vec<String> = reply.body().deserialize().ok()?;
+        let sources = super::cycle::MusicSources::load();
         // Cap enumeration at 20 to bound D-Bus probe calls.
         let mpris_names: Vec<String> = names
             .into_iter()
             .filter(|n| n.starts_with("org.mpris.MediaPlayer2."))
             .filter(|n| !n.ends_with(".playerctld"))
+            .filter(|n| bus_allowed_by_sources(n, &sources))
             .take(20)
             .collect();
 
@@ -247,7 +269,7 @@ impl MprisBackend {
     /// List all currently registered MPRIS bus names, capped at 20.
     /// Used by the music cycle to enumerate available players.
     pub async fn list_players() -> Vec<String> {
-        let Ok(conn) = Connection::session().await else {
+        let Some(conn) = session_conn().await else {
             return Vec::new();
         };
         let Ok(reply) = conn
@@ -276,13 +298,13 @@ impl MprisBackend {
     /// Poll a specific player by bus name. Used by the music cycle;
     /// the normal `poll()` auto-selects.
     pub async fn poll_for(bus: &str) -> Option<MprisTrack> {
-        let conn = Connection::session().await.ok()?;
+        let conn = session_conn().await?;
         Self::read_track_from_bus(&conn, bus).await
     }
 
     /// Play or pause a specific player by bus name, falling back to PlayPause.
     pub async fn set_playing_for(bus: &str, play: bool) {
-        let Ok(conn) = Connection::session().await else {
+        let Some(conn) = session_conn().await else {
             crate::dbg_log!("[mpris] set_playing_for({}): no session conn", bus);
             return;
         };

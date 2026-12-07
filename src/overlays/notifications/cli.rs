@@ -19,9 +19,15 @@ pub fn run(args: &[String]) {
 
     // Notification CLI actions
     if args.iter().any(|a| a == "--activate-latest-notif") {
+        if send_ipc_sync(&IpcCommand::ActivateLatestNotif).is_ok() {
+            std::process::exit(0);
+        }
         dispatch_notif_cmd(NotifRuntimeCmd::ActivateLatest, "activate-latest");
     }
     if args.iter().any(|a| a == "--dismiss-notif") {
+        if send_ipc_sync(&IpcCommand::DismissLatestNotif).is_ok() {
+            std::process::exit(0);
+        }
         dispatch_notif_cmd(NotifRuntimeCmd::DismissOldest, "dismiss-notif");
     }
     if args.iter().any(|a| a == "--notif-history") {

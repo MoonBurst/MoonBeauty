@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::backend::unified::checks::{effective_buttons, UnifiedItemStatus};
@@ -7,8 +7,8 @@ use crate::libraries::config::settings::{
     UnifiedEventRule, UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::TextExt;
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::{bordered_box, flat_btn, solid_btn, TextExt};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
 
@@ -432,23 +432,12 @@ impl UnifiedEditorOverlay {
         let new_btn = button(text("+ New Module").size(fs_sm).bold().color(suc_col))
             .on_press(UnifiedEditorMessage::NewItem)
             .padding([6, 12])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(surf_col)),
-                border: iced::Border {
-                    color: suc_col,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(surf_col, suc_col, 1.0, 4.0));
 
         let close_btn = button(text("✕").size(fs).bold().color(danger_col))
             .on_press(UnifiedEditorMessage::Dismiss)
             .padding([4, 10])
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            });
+            .style(flat_btn);
 
         let header_row = container(
             row![
@@ -519,24 +508,15 @@ impl UnifiedEditorOverlay {
                 let up_btn = button(text("▲").size(fs_xs).color(text_col))
                     .on_press(UnifiedEditorMessage::MoveUp(idx))
                     .padding([2, 6])
-                    .style(|_t, _s| button::Style {
-                        background: None,
-                        ..Default::default()
-                    });
+                    .style(flat_btn);
                 let down_btn = button(text("▼").size(fs_xs).color(text_col))
                     .on_press(UnifiedEditorMessage::MoveDown(idx))
                     .padding([2, 6])
-                    .style(|_t, _s| button::Style {
-                        background: None,
-                        ..Default::default()
-                    });
+                    .style(flat_btn);
                 let del_btn = button(text("✕").size(fs_sm).bold().color(danger_col))
                     .on_press(UnifiedEditorMessage::DeleteItem(idx))
                     .padding([2, 6])
-                    .style(|_t, _s| button::Style {
-                        background: None,
-                        ..Default::default()
-                    });
+                    .style(flat_btn);
 
                 let select_btn = button(
                     row![info_col, up_btn, down_btn, del_btn]
@@ -547,15 +527,7 @@ impl UnifiedEditorOverlay {
                 .on_press(UnifiedEditorMessage::SelectItem(idx))
                 .padding([8, 12])
                 .width(Length::Fill)
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(item_bg)),
-                    border: iced::Border {
-                        color: item_bc,
-                        width: item_bw,
-                        radius: 6.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(solid_btn(item_bg, item_bc, item_bw, 6.0));
 
                 list_col = list_col.push(select_btn);
             }
@@ -586,28 +558,12 @@ impl UnifiedEditorOverlay {
         let add_btn_btn = button(text("+ Add Button").size(fs_xs).bold().color(suc_col))
             .on_press(UnifiedEditorMessage::AddButton)
             .padding([4, 10])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(bg_col)),
-                border: iced::Border {
-                    color: suc_col,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(bg_col, suc_col, 1.0, 4.0));
 
         let add_rule_btn = button(text("+ Add Event Readout").size(fs_xs).bold().color(suc_col))
             .on_press(UnifiedEditorMessage::AddEventRule)
             .padding([4, 10])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(bg_col)),
-                border: iced::Border {
-                    color: suc_col,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(bg_col, suc_col, 1.0, 4.0));
 
         let bar_lbl = match self.draft_bar_display {
             BarDisplay::WhenOk => "Bar: When ●",
@@ -617,15 +573,7 @@ impl UnifiedEditorOverlay {
         let bar_btn = button(text(bar_lbl).size(fs_xs).bold().color(text_col))
             .on_press(UnifiedEditorMessage::CycleBarDisplay)
             .padding([4, 10])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(bg_col)),
-                border: iced::Border {
-                    color: border_col,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(bg_col, border_col, 1.0, 4.0));
         let mut form_col = column![
             row![
                 text(mode_label).size(fs_sm).bold().color(suc_col),
@@ -689,10 +637,7 @@ impl UnifiedEditorOverlay {
                             button(text("✕").size(fs_xs).bold().color(danger_col))
                                 .on_press(UnifiedEditorMessage::RemoveButton(b_idx))
                                 .padding([4, 8])
-                                .style(|_t, _s| button::Style {
-                                    background: None,
-                                    ..Default::default()
-                                }),
+                                .style(flat_btn),
                         ]
                         .spacing(8)
                         .align_y(Alignment::Center),
@@ -737,15 +682,7 @@ impl UnifiedEditorOverlay {
                 )
                 .padding(10)
                 .width(Length::Fill)
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(bg_col)),
-                    border: iced::Border {
-                        color: border_col,
-                        width: 1.0,
-                        radius: 6.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(bordered_box(bg_col, border_col, 1.0, 6.0));
                 form_col = form_col.push(btn_card);
             }
         }
@@ -795,35 +732,16 @@ impl UnifiedEditorOverlay {
                             button(text(trig_lbl).size(fs_xs).bold().color(text_col))
                                 .on_press(UnifiedEditorMessage::CycleRuleTrigger(r_idx))
                                 .padding([4, 8])
-                                .style(move |_t, _s| button::Style {
-                                    background: Some(iced::Background::Color(surf_col)),
-                                    border: iced::Border {
-                                        color: border_col,
-                                        width: 1.0,
-                                        radius: 4.0.into(),
-                                    },
-                                    ..Default::default()
-                                }),
+                                .style(solid_btn(surf_col, border_col, 1.0, 4.0)),
                             button(text(sev_lbl).size(fs_xs).bold().color(sev_col))
                                 .on_press(UnifiedEditorMessage::CycleRuleSeverity(r_idx))
                                 .padding([4, 8])
-                                .style(move |_t, _s| button::Style {
-                                    background: Some(iced::Background::Color(surf_col)),
-                                    border: iced::Border {
-                                        color: sev_col,
-                                        width: 1.0,
-                                        radius: 4.0.into(),
-                                    },
-                                    ..Default::default()
-                                }),
+                                .style(solid_btn(surf_col, sev_col, 1.0, 4.0)),
                             iced::widget::space::horizontal(),
                             button(text("✕").size(fs_xs).bold().color(danger_col))
                                 .on_press(UnifiedEditorMessage::RemoveEventRule(r_idx))
                                 .padding([4, 8])
-                                .style(|_t, _s| button::Style {
-                                    background: None,
-                                    ..Default::default()
-                                }),
+                                .style(flat_btn),
                         ]
                         .spacing(8)
                         .align_y(Alignment::Center),
@@ -855,15 +773,7 @@ impl UnifiedEditorOverlay {
                 )
                 .padding(10)
                 .width(Length::Fill)
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(bg_col)),
-                    border: iced::Border {
-                        color: border_col,
-                        width: 1.0,
-                        radius: 6.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(bordered_box(bg_col, border_col, 1.0, 6.0));
                 form_col = form_col.push(rule_card);
             }
         }
@@ -924,15 +834,7 @@ impl UnifiedEditorOverlay {
             button(text("▶ Test Check").size(fs_sm).bold().color(text_col))
                 .on_press(UnifiedEditorMessage::TestCurrent)
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(bg_col)),
-                    border: iced::Border {
-                        color: border_col,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                }),
+                .style(solid_btn(bg_col, border_col, 1.0, 4.0)),
             iced::widget::space::horizontal(),
         ]
         .spacing(8)
@@ -943,15 +845,7 @@ impl UnifiedEditorOverlay {
                 button(text("✕ Remove").size(fs_sm).bold().color(danger_col))
                     .on_press(UnifiedEditorMessage::DeleteItem(idx))
                     .padding([6, 12])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(bg_col)),
-                        border: iced::Border {
-                            color: danger_col,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(bg_col, danger_col, 1.0, 4.0)),
             );
         }
 
@@ -959,15 +853,7 @@ impl UnifiedEditorOverlay {
             button(text(save_label).size(fs_sm).bold().color(bg_col))
                 .on_press(UnifiedEditorMessage::SaveItem)
                 .padding([6, 16])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(suc_col)),
-                    border: iced::Border {
-                        color: suc_col,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                }),
+                .style(solid_btn(suc_col, suc_col, 1.0, 4.0)),
         );
 
         form_col = form_col.push(btn_row);
@@ -1015,16 +901,14 @@ impl UnifiedEditorOverlay {
             left: footer_inset,
         });
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(bg_col)
-            .border(border_col, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            bg_col,
+            border_col,
+            theme.border_width,
             column![header_row, body_row, footer_row]
                 .spacing(12)
                 .padding(Padding {
@@ -1034,15 +918,6 @@ impl UnifiedEditorOverlay {
                     left: 0.0,
                 }),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
     }
 }
 

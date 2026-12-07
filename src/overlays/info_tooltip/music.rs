@@ -9,11 +9,11 @@ impl App {
         y_ref: &mut f32,
         t: &ShellTheme,
         settings: &ShellSettings,
-        total_h: f32,
-        slant_h: f32,
-        slant_right: bool,
+        _total_h: f32,
+        _slant_h: f32,
+        _slant_right: bool,
         safe: f32,
-        w_f: f32,
+        _w_f: f32,
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
@@ -25,7 +25,7 @@ impl App {
         let danger = a(t.danger);
 
         // Extra horizontal padding so widgets don't clip against the diagonal edges
-        let safe = safe + 20.0;
+        let spec = self.shell.row_spec(safe + 20.0);
 
         let (title, artist, _album, playing, pos, len, url, vol) = match track_opt {
             Some(tr) => (
@@ -63,17 +63,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = col.push(slanted_row(
-            header.into(),
-            y + header_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            header_h,
-        ));
-        y += header_h + gap;
+        col = spec.push(col, &mut y, header.into(), header_h, gap);
 
         // Track card
         let card_h = 80.0;
@@ -120,17 +110,7 @@ impl App {
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
         );
-        col = col.push(slanted_row(
-            card_layer.into(),
-            y + card_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            card_h,
-        ));
-        y += card_h + gap * 2.0;
+        col = spec.push(col, &mut y, card_layer.into(), card_h, gap * 2.0);
 
         // Seek bar
         let seek_h = 20.0;
@@ -167,17 +147,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = col.push(slanted_row(
-            seek_bar.into(),
-            y + seek_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            seek_h,
-        ));
-        y += seek_h + gap;
+        col = spec.push(col, &mut y, seek_bar.into(), seek_h, gap);
 
         // Volume bar
         let vol_h = 20.0;
@@ -214,17 +184,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = col.push(slanted_row(
-            vol_bar.into(),
-            y + vol_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            vol_h,
-        ));
-        y += vol_h + gap * 2.0;
+        col = spec.push(col, &mut y, vol_bar.into(), vol_h, gap * 2.0);
 
         // Playback controls
         let ctrl_h = 32.0;
@@ -286,17 +246,7 @@ impl App {
                 .width(Length::Fill)
                 .height(Length::Fixed(ctrl_h))
                 .into();
-        col = col.push(slanted_row(
-            ctrl_row,
-            y + ctrl_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            ctrl_h,
-        ));
-        y += ctrl_h + gap * 2.0;
+        col = spec.push(col, &mut y, ctrl_row, ctrl_h, gap * 2.0);
 
         // Actions (folder / trash)
         let act_h = 28.0;
@@ -335,17 +285,7 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fixed(act_h))
             .into();
-        col = col.push(slanted_row(
-            act_row,
-            y + act_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            act_h,
-        ));
-        y += act_h + gap * 2.0;
+        col = spec.push(col, &mut y, act_row, act_h, gap * 2.0);
         // ── Search UI ──
         let search_h = 32.0;
         let search_input = text_input("Search local music...", &self.music_search_query)
@@ -366,17 +306,7 @@ impl App {
                 selection: text_col_l,
             });
 
-        col = col.push(slanted_row(
-            search_input.into(),
-            y + search_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            search_h,
-        ));
-        y += search_h + gap;
+        col = spec.push(col, &mut y, search_input.into(), search_h, gap);
 
         if !self.music_search_results.is_empty() {
             let mut results_col = column![].spacing(2);
@@ -405,17 +335,7 @@ impl App {
                 .id(iced::widget::Id::new("music_scroll"))
                 .height(Length::Fixed(100.0));
 
-            col = col.push(slanted_row(
-                scroll_results.into(),
-                y + 50.0,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                100.0,
-            ));
-            y += 100.0 + gap;
+            col = spec.push(col, &mut y, scroll_results.into(), 100.0, gap);
         }
 
         // Sources row
@@ -462,16 +382,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = col.push(slanted_row(
-            src_row.into(),
-            y + src_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            src_h,
-        ));
+        col = spec.push(col, &mut y, src_row.into(), src_h, 0.0);
         *y_ref = y;
         col
     }

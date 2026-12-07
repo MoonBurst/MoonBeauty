@@ -39,11 +39,43 @@ pub(crate) fn tooltip_pause_ms() -> f32 {
     })
 }
 
-/// Cached `MBS_TICK_DIAG` check. Both this file's `TooltipBg::draw`
-/// and `system_tooltip`'s tick handler read this env var.
+/// Cached `MBS_TICK_DIAG` check.
 pub(crate) fn tick_diag_enabled() -> bool {
     static V: OnceLock<bool> = OnceLock::new();
     *V.get_or_init(|| std::env::var_os("MBS_TICK_DIAG").is_some())
+}
+
+/// Cached `MBS_TICK_MS` override (validated to 1..=100).
+pub(crate) fn tick_ms_override() -> Option<u64> {
+    static V: OnceLock<Option<u64>> = OnceLock::new();
+    *V.get_or_init(|| {
+        std::env::var("MBS_TICK_MS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|n| *n >= 1 && *n <= 100)
+    })
+}
+
+fn animated_canvas<M: 'static, P: canvas::Program<M> + 'static>(
+    program: P,
+    w: f32,
+    h: f32,
+    frame: u64,
+) -> Element<'static, M> {
+    let canvas_el: Element<'static, M> = canvas::Canvas::new(program)
+        .width(Length::Fixed(w))
+        .height(Length::Fixed(h))
+        .into();
+    // Force a tree diff using a zero-height Space widget whose width toggles by
+    // frame % 2 so Iced 0.14 redraws the canvas at 60fps without text shaping.
+    let marker_el: Element<'static, M> = iced::widget::Space::new()
+        .width(Length::Fixed((frame % 2) as f32))
+        .height(Length::Fixed(0.0))
+        .into();
+    iced::widget::Stack::new()
+        .push(canvas_el)
+        .push(marker_el)
+        .into()
 }
 
 pub fn compute(
@@ -154,8 +186,7 @@ pub struct ParallelogramBg {
 
 impl ParallelogramBg {
     pub fn view<Message: 'static>(self) -> Element<'static, Message> {
-        let w = self.w;
-        let h = self.h;
+        let (w, h, frame) = (self.w, self.h, self.frame);
         let inner = TooltipBg {
             w: self.w,
             h: self.h,
@@ -165,22 +196,7 @@ impl ParallelogramBg {
             border_color: self.border_color,
             border_width: self.border_width,
         };
-        let canvas_el: Element<'static, Message> = canvas::Canvas::new(inner)
-            .width(Length::Fixed(w))
-            .height(Length::Fixed(h))
-            .into();
-        // Force a tree diff using a zero-height Space widget whose width
-        // toggles by frame % 2 so Iced 0.14 redraws the canvas at 60fps
-        // without cosmic-text shaping overhead.
-        let marker_w = (self.frame % 2) as f32;
-        let marker_el: Element<'static, Message> = iced::widget::Space::new()
-            .width(Length::Fixed(marker_w))
-            .height(Length::Fixed(0.0))
-            .into();
-        iced::widget::Stack::new()
-            .push(canvas_el)
-            .push(marker_el)
-            .into()
+        animated_canvas(inner, w, h, frame)
     }
 }
 
@@ -354,75 +370,9 @@ pub fn align_to_side<'a, Message: 'a>(
         .into()
 }
 
-/// Detect the focused monitor's refresh rate in Hz.
-///
-/// Reads `swaymsg -t get_outputs -r` once and caches the result via
-/// `OnceLock`. Falls back to 60Hz if detection fails. Override via
-/// `MBS_REFRESH_HZ` env var if the compositor isn't sway or detection
-/// misreads the current mode.
-///
-/// Used to size the animation tick interval. At 144Hz we want ~5ms
-/// ticks (200fps source) to exceed display refresh with margin, not the
-/// 16ms (60fps) that's appropriate on a 60Hz panel.
-pub fn detect_refresh_hz() -> u32 {
-    use std::sync::OnceLock;
-    static CACHED: OnceLock<u32> = OnceLock::new();
-    *CACHED.get_or_init(|| {
-        if let Ok(v) = std::env::var("MBS_REFRESH_HZ") {
-            if let Ok(hz) = v.parse::<u32>() {
-                if (30..=480).contains(&hz) {
-                    eprintln!("[refresh-detect] MBS_REFRESH_HZ override = {}Hz", hz);
-                    return hz;
-                }
-            }
-        }
-        if let Ok(out) = std::process::Command::new("swaymsg")
-            .args(["-t", "get_outputs", "-r"])
-            .output()
-        {
-            if out.status.success() {
-                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
-                    if let Some(arr) = v.as_array() {
-                        for o in arr {
-                            if o.get("focused").and_then(|f| f.as_bool()) == Some(true) {
-                                if let Some(hz) = o
-                                    .get("current_mode")
-                                    .and_then(|m| m.get("refresh"))
-                                    .and_then(|r| r.as_u64())
-                                {
-                                    let hz = ((hz as f64) / 1000.0).round() as u32;
-                                    if (30..=480).contains(&hz) {
-                                        eprintln!("[refresh-detect] focused monitor = {}Hz", hz);
-                                        return hz;
-                                    }
-                                }
-                            }
-                        }
-                        for o in arr {
-                            if let Some(hz) = o
-                                .get("current_mode")
-                                .and_then(|m| m.get("refresh"))
-                                .and_then(|r| r.as_u64())
-                            {
-                                let hz = ((hz as f64) / 1000.0).round() as u32;
-                                if (30..=480).contains(&hz) {
-                                    eprintln!("[refresh-detect] first monitor = {}Hz", hz);
-                                    return hz;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        eprintln!("[refresh-detect] fallback = 60Hz");
-        60
-    })
-}
-
 // ── OctagonBg: same animation cadence as ParallelogramBg but with 8
-// equal corner cuts (diamond-cornered rectangle). Used by the clock
-// tooltip — it's the keystone bar module and deserves a distinct shape.
+// equal corner cuts (diamond-cornered rectangle). Used by whichever bar
+// module sits in the center/keystone slot.
 
 pub struct OctagonBg {
     pub w: f32,
@@ -436,8 +386,7 @@ pub struct OctagonBg {
 
 impl OctagonBg {
     pub fn view<Message: 'static>(self) -> Element<'static, Message> {
-        let w = self.w;
-        let h = self.h;
+        let (w, h, frame) = (self.w, self.h, self.frame);
         let inner = OctagonCanvas {
             w: self.w,
             h: self.h,
@@ -446,19 +395,217 @@ impl OctagonBg {
             border_color: self.border_color,
             border_width: self.border_width,
         };
-        let canvas_el: Element<'static, Message> = canvas::Canvas::new(inner)
-            .width(Length::Fixed(w))
-            .height(Length::Fixed(h))
-            .into();
-        let marker_w = (self.frame % 2) as f32;
-        let marker_el: Element<'static, Message> = iced::widget::Space::new()
-            .width(Length::Fixed(marker_w))
-            .height(Length::Fixed(0.0))
-            .into();
-        iced::widget::Stack::new()
-            .push(canvas_el)
-            .push(marker_el)
-            .into()
+        animated_canvas(inner, w, h, frame)
+    }
+}
+
+pub struct TooltipShell {
+    pub opened: std::time::Instant,
+    pub last_interaction: std::time::Instant,
+    pub grow_right: bool,
+    pub w: u32,
+    pub h: u32,
+    pub drop_ms: f32,
+    pub expand_ms: f32,
+    pub w_start: f32,
+    pub slant_l: crate::libraries::style::shape_box::SlantSide,
+    pub closing_at: Option<ClosingState>,
+    pub anim_frame: u64,
+    pub settings: crate::libraries::config::ShellSettings,
+    pub theme: crate::libraries::config::ShellTheme,
+    pub is_octagon: bool,
+    pub should_close: bool,
+}
+
+impl TooltipShell {
+    pub fn from_config(
+        cfg: &crate::overlays::tooltip_common::InBarTooltipConfig,
+        min_w: u32,
+        min_h: u32,
+    ) -> Self {
+        let settings = crate::libraries::config::ShellSettings::load();
+        let theme = crate::libraries::config::ShellTheme::from_settings(&settings);
+        let now = std::time::Instant::now();
+        Self {
+            opened: now,
+            last_interaction: now,
+            grow_right: cfg.grow_right,
+            w: cfg.w.max(min_w),
+            h: cfg.h.max(min_h),
+            drop_ms: cfg.drop_ms,
+            expand_ms: cfg.expand_ms,
+            w_start: cfg.cap_w,
+            slant_l: cfg.slant_l,
+            closing_at: None,
+            anim_frame: 0,
+            settings,
+            theme,
+            is_octagon: cfg.is_keystone,
+            should_close: false,
+        }
+    }
+
+    pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
+        let total_h = self.h as f32;
+        let bar_h = self.settings.bar_height.max(1) as f32;
+        let slant_h = if self.is_octagon {
+            0.0
+        } else {
+            self.theme.slant_width * (total_h / bar_h)
+        };
+        crate::overlays::tooltip_common::SlantedRowSpec {
+            total_h,
+            slant_h,
+            slant_right: self.slant_l == crate::libraries::style::shape_box::SlantSide::Right,
+            safe,
+            w_f: self.w as f32,
+            is_octagon: self.is_octagon,
+        }
+    }
+
+    pub fn sleep_tick<M: Send + 'static>(ms: u64, msg: M) -> iced::Task<M> {
+        iced::Task::perform(
+            async move { tokio::time::sleep(std::time::Duration::from_millis(ms)).await },
+            move |_| msg,
+        )
+    }
+
+    pub fn touch(&mut self) {
+        self.last_interaction = std::time::Instant::now();
+    }
+
+    fn slant_base(&self) -> f32 {
+        if self.is_octagon { 0.0 } else { self.theme.slant_width }
+    }
+
+    pub fn dismiss(&mut self) -> bool {
+        if self.closing_at.is_none() {
+            self.closing_at = Some(crate::overlays::tooltip_common::snapshot_closing_state(
+                self.opened,
+                self.w_start,
+                self.w as f32,
+                self.h as f32,
+                self.slant_base(),
+                self.settings.bar_height,
+                self.drop_ms,
+                self.expand_ms,
+            ));
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn step_tick(
+        &mut self,
+        auto_ms: u128,
+        can_auto_close: bool,
+        idle_poll_ms: Option<u64>,
+    ) -> Option<u64> {
+        self.anim_frame = self.anim_frame.wrapping_add(1);
+        let elapsed_ms = self.opened.elapsed().as_millis() as u64;
+        if tick_diag_enabled() {
+            eprintln!("[tick] frame={} elapsed={}ms", self.anim_frame, elapsed_ms);
+        }
+
+        if let Some(t) = &self.closing_at {
+            if t.started.elapsed().as_millis() > (self.drop_ms * 3.0) as u128 {
+                self.should_close = true;
+                return None;
+            }
+        } else if can_auto_close && self.last_interaction.elapsed().as_millis() > auto_ms {
+            self.should_close = true;
+            return None;
+        }
+
+        let anim_end_ms = (self.drop_ms + self.expand_ms + self.drop_ms * 0.6 + 60.0) as u64;
+        if elapsed_ms < anim_end_ms || self.closing_at.is_some() {
+            Some(tick_ms_override().unwrap_or(8))
+        } else {
+            Some(idle_poll_ms.unwrap_or_else(|| (auto_ms as u64).saturating_sub(elapsed_ms).max(50)))
+        }
+    }
+
+    pub fn anim(&self) -> Anim {
+        let slant_base = self.slant_base();
+        if let Some(t) = &self.closing_at {
+            compute_close_from(
+                t.started.elapsed().as_millis() as f32,
+                t.from_w,
+                t.from_h,
+                t.from_opacity,
+                self.w_start,
+                self.w as f32,
+                slant_base,
+                self.settings.bar_height as f32,
+                self.drop_ms,
+            )
+        } else {
+            compute(
+                self.opened.elapsed().as_millis() as f32,
+                self.w_start,
+                self.w as f32,
+                self.h as f32,
+                slant_base,
+                self.settings.bar_height as f32,
+                self.drop_ms,
+                self.expand_ms,
+            )
+        }
+    }
+
+    pub fn render_frame<'a, M: 'static>(
+        &self,
+        anim: &Anim,
+        content: Element<'a, M>,
+    ) -> Element<'a, M> {
+        let anim_end_ms = self.drop_ms + self.expand_ms + self.drop_ms * 0.6 + 60.0;
+        let frame = if self.closing_at.is_some()
+            || (self.opened.elapsed().as_millis() as f32) < anim_end_ms
+        {
+            self.opened.elapsed().as_millis() as u64
+        } else {
+            0
+        };
+        let bg_view: Element<'a, M> = if self.is_octagon {
+            OctagonBg {
+                w: anim.w,
+                h: anim.h,
+                cut: anim.cut,
+                background: self.theme.background,
+                border_color: self.theme.text,
+                border_width: self.theme.control_border_width,
+                frame,
+            }
+            .view()
+        } else {
+            let slant_h = self.theme.slant_width * (anim.h / self.settings.bar_height.max(1) as f32);
+            ParallelogramBg {
+                w: anim.w,
+                h: anim.h,
+                slant: slant_h,
+                slant_right: self.slant_l == crate::libraries::style::shape_box::SlantSide::Right,
+                background: self.theme.background,
+                border_color: self.theme.text,
+                border_width: self.theme.control_border_width,
+                frame,
+            }
+            .view()
+        };
+
+        let align = if self.is_octagon {
+            iced::alignment::Horizontal::Center
+        } else if self.grow_right {
+            iced::alignment::Horizontal::Left
+        } else {
+            iced::alignment::Horizontal::Right
+        };
+        let clipped = clip_content(content, anim.w, anim.h, align);
+        let stacked = iced::widget::container(iced::widget::Stack::new().push(bg_view).push(clipped))
+            .width(Length::Fixed(anim.w))
+            .height(Length::Fixed(anim.h))
+            .clip(true);
+        align_to_side(stacked.into(), align)
     }
 }
 

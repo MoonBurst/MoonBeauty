@@ -14,14 +14,9 @@ impl MoonBeautyShellApp {
                 } else if let Some(selected) = self.launcher.filtered_apps.get(self.launcher.selected_index) {
                     return self.handle_launcher(LauncherMessage::ExecuteApp(selected.exec.clone()));
                 }
-                return Command::none();
+                Command::none()
             }
-            LauncherMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            LauncherMessage::Dismiss => self.close_or_exit(),
             LauncherMessage::ExecuteApp(cmd) => {
                 // Math result — copy to clipboard and close
                 if let Some(result) = cmd.strip_prefix("math:") {
@@ -30,25 +25,12 @@ impl MoonBeautyShellApp {
                     let _ = std::process::Command::new("notify-send")
                         .args(["-a", "Launcher", "Copied", &result])
                         .spawn();
-                    if self.is_standalone {
-                        let r = result.clone();
-                        crate::app::helpers::run_then_exit(async move {
-                            let _ = tokio::process::Command::new("wl-copy")
-                                .arg(&r)
-                                .status()
-                                .await;
-                        });
-                    }
-                    self.active_overlay = None;
-                    return Command::perform(
-                        async move {
-                            let _ = tokio::process::Command::new("wl-copy")
-                                .arg(&result)
-                                .status()
-                                .await;
-                        },
-                        |_| Message::DismissActiveOverlay,
-                    );
+                    return self.run_and_close_or_exit(async move {
+                        let _ = tokio::process::Command::new("wl-copy")
+                            .arg(&result)
+                            .status()
+                            .await;
+                    });
                 }
 
                 if let Some(definition) = cmd.strip_prefix("dict:") {
@@ -64,18 +46,12 @@ impl MoonBeautyShellApp {
                     let _ = std::process::Command::new("notify-send")
                         .args(["-a", "Dictionary", "Copied", &def])
                         .spawn();
-                    if self.is_standalone {
-                        let d = def.clone();
-                        crate::app::helpers::run_then_exit(async move {
-                            let _ = tokio::process::Command::new("wl-copy")
-                                .arg(&d)
-                                .status()
-                                .await;
-                        });
-                    }
-                    let _ = std::process::Command::new("wl-copy").arg(&def).spawn();
-                    self.active_overlay = None;
-                    return Command::none();
+                    return self.run_and_close_or_exit(async move {
+                        let _ = tokio::process::Command::new("wl-copy")
+                            .arg(&def)
+                            .status()
+                            .await;
+                    });
                 }
 
                 if let Some(key) = cmd.strip_prefix("pass:") {
@@ -92,11 +68,7 @@ impl MoonBeautyShellApp {
                         .arg("--")
                         .arg(key)
                         .spawn();
-                    if self.is_standalone {
-                        std::process::exit(0);
-                    }
-                    self.active_overlay = None;
-                    return Command::none();
+                    return self.close_or_exit();
                 }
 
                 if let Some(target_str) = cmd.strip_prefix("internal:") {
@@ -105,24 +77,13 @@ impl MoonBeautyShellApp {
                             self.spawn_standalone(target);
                             std::process::exit(0);
                         } else {
-                            self.active_overlay = Some(target);
-                            return Command::none();
+                            return self.open_in_process_overlay(target);
                         }
                     }
                 }
-                if self.is_standalone {
-                    let c = cmd.clone();
-                    crate::app::helpers::run_then_exit(async move {
-                        AppLauncher::launch(&c).await;
-                    });
-                }
-                self.active_overlay = None;
-                return Command::perform(
-                    async move {
-                        AppLauncher::launch(&cmd).await;
-                    },
-                    |_| Message::DismissActiveOverlay,
-                );
+                self.run_and_close_or_exit(async move {
+                    AppLauncher::launch(&cmd).await;
+                })
             }
             LauncherMessage::SelectNext
             | LauncherMessage::SelectPrev
@@ -172,11 +133,9 @@ impl MoonBeautyShellApp {
                     },
                 );
 
-                return Command::batch([cmd.map(Message::Launcher), scroll_cmd]);
+                Command::batch([cmd.map(Message::Launcher), scroll_cmd])
             }
-            _ => return self.launcher.update(msg).map(Message::Launcher),
+            _ => self.launcher.update(msg).map(Message::Launcher),
         }
-
-        Command::none()
     }
 }

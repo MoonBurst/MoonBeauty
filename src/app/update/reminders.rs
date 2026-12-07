@@ -52,14 +52,8 @@ pub(crate) fn save_fired_calendar_alerts_at(
     path: &std::path::Path,
     fired: &[FiredCalendarAlert],
 ) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     if let Ok(json) = serde_json::to_vec_pretty(fired) {
-        let tmp = path.with_extension("tmp");
-        if moonbeauty::libraries::process::private_write_file(&tmp, &json).is_ok() {
-            let _ = std::fs::rename(tmp, path);
-        }
+        let _ = moonbeauty::libraries::process::atomic_write_private(path, &json);
     }
 }
 
@@ -137,13 +131,7 @@ pub(crate) fn check_calendar_alerts_at(
 impl MoonBeautyShellApp {
     pub(crate) fn handle_reminders(&mut self, msg: ReminderMessage) -> Command<Message> {
         match msg {
-            ReminderMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-                Command::none()
-            }
+            ReminderMessage::Dismiss => self.close_or_exit(),
             ReminderMessage::InitialFocus => {
                 iced::widget::operation::focus(moonbeauty::overlays::reminders::REMINDER_TASK_ID)
                     .map(Message::Reminders)
@@ -204,7 +192,32 @@ impl MoonBeautyShellApp {
             return Command::none();
         }
         let now = chrono::Local::now().timestamp();
-        let mut entries = RemindersOverlay::load();
+        let rem_path = RemindersOverlay::storage_path();
+        let rem_sig = std::fs::metadata(&rem_path)
+            .ok()
+            .map(|m| (m.modified().ok(), m.len()));
+        type RemCache = std::sync::Mutex<
+            Option<(
+                Option<(Option<std::time::SystemTime>, u64)>,
+                Vec<moonbeauty::overlays::reminders::ReminderEntry>,
+            )>,
+        >;
+        static REM_CACHE: std::sync::OnceLock<RemCache> = std::sync::OnceLock::new();
+        let rem_cache = REM_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+        let mut entries = {
+            let g = rem_cache.lock().unwrap();
+            match &*g {
+                Some((cached_sig, cached_entries)) if *cached_sig == rem_sig => {
+                    cached_entries.clone()
+                }
+                _ => {
+                    drop(g);
+                    let loaded = RemindersOverlay::load();
+                    *rem_cache.lock().unwrap() = Some((rem_sig, loaded.clone()));
+                    loaded
+                }
+            }
+        };
         let mut changed = false;
         for e in entries.iter_mut() {
             if e.target_epoch <= now && !e.alerted {
@@ -239,6 +252,10 @@ impl MoonBeautyShellApp {
         }
         if changed {
             moonbeauty::overlays::reminders::save_reminders(&entries);
+            let new_sig = std::fs::metadata(&rem_path)
+                .ok()
+                .map(|m| (m.modified().ok(), m.len()));
+            *rem_cache.lock().unwrap() = Some((new_sig, entries.clone()));
         }
         self.telemetry.next_alarm_epoch = entries
             .iter()
@@ -248,8 +265,29 @@ impl MoonBeautyShellApp {
 
         let today = chrono::Local::now().date_naive();
         let events_path = calendar_events_path();
-        let fired_path = fired_calendar_alerts_path();
-        for alert in check_calendar_alerts_at(&events_path, &fired_path, today) {
+        let events_sig = std::fs::metadata(&events_path)
+            .ok()
+            .map(|m| (m.modified().ok(), m.len()));
+        type CalCheckKey = (chrono::NaiveDate, Option<(Option<std::time::SystemTime>, u64)>);
+        static LAST_CAL_CHECK: std::sync::OnceLock<std::sync::Mutex<Option<CalCheckKey>>> =
+            std::sync::OnceLock::new();
+        let cal_lock = LAST_CAL_CHECK.get_or_init(|| std::sync::Mutex::new(None));
+        let should_check_cal = {
+            let mut g = cal_lock.lock().unwrap();
+            if *g == Some((today, events_sig)) {
+                false
+            } else {
+                *g = Some((today, events_sig));
+                true
+            }
+        };
+        let due = if should_check_cal {
+            let fired_path = fired_calendar_alerts_path();
+            check_calendar_alerts_at(&events_path, &fired_path, today)
+        } else {
+            Vec::new()
+        };
+        for alert in due {
             let _ = moonbeauty::libraries::process::spawn_and_reap(
                 std::process::Command::new("notify-send").args([
                     "-a",

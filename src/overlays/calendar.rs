@@ -1,5 +1,5 @@
 use chrono::{Datelike as _, Local};
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::backend::clock::{
@@ -7,8 +7,8 @@ use crate::libraries::backend::clock::{
 };
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::TextExt;
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::{flat_btn, solid_btn, TextExt};
 
 pub const CALENDAR_TITLE_ID: &str = "calendar_title_input";
 
@@ -327,23 +327,12 @@ impl CalendarOverlay {
         let today_btn = button(text("Today").size(fs_sm).bold().color(theme.text))
             .on_press(CalendarMessage::JumpToday)
             .padding([6, 12])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(theme.surface_alt)),
-                border: iced::Border {
-                    color: theme.border,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0));
 
         let close_btn = button(text("✕").size(fs).bold().color(theme.danger))
             .on_press(CalendarMessage::Dismiss)
             .padding([4, 10])
-            .style(|_t, _s| button::Style {
-                background: None,
-                ..Default::default()
-            });
+            .style(flat_btn);
 
         let header_row = container(
             row![
@@ -371,15 +360,7 @@ impl CalendarOverlay {
             button(text(lbl).size(fs).bold().color(theme.text))
                 .on_press(msg)
                 .padding([6, 14])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(theme.surface_alt)),
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0))
                 .into()
         };
 
@@ -497,15 +478,7 @@ impl CalendarOverlay {
                     .padding(0)
                     .width(Length::FillPortion(1))
                     .height(Length::Fill)
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(bg_col)),
-                        border: iced::Border {
-                            color: border_col,
-                            width: bw,
-                            radius: 6.0.into(),
-                        },
-                        ..Default::default()
-                    });
+                    .style(solid_btn(bg_col, border_col, bw, 6.0));
                     week_row = week_row.push(cell);
                     day += 1;
                 } else {
@@ -535,15 +508,7 @@ impl CalendarOverlay {
             button(text(lbl).size(fs_sm).bold().color(fg))
                 .on_press(CalendarMessage::KindSelected(kind))
                 .padding([6, 12])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(bg)),
-                    border: iced::Border {
-                        color: bc,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(bg, bc, 1.0, 4.0))
                 .into()
         };
 
@@ -561,15 +526,7 @@ impl CalendarOverlay {
                 button(text(lbl).size(fs_xs).bold().color(fg))
                     .on_press(CalendarMessage::ToggleNotifyOffset(off))
                     .padding([4, 8])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(bg)),
-                        border: iced::Border {
-                            color: bc,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(bg, bc, 1.0, 4.0)),
             );
         }
 
@@ -624,15 +581,7 @@ impl CalendarOverlay {
                 button(text("+ Add Event").size(fs_sm).bold().color(theme.background))
                     .on_press(CalendarMessage::SaveEvent)
                     .padding([6, 14])
-                    .style(move |_t, _s| button::Style {
-                        background: Some(iced::Background::Color(theme.success)),
-                        border: iced::Border {
-                            color: theme.success,
-                            width: 1.0,
-                            radius: 4.0.into(),
-                        },
-                        ..Default::default()
-                    }),
+                    .style(solid_btn(theme.success, theme.success, 1.0, 4.0)),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
@@ -666,15 +615,7 @@ impl CalendarOverlay {
             button(text(lbl).size(fs_xs).bold().color(fg))
                 .on_press(CalendarMessage::SetFilter(f))
                 .padding([4, 10])
-                .style(move |_t, _s| button::Style {
-                    background: Some(iced::Background::Color(bg)),
-                    border: iced::Border {
-                        color: bc,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(solid_btn(bg, bc, 1.0, 4.0))
                 .into()
         };
 
@@ -757,10 +698,7 @@ impl CalendarOverlay {
                         button(text("✕").size(fs_sm).bold().color(theme.danger))
                             .on_press(CalendarMessage::DeleteEvent(ev.id))
                             .padding([4, 8])
-                            .style(|_t, _s| button::Style {
-                                background: None,
-                                ..Default::default()
-                            }),
+                            .style(flat_btn),
                     ]
                     .spacing(10)
                     .align_y(Alignment::Center)
@@ -819,16 +757,14 @@ impl CalendarOverlay {
             left: footer_inset,
         });
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![header_row, body_row, footer_row]
                 .spacing(12)
                 .padding(Padding {
@@ -838,14 +774,5 @@ impl CalendarOverlay {
                     left: 0.0,
                 }),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
     }
 }

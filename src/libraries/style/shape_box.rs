@@ -124,12 +124,18 @@ impl ShapeBox {
     }
 }
 
+#[derive(Default)]
+pub struct ShapeBoxState {
+    key: std::cell::Cell<Option<(Rectangle, ShapeType, Color, Color, f32, f32)>>,
+    cache: canvas::Cache,
+}
+
 impl<Message> canvas::Program<Message> for ShapeBox {
     // Tracks the last-rendered bounds and shape params. We only request a
     // redraw when one of them changes — NOT on every event. The old code
     // requested redraw unconditionally, which combined with the 50 ms IPC
     // poll (20 events/sec) to force a full-bar repaint at 60 fps idle.
-    type State = Option<(Rectangle, ShapeType, Color, Color, f32, f32)>;
+    type State = ShapeBoxState;
 
     fn update(
         &self,
@@ -146,8 +152,9 @@ impl<Message> canvas::Program<Message> for ShapeBox {
             self.border_width,
             self.slant_width,
         );
-        if *state != Some(key) {
-            *state = Some(key);
+        if state.key.get() != Some(key) {
+            state.key.set(Some(key));
+            state.cache.clear();
             return Some(iced::widget::Action::request_redraw());
         }
         None
@@ -155,20 +162,33 @@ impl<Message> canvas::Program<Message> for ShapeBox {
 
     fn draw(
         &self,
-        _state: &Self::State,
+        state: &Self::State,
         renderer: &iced::Renderer,
         _theme: &Theme,
         bounds: Rectangle,
         _cursor: Cursor,
     ) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
         let w = bounds.width;
         let h = bounds.height;
         let half = self.border_width / 2.0;
 
         if w <= half * 2.0 || h <= half * 2.0 {
-            return vec![frame.into_geometry()];
+            return vec![Frame::new(renderer, bounds.size()).into_geometry()];
         }
+        let key = (
+            bounds,
+            self.shape,
+            self.background,
+            self.border_color,
+            self.border_width,
+            self.slant_width,
+        );
+        if state.key.get() != Some(key) {
+            state.key.set(Some(key));
+            state.cache.clear();
+        }
+
+        let geom = state.cache.draw(renderer, bounds.size(), |frame: &mut Frame| {
 
         let path = match self.shape {
             ShapeType::Flat => Path::rectangle(
@@ -258,6 +278,38 @@ impl<Message> canvas::Program<Message> for ShapeBox {
             );
         }
 
-        vec![frame.into_geometry()]
+        });
+
+        vec![geom]
     }
+}
+
+pub fn angled_hex_card<'a, M: 'static>(
+    win_w: f32,
+    win_h: f32,
+    cut: f32,
+    angle_deg: f32,
+    background: Color,
+    border: Color,
+    border_width: f32,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    let card_bg = ShapeBox::new()
+        .shape(ShapeType::AngledHexagon { cut, angle_deg })
+        .background(background)
+        .border(border, border_width)
+        .size(Length::Fixed(win_w), Length::Fixed(win_h));
+
+    let card_content = iced::widget::container(content)
+        .width(Length::Fixed(win_w))
+        .height(Length::Fixed(win_h));
+
+    let card = iced::widget::Stack::new()
+        .push(card_bg.view())
+        .push(card_content);
+
+    iced::widget::container(card)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .into()
 }

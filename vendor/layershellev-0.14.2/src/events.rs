@@ -77,6 +77,7 @@ pub enum OutputOption {
     /// want to pass a [wl_output::WlOutput] to create a new layershell, you need to pass your
     /// connection to layershellev first
     Output(wl_output::WlOutput),
+    TargetScreen(String),
     #[default]
     None,
 }

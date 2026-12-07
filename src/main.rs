@@ -144,26 +144,13 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     {
         Some(settings.notif_screen_name.clone())
     } else {
-        // Single swaymsg call; prefer primary, then focused, in one pass.
-        std::process::Command::new("swaymsg")
-            .args(["-t", "get_outputs", "-r"])
-            .output()
-            .ok()
-            .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok())
-            .and_then(|v| {
-                let arr = v.as_array()?;
-                for o in arr {
-                    if o.get("primary").and_then(|p| p.as_bool()) == Some(true) {
-                        return o.get("name").and_then(|n| n.as_str()).map(String::from);
-                    }
-                }
-                for o in arr {
-                    if o.get("focused").and_then(|f| f.as_bool()) == Some(true) {
-                        return o.get("name").and_then(|n| n.as_str()).map(String::from);
-                    }
-                }
-                None
-            })
+        {
+            let outs = moonbeauty::libraries::process::list_sway_outputs(None);
+            outs.iter()
+                .find(|o| o.primary)
+                .or_else(|| outs.iter().find(|o| o.focused))
+                .map(|o| o.name.clone())
+        }
     };
     // Only the top-level bar process resolves MBS_OUTPUT.
     // Child processes (notif-surface, standalone overlays) inherit

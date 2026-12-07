@@ -14,7 +14,7 @@ impl SettingsOverlay {
                 return browser;
             }
         }
-        let (_, card_h) = settings.get_window_size("settings", 1260, 840);
+        let (card_w, card_h) = settings.get_window_size("settings", 1260, 840);
         let mut pings_col = column![
             text("CUSTOM PINGS")
                 .size((scale_sz(0.95)) as f32)
@@ -42,7 +42,7 @@ impl SettingsOverlay {
             .align_y(Alignment::Center),
         ]
         .spacing(8)
-        .width(Length::Fixed(370.0));
+        .width(if card_w < 860.0 { Length::Fill } else { Length::Fixed(370.0) });
 
         let mut pings_list = column![].spacing(6);
         for (idx, p) in settings.friend_profiles.iter().enumerate() {
@@ -53,86 +53,22 @@ impl SettingsOverlay {
             let is_read_body = p.read_body;
             let is_selected = idx == self.selected_profile;
 
-            let sound_btn = button(text("Sound").size((scale_sz(0.6)) as f32).bold().color(
-                if is_sound {
-                    Color::BLACK
-                } else {
-                    Color::from_rgb8(255, 60, 60)
-                },
-            ))
-            .on_press(SettingsMessage::ToggleProfileSound(idx))
-            .padding([2, 6])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_sound {
-                    Color::from_rgb8(0, 224, 0)
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_sound {
-                        Color::from_rgb8(0, 224, 0)
-                    } else {
-                        Color::from_rgb8(60, 60, 80)
-                    },
-                    width: 1.0,
-                    radius: 3.0.into(),
-                },
-                ..Default::default()
-            });
-
-            let tts_btn = button(text("TTS").size((scale_sz(0.6)) as f32).bold().color(
-                if is_tts {
-                    Color::BLACK
-                } else {
-                    Color::from_rgb8(255, 60, 60)
-                },
-            ))
-            .on_press(SettingsMessage::ToggleProfileTts(idx))
-            .padding([2, 6])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_tts {
-                    Color::from_rgb8(0, 224, 0)
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_tts {
-                        Color::from_rgb8(0, 224, 0)
-                    } else {
-                        Color::from_rgb8(60, 60, 80)
-                    },
-                    width: 1.0,
-                    radius: 3.0.into(),
-                },
-                ..Default::default()
-            });
-
-            let body_btn = button(text("Body").size((scale_sz(0.6)) as f32).bold().color(
-                if is_read_body {
-                    Color::BLACK
-                } else {
-                    Color::from_rgb8(255, 60, 60)
-                },
-            ))
-            .on_press(SettingsMessage::ToggleProfileReadBody(idx))
-            .padding([2, 6])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_read_body {
-                    Color::from_rgb8(0, 224, 0)
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_read_body {
-                        Color::from_rgb8(0, 224, 0)
-                    } else {
-                        Color::from_rgb8(60, 60, 80)
-                    },
-                    width: 1.0,
-                    radius: 3.0.into(),
-                },
-                ..Default::default()
-            });
+            let flag_btn = |lbl: &'static str, active: bool, msg: SettingsMessage| {
+                let fg = if active { Color::BLACK } else { Color::from_rgb8(255, 60, 60) };
+                let bg = if active { Color::from_rgb8(0, 224, 0) } else { Color::TRANSPARENT };
+                let bc = if active { Color::from_rgb8(0, 224, 0) } else { Color::from_rgb8(60, 60, 80) };
+                button(text(lbl).size((scale_sz(0.6)) as f32).bold().color(fg))
+                    .on_press(msg)
+                    .padding([2, 6])
+                    .style(move |_t, _s| button::Style {
+                        background: Some(iced::Background::Color(bg)),
+                        border: iced::Border { color: bc, width: 1.0, radius: 3.0.into() },
+                        ..Default::default()
+                    })
+            };
+            let sound_btn = flag_btn("Sound", is_sound, SettingsMessage::ToggleProfileSound(idx));
+            let tts_btn = flag_btn("TTS", is_tts, SettingsMessage::ToggleProfileTts(idx));
+            let body_btn = flag_btn("Body", is_read_body, SettingsMessage::ToggleProfileReadBody(idx));
 
             let swatch = container(text(""))
                 .width(Length::Fixed(14.0))
@@ -217,7 +153,11 @@ impl SettingsOverlay {
                 bottom: 0.0,
                 left: 0.0,
             }))
-            .height(Length::Fixed(560.0)),
+            .height(Length::Fixed(if card_w < 860.0 {
+                220.0
+            } else {
+                (card_h - 280.0).max(180.0)
+            })),
         );
         pings_col = pings_col.push(add_btn);
 
@@ -269,373 +209,79 @@ impl SettingsOverlay {
             ..Default::default()
         });
 
-        let screens = ["Auto (Primary)", "HDMI-A-2", "DP-2", "DP-1"];
-        let mut scr_row = row![text("Screen:")
-            .size((scale_sz(0.78)) as f32)
-            .bold()
-            .color(theme.text)]
-        .spacing(6)
-        .align_y(Alignment::Center);
-        for s in screens {
-            let is_s = self.selected_screen == s;
-            let s_str = s.to_string();
-            let scr_btn = button(text(s).size((scale_sz(0.65)) as f32).bold().color(if is_s {
-                Color::BLACK
-            } else {
-                theme.text
-            }))
-            .on_press(SettingsMessage::SelectNotifScreen(s_str))
-            .padding([3, 8])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_s {
-                    theme.text
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_s { theme.text } else { theme.border },
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
-            scr_row = scr_row.push(scr_btn);
+        let pill_sz = scale_sz(0.65) as f32;
+        let mut scr_row = row![text("Screen:").size((scale_sz(0.78)) as f32).bold().color(theme.text)]
+            .spacing(6).align_y(Alignment::Center);
+        for s in ["Auto (Primary)", "HDMI-A-2", "DP-2", "DP-1"] {
+            scr_row = scr_row.push(select_pill(
+                s, self.selected_screen == s, pill_sz, [3, 8], theme,
+                SettingsMessage::SelectNotifScreen(s.to_string()),
+            ));
         }
 
-        let corners = [
-            ("top-right", "Top-R"),
-            ("top-left", "Top-L"),
-            ("bottom-right", "Bot-R"),
-            ("bottom-left", "Bot-L"),
-        ];
-        let mut corner_row = row![text("Corner:")
-            .size((scale_sz(0.78)) as f32)
-            .bold()
-            .color(theme.text)]
-        .spacing(6)
-        .align_y(Alignment::Center);
-        for (c_id, c_lbl) in corners {
-            let is_c = settings.notif_corner == c_id;
-            let c_str = c_id.to_string();
-            let c_btn = button(
-                text(c_lbl)
-                    .size((scale_sz(0.65)) as f32)
-                    .bold()
-                    .color(if is_c { Color::BLACK } else { theme.text }),
-            )
-            .on_press(SettingsMessage::SelectNotifCorner(c_str))
-            .padding([3, 8])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_c {
-                    theme.text
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_c { theme.text } else { theme.border },
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
-            corner_row = corner_row.push(c_btn);
+        let mut corner_row = row![text("Corner:").size((scale_sz(0.78)) as f32).bold().color(theme.text)]
+            .spacing(6).align_y(Alignment::Center);
+        for (c_id, c_lbl) in [("top-right", "Top-R"), ("top-left", "Top-L"), ("bottom-right", "Bot-R"), ("bottom-left", "Bot-L")] {
+            corner_row = corner_row.push(select_pill(
+                c_lbl, settings.notif_corner == c_id, pill_sz, [3, 8], theme,
+                SettingsMessage::SelectNotifCorner(c_id.to_string()),
+            ));
         }
 
-        let shapes = [
-            ("round", "Round"),
-            ("hex", "Hex"),
-            ("slant", "Slant"),
-            ("flat", "Flat"),
-        ];
-        let mut shape_row = row![text("Shape:")
-            .size((scale_sz(0.78)) as f32)
-            .bold()
-            .color(theme.text)]
-        .spacing(6)
-        .align_y(Alignment::Center);
-        for (s_id, s_lbl) in shapes {
-            let is_sh = settings.notif_shape == s_id;
-            let sh_str = s_id.to_string();
-            let sh_btn = button(
-                text(s_lbl)
-                    .size((scale_sz(0.65)) as f32)
-                    .bold()
-                    .color(if is_sh { Color::BLACK } else { theme.text }),
-            )
-            .on_press(SettingsMessage::SelectNotifShape(sh_str))
-            .padding([3, 8])
-            .style(move |_t, _s| button::Style {
-                background: Some(iced::Background::Color(if is_sh {
-                    theme.text
-                } else {
-                    Color::TRANSPARENT
-                })),
-                border: iced::Border {
-                    color: if is_sh { theme.text } else { theme.border },
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
-            shape_row = shape_row.push(sh_btn);
+        let mut shape_row = row![text("Shape:").size((scale_sz(0.78)) as f32).bold().color(theme.text)]
+            .spacing(6).align_y(Alignment::Center);
+        for (s_id, s_lbl) in [("round", "Round"), ("hex", "Hex"), ("slant", "Slant"), ("flat", "Flat")] {
+            shape_row = shape_row.push(select_pill(
+                s_lbl, settings.notif_shape == s_id, pill_sz, [3, 8], theme,
+                SettingsMessage::SelectNotifShape(s_id.to_string()),
+            ));
         }
 
         let col_left_sliders = column![
-            column![
-                row![
-                    text("Hold Duration")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}s", settings.notif_hold_duration_sec))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(1..=20, settings.notif_hold_duration_sec as u32, |v| {
-                    SettingsMessage::NotifHoldDuration(v as u64)
-                })
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Baseline Y Offset")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_baseline_y))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    20..=800,
-                    settings.notif_baseline_y,
-                    SettingsMessage::NotifBaselineY
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Card Stack Overlap")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_stack_overlap))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    -100..=100,
-                    settings.notif_stack_overlap,
-                    SettingsMessage::NotifStackOverlap
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Notification Card Height")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_card_height))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    90..=240,
-                    settings.notif_card_height,
-                    SettingsMessage::NotifCardHeight
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Drop Pause")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}ms", settings.notif_drop_pause_ms))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    0..=400,
-                    settings.notif_drop_pause_ms,
-                    SettingsMessage::NotifDropPause
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Summary Font Size")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_summary_size))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(10..=36, settings.notif_summary_size as u32, |v| {
-                    SettingsMessage::NotifSummarySize(v as u16)
-                })
-                .width(Length::Fill),
-            ]
-            .spacing(2),
+            labeled_slider("Hold Duration", format!("{}s", settings.notif_hold_duration_sec), theme, 0.7,
+                slider(1..=20, settings.notif_hold_duration_sec as u32, |v| SettingsMessage::NotifHoldDuration(v as u64)).width(Length::Fill),
+            ),
+            labeled_slider("Baseline Y Offset", format!("{}px", settings.notif_baseline_y), theme, 0.7,
+                slider(20..=800, settings.notif_baseline_y, SettingsMessage::NotifBaselineY).width(Length::Fill),
+            ),
+            labeled_slider("Card Stack Overlap", format!("{}px", settings.notif_stack_overlap), theme, 0.7,
+                slider(-100..=100, settings.notif_stack_overlap, SettingsMessage::NotifStackOverlap).width(Length::Fill),
+            ),
+            labeled_slider("Notification Card Height", format!("{}px", settings.notif_card_height), theme, 0.7,
+                slider(90..=240, settings.notif_card_height, SettingsMessage::NotifCardHeight).width(Length::Fill),
+            ),
+            labeled_slider("Drop Pause", format!("{}ms", settings.notif_drop_pause_ms), theme, 0.7,
+                slider(0..=400, settings.notif_drop_pause_ms, SettingsMessage::NotifDropPause).width(Length::Fill),
+            ),
+            labeled_slider("Summary Font Size", format!("{}px", settings.notif_summary_size), theme, 0.7,
+                slider(10..=36, settings.notif_summary_size as u32, |v| SettingsMessage::NotifSummarySize(v as u16)).width(Length::Fill),
+            ),
         ]
         .spacing(8)
         .width(Length::FillPortion(1));
 
         let col_right_sliders = column![
-            column![
-                row![
-                    text("Sound Volume")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}%", settings.notif_volume))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(0..=100, settings.notif_volume, SettingsMessage::NotifVolume)
-                    .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Margin X Offset")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_margin_x))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    0..=150,
-                    settings.notif_margin_x,
-                    SettingsMessage::NotifMarginX
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Notification Card Width")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_card_width))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    250..=650,
-                    settings.notif_card_width,
-                    SettingsMessage::NotifCardWidth
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Slide-In Time")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}ms", settings.notif_slide_in_ms))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    50..=600,
-                    settings.notif_slide_in_ms,
-                    SettingsMessage::NotifSlideIn
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Drop Travel Distance")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_drop_distance_px))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    10..=400,
-                    settings.notif_drop_distance_px,
-                    SettingsMessage::NotifDropDistance
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Body Font Size")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_body_size))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(8..=32, settings.notif_body_size as u32, |v| {
-                    SettingsMessage::NotifBodySize(v as u16)
-                })
-                .width(Length::Fill),
-            ]
-            .spacing(2),
-            column![
-                row![
-                    text("Notification Icon Size")
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(format!("{}px", settings.notif_icon_size))
-                        .size((scale_sz(0.7)) as f32)
-                        .bold()
-                        .color(theme.text)
-                ],
-                slider(
-                    24..=96,
-                    settings.notif_icon_size,
-                    SettingsMessage::NotifIconSize
-                )
-                .width(Length::Fill),
-            ]
-            .spacing(2),
+            labeled_slider("Sound Volume", format!("{}%", settings.notif_volume), theme, 0.7,
+                slider(0..=100, settings.notif_volume, SettingsMessage::NotifVolume).width(Length::Fill),
+            ),
+            labeled_slider("Margin X Offset", format!("{}px", settings.notif_margin_x), theme, 0.7,
+                slider(0..=150, settings.notif_margin_x, SettingsMessage::NotifMarginX).width(Length::Fill),
+            ),
+            labeled_slider("Notification Card Width", format!("{}px", settings.notif_card_width), theme, 0.7,
+                slider(250..=650, settings.notif_card_width, SettingsMessage::NotifCardWidth).width(Length::Fill),
+            ),
+            labeled_slider("Slide-In Time", format!("{}ms", settings.notif_slide_in_ms), theme, 0.7,
+                slider(50..=600, settings.notif_slide_in_ms, SettingsMessage::NotifSlideIn).width(Length::Fill),
+            ),
+            labeled_slider("Drop Travel Distance", format!("{}px", settings.notif_drop_distance_px), theme, 0.7,
+                slider(10..=400, settings.notif_drop_distance_px, SettingsMessage::NotifDropDistance).width(Length::Fill),
+            ),
+            labeled_slider("Body Font Size", format!("{}px", settings.notif_body_size), theme, 0.7,
+                slider(8..=32, settings.notif_body_size as u32, |v| SettingsMessage::NotifBodySize(v as u16)).width(Length::Fill),
+            ),
+            labeled_slider("Notification Icon Size", format!("{}px", settings.notif_icon_size), theme, 0.7,
+                slider(24..=96, settings.notif_icon_size, SettingsMessage::NotifIconSize).width(Length::Fill),
+            ),
         ]
         .spacing(8)
         .width(Length::FillPortion(1));
@@ -881,7 +527,7 @@ impl SettingsOverlay {
                 ]
                 .align_y(Alignment::Center)
                 .spacing(8),
-                swatch_row,
+                swatch_row.wrap(),
                 rules_col,
             ]
             .spacing(8)
@@ -909,9 +555,9 @@ impl SettingsOverlay {
                 active_pill,
             ]
             .align_y(Alignment::Center),
-            scr_row,
-            corner_row,
-            shape_row,
+            scr_row.wrap(),
+            corner_row.wrap(),
+            shape_row.wrap(),
             row![col_left_sliders, col_right_sliders].spacing(16),
             column![
                 text("Excluded Apps (comma separated):")
@@ -936,15 +582,30 @@ impl SettingsOverlay {
         .spacing(10)
         .width(Length::Fill);
 
-        let right_scrollable = scrollable(container(controls_col).padding(Padding {
-            top: 0.0,
-            right: 28.0,
-            bottom: 12.0,
-            left: 0.0,
-        }))
-        .height(Length::Fixed(card_h - 180.0))
-        .width(Length::Fill);
+        if card_w < 860.0 {
+            let stacked = column![pings_col, controls_col]
+                .spacing(16)
+                .width(Length::Fill);
+            scrollable(container(stacked).padding(Padding {
+                top: 0.0,
+                right: 16.0,
+                bottom: 12.0,
+                left: 0.0,
+            }))
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .into()
+        } else {
+            let right_scrollable = scrollable(container(controls_col).padding(Padding {
+                top: 0.0,
+                right: 28.0,
+                bottom: 12.0,
+                left: 0.0,
+            }))
+            .height(Length::Fixed((card_h - 180.0).max(180.0)))
+            .width(Length::Fill);
 
-        row![pings_col, right_scrollable].spacing(24).into()
+            row![pings_col, right_scrollable].spacing(24).into()
+        }
     }
 }

@@ -88,6 +88,18 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
         }
         "custom" => 300,
         "clock" => 320,
+        _ if id.starts_with("custom:") => {
+            let btn_h = settings
+                .custom_module(id)
+                .map(|m| if m.buttons.is_empty() { 0 } else { 44 })
+                .unwrap_or(0);
+            let lines = telemetry
+                .custom_modules
+                .get(id)
+                .map(|s| s.tooltip_text.lines().count().clamp(1, 14) as u32)
+                .unwrap_or(4);
+            (lines * 24 + 90 + btn_h).clamp(200, 680)
+        }
         _ => 400,
     };
     let total = content_h + bar_h + 20;
@@ -100,70 +112,47 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
 
 // Wayland output lookup — resolve primary/focused output and screen width.
 
+#[derive(Clone)]
+struct OutputsCacheEntry {
+    fetched_at: std::time::Instant,
+    primary_or_focused: Option<String>,
+    widths: std::collections::HashMap<String, u32>,
+    focused_width: u32,
+}
+
+fn cached_outputs() -> OutputsCacheEntry {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<OutputsCacheEntry>>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
+    if let Some(entry) = &*cache.lock().unwrap() {
+        if entry.fetched_at.elapsed().as_secs() < 60 { return entry.clone(); }
+    }
+    let mut widths = std::collections::HashMap::new();
+    let mut focused_width = 1920u32;
+    let mut primary_name: Option<String> = None;
+    let mut focused_name: Option<String> = None;
+    for out in crate::libraries::process::list_sway_outputs(None) {
+        if primary_name.is_none() && out.primary {
+            primary_name = Some(out.name.clone());
+        }
+        if focused_name.is_none() && out.focused {
+            focused_name = Some(out.name.clone());
+        }
+        let w = if out.width > 0 { out.width } else { 1920 };
+        widths.insert(out.name, w);
+        if out.focused {
+            focused_width = w;
+        }
+    }
+    let entry = OutputsCacheEntry { fetched_at: std::time::Instant::now(), primary_or_focused: primary_name.or(focused_name), widths, focused_width };
+    *cache.lock().unwrap() = Some(entry.clone());
+    entry
+}
+
 pub fn resolve_primary_output() -> Option<String> {
-    let out = std::process::Command::new("swaymsg")
-        .args(["-t", "get_outputs", "-r"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    let arr = v.as_array()?;
-    // Prefer "primary"
-    for o in arr {
-        if o.get("primary").and_then(|p| p.as_bool()) == Some(true) {
-            if let Some(name) = o.get("name").and_then(|n| n.as_str()) {
-                return Some(name.to_string());
-            }
-        }
-    }
-    // Fallback: focused
-    for o in arr {
-        if o.get("focused").and_then(|f| f.as_bool()) == Some(true) {
-            if let Some(name) = o.get("name").and_then(|n| n.as_str()) {
-                return Some(name.to_string());
-            }
-        }
-    }
-    None
+    cached_outputs().primary_or_focused
 }
 
 pub fn get_screen_width_for(output: Option<&str>) -> u32 {
-    if let Ok(o) = std::process::Command::new("swaymsg")
-        .args(["-t", "get_outputs", "-r"])
-        .output()
-    {
-        if o.status.success() {
-            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&o.stdout) {
-                if let Some(arr) = v.as_array() {
-                    if let Some(name) = output {
-                        for out in arr {
-                            if out.get("name").and_then(|n| n.as_str()) == Some(name) {
-                                if let Some(w) = out
-                                    .get("rect")
-                                    .and_then(|r| r.get("width"))
-                                    .and_then(|w| w.as_u64())
-                                {
-                                    return if w > 0 { w as u32 } else { 1920 };
-                                }
-                            }
-                        }
-                    }
-                    for out in arr {
-                        if out.get("focused").and_then(|f| f.as_bool()) == Some(true) {
-                            if let Some(w) = out
-                                .get("rect")
-                                .and_then(|r| r.get("width"))
-                                .and_then(|w| w.as_u64())
-                            {
-                                return if w > 0 { w as u32 } else { 1920 };
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    1920
+    let snap = cached_outputs();
+    output.and_then(|n| snap.widths.get(n).copied()).unwrap_or(snap.focused_width)
 }

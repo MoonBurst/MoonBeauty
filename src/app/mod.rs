@@ -23,7 +23,6 @@ use moonbeauty::bar::{CapsuleAction, TopBar, TopBarMessage};
 use moonbeauty::libraries::backend::*;
 use moonbeauty::libraries::config::{ShellSettings, ShellTheme};
 use moonbeauty::libraries::ipc::{send_client_command, IpcCommand, OverlayTarget};
-use moonbeauty::overlays::screenshot::annotator::Tool;
 use moonbeauty::overlays::*;
 
 #[derive(Debug, Clone)]
@@ -37,6 +36,7 @@ pub struct CollectedMetrics {
     pub net: NetMetrics,
     pub borg: moonbeauty::libraries::backend::unified::borg::BorgStatus,
     pub unified_items: Vec<moonbeauty::libraries::backend::unified::checks::UnifiedItemStatus>,
+    pub custom_modules: std::collections::HashMap<String, moonbeauty::libraries::backend::custom::CustomModuleStatus>,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +59,7 @@ pub enum Message {
     MetricsCollected(Box<CollectedMetrics>),
     IpcReceived(IpcCommand),
     PollNotifs,
+    IncomingNotif(Box<moonbeauty::overlays::notifications::IncomingNotification>),
     ResizeNotifSurface(Option<iced::window::Id>, u32, u32),
     OpenNotifLayer(iced::window::Id, iced_layershell::reexport::NewLayerShellSettings),
     CloseNotifLayer(iced::window::Id),
@@ -82,6 +83,9 @@ pub enum Message {
     Notif(NotifMessage),
     Settings(SettingsMessage),
     UnifiedEditor(UnifiedEditorMessage),
+    CustomOverlay(CustomOverlayMessage),
+    CustomEditor(CustomEditorMessage),
+    CustomStreamFrame(String, moonbeauty::libraries::backend::custom::CustomModuleStatus),
     Lock(LockMessage),
     DismissActiveOverlay,
     CloseShell,
@@ -101,6 +105,7 @@ pub enum Message {
     /// Music cycle press completed — carries the updated state so
     /// subsequent presses continue from the right position.
     MusicCycleDone(moonbeauty::libraries::backend::MusicCycleState),
+    WindowClosed(iced::window::Id),
 }
 
 impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message {
@@ -168,16 +173,16 @@ pub struct MoonBeautyShellApp {
     pub system_collector: std::sync::Arc<std::sync::Mutex<SystemCollector>>,
     pub standalone_child: Option<(OverlayTarget, std::process::Child)>,
     pub is_notif_surface: bool,
-    pub notif_rx: Option<
-        std::sync::mpsc::Receiver<moonbeauty::overlays::notifications::IncomingNotification>,
-    >,
     pub settings_json_mtime: Option<std::time::SystemTime>,
     pub notif_screen_at_startup: String,
     pub notif_surface_size: (u32, u32),
-    pub notif_surface_child: Option<std::process::Child>,
+    pub notif_window_id: Option<iced::window::Id>,
+    pub closing_notif_id: Option<iced::window::Id>,
     pub in_bar_tooltip: Option<InBarTooltip>,
     pub tooltip_window_id: Option<iced::window::Id>,
     pub closing_tooltip_id: Option<iced::window::Id>,
+    pub overlay_window_id: Option<iced::window::Id>,
+    pub closing_overlay_id: Option<iced::window::Id>,
     pub tray_expanded: bool,
     pub tray_items: Vec<moonbeauty::bar::tray::TrayItem>,
     pub tray_anim_width: f32,
@@ -185,7 +190,6 @@ pub struct MoonBeautyShellApp {
     pub tray_anim_start_width: f32,
     pub tray_anim_started_at: std::time::Instant,
     pub tray_anim_duration_ms: u64,
-    pub tray_timeout_gen: u64,
     /// When the tray was last opened. Used by the TrayWatchdogTick
     /// subscription to close the tray when `settings.tray_timeout_sec`
     /// expires. Independent from `tray_anim_started_at` because the
@@ -212,14 +216,14 @@ pub struct MoonBeautyShellApp {
     pub notifs: NotificationOverlay,
     pub settings_ui: SettingsOverlay,
     pub unified_editor: UnifiedEditorOverlay,
+    pub custom_overlay: CustomModuleOverlay,
+    pub custom_editor: CustomEditorOverlay,
     pub lockscreen: LockscreenOverlay,
     /// Music cycle state — which player to target next, and which we
     /// most recently started (for pause priority when multiple are playing).
     pub music_cycle_state: moonbeauty::libraries::backend::MusicCycleState,
     pub is_cycling: bool,
 
-    pub last_cursor_x: f32,
-    pub last_cursor_time: std::time::Instant,
     /// Last observed active-toast count. Changes trigger a fresh
     /// SetToastInputRegion emit so the click target tracks the toasts.
     pub last_toast_count: usize,

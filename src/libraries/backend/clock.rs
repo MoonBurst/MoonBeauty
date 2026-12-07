@@ -1,18 +1,10 @@
 use chrono::{Datelike, Local, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 const MAX_CALENDAR_EVENTS_BYTES: u64 = 4 * 1024 * 1024;
 const DEFAULT_UPCOMING_DAYS: u32 = 30;
-
-#[derive(Debug, Clone)]
-pub struct WorldZone {
-    pub name: &'static str,
-    pub code: &'static str,
-    pub offset_hours: f32,
-}
 
 #[derive(Debug, Clone)]
 pub struct WorldZoneColumn {
@@ -87,14 +79,8 @@ pub fn load_events_at(path: &Path) -> Vec<CalendarEvent> {
 }
 
 pub fn save_events_at(path: &Path, events: &[CalendarEvent]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
     let json = serde_json::to_string_pretty(events).map_err(std::io::Error::other)?;
-    let tmp = path.with_extension("tmp");
-    crate::libraries::process::private_write_file(&tmp, json.as_bytes())?;
-    fs::rename(tmp, path)?;
-    Ok(())
+    crate::libraries::process::atomic_write_private(path, json.as_bytes())
 }
 
 pub fn add_event_at(
@@ -363,6 +349,7 @@ impl ClockBackend {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
     use std::os::unix::fs::PermissionsExt as _;
 

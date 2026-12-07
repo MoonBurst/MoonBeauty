@@ -52,8 +52,6 @@ impl MoonBeautyShellApp {
             });
             return Command::none();
         }
-        self.active_overlay = None;
-
-        Command::none()
+        self.close_in_process_overlay()
     }
 }

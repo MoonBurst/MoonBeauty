@@ -1,5 +1,4 @@
 use super::*;
-use super::net_proc::render_net_proc_row;
 use iced::widget::column;
 
 impl App {
@@ -10,8 +9,8 @@ impl App {
         y_ref: &mut f32,
         t: &ShellTheme,
         settings: &ShellSettings,
-        total_h: f32,
-        slant_h: f32,
+        _total_h: f32,
+        _slant_h: f32,
         slant_right: bool,
         safe: f32,
         w_f: f32,
@@ -26,62 +25,33 @@ impl App {
         let gap = 8.0_f32;
         let success = a(t.success);
 
+        let spec = self.shell.row_spec(safe);
         let header = row![
             text("NETWORK").size((fs) as f32).bold().color(text_col),
             iced::widget::space::horizontal(),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = col.push(slanted_row(
-            header.into(),
-            y + 16.0,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            32.0,
-        ));
-        y += 32.0 + gap;
+        col = spec.push(col, &mut y, header.into(), 32.0, gap);
 
         let stats_h = fs as f32 + 8.0;
         let stats_el = row![
-            text(if net.iface.is_empty() {
-                "—"
-            } else {
-                &net.iface
-            })
-            .size((fs) as f32)
-            .color(text_col),
-            text(" ▼ ")
-                .size((fs.saturating_sub(2)) as f32)
-                .color(success),
+            text(if net.iface.is_empty() { "—" } else { &net.iface }).size((fs) as f32).color(text_col),
+            text(" ▼ ").size((fs.saturating_sub(2)) as f32).color(success),
             text(&net.down_str).size((fs) as f32).bold().color(text_col),
-            text(" ▲ ")
-                .size((fs.saturating_sub(2)) as f32)
-                .color(success),
+            text(" ▲ ").size((fs.saturating_sub(2)) as f32).color(success),
             text(&net.up_str).size((fs) as f32).bold().color(text_col),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .into();
-        col = col.push(slanted_row(
-            stats_el,
-            y + stats_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            stats_h,
-        ));
-        y += stats_h + gap;
+        col = spec.push(col, &mut y, stats_el, stats_h, gap);
 
         // Search Bar
         let (search_row, new_y) = crate::overlays::tooltip_common::slanted_search_bar(
             &self.search_query, Message::SearchChanged, t, settings.control_border_width,
-            alpha, y, total_h, slant_h, slant_right, safe, w_f, fs, tooltip_slope, gap,
-            self.opened.elapsed().as_millis() as u64,
+            alpha, y, spec, fs, tooltip_slope, gap,
+            self.shell.opened.elapsed().as_millis() as u64,
         );
         col = col.push(search_row);
         y = new_y;
@@ -97,11 +67,13 @@ impl App {
             .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
             .collect();
         for &p in items.iter().take(10) {
-            let inner_w = w_f
-                - (slant_h * (1.0 - (y + proc_h * 0.5) / total_h.max(1.0)) + safe)
-                - (slant_h * ((y + proc_h * 0.5) / total_h.max(1.0)) + safe);
-            let proc_row = render_net_proc_row(
-                p,
+            let (lp, rp) = spec.row_insets(y + proc_h * 0.5, proc_h);
+            let inner_w = (w_f - lp - rp).max(10.0);
+            let proc_row = crate::overlays::tooltip_common::proc_kill_row(
+                crate::overlays::tooltip_common::truncate_proc_name(&p.name),
+                p.metric.clone(),
+                180.0,
+                Message::KillProcess(p.pid),
                 t,
                 fs,
                 alpha,
@@ -110,17 +82,7 @@ impl App {
                 slant_right,
                 tooltip_slope,
             );
-            procs_col = procs_col.push(slanted_row(
-                proc_row,
-                y + proc_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                proc_h,
-            ));
-            y += proc_h + proc_gap;
+            procs_col = spec.push(procs_col, &mut y, proc_row, proc_h, proc_gap);
         }
         if !items.is_empty() {
             col = col.push(procs_col);
@@ -136,16 +98,7 @@ impl App {
                 .wrapping(iced::widget::text::Wrapping::None),
             )
             .into();
-            col = col.push(slanted_row(
-                empty_el,
-                y + 10.0,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                20.0,
-            ));
+            col = spec.push(col, &mut y, empty_el, 20.0, 0.0);
         }
         *y_ref = y;
         col

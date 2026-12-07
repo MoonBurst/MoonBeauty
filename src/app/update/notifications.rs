@@ -39,16 +39,13 @@ fn is_notif_surface_pid_alive(pid: u32) -> bool {
 }
 
 fn find_sable_bin() -> std::path::PathBuf {
-    let mut candidates = vec![std::path::PathBuf::from("/run/current-system/sw/bin/sable")];
+    let mut fallbacks = vec!["/run/current-system/sw/bin/sable".to_string()];
     if let Some(home) = dirs::home_dir() {
-        candidates.push(home.join(".nix-profile/bin/sable"));
+        fallbacks.push(home.join(".nix-profile/bin/sable").to_string_lossy().into_owned());
     }
-    for p in candidates {
-        if p.exists() {
-            return p;
-        }
-    }
-    std::path::PathBuf::from("sable")
+    let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
+    moonbeauty::libraries::process::find_bin("sable", &refs)
+        .unwrap_or_else(|| std::path::PathBuf::from("sable"))
 }
 
 fn is_sable_notification(app_name: &str, desktop_entry: Option<&str>) -> bool {
@@ -152,12 +149,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_notif(&mut self, msg: NotifMessage) -> Command<Message> {
         match msg {
-            NotifMessage::DismissDrawer => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            NotifMessage::DismissDrawer => return self.close_or_exit(),
             NotifMessage::HistoryScrollTo(y) => {
                 return iced::widget::operation::scroll_to(
                     iced::widget::Id::new("history_list"),
@@ -190,12 +182,16 @@ impl MoonBeautyShellApp {
             }
             NotifMessage::DismissToast(id) => {
                 self.notifs.dismiss_toast_ui(id);
-                if self.is_notif_surface {
+                if self.is_notif_surface || self.notif_window_id.is_some() {
                     self.notifs.mark_history_closed(id);
-                    return Command::perform(
-                        moonbeauty::overlays::notifications::emit_notification_closed(id, 2),
-                        |_| Message::Noop,
-                    );
+                    let sync_cmd = self.sync_notif_surface_and_count();
+                    return Command::batch([
+                        sync_cmd,
+                        Command::perform(
+                            moonbeauty::overlays::notifications::emit_notification_closed(id, 2),
+                            |_| Message::Noop,
+                        ),
+                    ]);
                 }
             }
             NotifMessage::ActivateToast(id) => {
@@ -232,9 +228,10 @@ impl MoonBeautyShellApp {
             NotifMessage::FinishToastActivation { id, dismiss } => {
                 if dismiss {
                     self.notifs.dismiss_toast_ui(id);
-                    if self.is_notif_surface {
+                    if self.is_notif_surface || self.notif_window_id.is_some() {
                         self.notifs.mark_history_closed(id);
                     }
+                    return self.sync_notif_surface_and_count();
                 }
             }
             NotifMessage::HistoryActivateSelected => {
@@ -260,6 +257,10 @@ impl MoonBeautyShellApp {
                 let live_capable =
                     !t.closed && has_default && is_notif_surface_pid_alive(t.daemon_pid);
 
+                let in_process = self.notif_window_id.is_some();
+                if live_capable && in_process {
+                    self.notifs.dismiss_toast_ui(t.id);
+                }
                 let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
                 let tx = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
                 let cb = iced_layershell::actions::ActivationCallback::new(move |token| {
@@ -283,6 +284,16 @@ impl MoonBeautyShellApp {
                         };
 
                         if live_capable {
+                            if in_process {
+                                moonbeauty::overlays::notifications::emit_click_handshake(
+                                    t.id,
+                                    token,
+                                    Some("default".to_string()),
+                                    true,
+                                )
+                                .await;
+                                return;
+                            }
                             let cmd_path = notif_cmd_path();
                             let payload = NotifRuntimeCmd::Activate {
                                 id: t.id,
@@ -329,49 +340,26 @@ impl MoonBeautyShellApp {
                     jump_task,
                 ]);
             }
-            NotifMessage::FinishHistoryActivation => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            NotifMessage::FinishHistoryActivation => return self.close_or_exit(),
             _ => self.notifs.update(msg),
         }
         Command::none()
     }
 
     pub(crate) fn handle_poll_notifs(&mut self) -> Command<Message> {
-        if !self.is_notif_surface {
+        if !self.is_notif_surface && self.notif_window_id.is_none() {
             return Command::none();
         }
-        let mtime = std::fs::metadata(ShellSettings::config_path())
-            .ok()
-            .and_then(|m| m.modified().ok());
-        if mtime != self.settings_json_mtime {
-            self.settings_json_mtime = mtime;
-            self.settings = ShellSettings::load();
-            self.theme = ShellTheme::from_settings(&self.settings);
-        }
-        if let Some(rx) = self.notif_rx.as_ref() {
-            while let Ok(n) = rx.try_recv() {
-                let is_test = n.app_name == "Diagnostics";
-                self.notifs.push_notification_with_meta(
-                    n.id,
-                    &n.app_name,
-                    &n.summary,
-                    &n.body,
-                    n.is_urgent,
-                    n.is_resident,
-                    is_test,
-                    n.desktop_entry.as_deref(),
-                    n.actions.clone(),
-                    n.room_id,
-                    n.event_id,
-                    &self.settings,
-                );
+        if self.is_notif_surface {
+            let mtime = std::fs::metadata(ShellSettings::config_path())
+                .ok()
+                .and_then(|m| m.modified().ok());
+            if mtime != self.settings_json_mtime {
+                self.settings_json_mtime = mtime;
+                self.settings = ShellSettings::load();
+                self.theme = ShellTheme::from_settings(&self.settings);
             }
         }
-
         if let Some(cmd) = take_notif_cmd() {
             match cmd {
                 NotifRuntimeCmd::DismissOldest => {
@@ -419,34 +407,29 @@ impl MoonBeautyShellApp {
             }
         }
 
-        let state_snapshot = self.notifs.state_reader.read();
-        if !state_snapshot.dnd_active && !state_snapshot.held_notifs.is_empty() {
-            let held = moonbeauty::overlays::notifications::take_held_notifs();
-            self.notifs.state_reader.invalidate();
-            if !held.is_empty() {
-                eprintln!(
-                    "[dnd] unpaused! releasing {} held toast(s) to screen",
-                    held.len()
-                );
-                for mut item in held {
-                    item.created_at = std::time::Instant::now();
-                    item.hold_reset_at = Some(std::time::Instant::now());
-                    item.exit_started_at = None;
-                    item.slot_shift_start = None;
-                    const MAX_PENDING_TOASTS: usize = 50;
-                    if self.notifs.active_toasts.len() < 4 {
-                        self.notifs.active_toasts.push(item);
-                    } else {
-                        if self.notifs.pending_toasts.len() >= MAX_PENDING_TOASTS {
-                            self.notifs.pending_toasts.pop_front();
-                        }
-                        self.notifs.pending_toasts.push_back(item);
-                    }
-                }
-            }
+        let should_release = {
+            let state_snapshot = self.notifs.state_reader.read();
+            !state_snapshot.dnd_active && !state_snapshot.held_notifs.is_empty()
+        };
+        if should_release {
+            self.release_held_notifs();
         }
 
-        let big_w = (self.settings.notif_card_width as i32 + 2 * self.settings.notif_margin_x + 100)
+        self.sync_notif_surface_and_count()
+    }
+
+    pub(crate) fn handle_tick_toasts(&mut self) -> Command<Message> {
+        self.notifs.tick_toasts(
+            self.settings.notif_hold_duration_sec,
+            self.settings.notif_volume,
+        );
+        self.sync_notif_surface_and_count()
+    }
+
+    fn sync_notif_surface_and_count(&mut self) -> Command<Message> {
+        let big_w = (self.settings.notif_card_width as i32
+            + 2 * self.settings.notif_margin_x
+            + 100)
             .max(200) as u32;
         let big_h = (3 * self.settings.notif_card_height as i32
             + 2 * self.settings.notif_margin_x
@@ -459,40 +442,114 @@ impl MoonBeautyShellApp {
         };
         let toast_count = self.notifs.active_toasts.len();
         let count_changed = toast_count != self.last_toast_count;
-
         let active_pending = self.notifs.active_toasts.len() + self.notifs.pending_toasts.len();
         let should_write = match self.last_active_pending_written {
             None => true,
-            Some((prev, at)) => prev != active_pending || at.elapsed().as_secs() >= 3,
+            Some((prev, at)) => {
+                prev != active_pending || (self.is_notif_surface && at.elapsed().as_secs() >= 3)
+            }
         };
         if should_write {
             moonbeauty::overlays::notifications::write_active_count(active_pending);
             self.last_active_pending_written = Some((active_pending, std::time::Instant::now()));
         }
-
-        if self.is_notif_surface && (want != self.notif_surface_size || count_changed) {
+        if (self.is_notif_surface || self.notif_window_id.is_some())
+            && (want != self.notif_surface_size || count_changed)
+        {
             self.notif_surface_size = want;
             self.last_toast_count = toast_count;
             let rects = self.compute_toast_rects();
+            let target_id = if self.is_notif_surface {
+                None
+            } else {
+                self.notif_window_id
+            };
             return Command::batch(vec![
-                Command::done(Message::ResizeNotifSurface(None, want.0, want.1)),
-                Command::done(Message::SetToastInputRegion(None, rects)),
+                Command::done(Message::ResizeNotifSurface(target_id, want.0, want.1)),
+                Command::done(Message::SetToastInputRegion(target_id, rects)),
             ]);
         }
-
         Command::none()
     }
 
-    pub(crate) fn handle_tick_toasts(&mut self) -> Command<Message> {
-        self.notifs.tick_toasts(
-            self.settings.notif_hold_duration_sec,
-            self.settings.notif_volume,
+    fn release_held_notifs(&mut self) {
+        let held = moonbeauty::overlays::notifications::take_held_notifs();
+        self.notifs.state_reader.invalidate();
+        if !held.is_empty() {
+            eprintln!("[dnd] unpaused! releasing {} held toast(s) to screen", held.len());
+            for mut item in held {
+                item.created_at = std::time::Instant::now();
+                item.hold_reset_at = Some(std::time::Instant::now());
+                item.exit_started_at = None;
+                item.slot_shift_start = None;
+                const MAX_PENDING_TOASTS: usize = 50;
+                if self.notifs.active_toasts.len() < 4 {
+                    self.notifs.active_toasts.push(item);
+                } else {
+                    if self.notifs.pending_toasts.len() >= MAX_PENDING_TOASTS {
+                        self.notifs.pending_toasts.pop_front();
+                    }
+                    self.notifs.pending_toasts.push_back(item);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn handle_incoming_notif(
+        &mut self,
+        n: moonbeauty::overlays::notifications::IncomingNotification,
+    ) -> Command<Message> {
+        if !self.is_notif_surface && self.notif_window_id.is_none() {
+            return Command::none();
+        }
+        let is_test = n.app_name == "Diagnostics";
+        self.notifs.push_notification_with_meta(
+            n.id,
+            &n.app_name,
+            &n.summary,
+            &n.body,
+            n.is_urgent,
+            n.is_resident,
+            is_test,
+            n.desktop_entry.as_deref(),
+            n.actions,
+            n.room_id,
+            n.event_id,
+            &self.settings,
         );
-        self.notifs.flush_history();
+        self.sync_notif_surface_and_count()
+    }
+
+    pub(crate) fn activate_latest_notif(&mut self) -> Command<Message> {
+        if self.notif_window_id.is_some() {
+            if let Some(t) = self.notifs.oldest_active_toast() {
+                let action_key = moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
+                return self.trigger_toast_handshake(t, action_key, true);
+            }
+            return Command::none();
+        }
+        if let Err(e) = send_notif_cmd(&NotifRuntimeCmd::ActivateLatest) {
+            eprintln!("[ipc] ActivateLatestNotif write failed: {e}");
+        }
         Command::none()
     }
 
-    pub(crate) fn dismiss_latest_notif(&self) -> Command<Message> {
+    pub(crate) fn dismiss_latest_notif(&mut self) -> Command<Message> {
+        if self.notif_window_id.is_some() {
+            if let Some(oldest) = self.notifs.oldest_active_toast() {
+                let oid = oldest.id;
+                self.notifs.dismiss_toast_ui(oid);
+                self.notifs.mark_history_closed(oid);
+                return Command::batch([
+                    self.sync_notif_surface_and_count(),
+                    Command::perform(
+                        moonbeauty::overlays::notifications::emit_notification_closed(oid, 2),
+                        |_| Message::Noop,
+                    ),
+                ]);
+            }
+            return Command::none();
+        }
         if let Err(e) = send_notif_cmd(&NotifRuntimeCmd::DismissOldest) {
             eprintln!("[ipc] DismissLatestNotif write failed: {e}");
         } else {
@@ -502,13 +559,11 @@ impl MoonBeautyShellApp {
     }
 
     pub(crate) fn jump_to_latest_notif(&mut self) -> Command<Message> {
-        self.spawn_standalone(OverlayTarget::NotificationsHistory);
-        Command::none()
+        self.open_in_process_overlay(OverlayTarget::NotificationsHistory)
     }
 
     pub(crate) fn toggle_history(&mut self) -> Command<Message> {
-        self.toggle_standalone(OverlayTarget::NotificationsHistory);
-        Command::none()
+        self.toggle_in_process_overlay(OverlayTarget::NotificationsHistory)
     }
 
     pub(crate) fn test_notification(&self) -> Command<Message> {
@@ -545,6 +600,10 @@ impl MoonBeautyShellApp {
         self.settings.notifications_enabled = !paused;
         let _ = self.settings.save();
         eprintln!("[dnd] paused={}", paused);
+        if !paused && (self.is_notif_surface || self.notif_window_id.is_some()) {
+            self.release_held_notifs();
+            return self.sync_notif_surface_and_count();
+        }
 
         Command::none()
     }

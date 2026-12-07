@@ -34,15 +34,40 @@ impl MoonBeautyShellApp {
         if self.tooltip_window_id == Some(id) || self.closing_tooltip_id == Some(id) {
             return self.build_in_bar_tooltip_view();
         }
+        if self.notif_window_id == Some(id) {
+            return self.build_notifs_view();
+        }
+        if self.closing_notif_id == Some(id) || self.closing_overlay_id == Some(id) {
+            return container(iced::widget::Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+        if self.overlay_window_id == Some(id) {
+            if let Some(overlay) = self.build_overlay_element() {
+                return overlay;
+            }
+            return container(iced::widget::Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+        if !self.is_standalone && !self.is_notif_surface {
+            return TopBar::view(
+                &self.settings,
+                &self.theme,
+                &self.telemetry,
+                self.tray_expanded,
+                &self.tray_items,
+                self.tray_anim_width,
+            )
+            .map(Message::TopBar);
+        }
         self.view()
     }
 
-    pub fn view(&self) -> Element<'_, Message> {
-        if self.is_notif_surface {
-            return self.build_notifs_view();
-        }
-
-        let overlay_element: Option<Element<'_, Message>> = match &self.active_overlay {
+    fn build_overlay_element(&self) -> Option<Element<'_, Message>> {
+        match &self.active_overlay {
             Some(OverlayTarget::Launcher) => Some(
                 self.launcher
                     .view(&self.theme, &self.settings)
@@ -123,12 +148,30 @@ impl MoonBeautyShellApp {
                     .view(&self.settings, &self.theme)
                     .map(Message::UnifiedEditor),
             ),
+            Some(OverlayTarget::Custom(_)) => Some(
+                self.custom_overlay
+                    .view(&self.theme, &self.settings)
+                    .map(Message::CustomOverlay),
+            ),
+            Some(OverlayTarget::CustomEditor) => Some(
+                self.custom_editor
+                    .view(&self.settings, &self.theme)
+                    .map(Message::CustomEditor),
+            ),
             Some(OverlayTarget::Lockscreen) => {
                 Some(self.lockscreen.view(&self.theme).map(Message::Lock))
             }
             Some(OverlayTarget::Annotator) => Some(self.annotator.view().map(Message::Annotator)),
             None => None,
-        };
+        }
+    }
+
+    pub fn view(&self) -> Element<'_, Message> {
+        if self.is_notif_surface {
+            return self.build_notifs_view();
+        }
+
+        let overlay_element = self.build_overlay_element();
 
         if self.is_standalone {
             if let Some(overlay) = overlay_element {

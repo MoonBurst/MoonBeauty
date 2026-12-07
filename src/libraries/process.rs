@@ -822,12 +822,10 @@ pub fn tighten_user_state_files() {
             chmod(&base.join(f), 0o600);
         }
         chmod(&base.join("clipboard"), 0o700);
-        chmod(&data.join("quickshell/todos.json"), 0o600);
     }
     if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
         let base = std::path::PathBuf::from(rt);
         chmod(&base.join("moon_reminders.json"), 0o600);
-        chmod(&base.join("quickshell_reminders.json"), 0o600);
     }
 }
 
@@ -878,50 +876,182 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
         return None;
     }
 
-    let home = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
-    let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+    type IconMemo = (std::time::Instant, std::collections::HashMap<String, Option<PathBuf>>);
+    static ICON_CACHE: std::sync::OnceLock<std::sync::Mutex<IconMemo>> = std::sync::OnceLock::new();
+    let cache = ICON_CACHE.get_or_init(|| std::sync::Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
+    {
+        let mut g = cache.lock().unwrap();
+        if g.0.elapsed().as_secs() >= 120 {
+            g.0 = std::time::Instant::now();
+            g.1.clear();
+        } else if let Some(hit) = g.1.get(icon_name) {
+            return hit.clone();
+        }
+    }
 
-    let theme_roots = [
-        std::path::PathBuf::from("/etc/profiles/per-user").join(&user).join("share/icons"),
-        std::path::PathBuf::from("/run/current-system/sw/share/icons"),
-        std::path::PathBuf::from("/usr/share/icons"),
-        home.join(".local/share/icons"),
-        home.join(".nix-profile/share/icons"),
-        std::path::PathBuf::from("/var/lib/flatpak/exports/share/icons"),
-        home.join(".local/share/flatpak/exports/share/icons"),
-    ];
-    let themes = ["hicolor", "Adwaita", "breeze", "Papirus", "Papirus-Dark", "Yaru", "Numix"];
-    let sizes = ["256x256", "128x128", "512x512", "64x64", "48x48", "32x32", "scalable", "symbolic"];
+    type ExistingIconDirs = (Vec<(PathBuf, PathBuf)>, Vec<PathBuf>);
+    static EXISTING_DIRS: std::sync::OnceLock<ExistingIconDirs> = std::sync::OnceLock::new();
+    let (theme_apps_dirs, flat_dirs) = EXISTING_DIRS.get_or_init(|| {
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+        let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+        let theme_roots = [
+            PathBuf::from("/etc/profiles/per-user").join(&user).join("share/icons"),
+            PathBuf::from("/run/current-system/sw/share/icons"),
+            PathBuf::from("/usr/share/icons"),
+            home.join(".local/share/icons"),
+            home.join(".nix-profile/share/icons"),
+            PathBuf::from("/var/lib/flatpak/exports/share/icons"),
+            home.join(".local/share/flatpak/exports/share/icons"),
+        ];
+        let themes = ["hicolor", "Adwaita", "breeze", "Papirus", "Papirus-Dark", "Yaru", "Numix"];
+        let sizes = ["256x256", "128x128", "512x512", "64x64", "48x48", "32x32", "scalable", "symbolic"];
+        let mut apps = Vec::new();
+        for root in &theme_roots {
+            if !root.exists() { continue; }
+            for theme in &themes {
+                let theme_dir = root.join(theme);
+                if !theme_dir.exists() { continue; }
+                for size in &sizes {
+                    let apps_dir = theme_dir.join(size).join("apps");
+                    if apps_dir.exists() { apps.push((apps_dir, root.clone())); }
+                }
+            }
+        }
+        let flats = [
+            PathBuf::from("/run/current-system/sw/share/pixmaps"),
+            PathBuf::from("/usr/share/pixmaps"),
+            PathBuf::from("/etc/profiles/per-user").join(&user).join("share/pixmaps"),
+            home.join(".nix-profile/share/pixmaps"),
+        ].into_iter().filter(|d| d.exists()).collect();
+        (apps, flats)
+    });
+
     let exts = ["png", "svg", "xpm"];
-
-    for root in &theme_roots {
-        for theme in &themes {
-            for size in &sizes {
-                for ext in &exts {
-                    let p = root.join(theme).join(size).join("apps").join(format!("{}.{}", icon_name, ext));
-                    if p.exists() {
-                        if let Some(canon) = safe_icon_candidate(&p, root) {
-                            return Some(canon);
-                        }
+    let mut found = None;
+    'search: for (apps_dir, root) in theme_apps_dirs {
+        for ext in &exts {
+            let p = apps_dir.join(format!("{}.{}", icon_name, ext));
+            if p.exists() {
+                if let Some(canon) = safe_icon_candidate(&p, root) {
+                    found = Some(canon);
+                    break 'search;
+                }
+            }
+        }
+    }
+    if found.is_none() {
+        'flat: for dir in flat_dirs {
+            for ext in &exts {
+                let p = dir.join(format!("{}.{}", icon_name, ext));
+                if p.exists() {
+                    if let Some(canon) = safe_icon_candidate(&p, dir) {
+                        found = Some(canon);
+                        break 'flat;
                     }
                 }
             }
         }
     }
 
-    let flat_dirs = vec![
-        std::path::PathBuf::from("/run/current-system/sw/share/pixmaps"),
-        std::path::PathBuf::from("/usr/share/pixmaps"),
-        std::path::PathBuf::from("/etc/profiles/per-user").join(&user).join("share/pixmaps"),
-        home.join(".nix-profile/share/pixmaps"),
-    ];
-    for dir in &flat_dirs {
-        for ext in &exts {
-            let p = dir.join(format!("{}.{}", icon_name, ext));
-            if p.exists() {
-                if let Some(canon) = safe_icon_candidate(&p, dir) {
-                    return Some(canon);
-                }
+    let mut g = cache.lock().unwrap();
+    if g.1.len() >= 2000 { g.1.clear(); }
+    g.1.insert(icon_name.to_string(), found.clone());
+    found
+}
+
+/// Atomically overwrite `path` with `bytes` at mode 0600, creating parent dirs if needed.
+pub fn atomic_write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let tmp = path.with_extension("tmp");
+    private_write_file(&tmp, bytes)?;
+    std::fs::rename(tmp, path)
+}
+
+pub fn augmented_path() -> String {
+    let cur = std::env::var("PATH").unwrap_or_default();
+    if cur.is_empty() {
+        "/run/wrappers/bin:/run/current-system/sw/bin:/usr/bin:/bin".to_string()
+    } else {
+        format!("/run/wrappers/bin:/run/current-system/sw/bin:{cur}")
+    }
+}
+
+pub fn is_jxl_bytes(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xFF, 0x0A])
+        || bytes.starts_with(&[
+            0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
+        ])
+}
+
+#[derive(Debug, Clone)]
+pub struct SwayOutput {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub active: bool,
+    pub primary: bool,
+    pub focused: bool,
+}
+
+pub fn list_sway_outputs(swaymsg_bin: Option<&std::path::Path>) -> Vec<SwayOutput> {
+    let bin = swaymsg_bin
+        .map(|p| p.as_os_str())
+        .unwrap_or_else(|| std::ffi::OsStr::new("swaymsg"));
+    let Ok(out) = std::process::Command::new(bin)
+        .args(["-t", "get_outputs", "-r"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
+        return Vec::new();
+    };
+    let Some(arr) = v.as_array() else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|o| {
+            let name = o.get("name")?.as_str()?.to_string();
+            let rect = o.get("rect");
+            let x = rect.and_then(|r| r.get("x")).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let y = rect.and_then(|r| r.get("y")).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let width = rect.and_then(|r| r.get("width")).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            let height = rect.and_then(|r| r.get("height")).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            Some(SwayOutput {
+                name,
+                x,
+                y,
+                width,
+                height,
+                active: o.get("active").and_then(|a| a.as_bool()) != Some(false),
+                primary: o.get("primary").and_then(|p| p.as_bool()) == Some(true),
+                focused: o.get("focused").and_then(|f| f.as_bool()) == Some(true),
+            })
+        })
+        .collect()
+}
+
+pub fn find_bin(name: &str, fallbacks: &[&str]) -> Option<std::path::PathBuf> {
+    for p in fallbacks {
+        let pb = std::path::Path::new(p);
+        if pb.exists() {
+            return Some(pb.to_path_buf());
+        }
+    }
+    if let Ok(path_env) = std::env::var("PATH") {
+        for dir in path_env.split(':') {
+            let c = std::path::Path::new(dir).join(name);
+            if c.exists() {
+                return Some(c);
             }
         }
     }

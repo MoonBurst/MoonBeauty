@@ -5,7 +5,6 @@ mod unified;
 mod net;
 mod clock;
 mod custom;
-mod net_proc;
 use buttons::*;
 
 use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
@@ -22,7 +21,7 @@ use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 
-use crate::overlays::tooltip_common::{slanted_row, InBarTooltipConfig};
+use crate::overlays::tooltip_common::{InBarTooltipConfig, SlantedRowSpec};
 
 const AUTO_MS: u128 = 15_000;
 
@@ -34,6 +33,11 @@ pub enum InfoData {
     Net(crate::libraries::backend::NetMetrics),
     Clock(Vec<crate::libraries::backend::WorldZoneColumn>),
     Custom,
+    CustomModule {
+        def: crate::libraries::config::settings::CustomModuleDef,
+        body: String,
+        ok: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -67,29 +71,18 @@ pub enum Message {
     CalendarToday,
     CalendarOpenEditor(Option<(i32, u32, u32)>),
     UnifiedOpenEditor,
+    CustomAction(usize),
+    CustomActionDone(Option<String>, InfoData),
+    CustomOpenEditor(Option<String>),
     Noop,
 }
 
 pub struct App {
-    opened: Instant,
-    last_interaction: Instant,
+    pub shell: crate::overlays::tooltip_engine::TooltipShell,
     mode: String,
     data: Option<InfoData>,
-    grow_right: bool,
-    w: u32,
-    h: u32,
-    drop_ms: f32,
-    expand_ms: f32,
-    w_start: f32,
-    slant_l: SlantSide,
-    #[allow(dead_code)]
-    slant_r: SlantSide,
-    closing_at: Option<crate::overlays::tooltip_engine::ClosingState>,
     search_query: String,
     trash_confirm: bool,
-    anim_frame: u64,
-    settings: ShellSettings,
-    theme: ShellTheme,
     music_search_query: String,
     music_search_results: Vec<(String, String)>,
     music_selected_idx: usize,
@@ -100,35 +93,23 @@ pub struct App {
     open_unified_editor: bool,
     unified_toggle_error: Option<String>,
     unified_active_btn: Option<(usize, usize)>,
+    open_custom_editor: Option<Option<String>>,
+    custom_active_btn: Option<usize>,
+    custom_error: Option<String>,
     last_unified_poll: Instant,
-    pub should_close: bool,
 }
 
 impl App {
     pub fn new_in_bar(cfg: &InBarTooltipConfig) -> (Self, Task<Message>) {
+        use crate::overlays::tooltip_engine::TooltipShell;
         let mode = cfg.id.clone();
-        let settings = ShellSettings::load();
-        let theme = ShellTheme::from_settings(&settings);
         let now = chrono::Local::now();
         let app = Self {
-            opened: Instant::now(),
-            last_interaction: Instant::now(),
+            shell: TooltipShell::from_config(cfg, 0, 0),
             mode: mode.clone(),
             data: None,
-            grow_right: cfg.grow_right,
-            w: cfg.w,
-            w_start: cfg.cap_w,
-            slant_l: cfg.slant_l,
-            slant_r: cfg.slant_r,
-            h: cfg.h,
-            drop_ms: cfg.drop_ms,
-            expand_ms: cfg.expand_ms,
-            closing_at: None,
             search_query: String::new(),
             trash_confirm: false,
-            anim_frame: 0,
-            settings,
-            theme,
             music_search_query: String::new(),
             music_search_results: Vec::new(),
             music_selected_idx: 0,
@@ -139,33 +120,13 @@ impl App {
             open_unified_editor: false,
             unified_toggle_error: None,
             unified_active_btn: None,
+            open_custom_editor: None,
+            custom_active_btn: None,
+            custom_error: None,
             last_unified_poll: Instant::now(),
-            should_close: false,
         };
         let task = Task::perform(fetch_data(mode), Message::Loaded);
-        (
-            app,
-            Task::batch(vec![
-                task,
-                Task::perform(
-                    async { tokio::time::sleep(std::time::Duration::from_millis(4)).await },
-                    |_| Message::Tick,
-                ),
-            ]),
-        )
-    }
-
-    fn snapshot_for_close(&self) -> crate::overlays::tooltip_engine::ClosingState {
-        crate::overlays::tooltip_common::snapshot_closing_state(
-            self.opened,
-            self.w_start,
-            self.w as f32,
-            self.h as f32,
-            if self.mode == "clock" { 0.0 } else { self.theme.slant_width },
-            self.settings.bar_height,
-            self.drop_ms,
-            self.expand_ms,
-        )
+        (app, Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]))
     }
 
     pub fn is_music_search_nav(&self) -> bool {
@@ -180,53 +141,37 @@ impl App {
         std::mem::replace(&mut self.open_unified_editor, false)
     }
 
+    pub fn take_open_custom_editor(&mut self) -> Option<Option<String>> {
+        self.open_custom_editor.take()
+    }
+
     pub fn update(&mut self, m: Message) -> Task<Message> {
         match m {
             Message::Tick => {
-                self.anim_frame = self.anim_frame.wrapping_add(1);
-
-                let mut tasks = Vec::new();
-
-                // Keep the tooltip live if it's the music player (~1 sec)
-                // ONLY do this if we aren't currently closing!
-                if self.mode == "music" && self.anim_frame.is_multiple_of(250) && self.closing_at.is_none() {
-                    tasks.push(Task::perform(fetch_data("music".to_string()), Message::Loaded));
-                }
-                if self.mode == "unified" && self.closing_at.is_none() && self.unified_active_btn.is_none() && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(2) {
-                    self.last_unified_poll = Instant::now();
-                    tasks.push(Task::perform(fetch_data("unified".to_string()), Message::Loaded));
-                }
-
-                let elapsed_ms = self.opened.elapsed().as_millis() as u64;
-                if std::env::var_os("MBS_TICK_DIAG").is_some() {
-                    eprintln!("[tick] frame={} elapsed={}ms", self.anim_frame, elapsed_ms);
-                }
-
-                if let Some(t) = &self.closing_at {
-                    if t.started.elapsed().as_millis() > (self.drop_ms * 3.0) as u128 {
-                        self.should_close = true;
-                        return Task::none();
-                    }
-                } else if self.unified_active_btn.is_none() && self.last_interaction.elapsed().as_millis() > AUTO_MS {
-                    self.should_close = true;
+                use crate::overlays::tooltip_engine::TooltipShell;
+                let Some(next_ms) = self.shell.step_tick(AUTO_MS, self.unified_active_btn.is_none(), Some(1000)) else {
                     return Task::none();
-                }
-
-                let next_ms: u64 = if elapsed_ms < 2000 || self.closing_at.is_some() {
-                    std::env::var("MBS_TICK_MS")
-                        .ok()
-                        .and_then(|s| s.parse().ok())
-                        .filter(|n| *n >= 1 && *n <= 100)
-                        .unwrap_or(4)
-                } else {
-                    100
                 };
-
-                tasks.push(Task::perform(
-                    async move { tokio::time::sleep(std::time::Duration::from_millis(next_ms)).await },
-                    |_| Message::Tick,
-                ));
-
+                let mut tasks = Vec::new();
+                if self.shell.closing_at.is_none() {
+                    if self.mode == "music" && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(1) {
+                        self.last_unified_poll = Instant::now();
+                        tasks.push(Task::perform(fetch_data("music".to_string()), Message::Loaded));
+                    } else if self.mode == "unified"
+                        && self.unified_active_btn.is_none()
+                        && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(2)
+                    {
+                        self.last_unified_poll = Instant::now();
+                        tasks.push(Task::perform(fetch_data("unified".to_string()), Message::Loaded));
+                    } else if self.mode.starts_with("custom:")
+                        && self.custom_active_btn.is_none()
+                        && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(2)
+                    {
+                        self.last_unified_poll = Instant::now();
+                        tasks.push(Task::perform(fetch_data(self.mode.clone()), Message::Loaded));
+                    }
+                }
+                tasks.push(TooltipShell::sleep_tick(next_ms, Message::Tick));
                 return Task::batch(tasks);
             }
             Message::SearchChanged(q) => {
@@ -260,21 +205,14 @@ impl App {
                 }
             }
             Message::Dismiss => {
-                if self.closing_at.is_none() {
-                    let snap = self.snapshot_for_close();
-                    self.closing_at = Some(snap);
+                if self.shell.dismiss() {
+                    return crate::overlays::tooltip_engine::TooltipShell::sleep_tick(8, Message::Tick);
                 }
             }
             Message::MusicPrev => {
                 return Task::perform(
                     async {
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = tokio::process::Command::new(exe)
-                                .arg("--music-previous")
-                                .status()
-                                .await;
-                        }
-                        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                        crate::libraries::backend::music::previous_track().await;
                         fetch_data("music".to_string()).await
                     },
                     Message::Loaded,
@@ -283,13 +221,7 @@ impl App {
             Message::MusicNext => {
                 return Task::perform(
                     async {
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = tokio::process::Command::new(exe)
-                                .arg("--music-next")
-                                .status()
-                                .await;
-                        }
-                        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                        crate::libraries::backend::music::next_track().await;
                         fetch_data("music".to_string()).await
                     },
                     Message::Loaded,
@@ -298,59 +230,27 @@ impl App {
             Message::MusicPlayPause => {
                 return Task::perform(
                     async {
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = tokio::process::Command::new(exe)
-                                .arg("--music-play-pause")
-                                .status()
-                                .await;
-                        }
-                        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                        crate::libraries::backend::music::toggle_play_pause().await;
                         fetch_data("music".to_string()).await
                     },
                     Message::Loaded,
                 );
             }
             Message::CyclePlayer => {
-                // Cycle to next player (or pause current), then re-fetch
-                // so the tooltip shows the new state. 500ms gives the
-                // bar time to complete the async cycle.
                 return Task::perform(
-                    async {
-                        if let Ok(exe) = std::env::current_exe() {
-                            let _ = tokio::process::Command::new(exe)
-                                .arg("--music-cycle")
-                                .status()
-                                .await;
-                        }
-                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                        fetch_data("music".to_string()).await
-                    },
+                    async { InfoData::Music(crate::libraries::backend::music::cycle_and_poll().await) },
                     Message::Loaded,
                 );
             }
             Message::MusicSeek(secs) => {
                 return Task::perform(
-                    async move {
-                        let _ = crate::libraries::backend::MprisBackend::set_position(secs).await;
-                        let _ = crate::libraries::backend::LocalMusicBackend::seek(secs).await;
-                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                        crate::libraries::backend::MprisBackend::clear_cache();
-                        crate::libraries::backend::LocalMusicBackend::clear_cache();
-                        fetch_data("music".to_string()).await
-                    },
+                    async move { InfoData::Music(crate::libraries::backend::music::seek_and_poll(secs).await) },
                     Message::Loaded,
                 );
             }
             Message::MusicSetVolume(vol) => {
                 return Task::perform(
-                    async move {
-                        let _ = crate::libraries::backend::MprisBackend::set_volume(vol).await;
-                        let _ = crate::libraries::backend::LocalMusicBackend::set_volume(vol).await;
-                        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                        crate::libraries::backend::MprisBackend::clear_cache();
-                        crate::libraries::backend::LocalMusicBackend::clear_cache();
-                        fetch_data("music".to_string()).await
-                    },
+                    async move { InfoData::Music(crate::libraries::backend::music::set_volume_and_poll(vol).await) },
                     Message::Loaded,
                 );
             }
@@ -365,7 +265,7 @@ impl App {
             }
             Message::UnifiedAction(idx, btn_idx) => {
                 self.last_unified_poll = Instant::now();
-                self.last_interaction = Instant::now();
+                self.shell.touch();
                 self.unified_toggle_error = None;
                 self.unified_active_btn = Some((idx, btn_idx));
                 let s = ShellSettings::load();
@@ -386,7 +286,7 @@ impl App {
             }
             Message::UnifiedActionDone(err, d) => {
                 self.last_unified_poll = Instant::now();
-                self.last_interaction = Instant::now();
+                self.shell.touch();
                 self.unified_active_btn = None;
                 self.unified_toggle_error = err;
                 self.data = Some(d);
@@ -505,7 +405,7 @@ impl App {
                 );
             }
             Message::CalendarPrevMonth => {
-                self.opened = Instant::now();
+                self.shell.touch();
                 if self.cal_month <= 1 {
                     self.cal_year -= 1;
                     self.cal_month = 12;
@@ -518,7 +418,7 @@ impl App {
                 )));
             }
             Message::CalendarNextMonth => {
-                self.opened = Instant::now();
+                self.shell.touch();
                 if self.cal_month >= 12 {
                     self.cal_year += 1;
                     self.cal_month = 1;
@@ -531,7 +431,7 @@ impl App {
                 )));
             }
             Message::CalendarToday => {
-                self.opened = Instant::now();
+                self.shell.touch();
                 let now = chrono::Local::now();
                 self.cal_year = now.year();
                 self.cal_month = now.month();
@@ -546,98 +446,55 @@ impl App {
                     None => (self.cal_year, self.cal_month, None),
                 };
                 self.open_calendar_editor = Some((y, mo, d));
-                self.should_close = true;
+                self.shell.should_close = true;
             }
             Message::UnifiedOpenEditor => {
                 self.open_unified_editor = true;
-                self.should_close = true;
+                self.shell.should_close = true;
+            }
+            Message::CustomOpenEditor(id_opt) => {
+                self.open_custom_editor = Some(id_opt);
+                self.shell.should_close = true;
+            }
+            Message::CustomAction(btn_idx) => {
+                self.shell.touch();
+                self.custom_error = None;
+                self.custom_active_btn = Some(btn_idx);
+                let s = ShellSettings::load();
+                if let Some(def) = s.custom_module(&self.mode).cloned() {
+                    if let Some(btn) = def.buttons.get(btn_idx).cloned() {
+                        let mode = self.mode.clone();
+                        return Task::perform(
+                            async move {
+                                let err = crate::libraries::backend::custom::trigger_custom_button(&def, &btn).await.err();
+                                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                                let data = fetch_data(mode).await;
+                                (err, data)
+                            },
+                            |(err, data)| Message::CustomActionDone(err, data),
+                        );
+                    }
+                }
+            }
+            Message::CustomActionDone(err, d) => {
+                self.shell.touch();
+                self.custom_active_btn = None;
+                self.custom_error = err;
+                self.data = Some(d);
             }
         }
         Task::none()
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let settings = &self.settings;
-        let theme = &self.theme;
-        let effective_h = self.h as f32;
-
-        let is_clock = self.mode == "clock";
-        // For the keystone (clock) we pass slant_base=0. The octagon draw path
-        // doesn't use `slant` at all — it uses `cut`. Passing 0 forces
-        // compute() to lock width at the capsule's width during the drop phase,
-        // then expand symmetrically during the expand phase (instead of growing
-        // width by slant-coupling during drop like the parallelogram does).
-        let slant_base = if is_clock { 0.0 } else { theme.slant_width };
-
-        let anim = if let Some(t) = &self.closing_at {
-            crate::overlays::tooltip_engine::compute_close_from(
-                t.started.elapsed().as_millis() as f32,
-                t.from_w,
-                t.from_h,
-                t.from_opacity,
-                self.w_start,
-                self.w as f32,
-                slant_base,
-                settings.bar_height as f32,
-                self.drop_ms,
-            )
-        } else {
-            crate::overlays::tooltip_engine::compute(
-                self.opened.elapsed().as_millis() as f32,
-                self.w_start,
-                self.w as f32,
-                effective_h,
-                slant_base,
-                settings.bar_height as f32,
-                self.drop_ms,
-                self.expand_ms,
-            )
-        };
-
-        // Clock gets an octagon; every other info tooltip gets the parallelogram.
-        let bg_view: Element<'_, Message> = if is_clock {
-            let oct = crate::overlays::tooltip_engine::OctagonBg {
-                w: anim.w,
-                h: anim.h,
-                cut: anim.cut,
-                background: theme.background,
-                border_color: theme.text,
-                border_width: theme.control_border_width,
-                frame: self.opened.elapsed().as_millis() as u64,
-            };
-            oct.view()
-        } else {
-            let slant_h = theme.slant_width * (anim.h / settings.bar_height.max(1) as f32);
-            let para = crate::overlays::tooltip_engine::ParallelogramBg {
-                w: anim.w,
-                h: anim.h,
-                slant: slant_h,
-                slant_right: self.slant_l == SlantSide::Right,
-                background: theme.background,
-                border_color: theme.text,
-                border_width: theme.control_border_width,
-                frame: self.opened.elapsed().as_millis() as u64,
-            };
-            para.view()
-        };
-
-        // Clock: content and outer box both centered. Other modes preserve
-        // the existing left/right grow behavior.
-        let align = if is_clock {
-            iced::alignment::Horizontal::Center
-        } else if self.grow_right {
-            iced::alignment::Horizontal::Left
-        } else {
-            iced::alignment::Horizontal::Right
-        };
-        let content: Element<'_, Message> =
-            self.build_content(theme, settings, anim.opacity, effective_h);
-        let clipped = crate::overlays::tooltip_engine::clip_content(content, anim.w, anim.h, align);
-        let stacked = iced::widget::container(Stack::new().push(bg_view).push(clipped))
-            .width(Length::Fixed(anim.w))
-            .height(Length::Fixed(anim.h))
-            .clip(true);
-        crate::overlays::tooltip_engine::align_to_side(stacked.into(), align)
+        let anim = self.shell.anim();
+        let content = self.build_content(
+            &self.shell.theme,
+            &self.shell.settings,
+            anim.opacity,
+            self.shell.h as f32,
+        );
+        self.shell.render_frame(&anim, content)
     }
 
     fn build_content<'a>(
@@ -652,17 +509,22 @@ impl App {
             ..c
         };
         let muted = a(t.muted);
-        let half_tt = settings.control_border_width * 0.5;
+        let _half_tt = settings.control_border_width * 0.5;
 
         let fs = settings.tooltip_font_size;
-        let bar_h = settings.bar_height.max(1) as f32;
-        let slant_h = t.slant_width * (total_h / bar_h);
-        let slant_right = self.slant_l == SlantSide::Right;
-        let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
-        let safe = 16.0;
+        let spec = self.shell.row_spec(16.0);
+        let safe = spec.safe;
+        let slant_h = spec.slant_h;
+        let slant_right = spec.slant_right;
+        let w_f = spec.w_f;
+        let half_tt = settings.control_border_width * 0.5;
+        let tooltip_slope = if spec.is_octagon {
+            0.0
+        } else {
+            slant_h / (total_h - 2.0 * half_tt)
+        };
         let vpad = 14.0;
         let gap = 8.0;
-        let w_f = self.w as f32;
 
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
@@ -683,10 +545,13 @@ impl App {
                     col = self.render_net(net, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha, tooltip_slope);
                 }
                 InfoData::Clock(cols) => {
-                    col = self.render_clock(cols, col, &mut y, t, settings, total_h, safe, w_f, alpha);
+                    col = self.render_clock(cols, col, &mut y, t, settings, spec, alpha);
                 }
                 InfoData::Custom => {
                     col = self.render_custom(col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                }
+                InfoData::CustomModule { def, body, ok } => {
+                    col = self.render_custom_module(def, body, *ok, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
                 }
             }
         } else {
@@ -696,16 +561,7 @@ impl App {
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill);
-            col = col.push(slanted_row(
-                header.into(),
-                y + 16.0,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                32.0,
-            ));
+            col = col.push(spec.row(header.into(), y + 16.0, 32.0));
         }
 
         container(col)
@@ -715,8 +571,8 @@ impl App {
                 bottom: vpad,
                 left: 0.0,
             })
-            .width(Length::Fixed(self.w as f32))
-            .height(Length::Fixed(self.h as f32))
+            .width(Length::Fixed(self.shell.w as f32))
+            .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()
     }
@@ -741,6 +597,26 @@ async fn fetch_data(mode: String) -> InfoData {
             InfoData::Net(net)
         }
         "clock" => InfoData::Clock(ClockBackend::get_world_matrix()),
+        _ if mode.starts_with("custom:") => {
+            let s = ShellSettings::load();
+            if let Some(def) = s.custom_module(&mode).cloned() {
+                let (body, ok) = if let Some(ref bcmd) = def.body_cmd {
+                    match crate::libraries::backend::custom::run_command_capture(bcmd, None).await {
+                        Ok(out) => (out, true),
+                        Err(e) => (e, false),
+                    }
+                } else if def.exec_mode == crate::libraries::config::settings::CustomExecMode::Poll {
+                    let st = crate::libraries::backend::custom::run_poll_command(&def).await;
+                    let txt = if st.tooltip_text.is_empty() { st.bar_text } else { st.tooltip_text };
+                    (txt, st.ok)
+                } else {
+                    (format!("Streaming: {}", def.exec), true)
+                };
+                InfoData::CustomModule { def, body, ok }
+            } else {
+                InfoData::Custom
+            }
+        }
         _ => InfoData::Custom,
     }
 }

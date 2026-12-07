@@ -1,12 +1,12 @@
 use chrono::Local;
-use iced::widget::{button, column, container, row, scrollable, text, Stack};
+use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length, Padding};
 use std::fs::File;
 use std::io::Read;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -624,16 +624,14 @@ impl RngOverlay {
             .into()
         };
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![
                 header_row,
                 main_body,
@@ -659,16 +657,6 @@ impl RngOverlay {
                 left: 0.0,
             }),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h))
-        .style(|_t| iced::widget::container::Style::default());
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .style(|_t| iced::widget::container::Style::default())
-            .into()
     }
 }
 

@@ -83,7 +83,6 @@ pub enum NotifMessage {
     HistorySelectPrev,
     HistoryDeleteSelected,
     HistoryScrollTo(f32),
-    ToggleHistoryDrawer,
     DismissDrawer,
 }
 
@@ -100,13 +99,7 @@ pub struct NotificationOverlay {
     /// expires or is dismissed.
     pub pending_toasts: VecDeque<NotificationToast>,
     pub history: Vec<NotificationToast>,
-    pub show_history: bool,
-    pub stack_target_count: usize,
-    pub stack_from_count: usize,
-    pub stack_anim_start: Instant,
     pub selected_history_id: Option<u32>,
-    pub last_saved: Instant,
-    pub history_dirty: bool,
     pub state_reader: super::state::NotifStateReader,
     history_file_sig: Option<(Option<std::time::SystemTime>, u64, u64)>,
     logged_icons: Mutex<HashSet<u32>>,
@@ -124,6 +117,9 @@ impl NotificationOverlay {
             Ok(g) => g,
             Err(_) => return true,
         };
+        if guard.len() >= 200 {
+            guard.clear();
+        }
         guard.insert(id)
     }
 
@@ -153,13 +149,7 @@ impl NotificationOverlay {
             active_toasts: Vec::new(),
             pending_toasts: VecDeque::new(),
             history,
-            show_history: false,
-            stack_target_count: 0,
-            stack_from_count: 0,
-            stack_anim_start: Instant::now(),
             selected_history_id,
-            last_saved: Instant::now(),
-            history_dirty: false,
             state_reader: super::state::NotifStateReader::new(),
             history_file_sig,
             logged_icons: Mutex::new(HashSet::new()),
@@ -172,13 +162,7 @@ impl NotificationOverlay {
             active_toasts: Vec::new(),
             pending_toasts: VecDeque::new(),
             history: Vec::new(),
-            show_history: false,
-            stack_target_count: 0,
-            stack_from_count: 0,
-            stack_anim_start: Instant::now(),
             selected_history_id: None,
-            last_saved: Instant::now(),
-            history_dirty: false,
             state_reader: super::state::NotifStateReader::new(),
             history_file_sig: None,
             logged_icons: Mutex::new(HashSet::new()),
@@ -293,10 +277,10 @@ impl NotificationOverlay {
                     }
                     if migrated {
                         if let Ok(data) = serde_json::to_string_pretty(&items) {
-                            let tmp = path.with_extension("tmp");
-                            if fs::write(&tmp, data).is_ok() {
-                                let _ = fs::rename(tmp, &path);
-                            }
+                            let _ = crate::libraries::process::atomic_write_private(
+                                &path,
+                                data.as_bytes(),
+                            );
                         }
                     }
                     return items;
@@ -306,29 +290,13 @@ impl NotificationOverlay {
         Vec::new()
     }
 
-    pub fn mark_history_dirty(&mut self) {
-        self.history_dirty = true;
-    }
-
-    pub fn flush_history(&mut self) {
-        if self.history_dirty && self.last_saved.elapsed().as_millis() > 2000 {
-            self.history_dirty = false;
-            self.last_saved = Instant::now();
-            self.save_history_immediate();
-        }
-    }
-
     fn save_history_immediate(&mut self) {
         if cfg!(test) {
             return;
         }
         let path = Self::history_path();
         if let Ok(data) = serde_json::to_string_pretty(&self.history) {
-            let tmp = path.with_extension("tmp");
-            // Write at 0600 (history may contain OTPs and private URLs).
-            if crate::libraries::process::private_write_file(&tmp, data.as_bytes()).is_ok()
-                && fs::rename(tmp, &path).is_ok()
-            {
+            if crate::libraries::process::atomic_write_private(&path, data.as_bytes()).is_ok() {
                 self.history_file_sig = Self::history_file_sig();
             }
         }
@@ -340,7 +308,7 @@ impl NotificationOverlay {
         if self.history.len() > 80 {
             self.history.truncate(80);
         }
-        self.mark_history_dirty();
+        self.save_history_immediate();
     }
 
     pub fn oldest_active_toast(&self) -> Option<NotificationToast> {
@@ -546,7 +514,6 @@ impl NotificationOverlay {
         }
 
         self.push_to_history(item);
-        self.save_history_immediate();
     }
 
     pub fn play_sound(path: String, volume: u32) {
@@ -676,13 +643,21 @@ impl NotificationOverlay {
                 Self::speak_tts(&a, &s, &b, r.as_deref(), c, volume, read_body);
             }
         }
+    }
 
-        let new_count = self.active_toasts.len();
-        if new_count != self.stack_target_count {
-            self.stack_from_count = self.stack_target_count;
-            self.stack_target_count = new_count;
-            self.stack_anim_start = Instant::now();
-        }
+    pub fn has_animating_toasts(&self, settings: &ShellSettings) -> bool {
+        let slide_ms = if settings.notif_slide_in_ms == 0 {
+            250_u128
+        } else {
+            settings.notif_slide_in_ms.max(50) as u128
+        };
+        let enter_ms = slide_ms + settings.notif_drop_pause_ms as u128 + 260;
+        self.active_toasts.iter().any(|t| {
+            t.exit_started_at.is_some()
+                || t.created_at.elapsed().as_millis() < enter_ms
+                || t.slot_shift_start
+                    .is_some_and(|s| s.elapsed().as_millis() < 220)
+        })
     }
 
     pub fn dismiss_toast_ui(&mut self, id: u32) {
@@ -727,7 +702,6 @@ impl NotificationOverlay {
                 self.history.clear();
                 self.pending_toasts.clear();
                 self.selected_history_id = None;
-                self.mark_history_dirty();
                 self.save_history_immediate();
                 if let Ok(mut g) = self.logged_icons.lock() {
                     g.clear();
@@ -738,7 +712,6 @@ impl NotificationOverlay {
                 if self.selected_history_id == Some(id) {
                     self.selected_history_id = None;
                 }
-                self.mark_history_dirty();
                 self.save_history_immediate();
             }
             NotifMessage::HistorySelectNext => {
@@ -772,7 +745,6 @@ impl NotificationOverlay {
                 if let Some(id) = self.selected_history_id {
                     let pos = self.history.iter().position(|t| t.id == id);
                     self.history.retain(|t| t.id != id);
-                    self.mark_history_dirty();
                     self.save_history_immediate();
 
                     self.selected_history_id = if self.history.is_empty() {
@@ -785,13 +757,8 @@ impl NotificationOverlay {
             }
             NotifMessage::HistoryScrollTo(_)
             | NotifMessage::HistoryActivateSelected
-            | NotifMessage::FinishHistoryActivation => {}
-            NotifMessage::ToggleHistoryDrawer => {
-                self.show_history = !self.show_history;
-            }
-            NotifMessage::DismissDrawer => {
-                self.show_history = false;
-            }
+            | NotifMessage::FinishHistoryActivation
+            | NotifMessage::DismissDrawer => {}
         }
     }
 
@@ -859,7 +826,6 @@ mod tests {
         assert_eq!(ov.history.len(), 80);
         assert_eq!(ov.history.first().unwrap().id, 85);
         assert_eq!(ov.history.last().unwrap().id, 6);
-        assert!(ov.history_dirty);
     }
 
     #[test]

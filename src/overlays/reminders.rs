@@ -1,13 +1,12 @@
 use chrono::{Duration, Local};
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,19 +89,7 @@ impl RemindersOverlay {
     }
 
     pub fn storage_path() -> PathBuf {
-        let base = crate::libraries::process::mbs_runtime_dir();
-        let mbs = base.join("moon_reminders.json");
-        let qs = base.join("quickshell_reminders.json");
-        // One-time migration from Quickshell. The QML backend wrote to
-        // XDG_RUNTIME_DIR/quickshell_reminders.json; if that exists but
-        // our file doesn't, copy it over so users don't lose their timers.
-        if !mbs.exists() && qs.exists() {
-            match fs::copy(&qs, &mbs) {
-                Ok(n) => eprintln!("[reminders] migrated {} bytes from quickshell", n),
-                Err(e) => eprintln!("[reminders] migration failed: {e}"),
-            }
-        }
-        mbs
+        crate::libraries::process::mbs_runtime_dir().join("moon_reminders.json")
     }
 
     pub fn load() -> Vec<ReminderEntry> {
@@ -115,13 +102,7 @@ impl RemindersOverlay {
     }
 
     pub fn save(&self) {
-        let path = Self::storage_path();
-        if let Ok(data) = serde_json::to_string_pretty(&self.entries) {
-            let tmp = path.with_extension("tmp");
-            if crate::libraries::process::private_write_file(&tmp, data.as_bytes()).is_ok() {
-                let _ = fs::rename(tmp, path);
-            }
-        }
+        save_reminders(&self.entries);
     }
 
     pub fn parse_when(when_expr: &str) -> (i64, String) {
@@ -435,7 +416,7 @@ impl RemindersOverlay {
             let id = item.id;
             let now = Local::now().timestamp();
             let remaining_s = (item.target_epoch - now).max(0);
-            // Match Quickshell's formatRemaining: due now / Xd Yh / Xh Ym / Xm Ys / Xs
+            // Format remaining time: due now / Xd Yh / Xh Ym / Xm Ys / Xs
             let rem_label = if remaining_s <= 0 {
                 "Due now".to_string()
             } else {
@@ -554,15 +535,6 @@ impl RemindersOverlay {
             left: body_inset,
         });
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
         let footer = container(
             text("Tab: Next field  •  ↑↓/Home/End: Select  •  Enter/Ctrl+S: Toggle sound  •  Del: Delete  •  Esc: Clear/Dismiss")
                 .size(fs_sm * 0.9)
@@ -572,7 +544,14 @@ impl RemindersOverlay {
         .width(Length::Fill)
         .padding(Padding { top: 8.0, right: header_inset, bottom: 0.0, left: header_inset });
 
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![header_row, input_area, list_container, footer].padding(Padding {
                 top: pad_top,
                 right: 0.0,
@@ -580,26 +559,12 @@ impl RemindersOverlay {
                 left: 0.0,
             }),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h))
-        .style(|_t| iced::widget::container::Style::default());
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .style(|_t| iced::widget::container::Style::default())
-            .into()
     }
 }
 
 pub fn save_reminders(entries: &[ReminderEntry]) {
     let path = RemindersOverlay::storage_path();
     if let Ok(data) = serde_json::to_string_pretty(entries) {
-        let tmp = path.with_extension("tmp");
-        if crate::libraries::process::private_write_file(&tmp, data.as_bytes()).is_ok() {
-            let _ = std::fs::rename(tmp, path);
-        }
+        let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
     }
 }

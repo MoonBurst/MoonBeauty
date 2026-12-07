@@ -1,10 +1,12 @@
 pub mod audio;
 pub mod clock;
+pub mod custom;
 pub mod email;
 pub mod music;
 pub mod system;
 
 pub use audio::{play_alarm_sound, resolve_alarm_sound_path, AudioBackend, AudioStatus};
+pub use custom::CustomModuleStatus;
 pub use clock::{CalendarViewData, ClockBackend, WorldZoneColumn};
 pub use music::{
     poll_track, press, LocalMusicBackend, MprisBackend, MprisTrack, MusicCycleState, MusicSources,

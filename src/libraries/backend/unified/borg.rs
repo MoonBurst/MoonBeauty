@@ -1,7 +1,6 @@
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
-use tokio::process::Command;
 
 #[derive(Debug, Clone, Default)]
 pub struct BorgStatus {
@@ -156,69 +155,4 @@ impl BorgBackend {
         }
     }
 
-    pub async fn toggle_backup() {
-        let _ = Self::toggle_backup_checked().await;
-    }
-
-    pub async fn toggle_backup_checked() -> Result<(), String> {
-        Self::run_sudo_script("/run/current-system/sw/bin/borg-backup-start").await
-    }
-
-    pub async fn toggle_mount() {
-        let _ = Self::toggle_mount_checked().await;
-    }
-
-    pub async fn toggle_mount_checked() -> Result<(), String> {
-        let is_mounted = fs::read_to_string("/proc/mounts")
-            .map(|s| s.contains("/tmp/borg-mount") || s.contains("/mnt/main_backup"))
-            .unwrap_or(false);
-
-        let script = if is_mounted {
-            "/run/current-system/sw/bin/borg-umount-browser"
-        } else {
-            "/run/current-system/sw/bin/borg-mount-browser"
-        };
-
-        Self::run_sudo_script(script).await
-    }
-
-    async fn run_sudo_script(script: &str) -> Result<(), String> {
-        use std::process::Stdio;
-        use std::time::Duration;
-        use tokio::io::AsyncReadExt as _;
-
-        let sudo_bin = ["/run/wrappers/bin/sudo", "/usr/bin/sudo", "/bin/sudo"]
-            .into_iter()
-            .find(|p| std::path::Path::new(p).exists())
-            .unwrap_or("sudo");
-
-        let mut child = Command::new(sudo_bin)
-            .args(["-n", script])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("sudo spawn failed: {e}"))?;
-
-        let mut stderr_pipe = child.stderr.take();
-        match tokio::time::timeout(Duration::from_millis(1500), child.wait()).await {
-            Ok(Ok(status)) if status.success() => Ok(()),
-            Ok(Ok(status)) => {
-                let mut buf = Vec::new();
-                if let Some(ref mut pipe) = stderr_pipe {
-                    let _ = tokio::time::timeout(Duration::from_millis(200), pipe.read_to_end(&mut buf)).await;
-                }
-                let msg = String::from_utf8_lossy(&buf).trim().to_string();
-                Err(if msg.is_empty() { format!("exit {:?}", status.code()) } else { msg.chars().take(120).collect() })
-            }
-            Ok(Err(e)) => Err(format!("wait failed: {e}")),
-            Err(_) => {
-                tokio::spawn(async move {
-                    drop(stderr_pipe);
-                    let _ = child.wait().await;
-                });
-                Ok(())
-            }
-        }
-    }
 }

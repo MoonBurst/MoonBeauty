@@ -12,7 +12,7 @@ impl App {
         slant_h: f32,
         slant_right: bool,
         safe: f32,
-        w_f: f32,
+        _w_f: f32,
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
@@ -27,28 +27,32 @@ impl App {
         let danger = a(t.danger);
         let success = a(t.success);
         let surf_col = a(t.surface_alt);
-        let fs_sm = fs.saturating_sub(2).max(10) as f32;
+        let fs_sm = fs.saturating_sub(2).max(10);
+        let slant_side = if slant_right {
+            SlantSide::Right
+        } else {
+            SlantSide::Left
+        };
 
         let header_h = fs as f32 + 16.0;
-        let edit_btn = button(
-            text("+/-")
-                .size(fs_sm)
-                .bold()
-                .color(success)
-                .wrapping(iced::widget::text::Wrapping::None),
-        )
-        .on_press(Message::UnifiedOpenEditor)
-        .padding([3, 10])
-        .style(move |_t, _s| button::Style {
-            background: Some(iced::Background::Color(surf_col)),
-            border: iced::Border {
-                color: success,
-                width: 1.0,
-                radius: 4.0.into(),
-            },
-            ..Default::default()
-        });
+        let edit_h = (header_h - 4.0).max(20.0);
+        let edit_slant = slant_h * (edit_h / total_h.max(1.0));
+        let edit_w = (3.0 * (fs_sm as f32 * 0.62) + edit_slant * 2.0 + 16.0).max(52.0);
+        let edit_btn = container(make_slanted_button_styled(
+            "+/-".into(),
+            Message::UnifiedOpenEditor,
+            surf_col,
+            success,
+            success,
+            t.control_border_width,
+            edit_slant,
+            slant_side,
+            fs_sm,
+        ))
+        .width(Length::Fixed(edit_w))
+        .height(Length::Fixed(edit_h));
 
+        let spec = self.shell.row_spec(safe);
         let header = row![
             text("SYSTEM")
                 .size((fs.max(14)) as f32)
@@ -60,17 +64,7 @@ impl App {
         .align_y(Alignment::Center)
         .width(Length::Fill);
 
-        col = col.push(slanted_row(
-            header.into(),
-            y + header_h * 0.5,
-            total_h,
-            slant_h,
-            slant_right,
-            safe,
-            w_f,
-            header_h,
-        ));
-        y += header_h + gap;
+        col = spec.push(col, &mut y, header.into(), header_h, gap);
 
         if custom_items.is_empty() {
             let msg_h = fs as f32 + 8.0;
@@ -78,17 +72,7 @@ impl App {
                 .size((fs - 2) as f32)
                 .color(muted)
                 .into();
-            col = col.push(slanted_row(
-                msg,
-                y + msg_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                msg_h,
-            ));
-            y += msg_h + gap;
+            col = spec.push(col, &mut y, msg, msg_h, gap);
         } else {
             for (idx, item) in custom_items.iter().enumerate() {
                 let row_h = fs as f32 + 12.0;
@@ -127,35 +111,30 @@ impl App {
                     } else {
                         btn.label.as_str()
                     };
-                    let btn_w = ((lbl.chars().count() as f32) * (fs as f32 * 0.58) + 20.0)
-                        .clamp(44.0, 140.0);
-                    let action_btn = make_slanted_button(
+                    let btn_h = (row_h - 2.0).max(18.0);
+                    let btn_slant = slant_h * (btn_h / total_h.max(1.0));
+                    let btn_w =
+                        ((lbl.chars().count() as f32) * (fs as f32 * 0.58) + btn_slant * 2.0 + 16.0)
+                            .clamp(48.0, 160.0);
+                    let action_btn = make_slanted_button_styled(
                         lbl.into(),
                         Message::UnifiedAction(idx, btn.button_idx),
                         a(t.background),
                         a(t.text),
                         a(t.text),
-                        4.0,
+                        t.control_border_width,
+                        btn_slant,
+                        slant_side,
                         fs - 3,
                     );
                     row_el = row_el.push(
                         container(action_btn)
                             .width(Length::Fixed(btn_w))
-                            .height(Length::Fixed(row_h - 2.0)),
+                            .height(Length::Fixed(btn_h)),
                     );
                 }
 
-                col = col.push(slanted_row(
-                    row_el.into(),
-                    y + row_h * 0.5,
-                    total_h,
-                    slant_h,
-                    slant_right,
-                    safe,
-                    w_f,
-                    row_h,
-                ));
-                y += row_h + gap;
+                col = spec.push(col, &mut y, row_el.into(), row_h, gap);
 
                 if item.buttons.len() > 1 {
                     let mut btn_row = row![iced::widget::space::horizontal()]
@@ -168,34 +147,30 @@ impl App {
                         } else {
                             btn.label.as_str()
                         };
-                        let btn_w = ((lbl.chars().count() as f32) * (fs as f32 * 0.58) + 20.0)
-                            .clamp(44.0, 140.0);
-                        let action_btn = make_slanted_button(
+                        let btn_h = (row_h - 2.0).max(18.0);
+                        let btn_slant = slant_h * (btn_h / total_h.max(1.0));
+                        let btn_w = ((lbl.chars().count() as f32) * (fs as f32 * 0.58)
+                            + btn_slant * 2.0
+                            + 16.0)
+                            .clamp(48.0, 160.0);
+                        let action_btn = make_slanted_button_styled(
                             lbl.into(),
                             Message::UnifiedAction(idx, btn.button_idx),
                             a(t.background),
                             a(t.text),
                             a(t.text),
-                            4.0,
+                            t.control_border_width,
+                            btn_slant,
+                            slant_side,
                             fs - 3,
                         );
                         btn_row = btn_row.push(
                             container(action_btn)
                                 .width(Length::Fixed(btn_w))
-                                .height(Length::Fixed(row_h - 2.0)),
+                                .height(Length::Fixed(btn_h)),
                         );
                     }
-                    col = col.push(slanted_row(
-                        btn_row.into(),
-                        y + row_h * 0.5,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        row_h,
-                    ));
-                    y += row_h + gap;
+                    col = spec.push(col, &mut y, btn_row.into(), row_h, gap);
                 }
             }
         }
@@ -207,17 +182,7 @@ impl App {
                 .color(danger)
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                 .into();
-            col = col.push(slanted_row(
-                err_el,
-                y + err_h * 0.5,
-                total_h,
-                slant_h,
-                slant_right,
-                safe,
-                w_f,
-                err_h,
-            ));
-            y += err_h + gap;
+            col = spec.push(col, &mut y, err_el, err_h, gap);
         }
 
         *y_ref = y;

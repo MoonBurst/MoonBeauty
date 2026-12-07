@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, text, text_input, Stack};
+use iced::widget::{button, column, container, row, text, text_input};
 use iced::{Alignment, Element, Length, Padding, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
@@ -6,7 +6,7 @@ use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
@@ -213,34 +213,23 @@ impl AskpassApp {
             left: footer_inset,
         });
 
-        let bg_shape = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(bg_col)
-            .border(border_col, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-        let card = Stack::new().push(bg_shape.view()).push(
-            container(
-                column![header, body, footer]
-                    .spacing(12)
-                    .padding(Padding {
-                        top: 18.0,
-                        right: 0.0,
-                        bottom: 16.0,
-                        left: 0.0,
-                    }),
-            )
-            .width(Length::Fixed(win_w))
-            .height(Length::Fixed(win_h)),
-        );
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            bg_col,
+            border_col,
+            theme.border_width,
+            column![header, body, footer]
+                .spacing(12)
+                .padding(Padding {
+                    top: 18.0,
+                    right: 0.0,
+                    bottom: 16.0,
+                    left: 0.0,
+                }),
+        )
     }
 }
 

@@ -20,44 +20,30 @@ impl MoonBeautyShellApp {
                 if matches!(target, OverlayTarget::Lockscreen) {
                     return self.start_lockscreen_service();
                 } else {
-                    self.toggle_standalone(target);
+                    return self.toggle_in_process_overlay(target);
                 }
             }
             IpcCommand::Open(target, arg) => {
-                if matches!(
-                    target,
-                    OverlayTarget::Launcher
-                        | OverlayTarget::Calendar
-                        | OverlayTarget::Clipboard
-                        | OverlayTarget::NotificationsHistory
-                        | OverlayTarget::Settings
-                        | OverlayTarget::Todo
-                        | OverlayTarget::Notes
-                        | OverlayTarget::Unicode
-                        | OverlayTarget::Unified
-                ) {
-                    self.spawn_standalone(target);
-                } else if matches!(target, OverlayTarget::Lockscreen) {
+                if matches!(target, OverlayTarget::Lockscreen) {
                     return self.start_lockscreen_service();
                 } else if matches!(target, OverlayTarget::Annotator) {
-                    // Annotator needs fullscreen + exclusive keyboard, which only
-                    // the standalone (--annotator-session) process gets via its
-                    // LayerShellSettings. Spawn a child with the captured path.
-                    let exe = resolve_exe();
-                    let mut cmd = std::process::Command::new(exe);
-                    cmd.arg("--annotator-session");
+                    self.annotator = AnnotatorOverlay::new();
                     if let Some(ref p) = arg {
-                        cmd.env("MBS_ANNOTATOR_PATH", p);
-                    }
-                    match cmd.spawn() {
-                        Ok(child) => {
-                            eprintln!("[annotator] spawned pid={}", child.id());
-                            self.standalone_child = Some((OverlayTarget::Annotator, child));
+                        let pb = std::path::PathBuf::from(p);
+                        let safe = pb.is_absolute() && !p.contains("..");
+                        let in_tmp = moonbeauty::libraries::process::path_is_under_mbs_tmp(&pb);
+                        if safe && in_tmp {
+                            if let Ok(bytes) = std::fs::read(&pb) {
+                                self.annotator.load_image(pb, bytes);
+                                eprintln!("[annotator] loaded capture from {p}");
+                            }
+                        } else {
+                            eprintln!("[annotator] rejecting unsafe path: {:?}", p);
                         }
-                        Err(e) => eprintln!("[annotator] spawn failed: {e}"),
                     }
+                    return self.open_in_process_overlay(OverlayTarget::Annotator);
                 } else {
-                    self.active_overlay = Some(target);
+                    return self.open_in_process_overlay(target);
                 }
             }
             IpcCommand::Close(target) => {
@@ -69,10 +55,11 @@ impl MoonBeautyShellApp {
                 if matches!(target, OverlayTarget::Lockscreen) {
                     eprintln!("[ipc] Close(Lockscreen) refused — requires auth via coordinator");
                 } else if self.active_overlay == Some(target) {
-                    self.active_overlay = None;
+                    return self.close_in_process_overlay();
                 }
             }
             IpcCommand::DismissLatestNotif => return self.dismiss_latest_notif(),
+            IpcCommand::ActivateLatestNotif => return self.activate_latest_notif(),
             IpcCommand::JumpToLatestNotif => return self.jump_to_latest_notif(),
             IpcCommand::ToggleHistory => return self.toggle_history(),
             IpcCommand::ReloadSettings => {
@@ -84,7 +71,7 @@ impl MoonBeautyShellApp {
                     || self.settings.notif_corner != prev_corner
                 {
                     self.notif_screen_at_startup = self.settings.notif_screen_name.clone();
-                    self.restart_notif_surface();
+                    return self.recreate_notif_layer();
                 }
             }
             IpcCommand::TestNotification => return self.test_notification(),

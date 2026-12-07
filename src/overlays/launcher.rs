@@ -7,9 +7,9 @@ use tokio::process::Command;
 use super::dictionary::{DictionaryOverlay, MeaningEntry};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
 use crate::libraries::style::{shell_font, TextExt};
-use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisBackend, MprisTrack};
+use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::backend::music::MusicSources;
 
 #[derive(Debug, Clone)]
@@ -55,7 +55,7 @@ pub enum LauncherMessage {
 }
 
 pub const LAUNCHER_SEARCH_ID: &str = "launcher_search";
-pub const MUSIC_SEARCH_ID: &str = "mpd_search";
+pub const MUSIC_SEARCH_ID: &str = "music_search";
 pub const FOCUS_DUMMY_ID: &str = "focus_dummy";
 
 pub struct AppLauncher {
@@ -115,7 +115,17 @@ impl AppLauncher {
             AppEntry { name: "Web Search".into(), exec: "internal:web".into(), icon: "🌐".into(), icon_path: None },
             AppEntry { name: "Screenshot".into(), exec: "moonbeauty --screenshot".into(), icon: "📷".into(), icon_path: None },
         ];
-        all_apps.extend(Self::scan_desktop_files());
+        for cm in ShellSettings::load().custom_modules {
+            if cm.open_mode == crate::libraries::config::settings::CustomOpenMode::Overlay {
+                all_apps.push(AppEntry {
+                    name: cm.name,
+                    exec: format!("internal:{}", cm.id),
+                    icon: "🧩".into(),
+                    icon_path: None,
+                });
+            }
+        }
+        all_apps.extend(Self::scan_desktop_files_cached());
 
         Self {
             search_query: String::new(),
@@ -133,6 +143,25 @@ impl AppLauncher {
             trash_confirm: false,
             music_focus_idx: 0,
         }
+    }
+
+    pub fn scan_desktop_files_cached() -> Vec<AppEntry> {
+        type DesktopCache =
+            std::sync::Mutex<Option<(std::time::Instant, Vec<AppEntry>)>>;
+        static CACHE: std::sync::OnceLock<DesktopCache> = std::sync::OnceLock::new();
+        let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
+        if let Ok(g) = cache.lock() {
+            if let Some((t, apps)) = &*g {
+                if t.elapsed().as_secs() < 120 {
+                    return apps.clone();
+                }
+            }
+        }
+        let apps = Self::scan_desktop_files();
+        if let Ok(mut g) = cache.lock() {
+            *g = Some((std::time::Instant::now(), apps.clone()));
+        }
+        apps
     }
 
     pub fn scan_desktop_files() -> Vec<AppEntry> {
@@ -440,57 +469,45 @@ impl AppLauncher {
             }
             LauncherMessage::MusicPlayPause => {
                 return iced::Task::perform(async {
-                    if let Ok(exe) = std::env::current_exe() { let _ = tokio::process::Command::new(exe).arg("--music-play-pause").status().await; }
-                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    crate::libraries::backend::music::toggle_play_pause().await;
                     poll_track().await.0
                 }, LauncherMessage::MusicLoaded);
             }
             LauncherMessage::MusicNext => {
                 return iced::Task::perform(async {
-                    if let Ok(exe) = std::env::current_exe() { let _ = tokio::process::Command::new(exe).arg("--music-next").status().await; }
-                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    crate::libraries::backend::music::next_track().await;
                     poll_track().await.0
                 }, LauncherMessage::MusicLoaded);
             }
             LauncherMessage::MusicPrev => {
                 return iced::Task::perform(async {
-                    if let Ok(exe) = std::env::current_exe() { let _ = tokio::process::Command::new(exe).arg("--music-previous").status().await; }
-                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    crate::libraries::backend::music::previous_track().await;
                     poll_track().await.0
                 }, LauncherMessage::MusicLoaded);
             }
             LauncherMessage::MusicCycle => {
-                return iced::Task::perform(async {
-                    if let Ok(exe) = std::env::current_exe() { let _ = tokio::process::Command::new(exe).arg("--music-cycle").status().await; }
-                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                    poll_track().await.0
-                }, LauncherMessage::MusicLoaded);
+                return iced::Task::perform(
+                    crate::libraries::backend::music::cycle_and_poll(),
+                    LauncherMessage::MusicLoaded,
+                );
             }
             LauncherMessage::MusicSeek(secs) => {
                 if let Some(m) = &mut self.music_state {
                     m.position_sec = secs;
                 }
-                return iced::Task::perform(async move { 
-                    let _ = MprisBackend::set_position(secs).await; 
-                    let _ = LocalMusicBackend::seek(secs).await;
-                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    MprisBackend::clear_cache();
-                    LocalMusicBackend::clear_cache();
-                    poll_track().await.0
-                }, LauncherMessage::MusicLoaded);
+                return iced::Task::perform(
+                    crate::libraries::backend::music::seek_and_poll(secs),
+                    LauncherMessage::MusicLoaded,
+                );
             }
             LauncherMessage::MusicSetVolume(vol) => {
                 if let Some(m) = &mut self.music_state {
                     m.volume_pct = vol;
                 }
-                return iced::Task::perform(async move { 
-                    let _ = MprisBackend::set_volume(vol).await; 
-                    let _ = LocalMusicBackend::set_volume(vol).await;
-                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    MprisBackend::clear_cache();
-                    LocalMusicBackend::clear_cache();
-                    poll_track().await.0
-                }, LauncherMessage::MusicLoaded);
+                return iced::Task::perform(
+                    crate::libraries::backend::music::set_volume_and_poll(vol),
+                    LauncherMessage::MusicLoaded,
+                );
             }
             LauncherMessage::MusicOpenFolder(url) => return iced::Task::perform(async move { crate::libraries::backend::MprisBackend::open_track_folder(url.as_deref()).await; }, |_| LauncherMessage::MusicTick),
             LauncherMessage::MusicTrashConfirm => self.trash_confirm = true,
@@ -668,12 +685,6 @@ impl AppLauncher {
                 .size(11).shell().color(theme.muted).align_x(Alignment::Center),
         ).width(Length::Fill).padding(Padding { top: 0.0, right: footer_inward, bottom: 0.0, left: footer_inward });
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon { cut: cut_f, angle_deg })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
         if self.search_query.trim().to_lowercase() == "music" {
             let music_ui: Element<'_, LauncherMessage> = if let Some(m) = &self.music_state {
                 let title = if m.title.is_empty() { "No Track" } else { &m.title };
@@ -806,14 +817,20 @@ impl AppLauncher {
 
             let music_list = container(music_ui).width(Length::Fill).height(Length::Fill).padding(Padding { top: 10.0, right: list_side_inset, bottom: 0.0, left: list_side_inset });
 
-            let card_content = container(
-                column![input_row, music_list, bottom_footer].spacing(12).width(Length::Fill).height(Length::Fill),
-            )
-            .padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 })
-            .width(Length::Fixed(win_w)).height(Length::Fixed(win_h));
-
-            let card = Stack::new().push(card_bg.view()).push(card_content);
-            return container(card).center_x(Length::Fill).center_y(Length::Fill).into();
+            return angled_hex_card(
+                win_w,
+                win_h,
+                cut_f,
+                angle_deg,
+                theme.background,
+                theme.border,
+                theme.border_width,
+                column![input_row, music_list, bottom_footer]
+                    .spacing(12)
+                    .padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 })
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+            );
         }
 
         let math_count = self.filtered_apps.iter().filter(|a| a.exec.starts_with("math:")).count();
@@ -917,12 +934,20 @@ impl AppLauncher {
         let list_container = container(scrollable(content_col).id(iced::widget::Id::new("launcher_scroll")).height(Length::Fill).width(Length::Fill))
             .width(Length::Fill).height(Length::Fill).padding(Padding { top: 0.0, right: list_side_inset, bottom: 0.0, left: list_side_inset });
 
-        let card_content = container(
-            column![input_row, list_container, bottom_footer,].spacing(12).width(Length::Fill).height(Length::Fill),
-        ).padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 }).width(Length::Fixed(win_w)).height(Length::Fixed(win_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-        container(card).center_x(Length::Fill).center_y(Length::Fill).into()
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
+            column![input_row, list_container, bottom_footer]
+                .spacing(12)
+                .padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 })
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
     }
 }
 

@@ -59,32 +59,15 @@ async fn execute_power_action(action: PowerAction) {
 impl MoonBeautyShellApp {
     pub(crate) fn handle_calc(&mut self, msg: CalcMessage) -> Command<Message> {
         match msg {
-            CalcMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            CalcMessage::Dismiss => return self.close_or_exit(),
             CalcMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::calc::CALC_INPUT_ID)
                     .map(Message::Calc);
             }
             CalcMessage::CopyResult(val) => {
-                if self.is_standalone {
-                    // Run copy to completion, then exit. On runtime
-                    // failure, log + exit anyway — copy is best-effort.
-                    let v = val.clone();
-                    crate::app::helpers::run_then_exit(async move {
-                        CalculatorOverlay::copy_to_clipboard(&v).await;
-                    });
-                }
-                self.active_overlay = None;
-                return Command::perform(
-                    async move {
-                        CalculatorOverlay::copy_to_clipboard(&val).await;
-                    },
-                    |_| Message::DismissActiveOverlay,
-                );
+                return self.run_and_close_or_exit(async move {
+                    CalculatorOverlay::copy_to_clipboard(&val).await;
+                });
             }
             _ => self.calc.update(msg),
         }
@@ -93,12 +76,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_notes(&mut self, msg: NotesMessage) -> Command<Message> {
         match msg {
-            NotesMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            NotesMessage::Dismiss => return self.close_or_exit(),
             NotesMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::notes::NOTES_INPUT_ID)
                     .map(Message::Notes);
@@ -124,12 +102,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_todo(&mut self, msg: TodoMessage) -> Command<Message> {
         match msg {
-            TodoMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            TodoMessage::Dismiss => return self.close_or_exit(),
             TodoMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::todo::TODO_INPUT_ID)
                     .map(Message::Todo);
@@ -163,12 +136,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_dict(&mut self, msg: DictMessage) -> Command<Message> {
         match msg {
-            DictMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            DictMessage::Dismiss => return self.close_or_exit(),
             DictMessage::Refocus => {
                 return iced::widget::operation::focus(
                     moonbeauty::overlays::dictionary::DICT_SEARCH_ID,
@@ -188,24 +156,12 @@ impl MoonBeautyShellApp {
                 );
             }
             DictMessage::CopyDefinition(def) => {
-                if self.is_standalone {
-                    let def_clone = def.clone();
-                    crate::app::helpers::run_then_exit(async move {
-                        let _ = tokio::process::Command::new("wl-copy")
-                            .arg(&def_clone)
-                            .status()
-                            .await;
-                    });
-                }
-                return Command::perform(
-                    async move {
-                        let _ = tokio::process::Command::new("wl-copy")
-                            .arg(&def)
-                            .status()
-                            .await;
-                    },
-                    |_| Message::DismissActiveOverlay,
-                );
+                return self.run_and_close_or_exit(async move {
+                    let _ = tokio::process::Command::new("wl-copy")
+                        .arg(&def)
+                        .status()
+                        .await;
+                });
             }
             _ => self.dict.update(msg),
         }
@@ -214,12 +170,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_unicode(&mut self, msg: UnicodeMessage) -> Command<Message> {
         match msg {
-            UnicodeMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            UnicodeMessage::Dismiss => return self.close_or_exit(),
             UnicodeMessage::Refocus => {
                 return iced::widget::operation::focus(
                     moonbeauty::overlays::unicode::UNICODE_INPUT_ID,
@@ -227,16 +178,7 @@ impl MoonBeautyShellApp {
                 .map(Message::Unicode);
             }
             UnicodeMessage::CopySymbol(sym) => {
-                if self.is_standalone {
-                    crate::app::helpers::run_then_exit(UnicodeOverlay::copy(sym));
-                }
-                self.active_overlay = None;
-                return Command::perform(
-                    async move {
-                        UnicodeOverlay::copy(sym).await;
-                    },
-                    |_| Message::DismissActiveOverlay,
-                );
+                return self.run_and_close_or_exit(UnicodeOverlay::copy(sym));
             }
             UnicodeMessage::SelectNext
             | UnicodeMessage::SelectPrev
@@ -270,27 +212,12 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_web(&mut self, msg: WebSearchMessage) -> Command<Message> {
         match msg {
-            WebSearchMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            WebSearchMessage::Dismiss => return self.close_or_exit(),
             WebSearchMessage::ExecuteSearch => {
                 if let Some(url) = WebSearchOverlay::build_url(&self.web.query) {
-                    if self.is_standalone {
-                        // Fork synchronously so the child process exists
-                        // before exit(0), preventing tokio::spawn races.
-                        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-                        std::process::exit(0);
-                    }
-                    self.active_overlay = None;
-                    return Command::perform(
-                        async move {
-                            WebSearchOverlay::launch_browser(&url).await;
-                        },
-                        |_| Message::DismissActiveOverlay,
-                    );
+                    return self.run_and_close_or_exit(async move {
+                        WebSearchOverlay::launch_browser(&url).await;
+                    });
                 }
             }
             _ => self.web.update(msg),
@@ -302,20 +229,11 @@ impl MoonBeautyShellApp {
         match msg {
             PowerMessage::Dismiss => {
                 let _ = self.power.update(PowerMessage::Dismiss);
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
+                return self.close_or_exit();
             }
             _ => {
                 if let Some(action) = self.power.update(msg) {
-                    if self.is_standalone {
-                        crate::app::helpers::run_then_exit(execute_power_action(action));
-                    }
-                    self.active_overlay = None;
-                    return Command::perform(execute_power_action(action), |_| {
-                        Message::DismissActiveOverlay
-                    });
+                    return self.run_and_close_or_exit(execute_power_action(action));
                 }
             }
         }
@@ -324,12 +242,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_amogus(&mut self, msg: AmogusMessage) -> Command<Message> {
         match msg {
-            AmogusMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            AmogusMessage::Dismiss => return self.close_or_exit(),
             AmogusMessage::TriggerScan => {
                 self.amogus.update(AmogusMessage::TriggerScan);
                 return Command::perform(AmogusOverlay::run_scan(), |cols| {
@@ -343,12 +256,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_rng(&mut self, msg: RngMessage) -> Command<Message> {
         match msg {
-            RngMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            RngMessage::Dismiss => return self.close_or_exit(),
             _ => self.rng.update(msg),
         }
         Command::none()
@@ -356,22 +264,13 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_pass(&mut self, msg: PassMessage) -> Command<Message> {
         match msg {
-            PassMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            PassMessage::Dismiss => return self.close_or_exit(),
             PassMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::pass::PASS_SEARCH_ID)
                     .map(Message::Pass);
             }
             PassMessage::CopyKey(k) => {
-                if self.is_standalone {
-                    crate::app::helpers::run_then_exit(copy_pass_key(k));
-                }
-                self.active_overlay = None;
-                return Command::perform(copy_pass_key(k), |_| Message::DismissActiveOverlay);
+                return self.run_and_close_or_exit(copy_pass_key(k));
             }
             _ => self.pass.update(msg),
         }
@@ -380,12 +279,7 @@ impl MoonBeautyShellApp {
 
     pub(crate) fn handle_calendar(&mut self, msg: CalendarMessage) -> Command<Message> {
         match msg {
-            CalendarMessage::Dismiss => {
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
-            }
+            CalendarMessage::Dismiss => return self.close_or_exit(),
             CalendarMessage::Refocus => {
                 return iced::widget::operation::focus(
                     moonbeauty::overlays::calendar::CALENDAR_TITLE_ID,
@@ -411,10 +305,7 @@ impl MoonBeautyShellApp {
         match msg {
             UnifiedEditorMessage::Dismiss => {
                 let _ = self.settings.save();
-                if self.is_standalone {
-                    std::process::exit(0);
-                }
-                self.active_overlay = None;
+                return self.close_or_exit();
             }
             UnifiedEditorMessage::Refocus => {
                 return iced::widget::operation::focus(
@@ -461,6 +352,169 @@ impl MoonBeautyShellApp {
                 .map(Message::UnifiedEditor);
             }
             _ => self.unified_editor.update(msg, &mut self.settings),
+        }
+        Command::none()
+    }
+
+    pub(crate) fn handle_custom_overlay(&mut self, msg: CustomOverlayMessage) -> Command<Message> {
+        match msg {
+            CustomOverlayMessage::Dismiss => return self.close_in_process_overlay(),
+            CustomOverlayMessage::Refocus => {
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::custom_overlay::CUSTOM_OVERLAY_INPUT_ID,
+                )
+                .map(Message::CustomOverlay);
+            }
+            CustomOverlayMessage::OpenEditor => {
+                let id = self.custom_overlay.module_id.clone();
+                let cmd = self.open_in_process_overlay(OverlayTarget::CustomEditor);
+                self.custom_editor.select_by_id(&id, &self.settings);
+                return cmd;
+            }
+            CustomOverlayMessage::Refresh => {
+                self.custom_overlay.update(CustomOverlayMessage::Refresh);
+                if let Some(def) = self.custom_overlay.def.clone() {
+                    return Command::perform(
+                        moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
+                        |(body, items, err)| {
+                            Message::CustomOverlay(CustomOverlayMessage::Loaded { body, items, err })
+                        },
+                    );
+                }
+            }
+            CustomOverlayMessage::InputSubmit => {
+                if let Some(cmd_str) = self
+                    .custom_overlay
+                    .def
+                    .as_ref()
+                    .and_then(|d| d.input_cmd.clone())
+                {
+                    let input = self.custom_overlay.input_text.clone();
+                    return Command::perform(
+                        async move {
+                            moonbeauty::libraries::backend::custom::run_command_capture(
+                                &cmd_str,
+                                Some(&input),
+                            )
+                            .await
+                        },
+                        |res| Message::CustomOverlay(CustomOverlayMessage::InputDone(res)),
+                    );
+                }
+            }
+            CustomOverlayMessage::SelectListItem(idx) => {
+                self.custom_overlay
+                    .update(CustomOverlayMessage::SelectListItem(idx));
+                return self.handle_custom_overlay(CustomOverlayMessage::ActivateSelected);
+            }
+            CustomOverlayMessage::ActivateSelected => {
+                if let (Some(idx), Some(act_cmd)) = (
+                    self.custom_overlay.selected_idx,
+                    self.custom_overlay
+                        .def
+                        .as_ref()
+                        .and_then(|d| d.list_action_cmd.clone()),
+                ) {
+                    if let Some(item) = self.custom_overlay.list_items.get(idx).cloned() {
+                        return Command::perform(
+                            async move {
+                                moonbeauty::libraries::backend::custom::run_command_capture(
+                                    &act_cmd,
+                                    Some(&item),
+                                )
+                                .await
+                            },
+                            |res| Message::CustomOverlay(CustomOverlayMessage::ListActionDone(res)),
+                        );
+                    }
+                }
+            }
+            CustomOverlayMessage::PressButton(btn_idx) => {
+                if let Some(def) = self.custom_overlay.def.clone() {
+                    if let Some(btn) = def.buttons.get(btn_idx).cloned() {
+                        self.custom_overlay.active_btn = Some(btn_idx);
+                        return Command::perform(
+                            async move {
+                                moonbeauty::libraries::backend::custom::trigger_custom_button(
+                                    &def, &btn,
+                                )
+                                .await
+                                .err()
+                            },
+                            |err| Message::CustomOverlay(CustomOverlayMessage::ButtonDone(err)),
+                        );
+                    }
+                }
+            }
+            CustomOverlayMessage::ButtonDone(err) => {
+                self.custom_overlay
+                    .update(CustomOverlayMessage::ButtonDone(err));
+                if let Some(def) = self.custom_overlay.def.clone() {
+                    return Command::batch([
+                        Command::done(Message::TickHardware),
+                        Command::perform(
+                            moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
+                            |(body, items, err)| {
+                                Message::CustomOverlay(CustomOverlayMessage::Loaded {
+                                    body,
+                                    items,
+                                    err,
+                                })
+                            },
+                        ),
+                    ]);
+                }
+            }
+            _ => self.custom_overlay.update(msg),
+        }
+        Command::none()
+    }
+
+    pub(crate) fn handle_custom_editor(&mut self, msg: CustomEditorMessage) -> Command<Message> {
+        match msg {
+            CustomEditorMessage::Dismiss => {
+                let _ = self.settings.save();
+                return self.close_in_process_overlay();
+            }
+            CustomEditorMessage::Refocus => {
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::custom_editor::CUSTOM_EDITOR_NAME_ID,
+                )
+                .map(Message::CustomEditor);
+            }
+            CustomEditorMessage::TestCurrent => {
+                match self
+                    .custom_editor
+                    .build_item_from_draft(&self.settings.custom_modules)
+                {
+                    Ok(def) => {
+                        self.custom_editor.error = None;
+                        return Command::perform(
+                            async move {
+                                moonbeauty::libraries::backend::custom::run_poll_command(&def).await
+                            },
+                            |st| Message::CustomEditor(CustomEditorMessage::TestResult(st)),
+                        );
+                    }
+                    Err(e) => self.custom_editor.error = Some(e),
+                }
+            }
+            CustomEditorMessage::SaveItem
+            | CustomEditorMessage::DeleteItem(_)
+            | CustomEditorMessage::MoveUp(_)
+            | CustomEditorMessage::MoveDown(_) => {
+                self.custom_editor.update(msg, &mut self.settings);
+                self.sync_active_custom_streams();
+                return Command::done(Message::TickHardware);
+            }
+            CustomEditorMessage::NewItem => {
+                self.custom_editor.update(msg, &mut self.settings);
+                return iced::widget::operation::focus(
+                    moonbeauty::overlays::custom_editor::CUSTOM_EDITOR_NAME_ID,
+                )
+                .map(Message::CustomEditor);
+            }
+            _ => self.custom_editor.update(msg, &mut self.settings),
         }
         Command::none()
     }

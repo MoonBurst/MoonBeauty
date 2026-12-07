@@ -1,10 +1,10 @@
-use iced::widget::{column, container, text, text_input, Stack};
+use iced::widget::{column, container, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
 use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 
 #[derive(Debug, Clone)]
 pub enum CalcMessage {
@@ -222,15 +222,6 @@ impl CalculatorOverlay {
             .size((theme.font_size_overlay + 16) as f32)
             .color(theme.success);
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
         let header_row = container(
             text("🧮 CALCULATOR & UNIT CONVERSION")
                 .size((theme.font_size_overlay) as f32)
@@ -258,7 +249,14 @@ impl CalculatorOverlay {
             left: footer_inset,
         });
 
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![
                 header_row,
                 input_row,
@@ -268,14 +266,5 @@ impl CalculatorOverlay {
             .spacing(16)
             .padding(20),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h));
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
     }
 }

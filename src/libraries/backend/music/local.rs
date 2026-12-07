@@ -680,7 +680,7 @@ impl PlaybackEngine {
                     self.save_state();
                 }
             }
-        } else if !self.user_paused && self.last_state_save.elapsed() >= Duration::from_secs(2) {
+        } else if !self.user_paused && self.last_state_save.elapsed() >= Duration::from_secs(15) {
             self.save_state();
         }
     }
@@ -848,7 +848,12 @@ fn audio_thread_loop(cmd_rx: mpsc::Receiver<ThreadMsg>, bg_tx: mpsc::Sender<Thre
     });
 
     loop {
-        match cmd_rx.recv_timeout(Duration::from_millis(200)) {
+        let msg = if engine.user_paused && !engine.pending_resume {
+            cmd_rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+        } else {
+            cmd_rx.recv_timeout(Duration::from_millis(200))
+        };
+        match msg {
             Ok(ThreadMsg::Client(cmd, reply_tx)) => {
                 let resp = engine.handle_cmd(cmd, &bg_tx);
                 let _ = reply_tx.send(resp);

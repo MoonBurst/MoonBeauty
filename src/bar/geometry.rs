@@ -5,6 +5,60 @@
 //! anchor tooltips under the correct capsule.
 
 use crate::libraries::config::ShellSettings;
+use crate::libraries::style::shape_box::SlantSide;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarRegion {
+    Left,
+    Center,
+    Right,
+}
+
+/// Resolve `(slant_left, slant_right, is_keystone)` for a capsule at `center_idx`
+/// (among `visible_center_len` visible center capsules) in `region`.
+pub fn region_capsule_slants(
+    slant_mode: &str,
+    region: BarRegion,
+    center_idx: usize,
+    visible_center_len: usize,
+) -> (SlantSide, SlantSide, bool) {
+    match slant_mode {
+        "left" => (SlantSide::Left, SlantSide::Left, false),
+        "right" => (SlantSide::Right, SlantSide::Right, false),
+        _ => match region {
+            BarRegion::Left => (SlantSide::Left, SlantSide::Left, false),
+            BarRegion::Right => (SlantSide::Right, SlantSide::Right, false),
+            BarRegion::Center => {
+                let keystone_idx = visible_center_len / 2;
+                if center_idx == keystone_idx {
+                    (SlantSide::Left, SlantSide::Right, true)
+                } else if center_idx < keystone_idx {
+                    (SlantSide::Left, SlantSide::Left, false)
+                } else {
+                    (SlantSide::Right, SlantSide::Right, false)
+                }
+            }
+        },
+    }
+}
+
+/// Resolve `(slant_left, slant_right, is_keystone)` for capsule `id` given `settings`.
+pub fn capsule_slants_for(settings: &ShellSettings, id: &str) -> (SlantSide, SlantSide, bool) {
+    let visible = |x: &String| settings.visible_capsules.get(x).copied().unwrap_or(true);
+    let visible_center: Vec<&String> = settings.bar_center.iter().filter(|x| visible(x)).collect();
+    if let Some(i) = visible_center.iter().position(|x| x.as_str() == id) {
+        return region_capsule_slants(
+            &settings.slant_mode,
+            BarRegion::Center,
+            i,
+            visible_center.len(),
+        );
+    }
+    if settings.bar_right.iter().any(|x| x == id) {
+        return region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
+    }
+    region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0)
+}
 
 pub fn capsule_min_width(id: &str) -> f32 {
     match id {
@@ -104,4 +158,66 @@ pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
     }
 
     200
+}
+
+#[cfg(test)]
+mod tests {
+    use super::capsule_slants_for;
+    use crate::libraries::config::ShellSettings;
+    use crate::libraries::style::shape_box::SlantSide;
+
+    #[test]
+    fn keystone_follows_center_slot_not_clock_id() {
+        let mut s = ShellSettings::default();
+        s.slant_mode = "center".into();
+        s.bar_left = vec!["weather".into()];
+        s.bar_center = vec!["audio".into(), "clock".into(), "mic".into()];
+        s.bar_right = vec!["cpu".into()];
+
+        assert_eq!(
+            capsule_slants_for(&s, "clock"),
+            (SlantSide::Left, SlantSide::Right, true)
+        );
+        assert_eq!(
+            capsule_slants_for(&s, "weather"),
+            (SlantSide::Left, SlantSide::Left, false)
+        );
+
+        // Rearrange: move clock to bar_left and weather to center keystone.
+        s.bar_left = vec!["clock".into()];
+        s.bar_center = vec!["audio".into(), "weather".into(), "mic".into()];
+
+        assert_eq!(
+            capsule_slants_for(&s, "clock"),
+            (SlantSide::Left, SlantSide::Left, false)
+        );
+        assert_eq!(
+            capsule_slants_for(&s, "weather"),
+            (SlantSide::Left, SlantSide::Right, true)
+        );
+        assert_eq!(
+            capsule_slants_for(&s, "audio"),
+            (SlantSide::Left, SlantSide::Left, false)
+        );
+        assert_eq!(
+            capsule_slants_for(&s, "mic"),
+            (SlantSide::Right, SlantSide::Right, false)
+        );
+    }
+
+    #[test]
+    fn left_or_right_slant_mode_has_no_keystone_hexagon() {
+        let mut s = ShellSettings::default();
+        s.bar_center = vec!["audio".into(), "clock".into(), "mic".into()];
+        s.slant_mode = "left".into();
+        assert_eq!(
+            capsule_slants_for(&s, "clock"),
+            (SlantSide::Left, SlantSide::Left, false)
+        );
+        s.slant_mode = "right".into();
+        assert_eq!(
+            capsule_slants_for(&s, "clock"),
+            (SlantSide::Right, SlantSide::Right, false)
+        );
+    }
 }

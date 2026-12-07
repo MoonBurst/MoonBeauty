@@ -1,9 +1,5 @@
 //! Freeze-frame capture via grim.
 
-pub fn capture_fullscreen() -> Result<Vec<u8>, String> {
-    capture_output(None)
-}
-
 pub fn capture_output(name: Option<&str>) -> Result<Vec<u8>, String> {
     let mut cmd = std::process::Command::new("grim");
     if let Some(n) = name {

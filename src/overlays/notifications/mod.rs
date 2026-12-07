@@ -19,7 +19,7 @@ pub mod view;
 
 pub use dbus::{
     build_matrix_room_uri, emit_click_handshake, emit_notification_closed,
-    preferred_action_key, spawn, IncomingNotification,
+    preferred_action_key, spawn_async, IncomingNotification,
 };
 pub use state::{
     dnd_active, held_notifs_count, load_held_notifs, read_active_count, read_bar_status,

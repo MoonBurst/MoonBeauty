@@ -1604,6 +1604,12 @@ impl<T: 'static> Dispatch<wl_registry::WlRegistry, ()> for WindowState<T> {
             } => {
                 if interface == wl_output::WlOutput::interface().name {
                     let output = proxy.bind::<wl_output::WlOutput, _, _>(name, version, qh, ());
+                    if let Some(ref mgr) = state.xdg_output_manager {
+                        let zxdgoutput = mgr.get_xdg_output(&output, qh, ());
+                        state
+                            .xdg_info_cache
+                            .push((output.clone(), ZxdgOutputInfo::new(zxdgoutput)));
+                    }
                     state.outputs.push((name, output.clone()));
                     state
                         .message
@@ -1619,6 +1625,7 @@ impl<T: 'static> Dispatch<wl_registry::WlRegistry, ()> for WindowState<T> {
                     state.last_wloutput.take();
                 }
                 state.outputs.retain(|x| x.0 != name);
+                state.xdg_info_cache.retain(|(o, _)| o.is_alive());
                 let removed_states = state
                     .units
                     .extract_if(.., |unit| !unit.wl_surface.is_alive());
@@ -2282,14 +2289,11 @@ impl<T> Dispatch<zxdg_output_v1::ZxdgOutputV1, ()> for WindowState<T> {
         _conn: &Connection,
         _qhandle: &QueueHandle<Self>,
     ) {
-        if state.is_with_target() && !state.init_finished {
-            let Some((_, xdg_info)) = state
-                .xdg_info_cache
-                .iter_mut()
-                .find(|(_, info)| info.zxdgoutput == *proxy)
-            else {
-                return;
-            };
+        if let Some((_, xdg_info)) = state
+            .xdg_info_cache
+            .iter_mut()
+            .find(|(_, info)| info.zxdgoutput == *proxy)
+        {
             match event {
                 zxdg_output_v1::Event::LogicalSize { width, height } => {
                     xdg_info.logical_size = (width, height);
@@ -2769,7 +2773,6 @@ impl<T: 'static> WindowState<T> {
                     {
                         output = Some(cache.clone());
                     }
-                    self.xdg_info_cache.clear();
                     let binded_output = output.as_ref().map(|(output, _)| output).cloned();
                     let binded_xdginfo = output.as_ref().map(|(_, xdginfo)| xdginfo).cloned();
                     (binded_output, binded_xdginfo)
@@ -2905,6 +2908,14 @@ impl<T: 'static> WindowState<T> {
             }
             self.message.clear();
         }
+        for (_, output_display) in &self.outputs {
+            if !self.xdg_info_cache.iter().any(|(o, _)| o == output_display) {
+                let zxdgoutput = xdg_output_manager.get_xdg_output(output_display, &qh, ());
+                self.xdg_info_cache
+                    .push((output_display.clone(), ZxdgOutputInfo::new(zxdgoutput)));
+            }
+        }
+        let _ = event_queue.blocking_dispatch(&mut self);
         self.init_finished = true;
         self.viewporter = viewporter;
         self.event_queue = Some(event_queue);
@@ -2990,7 +3001,7 @@ impl<T: 'static> WindowState<T> {
         let shm = self.shm.take().unwrap();
         let fractional_scale_manager = self.fractional_scale_manager.take();
         let cursor_manager: Option<WpCursorShapeManagerV1> = self.cursor_manager.take();
-        let xdg_output_manager = self.xdg_output_manager.take().unwrap();
+        let xdg_output_manager = self.xdg_output_manager.clone().unwrap();
         let connection = self.connection.take().unwrap();
         let mut init_event = None;
         let wmbase = self.wmbase.take().unwrap();
@@ -3240,6 +3251,18 @@ impl<T: 'static> WindowState<T> {
                                 )) => {
                                     let output = match output_type {
                                         OutputOption::Output(output) => Some(output),
+                                        OutputOption::TargetScreen(name) => window_state
+                                            .xdg_info_cache
+                                            .iter()
+                                            .find(|(_, info)| info.name == name)
+                                            .map(|(output, _)| output.clone())
+                                            .or_else(|| {
+                                                let pos = window_state.surface_pos();
+                                                let output = pos.and_then(|p| {
+                                                    window_state.units[p].wl_output.as_ref()
+                                                });
+                                                output.cloned()
+                                            }),
                                         _ => {
                                             let pos = window_state.surface_pos();
 

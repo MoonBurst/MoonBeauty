@@ -1,5 +1,5 @@
 use chrono::Local;
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteItem {
@@ -147,14 +147,8 @@ impl NotesOverlay {
 
     pub fn save(&self) {
         let path = Self::storage_path();
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
         if let Ok(data) = serde_json::to_string_pretty(&self.notes) {
-            let tmp = path.with_extension("tmp");
-            if crate::libraries::process::private_write_file(&tmp, data.as_bytes()).is_ok() {
-                let _ = fs::rename(tmp, path);
-            }
+            let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
         }
     }
 
@@ -400,16 +394,14 @@ impl NotesOverlay {
             left: footer_inset,
         });
 
-        let card_bg = ShapeBox::new()
-            .shape(ShapeType::AngledHexagon {
-                cut: cut_f,
-                angle_deg,
-            })
-            .background(theme.background)
-            .border(theme.border, theme.border_width)
-            .size(Length::Fixed(win_w), Length::Fixed(win_h));
-
-        let card_content = container(
+        angled_hex_card(
+            win_w,
+            win_h,
+            cut_f,
+            angle_deg,
+            theme.background,
+            theme.border,
+            theme.border_width,
             column![header_row, input_row, list_container, footer_row]
                 .spacing(14)
                 .padding(Padding {
@@ -419,16 +411,5 @@ impl NotesOverlay {
                     left: 0.0,
                 }),
         )
-        .width(Length::Fixed(win_w))
-        .height(Length::Fixed(win_h))
-        .style(|_t| iced::widget::container::Style::default());
-
-        let card = Stack::new().push(card_bg.view()).push(card_content);
-
-        container(card)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .style(|_t| iced::widget::container::Style::default())
-            .into()
     }
 }
