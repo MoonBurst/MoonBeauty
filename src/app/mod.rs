@@ -16,7 +16,6 @@ use moonbeauty::libraries::process::resolve_exe;
 
 use iced::widget::{container, Stack};
 use iced::{Element, Length, Padding, Task as Command};
-use moonbeauty::bar::tooltip_spawn::get_screen_width_for;
 use moonbeauty::libraries::backend::UnifiedTelemetry;
 use moonbeauty::bar::{CapsuleAction, TopBar, TopBarMessage};
 use moonbeauty::libraries::backend::*;

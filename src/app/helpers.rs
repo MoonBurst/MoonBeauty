@@ -65,11 +65,9 @@ impl MoonBeautyApp {
         // One object owns the capsule's bar geometry, its dropdown program and
         // the dropdown's size/placement, so bar and tooltip can't drift apart.
         let cap = moonbeauty::bar::capsules::Capsule::of(&id);
-        // The bar's own output is the coordinate space the tooltip is measured
-        // in; the notification screen must not move it.
-        let bar_output = moonbeauty::bar::tooltip_spawn::bar_output();
-        let sw = get_screen_width_for(bar_output.as_deref());
-        let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry, sw);
+        // The capsule measures itself against the bar's screen and reports the
+        // output to place its dropdown on.
+        let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry);
         let cfg = moonbeauty::overlays::tooltip_common::InBarTooltipConfig {
             id: id.clone(),
             w: spec.width,

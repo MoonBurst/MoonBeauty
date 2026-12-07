@@ -139,15 +139,15 @@ pub fn resolve_primary_output() -> Option<String> {
     cached_outputs().primary_or_focused
 }
 
-/// Output the bar process is bound to (`MBS_OUTPUT`, set at startup), falling
-/// back to the primary/focused output. Tooltips are placed here so they share
-/// the bar's coordinate space instead of another screen's.
-pub fn bar_output() -> Option<String> {
-    std::env::var("MBS_OUTPUT")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(resolve_primary_output)
+/// Output the bar is drawn on, which is the coordinate space its tooltips
+/// must be measured and placed in. This is `bar_monitor`, not the notification
+/// screen: with the two on different monitors the dropdowns used to open on
+/// the wrong one, offset by the difference in screen width.
+pub fn bar_output(settings: &crate::libraries::config::ShellSettings) -> Option<String> {
+    match settings.bar_monitor.trim() {
+        "" | "All" => resolve_primary_output(),
+        name => Some(name.to_string()),
+    }
 }
 
 /// Output the pointer is on right now.

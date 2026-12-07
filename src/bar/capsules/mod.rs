@@ -164,8 +164,9 @@ impl Capsule {
         settings: &ShellSettings,
         theme: &ShellTheme,
         telemetry: &UnifiedTelemetry,
-        sw: u32,
     ) -> TooltipSpec {
+        let output = crate::bar::tooltip_spawn::bar_output(settings);
+        let sw = crate::bar::tooltip_spawn::get_screen_width_for(output.as_deref());
         let in_left = settings.bar_left.contains(&self.id);
         let in_right = settings.bar_right.contains(&self.id);
         let cx = capsule_center_x(settings, sw, &self.id);
@@ -190,7 +191,7 @@ impl Capsule {
         let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
         TooltipSpec {
             program: self.tooltip_program(),
-            output: crate::bar::tooltip_spawn::bar_output(),
+            output,
             width,
             height,
             cx,
