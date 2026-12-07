@@ -2,13 +2,19 @@ use super::*;
 
 impl MoonBeautyShellApp {
     pub fn new_app() -> (Self, Command<Message>) {
-        moonbeauty::libraries::process::tighten_existing_runtime_state();
-        moonbeauty::libraries::process::prune_standalone_logs();
         let args: Vec<String> = std::env::args().collect();
         let standalone_target = detect_standalone_overlay(&args);
 
         let is_notif_surface = detect_notif_surface(&args);
         let is_standalone = standalone_target.is_some();
+        let is_bar = !is_standalone && !is_notif_surface;
+        // The bar owns shared runtime state. Child surfaces (notif surface,
+        // standalone overlays) are cold-started far more often and inherit
+        // already-tightened state, so they skip this per-process I/O.
+        if is_bar {
+            moonbeauty::libraries::process::tighten_existing_runtime_state();
+            moonbeauty::libraries::process::prune_standalone_logs();
+        }
         let settings = ShellSettings::load();
         let tray_width_px = settings.tray_width as f32;
         eprintln!(
@@ -142,7 +148,6 @@ impl MoonBeautyShellApp {
             let _ = moonbeauty::libraries::process::spawn_and_reap(&mut paste_cmd);
         }
 
-        let is_bar = !is_standalone && !is_notif_surface;
         if is_notif_surface || is_bar {
             // Bounded channel (256) so notification floods cannot OOM the shell.
             let (tx, rx) = tokio::sync::mpsc::channel(256);

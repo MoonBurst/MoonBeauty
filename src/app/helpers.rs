@@ -558,13 +558,10 @@ impl MoonBeautyShellApp {
         match target {
             OverlayTarget::Launcher => {
                 self.launcher = AppLauncher::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus("launcher_search").map(Message::Launcher),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Launcher(LauncherMessage::Refocus),
-                    ),
-                ])
+                    Message::Launcher(LauncherMessage::Refocus),
+                )
             }
             OverlayTarget::Calc => {
                 self.calc = if let Ok(expr) = std::env::var("MBS_CALC_EXPR") {
@@ -572,51 +569,39 @@ impl MoonBeautyShellApp {
                 } else {
                     CalculatorOverlay::new()
                 };
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(moonbeauty::overlays::calc::CALC_INPUT_ID)
                         .map(Message::Calc),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Calc(CalcMessage::Refocus),
-                    ),
-                ])
+                    Message::Calc(CalcMessage::Refocus),
+                )
             }
             OverlayTarget::Calendar => {
                 self.calendar = CalendarOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::calendar::CALENDAR_TITLE_ID,
                     )
                     .map(Message::Calendar),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Calendar(CalendarMessage::Refocus),
-                    ),
-                ])
+                    Message::Calendar(CalendarMessage::Refocus),
+                )
             }
             OverlayTarget::Pass => {
                 self.pass = PassOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(moonbeauty::overlays::pass::PASS_SEARCH_ID)
                         .map(Message::Pass),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Pass(PassMessage::Refocus),
-                    ),
-                ])
+                    Message::Pass(PassMessage::Refocus),
+                )
             }
             OverlayTarget::Dictionary => {
                 self.dict = DictionaryOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::dictionary::DICT_SEARCH_ID,
                     )
                     .map(Message::Dict),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Dict(DictMessage::Refocus),
-                    ),
-                ])
+                    Message::Dict(DictMessage::Refocus),
+                )
             }
             OverlayTarget::Clipboard => {
                 self.clipboard = ClipboardOverlay::new();
@@ -626,78 +611,60 @@ impl MoonBeautyShellApp {
             }
             OverlayTarget::Notes => {
                 self.notes = NotesOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(moonbeauty::overlays::notes::NOTES_INPUT_ID)
                         .map(Message::Notes),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Notes(NotesMessage::Refocus),
-                    ),
-                ])
+                    Message::Notes(NotesMessage::Refocus),
+                )
             }
             OverlayTarget::Todo => {
                 self.todo = TodoOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(moonbeauty::overlays::todo::TODO_INPUT_ID)
                         .map(Message::Todo),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Todo(TodoMessage::Refocus),
-                    ),
-                ])
+                    Message::Todo(TodoMessage::Refocus),
+                )
             }
             OverlayTarget::Unicode => {
                 self.unicode = UnicodeOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::unicode::UNICODE_INPUT_ID,
                     )
                     .map(Message::Unicode),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Unicode(UnicodeMessage::Refocus),
-                    ),
-                ])
+                    Message::Unicode(UnicodeMessage::Refocus),
+                )
             }
             OverlayTarget::Unified => {
                 self.unified_editor = UnifiedEditorOverlay::new(&self.settings);
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::unified_editor::UNIFIED_NAME_ID,
                     )
                     .map(Message::UnifiedEditor),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::UnifiedEditor(UnifiedEditorMessage::Refocus),
-                    ),
-                ])
+                    Message::UnifiedEditor(UnifiedEditorMessage::Refocus),
+                )
             }
             OverlayTarget::CustomEditor => {
                 self.custom_editor = CustomEditorOverlay::new(&self.settings);
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::custom_editor::CUSTOM_EDITOR_NAME_ID,
                     )
                     .map(Message::CustomEditor),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::CustomEditor(CustomEditorMessage::Refocus),
-                    ),
-                ])
+                    Message::CustomEditor(CustomEditorMessage::Refocus),
+                )
             }
             OverlayTarget::Custom(id) => {
                 self.custom_overlay = CustomModuleOverlay::new(id, &self.settings);
                 let mut cmds = Vec::new();
                 if self.custom_overlay.has_input() {
-                    cmds.push(
+                    cmds.push(after_layout(
                         iced::widget::operation::focus(
                             moonbeauty::overlays::custom_overlay::CUSTOM_OVERLAY_INPUT_ID,
                         )
                         .map(Message::CustomOverlay),
-                    );
-                    cmds.push(Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::CustomOverlay(CustomOverlayMessage::Refocus),
+                        Message::CustomOverlay(CustomOverlayMessage::Refocus),
                     ));
                 }
                 if let Some(def) = self.settings.custom_module(id).cloned() {
@@ -740,23 +707,20 @@ impl MoonBeautyShellApp {
             }
             OverlayTarget::Reminders => {
                 self.reminders = RemindersOverlay::new();
-                Command::batch([
+                after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::reminders::REMINDER_TASK_ID,
                     )
                     .map(Message::Reminders),
-                    Command::perform(
-                        async { tokio::time::sleep(std::time::Duration::from_millis(100)).await },
-                        |_| Message::Reminders(ReminderMessage::InitialFocus),
-                    ),
-                ])
+                    Message::Reminders(ReminderMessage::InitialFocus),
+                )
             }
             OverlayTarget::NotificationsHistory => {
                 self.notifs.sync_history_from_disk_if_changed();
                 if self.notifs.selected_history_id.is_none() {
                     self.notifs.selected_history_id = self.notifs.history.first().map(|t| t.id);
                 }
-                Command::batch([
+                after_layout(
                     iced::widget::operation::scroll_to(
                         iced::widget::Id::new("history_list"),
                         iced::widget::scrollable::AbsoluteOffset {
@@ -764,13 +728,8 @@ impl MoonBeautyShellApp {
                             y: f32::MAX,
                         },
                     ),
-                    Command::perform(
-                        async move {
-                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                        },
-                        |_| Message::Notif(NotifMessage::HistoryScrollTo(f32::MAX)),
-                    ),
-                ])
+                    Message::Notif(NotifMessage::HistoryScrollTo(f32::MAX)),
+                )
             }
             OverlayTarget::Settings => {
                 self.settings_ui = SettingsOverlay::new(&self.settings);
@@ -884,4 +843,19 @@ impl MoonBeautyShellApp {
             self.open_in_process_overlay(target)
         }
     }
+}
+
+/// Run `cmd`, then dispatch `late` once the new layer surface has been
+/// mapped (~100 ms). Iced clears focus on map, so a focus request issued
+/// during init would otherwise be lost.
+fn after_layout(cmd: Command<Message>, late: Message) -> Command<Message> {
+    Command::batch([
+        cmd,
+        Command::perform(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            },
+            move |_| late.clone(),
+        ),
+    ])
 }

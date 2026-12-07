@@ -7,15 +7,16 @@ description = "High-performance Wayland desktop shell and overlay matrix in Rust
 
 [dependencies]
 lofty = "0.25"
-rodio = { version = "0.23", features = ["symphonia-all"] }
+# Defaults cover mp3, flac, ogg/vorbis, wav, and AAC in m4a.
+# (Symphonia's MP4 probe rejects moov-at-end files, and ALAC-in-MP4 did
+# not probe even with symphonia-alac enabled, so neither is worth adding.)
+rodio = "0.23"
 sha2 = "0.10"
 libc = "0.2"
 zeroize = "1"
-iced_futures = "0.14"
 iced = { version = "0.14", default-features = false, features = ["advanced", "tokio", "canvas", "image", "svg", "tiny-skia"] }
 iced_layershell = { version = "0.14.2", default-features = false, features = ["tiny-skia", "fira-sans"] }
 tokio = { version = "1.38", features = ["full"] }
-bollard = "0.17"
 futures-util = "0.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -23,12 +24,10 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "5.0"
 walkdir = "2.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-jxl = { version = "0.7", default-features = false }
 jxl-image-rs-integration = { version = "0.7", default-features = false }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-native-tls"] }
 async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }
 async-native-tls = { version = "0.5", default-features = false, features = ["runtime-tokio"] }
-native-tls = "0.2"
 mail-parser = "0.9"
 html2text = "0.12"
 rfd = { version = "0.14", default-features = false, features = ["xdg-portal", "tokio"] }

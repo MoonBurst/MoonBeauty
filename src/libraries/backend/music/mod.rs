@@ -3,6 +3,7 @@
 
 pub mod cycle;
 pub mod local;
+pub(crate) mod mp4_faststart;
 pub mod mpris;
 
 pub use cycle::{press, MusicCycleState, MusicSources, PlayerKind, PressOutcome};

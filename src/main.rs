@@ -29,6 +29,13 @@ pub(crate) fn detect_standalone_overlay(args: &[String]) -> Option<OverlayTarget
     None
 }
 
+/// Bind a surface to a named output, or let the compositor pick the active one.
+fn start_mode(output: Option<String>) -> iced_layershell::settings::StartMode {
+    output
+        .map(iced_layershell::settings::StartMode::TargetScreen)
+        .unwrap_or(iced_layershell::settings::StartMode::Active)
+}
+
 fn app_theme(_state: &MoonBeautyShellApp) -> iced::Theme {
     iced::Theme::Dark
 }
@@ -117,7 +124,10 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         standalone_target, is_notif_surface
     );
     // Tighten user-content file permissions once per process (0600).
-    moonbeauty::libraries::process::tighten_user_state_files();
+    // Only the bar owns these files; child surfaces just read/inherit them.
+    if standalone_target.is_none() && !is_notif_surface {
+        moonbeauty::libraries::process::tighten_user_state_files();
+    }
 
     let settings = ShellSettings::load();
     // Eager spawn: D-Bus cold-start takes ~800-1500ms, so keeping notif-surface
@@ -195,9 +205,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Overlay,
             keyboard_interactivity: KeyboardInteractivity::None,
             events_transparent: false,
-            start_mode: binded_output_name
-                .map(iced_layershell::settings::StartMode::TargetScreen)
-                .unwrap_or(iced_layershell::settings::StartMode::Active),
+            start_mode: start_mode(binded_output_name.clone()),
             ..Default::default()
         }
     } else if standalone_target.as_ref() == Some(&OverlayTarget::Lockscreen) {
@@ -224,9 +232,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
                 KeyboardInteractivity::None
             },
             events_transparent: false,
-            start_mode: (lock_output)
-                .map(iced_layershell::settings::StartMode::TargetScreen)
-                .unwrap_or(iced_layershell::settings::StartMode::Active),
+            start_mode: start_mode(lock_output),
             ..Default::default()
         }
     } else if standalone_target.as_ref() == Some(&OverlayTarget::Annotator) {
@@ -240,9 +246,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Overlay,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             events_transparent: false,
-            start_mode: binded_output_name
-                .map(iced_layershell::settings::StartMode::TargetScreen)
-                .unwrap_or(iced_layershell::settings::StartMode::Active),
+            start_mode: start_mode(binded_output_name.clone()),
             ..Default::default()
         }
     } else if standalone_target.is_some() {
@@ -253,9 +257,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Overlay,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             events_transparent: false,
-            start_mode: (None)
-                .map(iced_layershell::settings::StartMode::TargetScreen)
-                .unwrap_or(iced_layershell::settings::StartMode::Active),
+            start_mode: start_mode(None),
             ..Default::default()
         }
     } else {

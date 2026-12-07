@@ -582,8 +582,20 @@ impl PlaybackEngine {
         }
 
         let file = File::open(&track.path).map_err(|e| format!("open {}: {e}", track.path))?;
-        let source =
-            rodio::Decoder::try_from(BufReader::new(file)).map_err(|e| format!("decode: {e}"))?;
+        let source = match rodio::Decoder::try_from(BufReader::new(file)) {
+            Ok(source) => source,
+            Err(first_err) => {
+                // Symphonia's MP4 probe rejects moov-at-end files. Decode a
+                // cached faststart remux instead when one can be produced.
+                let remuxed = super::mp4_faststart::ensure_faststart(Path::new(&track.path))
+                    .and_then(|p| File::open(p).ok())
+                    .and_then(|f| rodio::Decoder::try_from(BufReader::new(f)).ok());
+                match remuxed {
+                    Some(source) => source,
+                    None => return Err(format!("decode: {first_err}")),
+                }
+            }
+        };
 
         self.player = None;
         let Some(sink) = self._sink_handle.as_ref() else {

@@ -1,5 +1,14 @@
 use super::*;
 
+/// Transparent, fully-sized filler used while a surface is closing or
+/// when a slot has nothing to render.
+fn blank<'a>() -> Element<'a, Message> {
+    container(iced::widget::Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+}
+
 impl MoonBeautyShellApp {
     fn build_notifs_view(&self) -> Element<'_, Message> {
         let is_right_corner = self.settings.notif_corner.contains("right");
@@ -23,10 +32,7 @@ impl MoonBeautyShellApp {
             Some(InBarTooltip::Weather(app)) => app.view().map(Message::InBarWeatherTip),
             Some(InBarTooltip::System(app)) => app.view().map(Message::InBarSysTip),
             Some(InBarTooltip::Info(app)) => app.view().map(Message::InBarInfoTip),
-            None => container(iced::widget::Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into(),
+            None => blank(),
         }
     }
 
@@ -38,19 +44,13 @@ impl MoonBeautyShellApp {
             return self.build_notifs_view();
         }
         if self.closing_notif_id == Some(id) || self.closing_overlay_id == Some(id) {
-            return container(iced::widget::Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into();
+            return blank();
         }
         if self.overlay_window_id == Some(id) {
             if let Some(overlay) = self.build_overlay_element() {
                 return overlay;
             }
-            return container(iced::widget::Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into();
+            return blank();
         }
         if !self.is_standalone && !self.is_notif_surface {
             return TopBar::view(

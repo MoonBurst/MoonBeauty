@@ -1,18 +1,63 @@
 use super::*;
 use crate::app::keys::*;
 
+/// A startup-registered channel consumed by an Iced subscription.
+///
+/// Both bounded and unbounded tokio receivers implement this, so all
+/// channel plumbing lives in `receiver_stream` instead of being copied
+/// per channel.
+trait SlotReceiver<T>: Clone + Send + 'static {
+    fn recv(&self) -> impl std::future::Future<Output = Option<T>> + Send;
+}
+
+impl<T: Send + 'static> SlotReceiver<T> for std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<T>>> {
+    fn recv(&self) -> impl std::future::Future<Output = Option<T>> + Send {
+        let rx = self.clone();
+        async move {
+            let mut guard = rx.lock().await;
+            guard.recv().await
+        }
+    }
+}
+
+impl<T: Send + 'static> SlotReceiver<T>
+    for std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<T>>>
+{
+    fn recv(&self) -> impl std::future::Future<Output = Option<T>> + Send {
+        let rx = self.clone();
+        async move {
+            let mut guard = rx.lock().await;
+            guard.recv().await
+        }
+    }
+}
+
+/// Drain `slot` into a stream, wrapping each item with `wrap`.
+fn receiver_stream<R, T, F>(
+    slot: &'static std::sync::OnceLock<R>,
+    wrap: F,
+) -> impl futures_util::Stream<Item = Message>
+where
+    R: SlotReceiver<T>,
+    T: Send + 'static,
+    F: Fn(T) -> Message + Clone + 'static,
+{
+    let rx = slot.get().expect("receiver slot not initialized").clone();
+    futures_util::stream::unfold(rx, move |rx| {
+        let wrap = wrap.clone();
+        async move {
+            let item = rx.recv().await;
+            item.map(|item| (wrap(item), rx))
+        }
+    })
+}
+
 pub(crate) static IPC_RX: std::sync::OnceLock<
     std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<IpcCommand>>>,
 > = std::sync::OnceLock::new();
 
 fn ipc_stream() -> impl futures_util::Stream<Item = Message> {
-    let rx = IPC_RX.get().expect("IPC_RX not initialized").clone();
-    futures_util::stream::unfold(rx, |rx| async move {
-        let mut guard = rx.lock().await;
-        let cmd = guard.recv().await;
-        drop(guard);
-        cmd.map(|c| (Message::IpcReceived(c), rx))
-    })
+    receiver_stream(&IPC_RX, Message::IpcReceived)
 }
 
 pub(crate) static NOTIF_RX: std::sync::OnceLock<
@@ -24,13 +69,7 @@ pub(crate) static NOTIF_RX: std::sync::OnceLock<
 > = std::sync::OnceLock::new();
 
 fn notif_stream() -> impl futures_util::Stream<Item = Message> {
-    let rx = NOTIF_RX.get().expect("NOTIF_RX not initialized").clone();
-    futures_util::stream::unfold(rx, |rx| async move {
-        let mut guard = rx.lock().await;
-        let n = guard.recv().await;
-        drop(guard);
-        n.map(|item| (Message::IncomingNotif(Box::new(item)), rx))
-    })
+    receiver_stream(&NOTIF_RX, |notif| Message::IncomingNotif(Box::new(notif)))
 }
 
 pub(crate) static CUSTOM_STREAM_RX: std::sync::OnceLock<
@@ -45,12 +84,8 @@ pub(crate) static CUSTOM_STREAM_RX: std::sync::OnceLock<
 > = std::sync::OnceLock::new();
 
 fn custom_stream() -> impl futures_util::Stream<Item = Message> {
-    let rx = CUSTOM_STREAM_RX.get().expect("CUSTOM_STREAM_RX not initialized").clone();
-    futures_util::stream::unfold(rx, |rx| async move {
-        let mut guard = rx.lock().await;
-        let item = guard.recv().await;
-        drop(guard);
-        item.map(|(id, status)| (Message::CustomStreamFrame(id, status), rx))
+    receiver_stream(&CUSTOM_STREAM_RX, |(id, status)| {
+        Message::CustomStreamFrame(id, status)
     })
 }
 

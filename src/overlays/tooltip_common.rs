@@ -114,6 +114,9 @@ impl SlantedRowSpec {
     }
 }
 
+/// Convenience adapter for callers that only need a slanted row and do
+/// not build a reusable [`SlantedRowSpec`]. Delegates to `SlantedRowSpec`
+/// so the inset math exists in one place.
 pub fn slanted_row<'a, M: 'a>(
     inner: Element<'a, M>,
     y_mid: f32,
@@ -124,21 +127,15 @@ pub fn slanted_row<'a, M: 'a>(
     total_w: f32,
     row_h: f32,
 ) -> Element<'a, M> {
-    let (lp, rp) = slanted_insets(y_mid, total_h, slant, slant_right, safe);
-    padded_row(inner, lp, rp, total_w, row_h)
-}
-
-pub fn octagon_row<'a, M: 'a>(
-    inner: Element<'a, M>,
-    y_mid: f32,
-    total_h: f32,
-    cut: f32,
-    safe: f32,
-    total_w: f32,
-    row_h: f32,
-) -> Element<'a, M> {
-    let (lp, rp) = octagon_insets(y_mid, total_h, cut, safe, row_h);
-    padded_row(inner, lp, rp, total_w, row_h)
+    SlantedRowSpec {
+        total_h,
+        slant_h: slant,
+        slant_right,
+        safe,
+        w_f: total_w,
+        is_octagon: false,
+    }
+    .row(inner, y_mid, row_h)
 }
 
 pub struct KillButtonShape {
