@@ -571,6 +571,29 @@ impl PlaybackEngine {
         }
     }
 
+    /// A queue of one track (a single search hit, or a restored state) leaves
+    /// Next/Previous with nowhere to go, so fall back to the full library index
+    /// and keep the current track's place in it.
+    fn expand_single_track_queue(&mut self) {
+        if self.queue.len() > 1 {
+            return;
+        }
+        let tracks = load_or_build_index(false);
+        if tracks.is_empty() {
+            return;
+        }
+        let current_path = self
+            .current_idx
+            .and_then(|i| self.queue.get(i))
+            .map(|t| t.path.clone())
+            .or_else(|| self.saved_current_path.clone());
+        self.queue = tracks;
+        self.current_idx = current_path
+            .as_deref()
+            .and_then(|p| self.queue.iter().position(|t| t.path == p))
+            .or(Some(0));
+    }
+
     fn load_and_play(&mut self, idx: usize) -> Result<(), String> {
         let track = self
             .queue
@@ -758,6 +781,7 @@ impl PlaybackEngine {
                 }
             }
             AudioCmd::Next => {
+                self.expand_single_track_queue();
                 if let Some(idx) = self.current_idx {
                     if idx + 1 < self.queue.len() {
                         self.pending_seek_sec = None;
@@ -770,6 +794,7 @@ impl PlaybackEngine {
                 AudioResp::Ok
             }
             AudioCmd::Previous => {
+                self.expand_single_track_queue();
                 let pos = self
                     .player
                     .as_ref()
