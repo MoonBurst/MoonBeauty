@@ -499,12 +499,16 @@ impl TooltipShell {
         }
     }
 
-    /// The bar module's own slant width, signed toward the screen middle, so
-    /// the body is the same slanted box as the capsule above it. A bar shape's
-    /// slant is a fixed run, not a slope: scaling the angle over a tall
-    /// tooltip would flare it hundreds of pixels sideways.
+    /// The bar module's own edge angle, signed toward the screen middle: the
+    /// same run per pixel of height the capsule is drawn at, so the body is a
+    /// scaled-up copy of the module's parallelogram.
     fn slant_run(&self) -> f32 {
-        let run = self.theme.slant_width;
+        let slope = crate::libraries::style::SlantAngle::for_capsules(
+            self.theme.slant_width,
+            self.settings.bar_height.max(1) as f32,
+        )
+        .slope();
+        let run = slope * self.h as f32;
         if self.grow_right {
             run
         } else {

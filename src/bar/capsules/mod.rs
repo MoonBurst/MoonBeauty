@@ -206,13 +206,10 @@ impl Capsule {
                 -run
             }
         };
-        // The body leans by the bar module's own slant width, toward the screen
-        // middle, so it is the same slanted box as the capsule it hangs off.
-        let shear = if grow_right {
-            theme.slant_width
-        } else {
-            -theme.slant_width
-        };
+        // The body leans at the bar module's own angle, toward the screen
+        // middle: the same run per pixel of height the capsule is drawn with,
+        // scaled to the tooltip's height.
+        let shear = angle.slope() * height as f32 * if grow_right { 1.0 } else { -1.0 };
         let surface_w = crate::overlays::tooltip_engine::capsule_item_surface_w(
             cap_w,
             cap_h,
