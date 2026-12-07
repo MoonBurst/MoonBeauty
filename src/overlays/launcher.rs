@@ -647,8 +647,8 @@ impl AppLauncher {
 
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
-        let pad_top = 18.0_f32;
-        let pad_bottom = 16.0_f32;
+        let pad_top = 18.0_f32 * us;
+        let pad_bottom = 16.0_f32 * us;
         let hex = AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg);
         let (search_inward, _list_top_inset, _list_bottom_inset, list_side_inset) =
             hex.search_list_insets();
@@ -659,7 +659,7 @@ impl AppLauncher {
             .font(shell_font(iced::font::Weight::Normal))
             .on_input(LauncherMessage::SearchChanged)
             .on_submit(LauncherMessage::EnterPressed)
-            .padding(14)
+            .padding(us * 14.0)
             .size((theme.font_size_overlay) as f32)
             .width(Length::Fill)
             .style(framed_input(
@@ -810,15 +810,15 @@ impl AppLauncher {
         let math_items: Vec<&AppEntry> = self.filtered_apps.iter().filter(|a| a.exec.starts_with("math:")).take(40).collect();
         let app_items: Vec<&AppEntry> = self.filtered_apps.iter().filter(|a| !a.exec.starts_with("math:")).take(40).collect();
 
-        let mut content_col = column![].spacing(10).width(Length::Fill);
+        let mut content_col = column![].spacing(us * 10.0).width(Length::Fill);
 
         if !math_items.is_empty() {
-            let tile_h = 76.0_f32;
+            let tile_h = 76.0_f32 * us;
             let content_w = win_w - list_side_inset * 2.0;
-            let tile_w = ((content_w - 12.0) / 3.0).max(60.0);
-            let mut grid_col = column![].spacing(6).width(Length::Fill);
+            let tile_w = ((content_w - 12.0 * us) / 3.0).max(60.0 * us);
+            let mut grid_col = column![].spacing(6.0 * us).width(Length::Fill);
             for (chunk_idx, chunk) in math_items.chunks(3).enumerate() {
-                let mut grid_row = Row::new().spacing(6).width(Length::Fill);
+                let mut grid_row = Row::new().spacing(6.0 * us).width(Length::Fill);
                 for (rel_i, item) in chunk.iter().enumerate() {
                     let global_idx = chunk_idx * 3 + rel_i;
                     let is_selected = global_idx == self.selected_index;
@@ -832,13 +832,13 @@ impl AppLauncher {
                     let bg = if is_selected { theme.surface_alt } else { theme.background };
                     let border_c = if is_selected { theme.text } else { theme.border };
 
-                    let tile_bg = ShapeBox::new().shape(ShapeType::Hexagon { cut: 8 }).background(bg).border(border_c, theme.control_border_width).size(Length::Fixed(tile_w), Length::Fixed(tile_h));
+                    let tile_bg = ShapeBox::new().shape(ShapeType::Hexagon { cut: (8.0 * us).round() as u16 }).background(bg).border(border_c, theme.control_border_width).size(Length::Fixed(tile_w), Length::Fixed(tile_h));
                     let tile_content = container(
                         column![
                             text(copy_val).size((theme.font_size_overlay + 1) as f32).bold().color(theme.text).align_x(Alignment::Center).wrapping(iced::widget::text::Wrapping::None),
                             text(input_part).size((theme.font_size_normal.saturating_sub(2)) as f32).color(theme.muted).align_x(Alignment::Center).wrapping(iced::widget::text::Wrapping::None),
-                        ].spacing(2).align_x(Alignment::Center),
-                    ).width(Length::Fill).height(Length::Fill).center_x(Length::Fill).center_y(Length::Fill).padding([0, 20]);
+                        ].spacing(2.0 * us).align_x(Alignment::Center),
+                    ).width(Length::Fill).height(Length::Fill).center_x(Length::Fill).center_y(Length::Fill).padding([0.0, us * 20.0]);
 
                     let tile_inner = container(Stack::new().push(tile_bg.view()).push(tile_content)).width(Length::Fixed(tile_w)).height(Length::Fixed(tile_h)).clip(true);
                     let tile = button(tile_inner).on_press(LauncherMessage::ExecuteApp(exec_cmd)).padding(0).width(Length::Fixed(tile_w)).height(Length::Fixed(tile_h))
@@ -852,12 +852,12 @@ impl AppLauncher {
         }
 
         if !app_items.is_empty() {
-            let gap = 12.0;
-            let inner_pad_x = 20.0;
-            let inner_pad_y = 10.0;
-            let icon_size = settings.launcher_icon_size as f32;
+            let gap = 12.0 * us;
+            let inner_pad_x = 20.0 * us;
+            let inner_pad_y = 10.0 * us;
+            let icon_size = settings.launcher_icon_size as f32 * us;
             let icon_hex_size = icon_size * 1.40;
-            let icon_hex_cut: u16 = ((icon_hex_size * 0.10) as u16).max(8);
+            let icon_hex_cut: u16 = ((icon_hex_size * 0.10) as u16).max((8.0 * us) as u16);
             let row_h = icon_hex_size + inner_pad_y * 2.0;
             let row_w = win_w - list_side_inset * 2.0;
             let mut grid_col = column![].spacing(gap);
@@ -868,7 +868,7 @@ impl AppLauncher {
                 let is_selected = idx == self.selected_index;
 
                 let row_bg = ShapeBox::new()
-                    .shape(ShapeType::Hexagon { cut: 18 })
+                    .shape(ShapeType::Hexagon { cut: (18.0 * us).round() as u16 })
                     .background(if is_selected { theme.surface_alt } else { theme.background })
                     .border(if is_selected { theme.text } else { theme.border }, theme.control_border_width)
                     .size(Length::Fixed(row_w), Length::Fixed(row_h));
@@ -887,10 +887,10 @@ impl AppLauncher {
                     .border(if is_selected { theme.text } else { theme.border }, theme.control_border_width).size(Length::Fixed(icon_hex_size), Length::Fixed(icon_hex_size));
                 let icon_stack = Stack::new().push(icon_bg.view()).push(container(icon_elem).width(Length::Fixed(icon_hex_size)).height(Length::Fixed(icon_hex_size)).center_x(Length::Fill).center_y(Length::Fill));
 
-                let name_txt = text(&app.name).size(18.0).bold().color(if is_selected { theme.text_strong } else { theme.text });
-                let exec_txt = text(&app.exec).size(12.0).font(iced::Font::MONOSPACE).color(theme.muted);
-                let info_col = column![name_txt, exec_txt].spacing(4).align_x(Alignment::Start).width(Length::Fill);
-                let row_inner = row![icon_stack, container(info_col).width(Length::Fill).padding(iced::Padding { top: 0.0, right: 20.0, bottom: 0.0, left: 20.0 })].spacing(0).align_y(iced::alignment::Vertical::Center).width(Length::Fill);
+                let name_txt = text(&app.name).size(us * 18.0).bold().color(if is_selected { theme.text_strong } else { theme.text });
+                let exec_txt = text(&app.exec).size(us * 12.0).font(iced::Font::MONOSPACE).color(theme.muted);
+                let info_col = column![name_txt, exec_txt].spacing(4.0 * us).align_x(Alignment::Start).width(Length::Fill);
+                let row_inner = row![icon_stack, container(info_col).width(Length::Fill).padding(iced::Padding { top: 0.0, right: us * 20.0, bottom: 0.0, left: us * 20.0 })].spacing(0).align_y(iced::alignment::Vertical::Center).width(Length::Fill);
                 let row_content = container(row_inner).width(Length::Fixed(row_w)).height(Length::Fixed(row_h)).padding(iced::Padding { top: inner_pad_y, right: inner_pad_x, bottom: inner_pad_y, left: inner_pad_x });
                 let row_stack = Stack::new().push(row_bg.view()).push(row_content);
                 let row_btn = button(row_stack).on_press(LauncherMessage::ExecuteApp(exec_cmd)).padding(0).width(Length::Fixed(row_w)).height(Length::Fixed(row_h))
@@ -901,7 +901,7 @@ impl AppLauncher {
         }
 
         if math_items.is_empty() && app_items.is_empty() {
-            content_col = content_col.push(container(text("No results").size((theme.font_size_overlay) as f32).color(theme.muted)).width(Length::Fill).center_x(Length::Fill).padding(20));
+            content_col = content_col.push(container(text("No results").size((theme.font_size_overlay) as f32).color(theme.muted)).width(Length::Fill).center_x(Length::Fill).padding(us * 20.0));
         }
 
         let list_container = container(scrollable(content_col).id(iced::widget::Id::new("launcher_scroll")).height(Length::Fill).width(Length::Fill))
@@ -916,7 +916,7 @@ impl AppLauncher {
             theme.border,
             theme.border_width,
             column![input_row, list_container, bottom_footer]
-                .spacing(12)
+                .spacing(us * 12.0)
                 .padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 })
                 .width(Length::Fill)
                 .height(Length::Fill),
