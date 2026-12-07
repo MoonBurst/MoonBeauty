@@ -76,6 +76,7 @@ version = "0.3.31"
 
 [dependencies.iced]
 version = "0.14"
+default-features = false
 
 [dependencies.iced_core]
 version = "0.14"
@@ -103,6 +104,7 @@ version = "0.14"
 
 [dependencies.iced_renderer]
 version = "0.14"
+default-features = false
 
 [dependencies.iced_runtime]
 version = "0.14"

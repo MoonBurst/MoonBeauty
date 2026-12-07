@@ -48,13 +48,12 @@ fn app_style(_state: &MoonBeautyShellApp, _theme: &iced::Theme) -> iced::theme::
 }
 
 pub fn main() -> Result<(), iced_layershell::Error> {
-    // Default to the GL backend and a capped glibc malloc arena count.
-    // Explicit user env vars still win.
+    // The shell renders through iced's tiny-skia backend (no wgpu), so
+    // WGPU_BACKEND no longer applies. Still cap glibc malloc arenas: the
+    // process is thread-heavy and each arena reserves its own VA arena.
+    // Explicit user env vars win.
     #[allow(unused_unsafe)]
     unsafe {
-        if std::env::var_os("WGPU_BACKEND").is_none() {
-            std::env::set_var("WGPU_BACKEND", "gl");
-        }
         if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
             std::env::set_var("MALLOC_ARENA_MAX", "2");
         }

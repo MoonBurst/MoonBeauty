@@ -14,7 +14,7 @@ rodio = "0.23"
 sha2 = "0.10"
 libc = "0.2"
 zeroize = "1"
-iced = { version = "0.14", default-features = false, features = ["advanced", "tokio", "canvas", "image", "svg", "tiny-skia"] }
+iced = { version = "0.14", default-features = false, features = ["advanced", "tokio", "canvas", "image", "svg", "tiny-skia", "wayland"] }
 iced_layershell = { version = "0.14.2", default-features = false, features = ["tiny-skia", "fira-sans"] }
 tokio = { version = "1.38", features = ["full"] }
 futures-util = "0.3"
@@ -32,6 +32,9 @@ mail-parser = "0.9"
 html2text = "0.12"
 rfd = { version = "0.14", default-features = false, features = ["xdg-portal", "tokio"] }
 zbus = { version = "4.4", features = ["tokio"] }
+# `iced_tiny_skia` depends on softbuffer but leaves its platform backend to the
+# consumer, so ask for the Wayland one explicitly.
+softbuffer = { version = "0.4", default-features = false, features = ["wayland"] }
 
 [features]
 default = []
@@ -53,3 +56,7 @@ strip = true
 [patch.crates-io]
 layershellev = { path = "vendor/layershellev-0.14.2" }
 iced_layershell = { path = "vendor/iced_layershell" }
+# Local fork: the Wayland backend advertises Argb8888 instead of the upstream
+# Xrgb8888, so layer surfaces keep their alpha (drop once softbuffer ships
+# alpha configuration).
+softbuffer = { path = "vendor/softbuffer" }
