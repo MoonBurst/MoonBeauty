@@ -248,9 +248,12 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             start_mode: start_mode(binded_output_name.clone()),
             ..Default::default()
         }
-    } else if standalone_target.is_some() {
+    } else if let Some(target) = standalone_target.as_ref() {
+        // Share the in-process sizing rules so a target keeps the same size
+        // whichever path launched it (bar IPC vs standalone child).
+        let (ov_w, ov_h) = app::helpers::overlay_surface_size_for(target, &settings);
         LayerShellSettings {
-            size: Some((1600, 1000)),
+            size: Some((ov_w, ov_h)),
             exclusive_zone: -1,
             anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
             layer: Layer::Overlay,

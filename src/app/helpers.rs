@@ -544,14 +544,7 @@ impl MoonBeautyShellApp {
     }
 
     pub(crate) fn overlay_surface_size(&self, target: &OverlayTarget) -> (u32, u32) {
-        let (w, h) = match target {
-            OverlayTarget::Annotator | OverlayTarget::Lockscreen => (1600.0, 1000.0),
-            OverlayTarget::Power => (680.0, 520.0),
-            OverlayTarget::Web => (740.0, 300.0),
-            OverlayTarget::Dictionary => self.settings.get_window_size("dictionary", 0, 0),
-            _ => self.settings.get_window_size(target.as_arg().as_ref(), 0, 0),
-        };
-        ((w.round() as u32).max(200), (h.round() as u32).max(200))
+        overlay_surface_size_for(target, &self.settings)
     }
 
     pub(crate) fn build_overlay_init_cmd(&mut self, target: &OverlayTarget) -> Command<Message> {
@@ -858,4 +851,22 @@ fn after_layout(cmd: Command<Message>, late: Message) -> Command<Message> {
             move |_| late.clone(),
         ),
     ])
+}
+
+/// Fixed layer-surface size for an overlay target.
+///
+/// Shared by in-process overlays and standalone `--overlay` children so a
+/// target keeps the same size whichever path launched it.
+pub(crate) fn overlay_surface_size_for(
+    target: &OverlayTarget,
+    settings: &ShellSettings,
+) -> (u32, u32) {
+    let (w, h) = match target {
+        OverlayTarget::Annotator | OverlayTarget::Lockscreen => (1600.0, 1000.0),
+        OverlayTarget::Power => (680.0, 520.0),
+        OverlayTarget::Web => (740.0, 300.0),
+        OverlayTarget::Dictionary => settings.get_window_size("dictionary", 0, 0),
+        _ => settings.get_window_size(target.as_arg().as_ref(), 0, 0),
+    };
+    ((w.round() as u32).max(200), (h.round() as u32).max(200))
 }
