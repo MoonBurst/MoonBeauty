@@ -230,6 +230,17 @@ pub fn handle_clipboard_keypress(event: iced::Event, _: iced::event::Status, _: 
     }
 }
 
+pub fn handle_power_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+    match key_pressed(event)?.0 {
+        Key::Named(Named::ArrowLeft | Named::ArrowUp) => Some(Message::Power(PowerMessage::MovePrev)),
+        Key::Named(Named::ArrowRight | Named::ArrowDown) => {
+            Some(Message::Power(PowerMessage::MoveNext))
+        }
+        Key::Named(Named::Enter) => Some(Message::Power(PowerMessage::Activate)),
+        _ => None,
+    }
+}
+
 pub fn handle_todo_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowLeft) => Some(Message::Todo(TodoMessage::CategoryPrev)),

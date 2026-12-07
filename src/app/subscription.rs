@@ -164,6 +164,7 @@ impl MoonBeautyShellApp {
                 Some(OverlayTarget::Email) => subs.push(iced::event::listen_with(handle_email_keypress)),
                 Some(OverlayTarget::Annotator) => subs.push(iced::event::listen_with(handle_annotator_keypress)),
                 Some(OverlayTarget::Clipboard) => subs.push(iced::event::listen_with(handle_clipboard_keypress)),
+                Some(OverlayTarget::Power) => subs.push(iced::event::listen_with(handle_power_keypress)),
                 Some(OverlayTarget::Todo) => subs.push(iced::event::listen_with(handle_todo_keypress)),
                 Some(OverlayTarget::Reminders) => {
                     subs.push(iced::event::listen_with(handle_reminders_keypress));

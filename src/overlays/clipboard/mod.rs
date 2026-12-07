@@ -875,7 +875,7 @@ impl ClipboardOverlay {
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
-        .width(Length::FillPortion(1))
+        .width(Length::FillPortion(12))
         .height(Length::Fill)
         .clip(true)
         .padding(Padding {
@@ -947,8 +947,10 @@ impl ClipboardOverlay {
             .border(theme.border, theme.control_border_width)
             .size(Length::Fill, Length::Fill);
 
+        // 12:25 rather than 1:2 — nudges the preview's left edge ~22px left at
+        // the default overlay size, giving the list a little less room.
         let right_pane = container(Stack::new().push(right_bg.view()).push(preview_content))
-            .width(Length::FillPortion(2))
+            .width(Length::FillPortion(25))
             .clip(true)
             .height(Length::Fill)
             .clip(true);
