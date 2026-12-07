@@ -39,7 +39,6 @@ pub struct CollectedMetrics {
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    #[allow(dead_code)]
     Noop,
     TickHardware,
     TickWeather,

@@ -447,10 +447,6 @@ pub fn save_index(folder: &str, envs: &[NativeEnvelope]) {
     }
 }
 
-pub async fn save_draft(to: &str, subject: &str, body: &str) -> Result<(), String> {
-    save_draft_sync(to, subject, body)
-}
-
 pub fn drafts_path() -> std::path::PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))

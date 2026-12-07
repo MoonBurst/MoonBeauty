@@ -150,19 +150,6 @@ pub fn bar_output(settings: &crate::libraries::config::ShellSettings) -> Option<
     }
 }
 
-/// Output the pointer is on right now.
-///
-/// Tooltips are spawned on the output whose capsule was just clicked, so the
-/// margin maths must use that output's width — anchoring them to the
-/// notification screen shifts them by the difference between the two screens.
-/// Queried fresh because focus moves far faster than the cache's 60 s.
-pub fn focused_output_now() -> Option<String> {
-    crate::libraries::compositor::list_outputs()
-        .into_iter()
-        .find(|o| o.focused)
-        .map(|o| o.name)
-}
-
 pub fn get_screen_width_for(output: Option<&str>) -> u32 {
     let snap = cached_outputs();
     output.and_then(|n| snap.widths.get(n).copied()).unwrap_or(snap.focused_width)

@@ -31,7 +31,6 @@ pub struct App {
     theme: ShellTheme,
 }
 
-#[allow(dead_code)]
 impl App {
     fn new_app(flags: (Vec<TrayMenuItem>, String, String, ShellSettings)) -> (Self, Task<Message>) {
         let (items, bus, menu_path, settings) = flags;
@@ -46,10 +45,6 @@ impl App {
             },
             Task::none(),
         )
-    }
-
-    fn namespace(&self) -> String {
-        "mbs-tray-context".into()
     }
 
     fn update(&mut self, m: Message) -> Task<Message> {

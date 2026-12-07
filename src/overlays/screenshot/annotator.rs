@@ -714,7 +714,6 @@ impl AnnotatorOverlay {
 // ── Canvas ─────────────────────────────────────────────────────────────
 
 #[derive(Clone)]
-#[allow(dead_code)]
 struct OverlayCanvas {
     image_size: Size,
     annotations: Vec<Annotation>,
