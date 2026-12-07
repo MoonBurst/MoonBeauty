@@ -405,7 +405,7 @@ pub struct ShellSettings {
     )]
     pub hardware_poll_interval_ms: u64,
 
-    #[serde(default = "default_true", alias = "notificationsEnabled")]
+    #[serde(default = "crate::libraries::util::default_true", alias = "notificationsEnabled")]
     pub notifications_enabled: bool,
     #[serde(default = "default_notif_hold", alias = "notifHoldDurationSec")]
     pub notif_hold_duration_sec: u64,
@@ -534,7 +534,7 @@ pub struct ShellSettings {
     )]
     pub email_auto_sort_threshold: usize,
     #[serde(
-        default = "default_true",
+        default = "crate::libraries::util::default_true",
         alias = "emailHideLabeledFromInbox"
     )]
     pub email_hide_labeled_from_inbox: bool,
@@ -633,10 +633,6 @@ fn default_clipboard_thumbnail_size() -> u32 {
 fn default_poll_interval() -> u64 {
     2000
 }
-fn default_true() -> bool {
-    true
-}
-
 fn default_notif_hold() -> u64 {
     3
 }

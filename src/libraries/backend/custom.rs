@@ -24,13 +24,8 @@ struct WaybarJson {
     class: Option<String>,
 }
 
-fn truncate_chars(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        s.chars().take(max).collect()
-    }
-}
+use crate::libraries::util::truncate_chars;
+
 
 use crate::libraries::process::augmented_path;
 

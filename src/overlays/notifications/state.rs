@@ -9,7 +9,7 @@ use super::ui::NotificationToast;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_CMD_BYTES: u64 = 64 * 1024;
@@ -83,12 +83,7 @@ fn state_lock_path_for(path: &Path) -> PathBuf {
     path.with_extension("lock")
 }
 
-fn now_epoch_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
+use crate::libraries::util::now_epoch_secs;
 
 #[allow(unsafe_code)]
 fn with_state_lock<T>(path: &Path, f: impl FnOnce() -> T) -> T {
@@ -261,7 +256,7 @@ mod tests {
         let paused = mutate_state_at(&path, |s| {
             s.dnd_active = true;
             s.active_count = 3;
-            s.active_count_epoch = super::now_epoch_secs();
+            s.active_count_epoch = crate::libraries::util::now_epoch_secs();
             s.dnd_active
         });
         assert!(paused);

@@ -30,15 +30,7 @@ static CACHE: OnceLock<Mutex<Option<(Instant, Option<MprisTrack>)>>> = OnceLock:
 const MPRIS_IFACE: &str = "org.mpris.MediaPlayer2.Player";
 const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
 
-/// Cap MPRIS-provided strings before concatenation or display to bound
-/// derived allocations.
-fn truncate_chars(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        s.chars().take(max).collect()
-    }
-}
+use crate::libraries::util::truncate_chars;
 
 /// Parse a `file://` MPRIS track URL into a safe absolute media path,
 /// rejecting relative paths, traversal, and non-media extensions.
@@ -424,7 +416,8 @@ impl MprisBackend {
 
 #[cfg(test)]
 mod safe_mpris_tests {
-    use super::{safe_mpris_file_path, truncate_chars};
+    use super::safe_mpris_file_path;
+    use crate::libraries::util::truncate_chars;
     use std::path::PathBuf;
 
     #[test]

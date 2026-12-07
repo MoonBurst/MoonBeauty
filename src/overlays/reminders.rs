@@ -18,12 +18,8 @@ pub struct ReminderEntry {
     pub text: String,
     pub target_str: String,
     pub alerted: bool,
-    #[serde(default = "default_true")]
+    #[serde(default = "crate::libraries::util::default_true")]
     pub play_sound: bool,
-}
-
-fn default_true() -> bool {
-    true
 }
 
 pub const REMINDER_TASK_ID: &str = "rem_task";
