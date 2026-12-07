@@ -144,7 +144,10 @@ impl TopBar {
             iced::widget::space::horizontal(),
             right_row,
         ]
-        .padding([4, 24])
+        .padding([
+            crate::bar::geometry::BAR_PADDING_Y as u16,
+            crate::bar::geometry::BAR_PADDING_X as u16,
+        ])
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .height(Length::Fixed(settings.bar_height as f32));

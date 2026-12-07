@@ -7,6 +7,12 @@
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::SlantSide;
 
+/// Horizontal padding the bar's content row takes on each side. Capsule x
+/// positions must include it or every dropdown lands left of its capsule.
+pub const BAR_PADDING_X: f32 = 24.0;
+/// Vertical padding of the bar's content row.
+pub const BAR_PADDING_Y: f32 = 4.0;
+
 /// Vertical space a capsule gives up to the bar's row padding and its own slot
 /// inset. A capsule box is therefore `bar_height - CAPSULE_VERTICAL_INSET`
 /// tall, and its slanted edge cuts `slant_width` over that height — not over
@@ -119,7 +125,7 @@ pub fn row_width(items: &[&String], sp: f32, settings: &ShellSettings) -> f32 {
 pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
     let sw_f = sw as f32;
     let sp = s.capsule_spacing as f32;
-    let pad = 16.0;
+    let pad = BAR_PADDING_X;
 
     let visible = |id: &String| s.visible_capsules.get(id).copied().unwrap_or(true);
     let left_items: Vec<&String> = s.bar_left.iter().filter(|id| visible(id)).collect();

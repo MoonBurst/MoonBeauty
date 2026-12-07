@@ -198,11 +198,11 @@ impl Capsule {
             theme.slant_width,
             settings.bar_height.max(1) as f32,
         );
-        let run = angle
-            .run(crate::bar::geometry::capsule_height(
-                settings.bar_height.max(1) as f32,
-            ))
-            .round() as i32;
+        // The capsule's own outline is inset by half its border, so its edge
+        // meets the bar's bottom at this run.
+        let cap_h = crate::bar::geometry::capsule_height(settings.bar_height.max(1) as f32)
+            - theme.control_border_width;
+        let run = angle.run(cap_h).round() as i32;
         let inset_l = if slant_l == crate::libraries::style::shape_box::SlantSide::Left {
             run
         } else {

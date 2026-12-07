@@ -261,7 +261,10 @@ pub fn layer_anchor_and_margin_for(
     let grow_right = cx < sw / 2;
 
     let bar_h = s.bar_height as i32;
-    let margin_top = (bar_h - s.control_border_width as i32 - 1).max(0);
+    // Sit flush against the capsule's bottom edge, which the bar's row padding
+    // leaves half a capsule inset above the bar's bottom.
+    let margin_top =
+        (bar_h - crate::bar::geometry::CAPSULE_VERTICAL_INSET as i32 / 2).max(0);
     let half_cap = (cap_w / 2.0) as i32;
 
     // The dropdown's slanted edge continues the capsule's own edge, so it
