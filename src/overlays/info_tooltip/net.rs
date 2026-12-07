@@ -13,7 +13,7 @@ impl App {
         _slant_h: f32,
         slant_right: bool,
         safe: f32,
-        w_f: f32,
+        _w_f: f32,
         alpha: f32,
         tooltip_slope: f32,
     ) -> iced::widget::Column<'a, Message> {
@@ -67,8 +67,7 @@ impl App {
             .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
             .collect();
         for &p in items.iter().take(10) {
-            let (lp, rp) = spec.row_insets(y + proc_h * 0.5, proc_h);
-            let inner_w = (w_f - lp - rp).max(10.0);
+            let inner_w = spec.inner_w().max(10.0);
             let proc_row = crate::overlays::tooltip_common::proc_kill_row(
                 crate::overlays::tooltip_common::truncate_proc_name(&p.name),
                 p.metric.clone(),

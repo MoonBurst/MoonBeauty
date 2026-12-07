@@ -574,7 +574,7 @@ impl App {
                 bottom: vpad,
                 left: 0.0,
             })
-            .width(Length::Fixed(self.shell.w as f32))
+            .width(Length::Fixed(self.shell.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()

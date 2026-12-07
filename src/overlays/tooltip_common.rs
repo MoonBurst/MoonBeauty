@@ -65,26 +65,43 @@ pub struct SlantedRowSpec {
     /// parallelogram leaning at the bar module's angle.
     pub shear: f32,
     pub safe: f32,
+    /// Width of the body; every row's content is laid out in this width.
     pub w_f: f32,
+    /// Width of the layer surface the rows are laid out across. The body slides
+    /// as it descends, so rows need the whole surface, not just the body.
+    pub surface_w: f32,
+    /// The body's left edge where it meets the capsule, in surface coordinates.
+    pub body_left: f32,
     pub is_octagon: bool,
 }
 
 impl SlantedRowSpec {
-    /// Rows sit inside the dropdown's body, which is a rectangle: the body is
-    /// the capsule's bottom edge extruded down, and its extra width grows on
-    /// the middle-facing side without slanting the row area. Only the octagon
-    /// shape (not used by in-bar tooltips any more) still trims its rows.
+    /// Insets from the surface's edges to a row's content.
+    ///
+    /// The body is a parallelogram: its whole width slides toward the screen
+    /// middle as it descends, at the bar module's own angle. Rows slide with
+    /// it rather than being trimmed on one side, so the text block leans at
+    /// that same angle, keeps its full width all the way down, and mirrors
+    /// correctly when the capsule is on the other half of the bar.
     pub fn row_insets(&self, y_mid: f32, row_h: f32) -> (f32, f32) {
         if self.is_octagon {
             let cut = octagon_cut(self.w_f, self.total_h);
-            octagon_insets(y_mid, self.total_h, cut, self.safe, row_h)
+            let (a, b) = octagon_insets(y_mid, self.total_h, cut, self.safe, row_h);
+            (self.body_left + a, self.surface_w - self.body_left - self.w_f + b)
         } else {
-            // Rows follow the leaning edge: on the side the body leans toward,
-            // they start further in the further down they sit.
             let frac = (y_mid / self.total_h.max(1.0)).clamp(0.0, 1.0);
             let shift = self.shear * frac;
-            (self.safe + shift.max(0.0), self.safe + (-shift).max(0.0))
+            let inner = self.inner_w();
+            let lp = (self.body_left + shift + self.safe)
+                .clamp(0.0, (self.surface_w - inner).max(0.0));
+            (lp, (self.surface_w - inner - lp).max(0.0))
         }
+    }
+
+    /// Width of the content inside a row: the body's width, the same at every
+    /// depth because the rows slide instead of shrinking.
+    pub fn inner_w(&self) -> f32 {
+        (self.w_f - 2.0 * self.safe).max(10.0)
     }
 
     pub fn row<'a, M: 'a>(
@@ -94,7 +111,7 @@ impl SlantedRowSpec {
         row_h: f32,
     ) -> Element<'a, M> {
         let (lp, rp) = self.row_insets(y_mid, row_h);
-        padded_row(inner, lp, rp, self.w_f, row_h)
+        padded_row(inner, lp, rp, self.surface_w, row_h)
     }
 
     pub fn push<'a, M: 'a>(
@@ -132,6 +149,8 @@ pub fn slanted_row<'a, M: 'a>(
         shear: if slant_right { slant } else { -slant },
         safe,
         w_f: total_w,
+        surface_w: total_w,
+        body_left: 0.0,
         is_octagon: false,
     }
     .row(inner, y_mid, row_h)
@@ -389,8 +408,7 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
 ) -> (Element<'a, M>, f32) {
     let search_h = 40.0;
     let y_mid_search = y + search_h * 0.5;
-    let (lp_s, rp_s) = spec.row_insets(y_mid_search, search_h);
-    let search_w = (spec.w_f - lp_s - rp_s).max(100.0);
+    let search_w = spec.inner_w().max(100.0);
     let half_s = control_border_width * 0.5;
     let search_slant = if spec.is_octagon {
         0.0
@@ -462,6 +480,8 @@ mod tests {
             shear: 0.0,
             safe: 16.0,
             w_f: 540.0,
+            surface_w: 540.0,
+            body_left: 0.0,
             is_octagon: true,
         };
         let cut = octagon_cut(540.0, 320.0);
@@ -479,16 +499,27 @@ mod tests {
             shear: -80.0,
             safe: 16.0,
             w_f: 540.0,
+            surface_w: 620.0,
+            body_left: 80.0,
             is_octagon: false,
         };
-        // A left-leaning body pushes the rows in from the right as they sit
-        // lower; the top row only takes the safe inset.
+        // A body leaning left slides its rows left as they sit lower: the
+        // content keeps the body's width at every depth and moves as a block.
+        assert!((spec_slant.inner_w() - 508.0).abs() < 0.01);
         let (lp_top, rp_top) = spec_slant.row_insets(0.0, 30.0);
-        assert!((lp_top - 16.0).abs() < 0.01);
+        assert!((lp_top - 96.0).abs() < 0.01);
         assert!((rp_top - 16.0).abs() < 0.01);
         let (lp_mid, rp_mid) = spec_slant.row_insets(160.0, 30.0);
-        assert!((lp_mid - 16.0).abs() < 0.01);
+        assert!((lp_mid - 56.0).abs() < 0.01);
         assert!((rp_mid - 56.0).abs() < 0.01);
+        let (lp_bot, rp_bot) = spec_slant.row_insets(320.0, 30.0);
+        assert!((lp_bot - 16.0).abs() < 0.01);
+        assert!((rp_bot - 96.0).abs() < 0.01);
+        // Every row keeps the same content width.
+        for y in [0.0, 80.0, 160.0, 240.0, 320.0] {
+            let (l, r) = spec_slant.row_insets(y, 30.0);
+            assert!((620.0 - l - r - 508.0).abs() < 0.01);
+        }
     }
 }
 

@@ -147,9 +147,9 @@ impl App {
                 top: vpad,
                 right: 0.0,
                 bottom: vpad,
-                left: if self.shell.is_octagon { 0.0 } else { 20.0 },
+                left: 0.0,
             })
-            .width(Length::Fixed(self.shell.w as f32))
+            .width(Length::Fixed(self.shell.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()

@@ -481,12 +481,11 @@ impl App {
         }
 
         let list_h = (total_h - vpad - y).max(60.0);
-        let mut procs_col = column![].spacing(proc_gap).width(Length::Fixed(w_f));
+        let mut procs_col = column![].spacing(proc_gap).width(Length::Fixed(spec.surface_w));
         for (i, &p) in items.iter().enumerate() {
             let screen_y = (y + (i as f32) * (proc_h + proc_gap) - self.scroll_y + proc_h * 0.5)
                 .clamp(0.0, total_h);
-            let (lp, rp) = spec.row_insets(screen_y, proc_h);
-            let inner_w = (w_f - lp - rp).max(10.0);
+            let inner_w = spec.inner_w().max(10.0);
             let proc_row = render_proc_row(
                 p,
                 t,
@@ -509,7 +508,7 @@ impl App {
             .direction(iced::widget::scrollable::Direction::Vertical(
                 iced::widget::scrollable::Scrollbar::hidden(),
             ))
-            .width(Length::Fixed(w_f))
+            .width(Length::Fixed(spec.surface_w))
             .height(Length::Fixed(list_h))
             .on_scroll(|vp| Message::Scrolled(vp.absolute_offset().y))
             .into();
@@ -539,10 +538,23 @@ impl App {
         .height(Length::Fixed(list_h))
         .into();
 
+        // The rail is drawn in body coordinates, so shift it back onto the
+        // body now that the list spans the whole surface.
+        let diag_bar: Element<'a, Message> = iced::widget::container(diag_bar)
+            .width(Length::Fixed(spec.surface_w))
+            .height(Length::Fixed(list_h))
+            .padding(Padding {
+                top: 0.0,
+                bottom: 0.0,
+                left: spec.body_left,
+                right: (spec.surface_w - spec.body_left - w_f).max(0.0),
+            })
+            .into();
+
         Stack::new()
             .push(scroll_el)
             .push(diag_bar)
-            .width(Length::Fixed(w_f))
+            .width(Length::Fixed(spec.surface_w))
             .height(Length::Fixed(list_h))
             .into()
     }
@@ -824,7 +836,7 @@ impl App {
                 bottom: vpad,
                 left: 0.0,
             })
-            .width(Length::Fixed(self.shell.w as f32))
+            .width(Length::Fixed(self.shell.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()

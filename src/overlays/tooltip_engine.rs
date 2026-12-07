@@ -526,13 +526,16 @@ impl TooltipShell {
     }
 
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
+        let item = self.item(self.h as f32, self.ext_end());
         crate::overlays::tooltip_common::SlantedRowSpec {
             total_h: self.h as f32,
             slant_h: (self.lean() * self.h as f32).abs(),
             slant_right: self.grow_right,
             shear: self.lean() * self.h as f32,
             safe,
-            w_f: self.w as f32,
+            w_f: item.panel_w(),
+            surface_w: self.surface_w,
+            body_left: item.panel_left(),
             is_octagon: self.is_octagon,
         }
     }
@@ -648,18 +651,17 @@ impl TooltipShell {
         } else {
             Horizontal::Right
         };
-        let panel_left = item.panel_left();
-        let panel_w = item.panel_w();
-        let clipped = clip_content(content, panel_w, anim.body_h.max(1.0), align);
-        // Sit the content in the body rectangle: below the capsule, inside the
-        // panel's current width, flush with the side the body grew from.
+        let clipped = clip_content(content, self.surface_w, anim.body_h.max(1.0), align);
+        // Content sits in the body, below the capsule. Rows place themselves
+        // across the whole surface, because the body slides toward the middle
+        // as it descends.
         let placed: Element<'a, M> = iced::widget::container(clipped)
             .width(Length::Fixed(self.surface_w))
             .height(Length::Fixed(surface_h))
             .padding(Padding {
                 top: self.cap_h,
-                left: panel_left,
-                right: (self.surface_w - panel_left - panel_w).max(0.0),
+                left: 0.0,
+                right: 0.0,
                 bottom: 0.0,
             })
             .align_x(align)
