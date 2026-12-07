@@ -953,7 +953,15 @@ impl ClipboardOverlay {
             .width(Length::FillPortion(25))
             .clip(true)
             .height(Length::Fill)
-            .clip(true);
+            .clip(true)
+            // Mirror the list's left inset so the preview clears the card's
+            // angled corner instead of running into the right edge.
+            .padding(Padding {
+                top: 0.0,
+                right: list_side_inset,
+                bottom: 0.0,
+                left: 0.0,
+            });
 
         let content = column![
             input_row,
