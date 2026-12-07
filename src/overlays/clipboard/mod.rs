@@ -583,10 +583,16 @@ impl ClipboardOverlay {
 
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
-        let pad_top = 18.0_f32;
-        let pad_bottom = 16.0_f32;
-        let (search_inward, list_top_inset, list_bottom_inset, list_side_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).search_list_insets();
+        let geo = AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg);
+        let (search_inward, list_top_inset, list_bottom_inset, _) = geo.search_list_insets();
+
+        // One margin, taken from the overlay's own size, sets both outer edges
+        // and the gap between the panes as a fraction of it. Nothing here is a
+        // fixed pixel count, so growing or shrinking the overlay keeps the
+        // same proportions and the two sides stay even.
+        let margin = (win_w * 0.03).max(win_h * 0.02);
+        let gap = margin * 0.5;
+        let pad_y = win_h * 0.016;
 
         // Top Row
         let search_input = text_input("Search clipboard...", &self.search_query)
@@ -880,9 +886,9 @@ impl ClipboardOverlay {
         .clip(true)
         .padding(Padding {
             top: list_top_inset,
-            right: 24.0,
+            right: gap,
             bottom: list_bottom_inset,
-            left: list_side_inset,
+            left: 0.0,
         });
 
         // Right Pane (Preview)
@@ -953,29 +959,26 @@ impl ClipboardOverlay {
             .width(Length::FillPortion(25))
             .clip(true)
             .height(Length::Fill)
-            .clip(true)
-            // Mirror the list's left inset so the preview clears the card's
-            // angled corner instead of running into the right edge.
-            .padding(Padding {
-                top: 0.0,
-                right: list_side_inset,
-                bottom: 0.0,
-                left: 0.0,
-            });
+            .clip(true);
 
         let content = column![
             input_row,
             filter_row,
-            row![left_pane, right_pane]
-                .spacing(16)
-                .height(Length::Fill)
+            container(row![left_pane, right_pane].spacing(gap))
                 .width(Length::Fill)
+                .height(Length::Fill)
+                .padding(Padding {
+                    top: 0.0,
+                    right: margin,
+                    bottom: 0.0,
+                    left: margin,
+                })
         ]
-        .spacing(16)
+        .spacing(gap)
         .padding(Padding {
-            top: pad_top,
+            top: pad_y,
             right: 0.0,
-            bottom: pad_bottom,
+            bottom: pad_y,
             left: 0.0,
         })
         .width(Length::Fixed(win_w))
