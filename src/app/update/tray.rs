@@ -1,6 +1,6 @@
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     fn step_tray_anim(&mut self) -> (u64, f32) {
         let elapsed_ms = self.tray_anim_started_at.elapsed().as_millis() as u64;
         let dur = self.tray_anim_duration_ms.max(1);

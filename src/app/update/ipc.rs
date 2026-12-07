@@ -1,7 +1,7 @@
 use super::*;
 use moonbeauty::libraries::ipc::IpcCommand;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_ipc(&mut self, cmd: IpcCommand) -> Command<Message> {
         match cmd {
             IpcCommand::Toggle(target) => {

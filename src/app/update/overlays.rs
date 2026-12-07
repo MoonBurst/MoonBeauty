@@ -44,7 +44,7 @@ async fn execute_power_action(action: PowerAction) {
     }
 }
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_calc(&mut self, msg: CalcMessage) -> Command<Message> {
         match msg {
             CalcMessage::Dismiss => return self.close_or_exit(),

@@ -4,7 +4,7 @@
 
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_window_closed(&mut self, wid: iced::window::Id) -> Command<Message> {
         if self.closing_tooltip_id == Some(wid) {
             self.closing_tooltip_id = None;

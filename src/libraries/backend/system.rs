@@ -137,7 +137,7 @@ fn short_gpu_name(full: &str) -> String {
 }
 
 fn label_moonbeauty_from_cmdline(name: &str, cmdline: &[u8]) -> String {
-    if name != "moonbeauty" && name != "moon-beauty-shell" {
+    if name != "moonbeauty" {
         return name.to_string();
     }
     let display = "moonbeauty";
@@ -173,7 +173,7 @@ fn label_moonbeauty_from_cmdline(name: &str, cmdline: &[u8]) -> String {
 }
 
 fn label_moonbeauty_role(pid: u32, name: &str) -> String {
-    if name != "moonbeauty" && name != "moon-beauty-shell" {
+    if name != "moonbeauty" {
         return name.to_string();
     }
     let Ok(bytes) = fs::read(format!("/proc/{}/cmdline", pid)) else {

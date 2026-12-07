@@ -1,6 +1,6 @@
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub fn new_app() -> (Self, Command<Message>) {
         let args: Vec<String> = std::env::args().collect();
         let standalone_target = detect_standalone_overlay(&args);
@@ -138,7 +138,7 @@ impl MoonBeautyShellApp {
         // clipboard entries after bar restarts.
         if standalone_target.is_none() && !is_notif_surface {
             let _ = std::process::Command::new("pkill")
-                .args(["-f", "wl-paste --watch.*(moonbeauty|moon-beauty-shell)"])
+                .args(["-f", "wl-paste --watch.*(moonbeauty)"])
                 .status();
             std::thread::sleep(std::time::Duration::from_millis(50));
             let exe = resolve_exe();

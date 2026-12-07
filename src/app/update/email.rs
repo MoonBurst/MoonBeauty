@@ -4,11 +4,11 @@
 
 #![allow(clippy::collapsible_match)]
 
-use crate::app::{Message, MoonBeautyShellApp};
+use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
 use moonbeauty::overlays::email::EmailMessage;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     fn email_post_remove_commands(&mut self, next_id: Option<String>) -> Vec<Command<Message>> {
         let mut cmds = Vec::new();
         if let Some(id) = next_id {

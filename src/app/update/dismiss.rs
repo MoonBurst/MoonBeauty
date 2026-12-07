@@ -1,6 +1,6 @@
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_dismiss_active_overlay(&mut self) -> Command<Message> {
         if let Some(ref mut tip) = self.in_bar_tooltip {
             return match tip {

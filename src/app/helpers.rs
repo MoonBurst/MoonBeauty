@@ -1,6 +1,6 @@
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub fn close_tray(&mut self) {
         eprintln!(
             "[close-tray] invoked: expanded={} width={:.1} target_set={} (settings.tray_width)",
@@ -25,7 +25,7 @@ impl MoonBeautyShellApp {
                         "-KILL",
                         "-f",
                         "--",
-                        "(^|/)(moonbeauty|moon-beauty-shell) --lockscreen-instance( .*)?$",
+                        "(^|/)(moonbeauty) --lockscreen-instance( .*)?$",
                     ])
                     .status();
             }
@@ -467,7 +467,7 @@ where
     std::process::exit(0)
 }
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub fn build_notif_layer_settings(&self) -> iced_layershell::reexport::NewLayerShellSettings {
         use iced_layershell::reexport::{
             Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,

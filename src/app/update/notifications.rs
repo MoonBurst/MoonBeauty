@@ -33,8 +33,6 @@ fn is_notif_surface_pid_alive(pid: u32) -> bool {
         arg == b"--notif-surface"
             || arg == b"moonbeauty"
             || arg.ends_with(b"/moonbeauty")
-            || arg == b"moon-beauty-shell"
-            || arg.ends_with(b"/moon-beauty-shell")
     })
 }
 
@@ -68,7 +66,7 @@ fn extract_matrix_uri(t: &moonbeauty::overlays::notifications::NotificationToast
         })
 }
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     fn trigger_toast_handshake(
         &mut self,
         t: moonbeauty::overlays::notifications::NotificationToast,

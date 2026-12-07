@@ -128,7 +128,7 @@ pub(crate) fn check_calendar_alerts_at(
     due
 }
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_reminders(&mut self, msg: ReminderMessage) -> Command<Message> {
         match msg {
             ReminderMessage::Dismiss => self.close_or_exit(),

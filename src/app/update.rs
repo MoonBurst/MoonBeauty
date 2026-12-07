@@ -20,7 +20,7 @@ mod top_bar;
 mod tray;
 mod window;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub fn update(&mut self, message: Message) -> Command<Message> {
         match message {
             Message::ResizeNotifSurface(id, w, h) => {

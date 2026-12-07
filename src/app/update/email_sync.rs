@@ -1,6 +1,6 @@
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_tick_email_sync(&mut self) -> Command<Message> {
         // Only the primary bar and the standalone email overlay
         // sync IMAP. The notif-surface doesn't need email data and

@@ -24,7 +24,7 @@ pub fn run(args: &[String]) {
         if user_active {
             // Kill orphans reparented to PID 1 before delegating.
             if let Ok(out) = std::process::Command::new("pgrep")
-                .args(["-f", "(^|/)(moonbeauty|moon-beauty-shell)$"])
+                .args(["-f", "(^|/)(moonbeauty)$"])
                 .output()
             {
                 for line in String::from_utf8_lossy(&out.stdout).lines() {
@@ -69,12 +69,12 @@ pub fn run(args: &[String]) {
         // Anchored patterns require a path-prefix before the binary name
         // and end-of-argv after the flag so unrelated scripts aren't matched.
         let _ = std::process::Command::new("pkill")
-            .args(["-f", "(^|/)(moonbeauty|moon-beauty-shell)$"])
+            .args(["-f", "(^|/)(moonbeauty)$"])
             .status();
         let _ = std::process::Command::new("pkill")
             .args([
                 "-f",
-                "(^|/)(moonbeauty|moon-beauty-shell) --notif-surface$",
+                "(^|/)(moonbeauty) --notif-surface$",
             ])
             .status();
         std::thread::sleep(std::time::Duration::from_millis(400));

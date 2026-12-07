@@ -5,7 +5,7 @@
 
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     fn close_tooltip_if_needed(&mut self, should_close: bool) -> Option<Command<Message>> {
         if !should_close {
             return None;

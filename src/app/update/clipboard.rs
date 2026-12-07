@@ -5,11 +5,11 @@
 
 #![allow(clippy::collapsible_match)]
 
-use crate::app::{Message, MoonBeautyShellApp};
+use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
 use moonbeauty::overlays::clipboard::{ClipboardMessage, ClipboardOverlay};
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_clipboard(&mut self, msg: ClipboardMessage) -> Command<Message> {
         match msg {
             ClipboardMessage::Dismiss => return self.close_or_exit(),

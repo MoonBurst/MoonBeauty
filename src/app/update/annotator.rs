@@ -4,7 +4,7 @@ use moonbeauty::overlays::screenshot::annotator::AnnotatorMessage;
 use moonbeauty::overlays::screenshot::annotator::Tool;
 use moonbeauty::overlays::screenshot::save_annotated_image;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_annotator(&mut self, msg: AnnotatorMessage) -> Command<Message> {
         let is_text_press =
             matches!(msg, AnnotatorMessage::Pressed(_)) && self.annotator.tool == Tool::Text;

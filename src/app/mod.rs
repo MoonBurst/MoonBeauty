@@ -1,4 +1,4 @@
-//! App core: Message enum + MoonBeautyShellApp struct.
+//! App core: Message enum + MoonBeautyApp struct.
 //!
 //! Bin-only module (submodule of main.rs).
 
@@ -164,7 +164,7 @@ pub enum InBarTooltip {
     Info(moonbeauty::overlays::info_tooltip::App),
 }
 
-pub struct MoonBeautyShellApp {
+pub struct MoonBeautyApp {
     pub settings: ShellSettings,
     pub theme: ShellTheme,
     /// `theme` with its type sizes scaled to the overlay size; used for

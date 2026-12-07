@@ -1,7 +1,7 @@
 use super::*;
 use moonbeauty::overlays::launcher::LauncherMessage;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_launcher(&mut self, msg: LauncherMessage) -> Command<Message> {
         match msg {
             LauncherMessage::EnterPressed => {

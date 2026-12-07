@@ -9,7 +9,7 @@
 
 #![allow(clippy::collapsible_match)]
 
-use crate::app::{Message, MoonBeautyShellApp};
+use crate::app::{Message, MoonBeautyApp};
 
 use iced::Task as Command;
 
@@ -17,7 +17,7 @@ use moonbeauty::libraries::backend::music::{
     next_track, previous_track, toggle_play_pause, MusicCycleState,
 };
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     // ── IPC paths ─────────────────────────────────────────────────────
 
     pub(crate) fn music_cycle(&mut self) -> Command<Message> {

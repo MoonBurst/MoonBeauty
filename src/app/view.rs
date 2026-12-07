@@ -9,7 +9,7 @@ fn blank<'a>() -> Element<'a, Message> {
         .into()
 }
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     fn build_notifs_view(&self) -> Element<'_, Message> {
         let is_right_corner = self.settings.notif_corner.contains("right");
         let is_top_corner = self.settings.notif_corner.contains("top");

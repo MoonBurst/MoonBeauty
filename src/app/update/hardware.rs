@@ -1,7 +1,7 @@
 use super::*;
 use moonbeauty::libraries::backend::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_metrics_collected(&mut self, m: CollectedMetrics) -> Command<Message> {
         self.telemetry.cpu = m.cpu;
         self.telemetry.ram = m.ram;

@@ -107,7 +107,7 @@ where
     iced::time::every(std::time::Duration::from_millis(ms)).map(msg)
 }
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub fn subscription(&self) -> iced::Subscription<Message> {
         let is_bar = !self.is_standalone && !self.is_notif_surface;
         let mut subs = Vec::with_capacity(14);

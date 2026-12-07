@@ -16,7 +16,7 @@ use super::*;
 
 use moonbeauty::overlays::lockscreen::LockMessage;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_lock(&mut self, msg: LockMessage) -> Command<Message> {
         match msg {
             LockMessage::KeyPress(key) => {

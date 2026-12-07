@@ -6,7 +6,7 @@ use moonbeauty::libraries::ipc::OverlayTarget;
 mod app;
 pub mod debug;
 
-use app::MoonBeautyShellApp;
+use app::MoonBeautyApp;
 
 pub(crate) fn detect_notif_surface(args: &[String]) -> bool {
     args.iter().any(|a| a == "--notif-surface")
@@ -36,11 +36,11 @@ fn start_mode(output: Option<String>) -> iced_layershell::settings::StartMode {
         .unwrap_or(iced_layershell::settings::StartMode::Active)
 }
 
-fn app_theme(_state: &MoonBeautyShellApp) -> iced::Theme {
+fn app_theme(_state: &MoonBeautyApp) -> iced::Theme {
     iced::Theme::Dark
 }
 
-fn app_style(_state: &MoonBeautyShellApp, _theme: &iced::Theme) -> iced::theme::Style {
+fn app_style(_state: &MoonBeautyApp, _theme: &iced::Theme) -> iced::theme::Style {
     iced::theme::Style {
         background_color: iced::Color::TRANSPARENT,
         text_color: iced::Color::WHITE,
@@ -139,7 +139,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
                 "-9",
                 "-f",
                 "--",
-                "(^|/)(moonbeauty|moon-beauty-shell) --notif-surface$",
+                "(^|/)(moonbeauty) --notif-surface$",
             ])
             .status();
     }
@@ -280,12 +280,12 @@ pub fn main() -> Result<(), iced_layershell::Error> {
 
     if !is_notif_surface && standalone_target.is_none() {
         iced_layershell::daemon(
-            MoonBeautyShellApp::new_app,
+            MoonBeautyApp::new_app,
             || "moonbeauty".to_string(),
-            MoonBeautyShellApp::update,
-            MoonBeautyShellApp::view_window,
+            MoonBeautyApp::update,
+            MoonBeautyApp::view_window,
         )
-        .subscription(MoonBeautyShellApp::subscription)
+        .subscription(MoonBeautyApp::subscription)
         .theme(iced::Theme::Dark)
         .style(app_style)
         .settings(Settings {
@@ -295,12 +295,12 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         .run()
     } else {
         let _app = iced_layershell::application(
-            MoonBeautyShellApp::new_app,
+            MoonBeautyApp::new_app,
             || "moonbeauty".to_string(),
-            MoonBeautyShellApp::update,
-            MoonBeautyShellApp::view,
+            MoonBeautyApp::update,
+            MoonBeautyApp::view,
         )
-        .subscription(MoonBeautyShellApp::subscription)
+        .subscription(MoonBeautyApp::subscription)
         .theme(app_theme)
         .style(app_style)
         .settings(Settings {

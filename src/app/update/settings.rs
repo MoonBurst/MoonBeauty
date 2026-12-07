@@ -6,7 +6,7 @@
 
 use super::*;
 
-impl MoonBeautyShellApp {
+impl MoonBeautyApp {
     pub(crate) fn handle_settings(&mut self, msg: SettingsMessage) -> Command<Message> {
         if let SettingsMessage::TestProfileSound(idx) = msg {
             if let Some(p) = self.settings.friend_profiles.get(idx) {
