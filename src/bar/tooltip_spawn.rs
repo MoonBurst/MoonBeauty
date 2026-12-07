@@ -139,6 +139,30 @@ pub fn resolve_primary_output() -> Option<String> {
     cached_outputs().primary_or_focused
 }
 
+/// Output the bar process is bound to (`MBS_OUTPUT`, set at startup), falling
+/// back to the primary/focused output. Tooltips are placed here so they share
+/// the bar's coordinate space instead of another screen's.
+pub fn bar_output() -> Option<String> {
+    std::env::var("MBS_OUTPUT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(resolve_primary_output)
+}
+
+/// Output the pointer is on right now.
+///
+/// Tooltips are spawned on the output whose capsule was just clicked, so the
+/// margin maths must use that output's width — anchoring them to the
+/// notification screen shifts them by the difference between the two screens.
+/// Queried fresh because focus moves far faster than the cache's 60 s.
+pub fn focused_output_now() -> Option<String> {
+    crate::libraries::compositor::list_outputs()
+        .into_iter()
+        .find(|o| o.focused)
+        .map(|o| o.name)
+}
+
 pub fn get_screen_width_for(output: Option<&str>) -> u32 {
     let snap = cached_outputs();
     output.and_then(|n| snap.widths.get(n).copied()).unwrap_or(snap.focused_width)

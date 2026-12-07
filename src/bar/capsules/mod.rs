@@ -2,6 +2,7 @@ use iced::widget::{button, container, text, MouseArea, Row, Stack};
 use iced::{Alignment, Color, Element, Length};
 use std::sync::{Mutex, OnceLock};
 
+use crate::bar::geometry::{capsule_actual_width, capsule_center_x};
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
@@ -79,6 +80,134 @@ pub fn tooltip_bias(id: &str, theme: &ShellTheme) -> (i32, i32) {
         _ => (0, 0),
     }
 }
+
+// ══════════════ A capsule and its tooltip ══════════════
+
+/// Which dropdown program renders a capsule's tooltip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TooltipProgram {
+    Weather,
+    Info,
+    System,
+}
+
+/// Where a capsule's tooltip goes, measured off the same bar geometry the
+/// capsule itself is drawn with.
+#[derive(Debug, Clone)]
+pub struct TooltipSpec {
+    pub program: TooltipProgram,
+    /// Output the layer is placed on; the geometry below is measured for it.
+    pub output: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    /// Capsule centre in bar-local pixels.
+    pub cx: i32,
+    /// Width the bar laid out for this capsule's tooltip.
+    pub sw: u32,
+    pub cap_w: f32,
+    pub grow_right: bool,
+    pub slant_l: SlantSide,
+    pub slant_r: SlantSide,
+    pub is_keystone: bool,
+    pub bias_l: i32,
+    pub bias_r: i32,
+}
+
+/// A bar capsule: its id, how it draws in the bar, which tooltip program serves
+/// it, and the geometry its tooltip must use. Bar and tooltip both read their
+/// numbers from here, so they cannot drift apart.
+pub struct Capsule {
+    id: String,
+}
+
+impl Capsule {
+    pub fn of(id: &str) -> Self {
+        Self { id: id.to_string() }
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Program that renders this capsule's dropdown.
+    pub fn tooltip_program(&self) -> TooltipProgram {
+        if self.id == "weather" {
+            return TooltipProgram::Weather;
+        }
+        if self.id.starts_with("custom:")
+            || matches!(
+                self.id.as_str(),
+                "calendar" | "music" | "unified" | "net" | "custom" | "clock"
+            )
+        {
+            return TooltipProgram::Info;
+        }
+        TooltipProgram::System
+    }
+
+    /// Floor on the tooltip's size that this capsule needs regardless of the
+    /// configured width (e.g. the RAM panel's process table).
+    fn tooltip_floor(&self) -> (u32, u32) {
+        if let Some(kind) = system::Kind::of(&self.id) {
+            return (kind.tooltip_min_width(), kind.tooltip_min_height());
+        }
+        match self.id.as_str() {
+            "calendar" => (420, 0),
+            "unified" => (520, 0),
+            _ => (0, 0),
+        }
+    }
+
+    /// Everything the tooltip layer needs: size, anchor inputs and program.
+    pub fn tooltip(
+        &self,
+        settings: &ShellSettings,
+        theme: &ShellTheme,
+        telemetry: &UnifiedTelemetry,
+        sw: u32,
+    ) -> TooltipSpec {
+        let in_left = settings.bar_left.contains(&self.id);
+        let in_right = settings.bar_right.contains(&self.id);
+        let cx = capsule_center_x(settings, sw, &self.id);
+        let cap_w = capsule_actual_width(&self.id);
+        let grow_right = if in_left {
+            true
+        } else if in_right {
+            false
+        } else {
+            cx < (sw as i32) / 2
+        };
+        let (configured_w, _) = settings.tooltip_size(&self.id);
+        let boosted = ((configured_w as f32) * TOOLTIP_WIDTH_BOOST) as u32;
+        let (min_w, min_h) = self.tooltip_floor();
+        let width = boosted
+            .max(cap_w as u32)
+            .max(min_w)
+            .min(sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32));
+        let height = crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
+            .max(min_h);
+        let (slant_l, slant_r, is_keystone) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
+        let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
+        TooltipSpec {
+            program: self.tooltip_program(),
+            output: crate::bar::tooltip_spawn::bar_output(),
+            width,
+            height,
+            cx,
+            sw,
+            cap_w,
+            grow_right,
+            slant_l,
+            slant_r,
+            is_keystone,
+            bias_l,
+            bias_r,
+        }
+    }
+}
+
+/// How much wider than the configured size a tooltip is drawn.
+const TOOLTIP_WIDTH_BOOST: f32 = 1.2;
 pub fn lookup_width(id: &str) -> Option<f32> {
     widths_map().lock().ok().and_then(|m| m.get(id).copied())
 }

@@ -62,99 +62,68 @@ impl MoonBeautyApp {
                     .map(Message::InBarInfoTip),
             };
         }
-        let target_output = if self.settings.notif_screen_name != "Auto"
-            && self.settings.notif_screen_name != "Auto (Primary)"
-            && !self.settings.notif_screen_name.is_empty()
-        {
-            Some(self.settings.notif_screen_name.as_str())
-        } else {
-            None
-        };
-        let sw = get_screen_width_for(target_output);
-        let in_left = self.settings.bar_left.contains(&id);
-        let in_right = self.settings.bar_right.contains(&id);
-        let cx = capsule_center_x(&self.settings, sw, &id);
-        let (slant_l, slant_r, is_keystone) =
-            moonbeauty::bar::geometry::capsule_slants_for(&self.settings, &id);
-        let cap_w = capsule_actual_width(&id);
-        let grow_right = if in_left {
-            true
-        } else if in_right {
-            false
-        } else {
-            cx < (sw as i32) / 2
-        };
-        let (tip_w, _tip_h) = self.settings.tooltip_size(&id);
-
-        // Per-capsule tooltip bias.
-        let (bias_l, bias_r) = moonbeauty::bar::capsules::tooltip_bias(&id, &self.theme);
-        let tip_h = moonbeauty::bar::tooltip_spawn::compute_height(
-            &id,
-            &self.settings,
-            &self.telemetry,
-        );
-        // The capsule module owns the tooltip geometry it needs.
-        let sys_kind = moonbeauty::bar::capsules::system::Kind::of(&id);
-        let sys_min_w = sys_kind.map(|k| k.tooltip_min_width()).unwrap_or(0);
-        let sys_min_h = sys_kind.map(|k| k.tooltip_min_height()).unwrap_or(0);
-        let final_w = if sys_min_w > 0 {
-            tip_w.max(cap_w as u32).max(sys_min_w)
-        } else if id == "calendar" {
-            tip_w.max(cap_w as u32).max(420)
-        } else if id == "unified" {
-            tip_w.max(cap_w as u32).max(520)
-        } else {
-            tip_w.max(cap_w as u32)
-        };
-        let final_h = tip_h.max(sys_min_h);
+        // One object owns the capsule's bar geometry, its dropdown program and
+        // the dropdown's size/placement, so bar and tooltip can't drift apart.
+        let cap = moonbeauty::bar::capsules::Capsule::of(&id);
+        // The bar's own output is the coordinate space the tooltip is measured
+        // in; the notification screen must not move it.
+        let bar_output = moonbeauty::bar::tooltip_spawn::bar_output();
+        let sw = get_screen_width_for(bar_output.as_deref());
+        let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry, sw);
         let cfg = moonbeauty::overlays::tooltip_common::InBarTooltipConfig {
             id: id.clone(),
-            w: final_w,
-            h: final_h,
-            cx,
-            sw,
-            cap_w,
-            grow_right,
-            slant_l,
-            slant_r,
-            is_keystone,
+            w: spec.width,
+            h: spec.height,
+            cx: spec.cx,
+            sw: spec.sw,
+            cap_w: spec.cap_w,
+            grow_right: spec.grow_right,
+            slant_l: spec.slant_l,
+            slant_r: spec.slant_r,
+            is_keystone: spec.is_keystone,
             drop_ms: self.settings.tooltip_drop_ms as f32,
             expand_ms: self.settings.tooltip_expand_ms as f32,
         };
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
             &self.settings,
-            final_w,
-            is_keystone,
-            cx,
-            sw as i32,
-            cap_w,
-            bias_l,
-            bias_r,
+            spec.width,
+            spec.is_keystone,
+            spec.cx,
+            spec.sw as i32,
+            spec.cap_w,
+            spec.bias_l,
+            spec.bias_r,
         );
-        let (tip_state, init_cmd) = if id == "weather" {
-            let (app, cmd) = moonbeauty::bar::weather::tooltip::App::new_in_bar(&cfg);
-            (InBarTooltip::Weather(app), cmd.map(Message::InBarWeatherTip))
-        } else if id.starts_with("custom:") || matches!(
-            id.as_str(),
-            "calendar" | "music" | "unified" | "net" | "custom" | "clock"
-        ) {
-            let (app, cmd) = moonbeauty::overlays::info_tooltip::App::new_in_bar(&cfg);
-            (InBarTooltip::Info(app), cmd.map(Message::InBarInfoTip))
-        } else {
-            let (app, cmd) = moonbeauty::overlays::system_tooltip::App::new_in_bar(&cfg);
-            (InBarTooltip::System(app), cmd.map(Message::InBarSysTip))
+        let (tip_state, init_cmd) = match spec.program {
+            moonbeauty::bar::capsules::TooltipProgram::Weather => {
+                let (app, cmd) = moonbeauty::bar::weather::tooltip::App::new_in_bar(&cfg);
+                (InBarTooltip::Weather(app), cmd.map(Message::InBarWeatherTip))
+            }
+            moonbeauty::bar::capsules::TooltipProgram::Info => {
+                let (app, cmd) = moonbeauty::overlays::info_tooltip::App::new_in_bar(&cfg);
+                (InBarTooltip::Info(app), cmd.map(Message::InBarInfoTip))
+            }
+            moonbeauty::bar::capsules::TooltipProgram::System => {
+                let (app, cmd) = moonbeauty::overlays::system_tooltip::App::new_in_bar(&cfg);
+                (InBarTooltip::System(app), cmd.map(Message::InBarSysTip))
+            }
         };
         let win_id = iced::window::Id::unique();
         let ns = format!("mbs-inbar-tip-{}", id);
         let layer_settings = iced_layershell::reexport::NewLayerShellSettings {
-            size: Some((final_w, final_h)),
+            size: Some((spec.width, spec.height)),
             layer: iced_layershell::reexport::Layer::Overlay,
             anchor,
             exclusive_zone: Some(-1),
             margin: Some(margin),
             keyboard_interactivity:
                 iced_layershell::reexport::KeyboardInteractivity::Exclusive,
-            output_option: iced_layershell::reexport::OutputOption::None,
+            output_option: match &spec.output {
+                Some(name) => {
+                    iced_layershell::reexport::OutputOption::TargetScreen(name.clone())
+                }
+                None => iced_layershell::reexport::OutputOption::None,
+            },
             events_transparent: false,
             namespace: Some(ns),
         };
