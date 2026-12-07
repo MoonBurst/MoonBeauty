@@ -566,12 +566,12 @@ impl TodoOverlay {
             } else {
                 theme.border
             };
+            // Every task gets a visible box; the selected one only changes
+            // colour, and an editing one thickens.
             let border_w = if is_editing {
                 theme.control_border_width * 1.5
-            } else if is_sel {
-                theme.control_border_width
             } else {
-                0.0
+                theme.control_border_width
             };
             // Wrap the styled row in an outer container with horizontal
             // margin, so the highlight never touches the octagon edges.
@@ -580,7 +580,7 @@ impl TodoOverlay {
                     container(row_item)
                         .padding([10.0 * theme.scale, 14.0 * theme.scale])
                         .width(Length::Fill)
-                        .style(opt_box(bg, border_col, border_w, 4.0)),
+                        .style(opt_box(bg, border_col, border_w, 4.0 * theme.scale)),
                 )
                 .width(Length::Fill)
                 .padding(Padding {

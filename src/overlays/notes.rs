@@ -287,18 +287,16 @@ impl NotesOverlay {
             } else {
                 None
             };
+            // Every note gets a visible box; the selected one only changes
+            // its colour.
             let border_col = if is_sel { theme.text } else { theme.border };
-            let border_w = if is_sel {
-                theme.control_border_width
-            } else {
-                0.0
-            };
+            let border_w = theme.control_border_width;
 
             let note_card = button(
                 container(row_item)
                     .padding([10.0 * theme.scale, 14.0 * theme.scale])
                     .width(Length::Fill)
-                    .style(opt_box(bg, border_col, border_w, 4.0)),
+                    .style(opt_box(bg, border_col, border_w, 4.0 * theme.scale)),
             )
             .on_press(NotesMessage::CopyNote(content_clone))
             .padding(0.0 * theme.scale)
