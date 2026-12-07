@@ -36,6 +36,7 @@ impl MoonBeautyApp {
 
     pub(crate) fn dismiss_tooltip_child(&mut self) -> Command<Message> {
         self.in_bar_tooltip = None;
+        self.tooltip_capsule = None;
         if let Some(wid) = self.tooltip_window_id.take() {
             self.closing_tooltip_id = Some(wid);
             return Command::done(Message::CloseNotifLayer(wid));
@@ -81,15 +82,15 @@ impl MoonBeautyApp {
             is_keystone: spec.is_keystone,
             drop_ms: self.settings.tooltip_drop_ms as f32,
             expand_ms: self.settings.tooltip_expand_ms as f32,
+            cap_h: spec.cap_h,
+            surface_w: spec.surface_w as f32,
         };
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
             &self.settings,
-            spec.width,
-            spec.is_keystone,
+            spec.cap_w,
             spec.cx,
             spec.sw as i32,
-            spec.cap_w,
-            spec.anchor_inset,
+            spec.grow_right,
             spec.bias_l,
             spec.bias_r,
         );
@@ -110,7 +111,8 @@ impl MoonBeautyApp {
         let win_id = iced::window::Id::unique();
         let ns = format!("mbs-inbar-tip-{}", id);
         let layer_settings = iced_layershell::reexport::NewLayerShellSettings {
-            size: Some((spec.width, spec.height)),
+            // The surface holds the capsule's own box and the dropdown body.
+            size: Some((spec.surface_w, spec.cap_h.ceil() as u32 + spec.height)),
             layer: iced_layershell::reexport::Layer::Overlay,
             anchor,
             exclusive_zone: Some(-1),
@@ -128,6 +130,7 @@ impl MoonBeautyApp {
         };
         self.in_bar_tooltip = Some(tip_state);
         self.tooltip_window_id = Some(win_id);
+        self.tooltip_capsule = Some(id.clone());
         let ov_close = if self.overlay_window_id.is_some() {
             self.close_in_process_overlay()
         } else {

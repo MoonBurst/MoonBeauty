@@ -11,6 +11,7 @@ impl MoonBeautyApp {
             return None;
         }
         self.in_bar_tooltip = None;
+        self.tooltip_capsule = None;
         self.tooltip_window_id.take().map(|wid| {
             self.closing_tooltip_id = Some(wid);
             Command::done(Message::CloseNotifLayer(wid))

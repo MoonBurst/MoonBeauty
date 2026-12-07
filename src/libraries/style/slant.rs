@@ -143,6 +143,180 @@ pub fn draw_slanted_box(
     let _ = half;
 }
 
+/// A bar capsule with the dropdown that hangs from it, as **one closed
+/// outline**.
+///
+/// The capsule and the dropdown used to be two shapes derived separately: the
+/// capsule was a trapezoied box and the dropdown its own parallelogram, so at
+/// the junction their edges met at different places and the pair read as two
+/// items. Here the capsule's own corners are the top of the outline and the
+/// body grows out of its bottom edge, so with `body_h == 0` this is exactly
+/// the capsule and with `ext == 0` the body is a straight extrusion of it.
+#[derive(Clone, Copy, Debug)]
+pub struct CapsuleItem {
+    /// Width of the capsule's box, as the bar lays it out.
+    pub cap_w: f32,
+    /// Height of the capsule's box.
+    pub cap_h: f32,
+    /// Where the capsule's box starts inside the surface; the body can extend
+    /// to the left of it when it grows toward the middle on a right-side
+    /// capsule.
+    pub origin: f32,
+    /// The capsule's left/right edge runs over `cap_h`.
+    pub left_run: f32,
+    pub right_run: f32,
+    /// Widen toward the right (the capsule is on the left half of the bar).
+    pub grow_right: bool,
+    /// Extra width the body has gained on the side facing the screen middle.
+    pub ext: f32,
+    /// Height of the body below the capsule's box.
+    pub body_h: f32,
+    /// Horizontal run of the body's edges over its full height, signed toward
+    /// the screen middle. The bar module's own slant width, so the dropdown is
+    /// the same slanted box as the capsule and every other bar shape.
+    pub slant: f32,
+    pub border_width: f32,
+}
+
+impl CapsuleItem {
+    fn half(&self) -> f32 {
+        self.border_width / 2.0
+    }
+
+    /// The capsule's corners, at the same inset the bar's capsule is drawn
+    /// with, shifted into surface coordinates.
+    pub fn corners(&self) -> SlantCorners {
+        let h = self.half();
+        let c = slant_corners(
+            self.cap_w,
+            h,
+            self.cap_h - h,
+            self.left_run,
+            self.right_run,
+            h,
+        );
+        let shift = |p: Point| Point::new(p.x + self.origin, p.y);
+        SlantCorners {
+            top_left: shift(c.top_left),
+            top_right: shift(c.top_right),
+            bottom_right: shift(c.bottom_right),
+            bottom_left: shift(c.bottom_left),
+        }
+    }
+
+    /// y of the body's bottom edge, inset by the border half width so a stroke
+    /// of `border_width` stays inside the surface.
+    pub fn body_bottom(&self) -> f32 {
+        self.cap_h + self.body_h - self.half()
+    }
+
+    /// Horizontal shift of the body's bottom edge: the parallelogram's lean.
+    pub fn shear(&self) -> f32 {
+        self.slant
+    }
+
+    /// Width of the body, constant over its height (a parallelogram).
+    pub fn panel_w(&self) -> f32 {
+        let c = self.corners();
+        ((c.bottom_right.x - c.bottom_left.x) + self.ext).max(1.0)
+    }
+
+    /// Left edge of the body at its top, where it meets the capsule.
+    pub fn panel_left(&self) -> f32 {
+        let c = self.corners();
+        if self.grow_right {
+            c.bottom_left.x
+        } else {
+            c.bottom_right.x - self.panel_w()
+        }
+    }
+
+    pub fn panel_right(&self) -> f32 {
+        self.panel_left() + self.panel_w()
+    }
+
+    pub fn panel_top(&self) -> f32 {
+        self.corners().bottom_left.y
+    }
+
+    /// Just the body, below the capsule's own fill: a parallelogram whose
+    /// sides lean at the bar's angle, so its outer edge continues the
+    /// capsule's edge and the two read as one slanted item.
+    pub fn body_path(&self) -> Path {
+        let top = self.panel_top();
+        let left = self.panel_left();
+        let right = self.panel_right();
+        let bottom = self.body_bottom();
+        let shear = self.shear();
+        Path::new(|b| {
+            b.move_to(Point::new(left, top));
+            b.line_to(Point::new(right, top));
+            b.line_to(Point::new(right + shear, bottom));
+            b.line_to(Point::new(left + shear, bottom));
+            b.close();
+        })
+    }
+
+    /// One closed outline for the capsule plus its body. At `body_h == 0` and
+    /// `ext == 0` every body point collapses onto the capsule's bottom edge.
+    pub fn path(&self) -> Path {
+        let c = self.corners();
+        let top = self.panel_top();
+        let left = self.panel_left();
+        let right = self.panel_right();
+        let bottom = self.body_bottom();
+        let shear = self.shear();
+        Path::new(|b| {
+            b.move_to(c.top_left);
+            b.line_to(c.top_right);
+            b.line_to(c.bottom_right);
+            if self.grow_right {
+                // The body hangs off the capsule's outer corner and reaches
+                // toward the middle; both of its sides lean with the capsule.
+                b.line_to(Point::new(right, top));
+                b.line_to(Point::new(right + shear, bottom));
+                b.line_to(Point::new(left + shear, bottom));
+                b.line_to(Point::new(left, top));
+            } else {
+                b.line_to(Point::new(right + shear, bottom));
+                b.line_to(Point::new(left + shear, bottom));
+                b.line_to(Point::new(left, top));
+                b.line_to(Point::new(c.bottom_left.x, top));
+            }
+            b.line_to(c.bottom_left);
+            b.close();
+        })
+    }
+}
+
+/// Fill and outline a [`CapsuleItem`] as a single shape: one path, one fill,
+/// one stroke. The old dropdown drew its border as two rectangles plus two
+/// diagonals and stopped the bottom short, which left a seam under the bar.
+///
+/// Only the body is filled: the capsule part of the outline is drawn by the
+/// bar, so filling it here would cover the capsule's label. The stroke runs
+/// around the whole item, which is what makes the two read as one shape.
+pub fn draw_capsule_item(
+    frame: &mut iced::widget::canvas::Frame,
+    item: &CapsuleItem,
+    background: Color,
+    border_color: Color,
+    border_width: f32,
+) {
+    let path = item.path();
+    if background.a > 0.0 {
+        frame.fill(&item.body_path(), background);
+    }
+    if border_width > 0.0 && border_color.a > 0.0 {
+        frame.stroke(
+            &path,
+            Stroke::default()
+                .with_color(border_color)
+                .with_width(border_width),
+        );
+    }
+}
+
 /// Insets at the top and bottom of a left edge for a run: positive run means
 /// the bottom of the edge sits further right, so the top has no inset.
 fn left_insets(run: f32, w: f32) -> (f32, f32) {
@@ -168,6 +342,100 @@ fn right_insets(run: f32, w: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CAP: CapsuleItem = CapsuleItem {
+        cap_w: 200.0,
+        cap_h: 42.0,
+        origin: 0.0,
+        left_run: 28.0,
+        right_run: -28.0,
+        grow_right: true,
+        ext: 0.0,
+        body_h: 0.0,
+        slant: 28.0,
+        border_width: 4.0,
+    };
+
+    #[test]
+    fn item_with_no_body_is_exactly_the_capsule() {
+        let c = CAP.corners();
+        let e = slant_corners(200.0, 2.0, 40.0, 28.0, -28.0, 2.0);
+        assert_eq!(c.top_left, e.top_left);
+        assert_eq!(c.top_right, e.top_right);
+        assert_eq!(c.bottom_left, e.bottom_left);
+        assert_eq!(c.bottom_right, e.bottom_right);
+        assert!((CAP.body_bottom() - e.bottom_left.y).abs() < 0.001);
+    }
+
+    #[test]
+    fn drop_keeps_the_capsule_width_and_the_body_leans_at_its_angle() {
+        // Dropping with no extension: the body is just the capsule's bottom
+        // edge repeated down, shifted by the same lean as the capsule's edge.
+        let dropped = CapsuleItem {
+            body_h: 120.0,
+            ..CAP
+        };
+        let c = dropped.corners();
+        assert!((dropped.panel_left() - c.bottom_left.x).abs() < 0.001);
+        assert!((dropped.panel_w() - (c.bottom_right.x - c.bottom_left.x)).abs() < 0.001);
+        assert!((dropped.shear() - 28.0).abs() < 0.001);
+        // Both sides lean by the same amount: it is a parallelogram.
+        let bottom_left = dropped.panel_left() + dropped.shear();
+        let bottom_right = dropped.panel_right() + dropped.shear();
+        assert!((bottom_right - bottom_left - dropped.panel_w()).abs() < 0.001);
+
+        // Extending widens it on the side facing the middle only.
+        let wide = CapsuleItem {
+            body_h: 120.0,
+            ext: 60.0,
+            ..CAP
+        };
+        assert!((wide.panel_left() - c.bottom_left.x).abs() < 0.001);
+        assert!((wide.panel_right() - (c.bottom_right.x + 60.0)).abs() < 0.001);
+
+        // Mirrored for a capsule on the right half of the bar: the right edge
+        // stays on the capsule and the body grows to the left.
+        let mirror = CapsuleItem {
+            grow_right: false,
+            body_h: 120.0,
+            ext: 60.0,
+            slant: -28.0,
+            ..CAP
+        };
+        assert!((mirror.panel_right() - c.bottom_right.x).abs() < 0.001);
+        assert!((mirror.panel_left() - (c.bottom_right.x - mirror.panel_w())).abs() < 0.001);
+        assert!((mirror.shear() + 28.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn surface_is_wide_enough_for_the_lean() {
+        let cap_h = 42.0;
+        let bw = 4.0;
+        let panel_w = 500.0;
+        let c = slant_corners(200.0, bw / 2.0, cap_h - bw / 2.0, 28.0, -28.0, bw / 2.0);
+        let w = crate::overlays::tooltip_engine::capsule_item_surface_w(
+            200.0,
+            cap_h,
+            28.0,
+            -28.0,
+            bw,
+            true,
+            panel_w,
+            28.0,
+        );
+        assert!((w - (c.bottom_left.x + panel_w + 28.0)).abs() < 0.01);
+        let wl = crate::overlays::tooltip_engine::capsule_item_surface_w(
+            200.0,
+            cap_h,
+            -28.0,
+            -28.0,
+            bw,
+            false,
+            panel_w,
+            -28.0,
+        );
+        assert!((wl - (200.0 - (c.bottom_right.x - panel_w - 28.0))).abs() < 0.01);
+    }
 
     #[test]
     fn capsule_angle_is_the_same_for_a_dropdown_of_any_height() {

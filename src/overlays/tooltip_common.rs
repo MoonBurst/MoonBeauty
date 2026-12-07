@@ -46,21 +46,6 @@ pub fn octagon_inset_at(y: f32, total_h: f32, cut: f32) -> f32 {
     }
 }
 
-fn slanted_insets(
-    y_mid: f32,
-    total_h: f32,
-    slant: f32,
-    slant_right: bool,
-    safe: f32,
-) -> (f32, f32) {
-    let frac = (y_mid / total_h.max(1.0)).clamp(0.0, 1.0);
-    if slant_right {
-        (slant * (1.0 - frac) + safe, slant * frac + safe)
-    } else {
-        (slant * frac + safe, slant * (1.0 - frac) + safe)
-    }
-}
-
 fn octagon_insets(y_mid: f32, total_h: f32, cut: f32, safe: f32, row_h: f32) -> (f32, f32) {
     let half_row = row_h * 0.5;
     let y_top = (y_mid - half_row).max(0.0);
@@ -76,18 +61,29 @@ pub struct SlantedRowSpec {
     pub total_h: f32,
     pub slant_h: f32,
     pub slant_right: bool,
+    /// Horizontal shift of the dropdown's bottom edge, signed: the body is a
+    /// parallelogram leaning at the bar module's angle.
+    pub shear: f32,
     pub safe: f32,
     pub w_f: f32,
     pub is_octagon: bool,
 }
 
 impl SlantedRowSpec {
+    /// Rows sit inside the dropdown's body, which is a rectangle: the body is
+    /// the capsule's bottom edge extruded down, and its extra width grows on
+    /// the middle-facing side without slanting the row area. Only the octagon
+    /// shape (not used by in-bar tooltips any more) still trims its rows.
     pub fn row_insets(&self, y_mid: f32, row_h: f32) -> (f32, f32) {
         if self.is_octagon {
             let cut = octagon_cut(self.w_f, self.total_h);
             octagon_insets(y_mid, self.total_h, cut, self.safe, row_h)
         } else {
-            slanted_insets(y_mid, self.total_h, self.slant_h, self.slant_right, self.safe)
+            // Rows follow the leaning edge: on the side the body leans toward,
+            // they start further in the further down they sit.
+            let frac = (y_mid / self.total_h.max(1.0)).clamp(0.0, 1.0);
+            let shift = self.shear * frac;
+            (self.safe + shift.max(0.0), self.safe + (-shift).max(0.0))
         }
     }
 
@@ -118,6 +114,7 @@ impl SlantedRowSpec {
 /// Convenience adapter for callers that only need a slanted row and do
 /// not build a reusable [`SlantedRowSpec`]. Delegates to `SlantedRowSpec`
 /// so the inset math exists in one place.
+#[allow(dead_code)]
 pub fn slanted_row<'a, M: 'a>(
     inner: Element<'a, M>,
     y_mid: f32,
@@ -132,6 +129,7 @@ pub fn slanted_row<'a, M: 'a>(
         total_h,
         slant_h: slant,
         slant_right,
+        shear: if slant_right { slant } else { -slant },
         safe,
         w_f: total_w,
         is_octagon: false,
@@ -244,48 +242,40 @@ pub struct InBarTooltipConfig {
     pub is_keystone: bool,
     pub drop_ms: f32,
     pub expand_ms: f32,
+    /// Height of the capsule's box; the body starts exactly here.
+    pub cap_h: f32,
+    /// Width of the layer surface: the capsule plus the widest body.
+    pub surface_w: f32,
 }
 
+/// Place the dropdown's surface so the capsule it draws sits exactly where the
+/// bar draws that capsule: same top (the bar's row padding) and same left/right
+/// corner. The surface is wide enough for the widest body, which grows toward
+/// the screen middle, so a capsule on the left half grows right and one on the
+/// right half grows left.
 pub fn layer_anchor_and_margin_for(
-    s: &crate::libraries::config::ShellSettings,
-    w: u32,
-    center_on_capsule: bool,
+    _s: &crate::libraries::config::ShellSettings,
+    cap_w: f32,
     cx: i32,
     sw: i32,
-    cap_w: f32,
-    inset: i32,
+    grow_right: bool,
     bias_l: i32,
     bias_r: i32,
 ) -> (iced_layershell::reexport::Anchor, (i32, i32, i32, i32)) {
     use iced_layershell::reexport::Anchor;
-    let grow_right = cx < sw / 2;
 
-    let bar_h = s.bar_height as i32;
-    // Sit flush against the capsule's bottom edge, which the bar's row padding
-    // leaves half a capsule inset above the bar's bottom.
-    let margin_top =
-        (bar_h - crate::bar::geometry::CAPSULE_VERTICAL_INSET as i32 / 2).max(0);
-    let half_cap = (cap_w / 2.0) as i32;
+    let margin_top = crate::bar::geometry::capsule_box_top().max(0.0) as i32;
+    let cap_left = cx - (cap_w / 2.0) as i32;
 
-    // The dropdown's slanted edge continues the capsule's own edge, so it
-    // starts where that edge ends at the bar's bottom: the capsule's inset
-    // (its slant width, or 0 when the edge already ends on the box corner).
-    // Anything else would leave a visible step at the junction.
-    let adjust_left = inset + bias_l;
-    let adjust_right = inset + bias_r;
-
-    if center_on_capsule {
-        let margin_left = (cx - (w as i32) / 2).max(0);
-        (Anchor::Top | Anchor::Left, (margin_top, 0, 0, margin_left))
-    } else if grow_right {
+    if grow_right {
         (
             Anchor::Top | Anchor::Left,
-            (margin_top, 0, 0, (cx - half_cap + adjust_left).max(0)),
+            (margin_top, 0, 0, (cap_left + bias_l).max(0)),
         )
     } else {
         (
             Anchor::Top | Anchor::Right,
-            (margin_top, (sw - cx - half_cap + adjust_right).max(0), 0, 0),
+            (margin_top, (sw - cap_left - cap_w as i32 + bias_r).max(0), 0, 0),
         )
     }
 }
@@ -459,35 +449,6 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
     (row_el, y + search_h + gap)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn snapshot_closing_state(
-    opened: std::time::Instant,
-    w_start: f32,
-    w: f32,
-    h: f32,
-    slant_base: f32,
-    bar_h: u32,
-    drop_ms: f32,
-    expand_ms: f32,
-) -> crate::overlays::tooltip_engine::ClosingState {
-    let cur = crate::overlays::tooltip_engine::compute(
-        opened.elapsed().as_millis() as f32,
-        w_start,
-        w,
-        h,
-        slant_base,
-        bar_h.max(1) as f32,
-        drop_ms,
-        expand_ms,
-    );
-    crate::overlays::tooltip_engine::ClosingState {
-        started: std::time::Instant::now(),
-        from_w: cur.w,
-        from_h: cur.h,
-        from_opacity: cur.opacity,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{octagon_cut, SlantedRowSpec};
@@ -498,6 +459,7 @@ mod tests {
             total_h: 320.0,
             slant_h: 0.0,
             slant_right: false,
+            shear: 0.0,
             safe: 16.0,
             w_f: 540.0,
             is_octagon: true,
@@ -514,13 +476,19 @@ mod tests {
             total_h: 320.0,
             slant_h: 80.0,
             slant_right: false,
+            shear: -80.0,
             safe: 16.0,
             w_f: 540.0,
             is_octagon: false,
         };
-        let (lp_s, rp_s) = spec_slant.row_insets(0.0, 30.0);
-        assert!((lp_s - 16.0).abs() < 0.01);
-        assert!((rp_s - 96.0).abs() < 0.01);
+        // A left-leaning body pushes the rows in from the right as they sit
+        // lower; the top row only takes the safe inset.
+        let (lp_top, rp_top) = spec_slant.row_insets(0.0, 30.0);
+        assert!((lp_top - 16.0).abs() < 0.01);
+        assert!((rp_top - 16.0).abs() < 0.01);
+        let (lp_mid, rp_mid) = spec_slant.row_insets(160.0, 30.0);
+        assert!((lp_mid - 16.0).abs() < 0.01);
+        assert!((rp_mid - 56.0).abs() < 0.01);
     }
 }
 

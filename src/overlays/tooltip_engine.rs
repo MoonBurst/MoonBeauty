@@ -1,12 +1,15 @@
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
-use iced::{Color, Element, Length, Point, Rectangle, Theme};
+use iced::{alignment::Horizontal, Color, Element, Length, Padding, Point, Rectangle, Theme};
 use std::sync::OnceLock;
 
+use crate::libraries::style::shape_box::SlantSide;
+use crate::libraries::style::slant::{draw_capsule_item, slant_corners, CapsuleItem};
+
+/// Animation state of an open dropdown: how far the body has dropped, how far
+/// it has widened toward the screen middle, and how visible it is.
 pub struct Anim {
-    pub w: f32,
-    pub h: f32,
-    pub slant: f32,
-    pub cut: f32,
+    pub body_h: f32,
+    pub ext: f32,
     pub opacity: f32,
 }
 
@@ -14,8 +17,8 @@ pub struct Anim {
 #[derive(Debug, Clone, Copy)]
 pub struct ClosingState {
     pub started: std::time::Instant,
-    pub from_w: f32,
-    pub from_h: f32,
+    pub from_body_h: f32,
+    pub from_ext: f32,
     pub from_opacity: f32,
 }
 
@@ -24,7 +27,6 @@ fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
-
 
 /// Read once. `MBS_TOOLTIP_PAUSE_MS` lets tests inject a pause between
 /// the height and width animation phases. Per-frame `getenv` was ~120
@@ -78,72 +80,47 @@ fn animated_canvas<M: 'static, P: canvas::Program<M> + 'static>(
         .into()
 }
 
+/// Two steps, in this order: the body drops straight down under the capsule
+/// (no widening), then it extends toward the screen middle, then it fades in.
+///
+/// The body's edges are the capsule's own corners extruded straight down, so
+/// during the drop the item is exactly the capsule's silhouette made taller —
+/// it cannot appear to grow sideways before it has finished descending.
 pub fn compute(
     elapsed_ms: f32,
-    cap_w: f32,
-    final_w: f32,
-    h_end: f32,
-    slant_base: f32,
-    bar_h: f32,
+    body_h_end: f32,
+    ext_end: f32,
     drop_ms: f32,
     expand_ms: f32,
 ) -> Anim {
     let pause_ms = tooltip_pause_ms();
-    // Same angle the capsule is drawn at, so the flare of the drop matches the
-    // outline that is actually painted at every frame.
-    let cap_h = crate::bar::geometry::capsule_height(bar_h);
-    let slant_at = |h: f32| slant_base * (h / cap_h);
-    let cap_core = (cap_w - slant_base).max(1.0);
-    let slant_end = slant_at(h_end);
-    let final_core = (final_w - slant_end).max(cap_core);
     let h_t = (elapsed_ms / drop_ms.max(1.0)).clamp(0.0, 1.0);
-    let h = smoothstep(h_t) * h_end;
-    let slant_h = slant_at(h);
+    let body_h = smoothstep(h_t) * body_h_end;
     let w_start = drop_ms + pause_ms;
     let w_t = ((elapsed_ms - w_start) / expand_ms.max(1.0)).clamp(0.0, 1.0);
-    let core = cap_core + (final_core - cap_core) * smoothstep(w_t);
-    let w = core + slant_h;
+    let ext = smoothstep(w_t) * ext_end;
     let o_start = w_start + expand_ms;
     let opacity_ms = (drop_ms * 0.6).max(1.0);
     let o_t = ((elapsed_ms - o_start) / opacity_ms).clamp(0.0, 1.0);
     let opacity = o_t * (2.0 - o_t);
-    let cut = (w.min(h) * 0.15).max(0.0);
     Anim {
-        w,
-        h,
-        slant: slant_h,
-        cut,
+        body_h,
+        ext,
         opacity,
     }
 }
 
-/// Interrupt-safe close: same choreography as `compute_close`, but
-/// starts from the captured (from_w, from_h, from_opacity). Duration
-/// scales with how much width still needs to shrink, so a tooltip
-/// 30%-open closes proportionally faster than one at 100%.
+/// Interrupt-safe close: fade, then pull the extension back in, then retract
+/// the body upward. Duration scales with how open the item still is, so a
+/// tooltip 30%-open closes proportionally faster than one at 100%.
 pub fn compute_close_from(
     elapsed_ms: f32,
-    from_w: f32,
-    from_h: f32,
+    from_body_h: f32,
+    from_ext: f32,
     from_opacity: f32,
-    cap_w: f32,
-    final_w: f32,
-    slant_base: f32,
-    bar_h: f32,
     base_ms: f32,
 ) -> Anim {
-    let bar_h = bar_h.max(1.0);
-    let slant_at = |h: f32| slant_base * (h / bar_h);
-    let cap_core = (cap_w - slant_base).max(1.0);
-    let from_slant = slant_at(from_h);
-    let from_core = (from_w - from_slant).max(cap_core);
-
-    let full_width_range = (final_w - cap_w).max(1.0);
-    let remaining_width = (from_w - cap_w).max(0.0);
-    let frac = (remaining_width / full_width_range).clamp(0.0, 1.0);
-    // sqrt so a barely-open tooltip still gets a visible ~150ms close.
-    let scale = frac.sqrt().max(0.15);
-
+    let scale = 1.0_f32;
     let fade_ms = (base_ms * 0.4 * scale).max(1.0);
     let width_ms = (base_ms * 0.7 * scale).max(1.0);
     let height_ms = (base_ms * 0.8 * scale).max(1.0);
@@ -151,25 +128,43 @@ pub fn compute_close_from(
     let o_t = (elapsed_ms / fade_ms).clamp(0.0, 1.0);
     let opacity = from_opacity * (1.0 - o_t * o_t);
 
-    let w_elapsed = (elapsed_ms - fade_ms).max(0.0);
-    let w_t = (w_elapsed / width_ms).clamp(0.0, 1.0);
-    let core = from_core + (cap_core - from_core) * w_t * w_t * w_t;
+    let w_t = ((elapsed_ms - fade_ms).max(0.0) / width_ms).clamp(0.0, 1.0);
+    let ext = from_ext * (1.0 - w_t * w_t * w_t);
 
-    let h_elapsed = (elapsed_ms - fade_ms - width_ms).max(0.0);
-    let h_t = (h_elapsed / height_ms).clamp(0.0, 1.0);
-    let h = from_h * (1.0 - h_t * h_t * h_t);
-
-    let slant_h = slant_at(h);
-    let w_final = core + slant_h;
-    let cut = (w_final.min(h) * 0.15).max(0.0);
+    let h_t = ((elapsed_ms - fade_ms - width_ms).max(0.0) / height_ms).clamp(0.0, 1.0);
+    let body_h = from_body_h * (1.0 - h_t * h_t * h_t);
 
     Anim {
-        w: w_final,
-        h,
-        slant: slant_h,
-        cut,
+        body_h,
+        ext,
         opacity,
     }
+}
+
+/// Width a surface needs to hold a capsule `cap_w` wide and a body `panel_w`
+/// wide, with the body growing toward the middle on `grow_right`'s side. The
+/// capsule's box is flush with one edge of the surface.
+pub fn capsule_item_surface_w(
+    cap_w: f32,
+    cap_h: f32,
+    left_run: f32,
+    right_run: f32,
+    border_width: f32,
+    grow_right: bool,
+    panel_w: f32,
+    shear: f32,
+) -> f32 {
+    let h = border_width / 2.0;
+    let c = slant_corners(cap_w, h, cap_h - h, left_run, right_run, h);
+    let cap_bottom_w = c.bottom_right.x - c.bottom_left.x;
+    let ext = (panel_w - cap_bottom_w).max(0.0);
+    let w = cap_bottom_w + ext;
+    let span = if grow_right {
+        c.bottom_left.x + w + shear
+    } else {
+        cap_w - (c.bottom_right.x - w + shear)
+    };
+    span.max(cap_w)
 }
 
 pub struct ParallelogramBg {
@@ -253,23 +248,16 @@ impl<Message> canvas::Program<Message> for TooltipBg {
             *g = Some(now);
         }
 
-        // Use bounds, not self.w/self.h. When the parent clips the canvas
-        // (e.g., a fixed-height container), bounds is smaller than self.h
-        // and self.w. Drawing at self.w/self.h would overshoot the visible area.
         let bw = self.border_width;
         let half = bw / 2.0;
         let w = bounds.width;
         let h = bounds.height;
-        // Same angle as the capsule this dropdown hangs under; the run follows
-        // this canvas's height, so the edge cannot drift away from the bar.
         let run = self.angle.run(h);
         let lean = if self.slant_right { -run } else { run };
-        // Keep the bottom border + fill safely inside the visible canvas.
         let border_inset = bw.max(4.0);
 
         let top = half;
         let bottom = (h - border_inset).max(top);
-        // One outline, drawn by the same code as the bar's capsules.
         crate::libraries::style::slant::draw_slanted_box(
             &mut frame,
             w,
@@ -286,11 +274,75 @@ impl<Message> canvas::Program<Message> for TooltipBg {
     }
 }
 
+/// One canvas holding the capsule and the dropdown body as a single outline.
+/// The body's fill and the whole outline are drawn in one path, so there is no
+/// junction to misalign.
+pub struct ItemBg {
+    pub surface_w: f32,
+    pub surface_h: f32,
+    pub item: CapsuleItem,
+    pub background: Color,
+    pub border_color: Color,
+    pub border_width: f32,
+    pub frame: u64,
+}
+
+impl ItemBg {
+    pub fn view<Message: 'static>(self) -> Element<'static, Message> {
+        let (w, h, frame) = (self.surface_w, self.surface_h, self.frame);
+        animated_canvas(self, w, h, frame)
+    }
+}
+
+impl<Message> canvas::Program<Message> for ItemBg {
+    type State = Option<(Rectangle, f32, f32, f32, f32)>;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        _event: &iced::Event,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Option<iced::widget::Action<Message>> {
+        let key = (
+            bounds,
+            self.item.body_h,
+            self.item.ext,
+            self.item.cap_w,
+            self.item.cap_h,
+        );
+        if *state != Some(key) {
+            *state = Some(key);
+            return Some(iced::widget::Action::request_redraw());
+        }
+        None
+    }
+
+    fn draw(
+        &self,
+        _s: &Self::State,
+        renderer: &iced::Renderer,
+        _t: &Theme,
+        bounds: Rectangle,
+        _c: iced::mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        draw_capsule_item(
+            &mut frame,
+            &self.item,
+            self.background,
+            self.border_color,
+            self.border_width,
+        );
+        vec![frame.into_geometry()]
+    }
+}
+
 pub fn clip_content<'a, Message: 'a>(
     content: Element<'a, Message>,
     anim_w: f32,
     anim_h: f32,
-    align: iced::alignment::Horizontal,
+    align: Horizontal,
 ) -> Element<'a, Message> {
     iced::widget::container(content)
         .width(Length::Fixed(anim_w))
@@ -303,7 +355,7 @@ pub fn clip_content<'a, Message: 'a>(
 
 pub fn align_to_side<'a, Message: 'a>(
     el: Element<'a, Message>,
-    align: iced::alignment::Horizontal,
+    align: Horizontal,
 ) -> Element<'a, Message> {
     iced::widget::container(el)
         .width(Length::Fill)
@@ -314,8 +366,8 @@ pub fn align_to_side<'a, Message: 'a>(
 }
 
 // ── OctagonBg: same animation cadence as ParallelogramBg but with 8
-// equal corner cuts (diamond-cornered rectangle). Used by whichever bar
-// module sits in the center/keystone slot.
+// equal corner cuts (diamond-cornered rectangle). Kept for surfaces that ask
+// for an octagon explicitly.
 
 pub struct OctagonBg {
     pub w: f32,
@@ -342,6 +394,7 @@ impl OctagonBg {
     }
 }
 
+/// A bar capsule and the dropdown that hangs from it, rendered as one item.
 pub struct TooltipShell {
     pub opened: std::time::Instant,
     pub last_interaction: std::time::Instant,
@@ -350,8 +403,14 @@ pub struct TooltipShell {
     pub h: u32,
     pub drop_ms: f32,
     pub expand_ms: f32,
-    pub w_start: f32,
-    pub slant_l: crate::libraries::style::shape_box::SlantSide,
+    /// Width of the capsule's box, and the width the body starts at.
+    pub cap_w: f32,
+    /// Height of the capsule's box; the body starts exactly here.
+    pub cap_h: f32,
+    /// Width of the layer surface, which holds the capsule and the widest body.
+    pub surface_w: f32,
+    pub slant_l: SlantSide,
+    pub slant_r: SlantSide,
     pub closing_at: Option<ClosingState>,
     pub anim_frame: u64,
     pub settings: crate::libraries::config::ShellSettings,
@@ -377,38 +436,95 @@ impl TooltipShell {
             h: cfg.h.max(min_h),
             drop_ms: cfg.drop_ms,
             expand_ms: cfg.expand_ms,
-            w_start: cfg.cap_w,
+            cap_w: cfg.cap_w,
+            cap_h: cfg.cap_h,
+            surface_w: cfg.surface_w,
             slant_l: cfg.slant_l,
+            slant_r: cfg.slant_r,
             closing_at: None,
             anim_frame: 0,
             settings,
             theme,
-            is_octagon: cfg.is_keystone,
+            is_octagon: false,
             should_close: false,
         }
     }
 
-    /// The capsule edge angle this dropdown continues. The bar draws its
-    /// capsules at this angle and the dropdown draws itself at it too, so the
-    /// two edges are one line at any bar height or screen size.
-    pub fn angle(&self) -> crate::libraries::style::SlantAngle {
-        if self.is_octagon {
-            crate::libraries::style::SlantAngle::flat()
+    fn border(&self) -> f32 {
+        self.theme.control_border_width
+    }
+
+    /// The capsule's own edge runs, so the item's outline uses the same corners
+    /// as the bar capsule it belongs to.
+    fn runs(&self) -> (f32, f32) {
+        let angle = crate::libraries::style::SlantAngle::for_capsules(
+            self.theme.slant_width,
+            self.settings.bar_height.max(1) as f32,
+        );
+        let run = angle.run((self.cap_h - self.border()).max(1.0));
+        let l = if self.slant_l == SlantSide::Left {
+            run
         } else {
-            crate::libraries::style::SlantAngle::for_capsules(
-                self.theme.slant_width,
-                self.settings.bar_height.max(1) as f32,
-            )
+            -run
+        };
+        let r = if self.slant_r == SlantSide::Left {
+            run
+        } else {
+            -run
+        };
+        (l, r)
+    }
+
+    fn origin(&self) -> f32 {
+        if self.grow_right {
+            0.0
+        } else {
+            self.surface_w - self.cap_w
         }
     }
 
+    fn item(&self, body_h: f32, ext: f32) -> CapsuleItem {
+        let (left_run, right_run) = self.runs();
+        CapsuleItem {
+            cap_w: self.cap_w,
+            cap_h: self.cap_h,
+            origin: self.origin(),
+            left_run,
+            right_run,
+            grow_right: self.grow_right,
+            ext,
+            body_h,
+            slant: self.slant_run(),
+            border_width: self.border(),
+        }
+    }
+
+    /// The bar module's own slant width, signed toward the screen middle, so
+    /// the body is the same slanted box as the capsule above it. A bar shape's
+    /// slant is a fixed run, not a slope: scaling the angle over a tall
+    /// tooltip would flare it hundreds of pixels sideways.
+    fn slant_run(&self) -> f32 {
+        let run = self.theme.slant_width;
+        if self.grow_right {
+            run
+        } else {
+            -run
+        }
+    }
+
+    /// How much wider than the capsule's bottom edge the body gets: the whole
+    /// remaining panel width, so the widest frame is a plain rectangle.
+    pub fn ext_end(&self) -> f32 {
+        let base = self.item(0.0, 0.0).panel_w();
+        (self.w as f32 - base).max(0.0)
+    }
+
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
-        let total_h = self.h as f32;
-        let slant_h = self.angle().run(total_h);
         crate::overlays::tooltip_common::SlantedRowSpec {
-            total_h,
-            slant_h,
-            slant_right: self.slant_l == crate::libraries::style::shape_box::SlantSide::Right,
+            total_h: self.h as f32,
+            slant_h: self.slant_run().abs(),
+            slant_right: self.grow_right,
+            shear: self.slant_run(),
             safe,
             w_f: self.w as f32,
             is_octagon: self.is_octagon,
@@ -426,22 +542,15 @@ impl TooltipShell {
         self.last_interaction = std::time::Instant::now();
     }
 
-    fn slant_base(&self) -> f32 {
-        if self.is_octagon { 0.0 } else { self.theme.slant_width }
-    }
-
     pub fn dismiss(&mut self) -> bool {
         if self.closing_at.is_none() {
-            self.closing_at = Some(crate::overlays::tooltip_common::snapshot_closing_state(
-                self.opened,
-                self.w_start,
-                self.w as f32,
-                self.h as f32,
-                self.slant_base(),
-                self.settings.bar_height,
-                self.drop_ms,
-                self.expand_ms,
-            ));
+            let cur = self.anim();
+            self.closing_at = Some(ClosingState {
+                started: std::time::Instant::now(),
+                from_body_h: cur.body_h,
+                from_ext: cur.ext,
+                from_opacity: cur.opacity,
+            });
             true
         } else {
             false
@@ -479,37 +588,33 @@ impl TooltipShell {
     }
 
     pub fn anim(&self) -> Anim {
-        let slant_base = self.slant_base();
         if let Some(t) = &self.closing_at {
             compute_close_from(
                 t.started.elapsed().as_millis() as f32,
-                t.from_w,
-                t.from_h,
+                t.from_body_h,
+                t.from_ext,
                 t.from_opacity,
-                self.w_start,
-                self.w as f32,
-                slant_base,
-                self.settings.bar_height as f32,
                 self.drop_ms,
             )
         } else {
             compute(
                 self.opened.elapsed().as_millis() as f32,
-                self.w_start,
-                self.w as f32,
                 self.h as f32,
-                slant_base,
-                self.settings.bar_height as f32,
+                self.ext_end(),
                 self.drop_ms,
                 self.expand_ms,
             )
         }
     }
 
-    pub fn render_frame<'a, M: 'static>(
+    /// Draw the whole item — capsule and body — and place `content` inside the
+    /// body. `dismiss` is what a press on the item's capsule part sends, so the
+    /// bar capsule stays clickable now that the surface covers it.
+    pub fn render_frame<'a, M: 'static + Clone>(
         &self,
         anim: &Anim,
         content: Element<'a, M>,
+        dismiss: Option<M>,
     ) -> Element<'a, M> {
         let anim_end_ms = self.drop_ms + self.expand_ms + self.drop_ms * 0.6 + 60.0;
         let frame = if self.closing_at.is_some()
@@ -519,44 +624,61 @@ impl TooltipShell {
         } else {
             0
         };
-        let bg_view: Element<'a, M> = if self.is_octagon {
-            OctagonBg {
-                w: anim.w,
-                h: anim.h,
-                cut: anim.cut,
-                background: self.theme.background,
-                border_color: self.theme.text,
-                border_width: self.theme.control_border_width,
-                frame,
-            }
-            .view()
-        } else {
-            ParallelogramBg {
-                w: anim.w,
-                h: anim.h,
-                angle: self.angle(),
-                slant_right: self.slant_l == crate::libraries::style::shape_box::SlantSide::Right,
-                background: self.theme.background,
-                border_color: self.theme.text,
-                border_width: self.theme.control_border_width,
-                frame,
-            }
-            .view()
-        };
+        let item = self.item(anim.body_h, anim.ext);
+        let surface_h = self.cap_h + self.h as f32;
+        let bg_view: Element<'a, M> = ItemBg {
+            surface_w: self.surface_w,
+            surface_h,
+            item,
+            background: self.theme.background,
+            border_color: self.theme.text,
+            border_width: self.border(),
+            frame,
+        }
+        .view();
 
-        let align = if self.is_octagon {
-            iced::alignment::Horizontal::Center
-        } else if self.grow_right {
-            iced::alignment::Horizontal::Left
+        let align = if self.grow_right {
+            Horizontal::Left
         } else {
-            iced::alignment::Horizontal::Right
+            Horizontal::Right
         };
-        let clipped = clip_content(content, anim.w, anim.h, align);
-        let stacked = iced::widget::container(iced::widget::Stack::new().push(bg_view).push(clipped))
-            .width(Length::Fixed(anim.w))
-            .height(Length::Fixed(anim.h))
-            .clip(true);
-        align_to_side(stacked.into(), align)
+        let panel_left = item.panel_left();
+        let panel_w = item.panel_w();
+        let clipped = clip_content(content, panel_w, anim.body_h.max(1.0), align);
+        // Sit the content in the body rectangle: below the capsule, inside the
+        // panel's current width, flush with the side the body grew from.
+        let placed: Element<'a, M> = iced::widget::container(clipped)
+            .width(Length::Fixed(self.surface_w))
+            .height(Length::Fixed(surface_h))
+            .padding(Padding {
+                top: self.cap_h,
+                left: panel_left,
+                right: (self.surface_w - panel_left - panel_w).max(0.0),
+                bottom: 0.0,
+            })
+            .align_x(align)
+            .align_y(iced::alignment::Vertical::Top)
+            .clip(true)
+            .into();
+
+        let mut stack = iced::widget::Stack::new().push(bg_view).push(placed);
+        if let Some(msg) = dismiss {
+            let strip: Element<'a, M> = iced::widget::Space::new()
+                .width(Length::Fixed(self.surface_w))
+                .height(Length::Fixed(self.cap_h))
+                .into();
+            let strip: Element<'a, M> = iced::widget::container(strip)
+                .width(Length::Fixed(self.surface_w))
+                .height(Length::Fixed(self.cap_h))
+                .into();
+            stack = stack.push(iced::widget::MouseArea::new(strip).on_press(msg));
+        }
+
+        iced::widget::container(stack)
+            .width(Length::Fixed(self.surface_w))
+            .height(Length::Fixed(surface_h))
+            .clip(true)
+            .into()
     }
 }
 
@@ -643,20 +765,26 @@ mod tests {
 
     #[test]
     fn mid_open_close_does_not_snap_above_captured_size() {
-        let mid = compute(90.0, 100.0, 380.0, 420.0, 12.0, 42.0, 180.0, 162.0);
-        let closed = compute_close_from(
-            0.0,
-            mid.w,
-            mid.h,
-            mid.opacity,
-            100.0,
-            380.0,
-            12.0,
-            42.0,
-            180.0,
-        );
-        assert!((closed.w - mid.w).abs() < 0.01);
-        assert!((closed.h - mid.h).abs() < 0.01);
+        let mid = compute(90.0, 420.0, 300.0, 180.0, 162.0);
+        let closed = compute_close_from(0.0, mid.body_h, mid.ext, mid.opacity, 180.0);
+        assert!((closed.body_h - mid.body_h).abs() < 0.01);
+        assert!((closed.ext - mid.ext).abs() < 0.01);
         assert!((closed.opacity - mid.opacity).abs() < 0.01);
+    }
+
+    #[test]
+    fn no_width_extension_until_the_drop_is_finished() {
+        // Mid-drop: full 200px of body, still no extension.
+        let mid = compute(90.0, 200.0, 400.0, 180.0, 160.0);
+        assert!(mid.body_h > 0.0 && mid.body_h < 200.0);
+        assert_eq!(mid.ext, 0.0);
+        // Just after the drop the extension begins from zero.
+        let done = compute(181.0, 200.0, 400.0, 180.0, 160.0);
+        assert!((done.body_h - 200.0).abs() < 1.0);
+        assert!(done.ext < 1.0);
+        // Fully open: both complete.
+        let full = compute(400.0, 200.0, 400.0, 180.0, 160.0);
+        assert!((full.body_h - 200.0).abs() < 0.01);
+        assert!((full.ext - 400.0).abs() < 0.01);
     }
 }

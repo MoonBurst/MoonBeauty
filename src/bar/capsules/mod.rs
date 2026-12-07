@@ -105,9 +105,10 @@ pub struct TooltipSpec {
     /// Width the bar laid out for this capsule's tooltip.
     pub sw: u32,
     pub cap_w: f32,
-    /// Distance from the capsule's box corner to where its slanted edge meets
-    /// the bar's bottom; the dropdown starts exactly there.
-    pub anchor_inset: i32,
+    /// Height of the capsule's box: the dropdown's body starts exactly here.
+    pub cap_h: f32,
+    /// Layer-surface width that holds the capsule and the widest body.
+    pub surface_w: u32,
     pub grow_right: bool,
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
@@ -192,28 +193,37 @@ impl Capsule {
             .max(min_h);
         let (slant_l, slant_r, is_keystone) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
         let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
-        // Where the capsule's edge meets the bar's bottom: its slant width when
-        // the slant runs inward from that corner, otherwise the corner itself.
-        let angle = crate::libraries::style::SlantAngle::for_capsules(
-            theme.slant_width,
-            settings.bar_height.max(1) as f32,
-        );
-        // The capsule's own outline is inset by half its border, so its edge
-        // meets the bar's bottom at this run.
-        let cap_h = crate::bar::geometry::capsule_height(settings.bar_height.max(1) as f32)
-            - theme.control_border_width;
-        let run = angle.run(cap_h).round() as i32;
-        let inset_l = if slant_l == crate::libraries::style::shape_box::SlantSide::Left {
-            run
-        } else {
-            0
+        let bar_h = settings.bar_height.max(1) as f32;
+        // The dropdown is drawn as the capsule's box plus a body under it, so
+        // it needs the capsule's real box height and its own edge runs.
+        let cap_h = crate::bar::geometry::capsule_box_height(bar_h);
+        let angle = crate::libraries::style::SlantAngle::for_capsules(theme.slant_width, bar_h);
+        let run = angle.run((cap_h - theme.control_border_width).max(1.0));
+        let run_of = |side: crate::libraries::style::shape_box::SlantSide| {
+            if side == crate::libraries::style::shape_box::SlantSide::Left {
+                run
+            } else {
+                -run
+            }
         };
-        let inset_r = if slant_r == crate::libraries::style::shape_box::SlantSide::Left {
-            run
+        // The body leans by the bar module's own slant width, toward the screen
+        // middle, so it is the same slanted box as the capsule it hangs off.
+        let shear = if grow_right {
+            theme.slant_width
         } else {
-            0
+            -theme.slant_width
         };
-        let anchor_inset = if grow_right { inset_l } else { inset_r };
+        let surface_w = crate::overlays::tooltip_engine::capsule_item_surface_w(
+            cap_w,
+            cap_h,
+            run_of(slant_l),
+            run_of(slant_r),
+            theme.control_border_width,
+            grow_right,
+            width as f32,
+            shear,
+        )
+        .min(sw as f32);
         TooltipSpec {
             program: self.tooltip_program(),
             output,
@@ -222,7 +232,8 @@ impl Capsule {
             cx,
             sw,
             cap_w,
-            anchor_inset,
+            cap_h,
+            surface_w: surface_w.ceil() as u32,
             grow_right,
             slant_l,
             slant_r,
@@ -282,6 +293,9 @@ impl CapsuleRenderer {
         slant_right: SlantSide,
         module_shape: &str,
         region: &str,
+        // The dropdown draws this capsule's outline while it is open, so the
+        // bar must not draw a second border (which would cut the item in two).
+        outline_by_tooltip: bool,
         on_action: impl Fn(CapsuleAction) -> Message + 'static + Copy,
     ) -> Element<'a, Message> {
         LABEL_W.with(|w| w.set(0.0));
@@ -344,10 +358,15 @@ impl CapsuleRenderer {
             },
         };
 
+        let (border_color, border_width) = if outline_by_tooltip {
+            (Color::TRANSPARENT, 0.0)
+        } else {
+            (border_color, theme.control_border_width)
+        };
         let background_shape = ShapeBox::new()
             .shape(shape_type)
             .background(theme.background)
-            .border(border_color, theme.control_border_width)
+            .border(border_color, border_width)
             // The same angle the dropdown under this capsule draws itself at.
             .slant_angle(crate::libraries::style::SlantAngle::for_capsules(
                 theme.slant_width,

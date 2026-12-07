@@ -29,6 +29,7 @@ fn render_capsule_slot<'a>(
     tray_expanded: bool,
     tray_items: &'a [TrayItem],
     tray_anim_width: f32,
+    open_capsule: Option<&str>,
 ) -> Element<'a, TopBarMessage> {
     if id == "tray" && (tray_expanded || tray_anim_width > settings.tray_width as f32 + 0.5) {
         CapsuleRenderer::render_tray_expanded(
@@ -36,7 +37,9 @@ fn render_capsule_slot<'a>(
         )
     } else {
         let cap = CapsuleRenderer::render(
-            id, telemetry, theme, settings, sl, sr, &settings.module_shape, region, |a| TopBarMessage::Action(Box::new(a)),
+            id, telemetry, theme, settings, sl, sr, &settings.module_shape, region,
+            open_capsule == Some(id),
+            |a| TopBarMessage::Action(Box::new(a)),
         );
         if id == "tray" {
             container(cap).width(Length::Fixed(settings.tray_width as f32)).into()
@@ -54,6 +57,7 @@ impl TopBar {
         tray_expanded: bool,
         tray_items: &'a [TrayItem],
         tray_anim_width: f32,
+        open_capsule: Option<&str>,
     ) -> Element<'a, TopBarMessage> {
         let spacing_px = settings.capsule_spacing as f32;
 
@@ -61,7 +65,7 @@ impl TopBar {
         for id in &settings.bar_left {
             if settings.visible_capsules.get(id).copied().unwrap_or(true) {
                 let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0);
-                left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left", tray_expanded, tray_items, tray_anim_width));
+                left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left", tray_expanded, tray_items, tray_anim_width, open_capsule));
             }
         }
 
@@ -79,14 +83,14 @@ impl TopBar {
                 i,
                 visible_center.len(),
             );
-            center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center", tray_expanded, tray_items, tray_anim_width));
+            center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center", tray_expanded, tray_items, tray_anim_width, open_capsule));
         }
 
         let mut right_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_right {
             if settings.visible_capsules.get(id).copied().unwrap_or(true) {
                 let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
-                right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right", tray_expanded, tray_items, tray_anim_width));
+                right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right", tray_expanded, tray_items, tray_anim_width, open_capsule));
             }
         }
 

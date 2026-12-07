@@ -494,7 +494,10 @@ impl App {
             anim.opacity,
             self.shell.h as f32,
         );
-        self.shell.render_frame(&anim, content)
+        // The dropdown surface also covers the capsule it belongs to, so a
+        // press there has to close it, like clicking the bar capsule would.
+        self.shell
+            .render_frame(&anim, content, Some(Message::Dismiss))
     }
 
     fn build_content<'a>(

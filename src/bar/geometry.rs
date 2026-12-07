@@ -21,8 +21,23 @@ pub const CAPSULE_VERTICAL_INSET: f32 = 12.0;
 
 /// Height of a capsule box inside the bar row, which sets the capsule's slant
 /// angle. A tooltip that continues that edge must use the same height.
+///
+/// This is the *path* height: the box minus the border, which is the distance
+/// the slant run is measured over.
 pub fn capsule_height(bar_height: f32) -> f32 {
     (bar_height - CAPSULE_VERTICAL_INSET).max(1.0)
+}
+
+/// The capsule's actual box: the bar row is `bar_height` tall with
+/// `BAR_PADDING_Y` of padding at the top and bottom, and the capsule fills what
+/// is left. Anything that has to sit flush against the capsule (its dropdown)
+/// must start at [`capsule_box_top`] and use this height.
+pub fn capsule_box_height(bar_height: f32) -> f32 {
+    (bar_height - 2.0 * BAR_PADDING_Y).max(1.0)
+}
+
+pub fn capsule_box_top() -> f32 {
+    BAR_PADDING_Y
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

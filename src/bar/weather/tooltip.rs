@@ -62,7 +62,10 @@ impl App {
     pub fn view(&self) -> Element<'_, Message> {
         let anim = self.shell.anim();
         let content = self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity);
-        self.shell.render_frame(&anim, content)
+        // The dropdown surface also covers the capsule it belongs to, so a
+        // press there has to close it, like clicking the bar capsule would.
+        self.shell
+            .render_frame(&anim, content, Some(Message::Dismiss))
     }
 
     fn build_content<'a>(
