@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{flat_btn, opt_box};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -552,10 +552,10 @@ impl TodoOverlay {
             // Row bg is applied to a narrower wrapper than the row
             // content itself (below), so at the top of the list the
             // highlight can't touch the octagon corners.
-            let bg: Option<iced::Background> = if is_editing {
-                Some(iced::Background::Color(theme.background))
+            let bg: Option<iced::Color> = if is_editing {
+                Some(theme.background)
             } else if is_sel {
-                Some(iced::Background::Color(theme.surface_alt))
+                Some(theme.surface_alt)
             } else {
                 None
             };
@@ -580,15 +580,7 @@ impl TodoOverlay {
                     container(row_item)
                         .padding([10, 14])
                         .width(Length::Fill)
-                        .style(move |_t| container::Style {
-                            background: bg,
-                            border: iced::Border {
-                                color: border_col,
-                                width: border_w,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_box(bg, border_col, border_w, 4.0)),
                 )
                 .width(Length::Fill)
                 .padding(Padding {

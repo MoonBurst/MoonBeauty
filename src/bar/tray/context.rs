@@ -1,7 +1,7 @@
 use crate::bar::tray::watcher::TrayMenuItem;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::hover_btn;
+use crate::libraries::style::{fill_box, hover_btn};
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use iced::widget::{button, column, container, text, Stack};
 use iced::{Element, Length, Task};
@@ -106,10 +106,7 @@ impl App {
                 let sep = container(text(""))
                     .width(Length::Fill)
                     .height(Length::Fixed(1.0))
-                    .style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(surface_alt)),
-                        ..Default::default()
-                    });
+                    .style(fill_box(surface_alt, 0.0));
                 col = col.push(container(sep).padding([4, 0]));
                 continue;
             }

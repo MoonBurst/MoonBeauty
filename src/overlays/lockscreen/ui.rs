@@ -6,7 +6,7 @@ use std::sync::mpsc;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
-use crate::libraries::style::TextExt;
+use crate::libraries::style::{fill_box, TextExt};
 
 #[derive(Debug, Clone)]
 pub enum LockMessage {
@@ -379,10 +379,7 @@ impl LockscreenOverlay {
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_t| container::Style {
-            background: Some(iced::Background::Color(theme.background)),
-            ..Default::default()
-        })
+        .style(fill_box(theme.background, 0.0))
         .into()
     }
 }

@@ -1,4 +1,4 @@
-use crate::libraries::style::{bordered_box, flat_btn, opt_btn, solid_btn};
+use crate::libraries::style::{bordered_box, fill_box, flat_btn, opt_box, opt_btn, solid_btn};
 use super::*;
 use iced::widget::column;
 
@@ -282,19 +282,7 @@ impl SettingsOverlay {
                     container(text(""))
                         .width(Length::Fixed(16.0))
                         .height(Length::Fixed(16.0))
-                        .style(move |_t| container::Style {
-                            background: Some(iced::Background::Color(c_val)),
-                            border: iced::Border {
-                                color: if is_active {
-                                    Color::WHITE
-                                } else {
-                                    Color::TRANSPARENT
-                                },
-                                width: if is_active { 2.0 } else { 0.0 },
-                                radius: 8.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_box(Some(c_val), if is_active { Color::WHITE } else { Color::TRANSPARENT }, if is_active { 2.0 } else { 0.0 }, 8.0)),
                 )
                 .on_press(SettingsMessage::ProfileColorChanged(sel_idx, hex_str))
                 .padding(2)
@@ -491,10 +479,7 @@ impl SettingsOverlay {
             container(text(""))
                 .width(Length::Fill)
                 .height(Length::Fixed(1.0))
-                .style(move |_t| container::Style {
-                    background: Some(iced::Background::Color(theme.border)),
-                    ..Default::default()
-                }),
+                .style(fill_box(theme.border, 0.0)),
             profile_inspector,
         ]
         .spacing(10)

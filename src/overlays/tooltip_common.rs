@@ -3,7 +3,7 @@
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Rectangle, Theme};
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{bare_input, flat_btn};
 
 fn padded_row<'a, M: 'a>(
     inner: Element<'a, M>,
@@ -431,14 +431,7 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
         })
         .size(fs as f32)
         .width(Length::Fill)
-        .style(move |_t, _s| iced::widget::text_input::Style {
-            background: iced::Background::Color(Color::TRANSPARENT),
-            border: iced::Border::default(),
-            icon: input_muted,
-            placeholder: input_muted,
-            value: input_text_col,
-            selection: selection_col,
-        });
+        .style(bare_input(input_muted, input_text_col, selection_col));
 
     let search_layer: Element<'a, M> = iced::widget::Stack::new()
         .push(search_bg.view())

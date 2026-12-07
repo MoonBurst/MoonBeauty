@@ -5,7 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{flat_btn, opt_box};
 
 #[derive(Debug, Clone)]
 pub struct UnicodeEntry {
@@ -344,7 +344,7 @@ impl UnicodeOverlay {
                 let sym = entry.symbol;
 
                 let bg = if is_sel {
-                    Some(iced::Background::Color(theme.surface_alt))
+                    Some(theme.surface_alt)
                 } else {
                     None
                 };
@@ -375,15 +375,7 @@ impl UnicodeOverlay {
                         .height(Length::Fill)
                         .center_x(Length::Fill)
                         .center_y(Length::Fill)
-                        .style(move |_t| container::Style {
-                            background: bg,
-                            border: iced::Border {
-                                color: border_col,
-                                width: border_w,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_box(bg, border_col, border_w, 4.0)),
                 )
                 .on_press(UnicodeMessage::CopySymbol(sym))
                 .padding(0)

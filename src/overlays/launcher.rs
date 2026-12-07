@@ -8,7 +8,7 @@ use super::dictionary::{DictionaryOverlay, MeaningEntry};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::{flat_btn, opt_btn, opt_btn_text, shell_font, TextExt};
+use crate::libraries::style::{flat_btn, framed_input, opt_btn, opt_btn_text, shell_font, slider_style, TextExt};
 use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::backend::music::MusicSources;
 
@@ -661,22 +661,17 @@ impl AppLauncher {
             .padding(14)
             .size((theme.font_size_overlay) as f32)
             .width(Length::Fill)
-            .style(move |_t, status| {
-                let border_color = match status {
-                    text_input::Status::Focused { .. } => theme.focus,
-                    text_input::Status::Hovered => theme.border,
-                    _ => theme.border,
-                };
-                let border_width = match status {
-                    text_input::Status::Focused { .. } => theme.control_border_width + 0.5,
-                    _ => theme.control_border_width,
-                };
-                text_input::Style {
-                    background: iced::Background::Color(theme.surface_alt),
-                    border: iced::Border { color: border_color, width: border_width, radius: 8.0.into() },
-                    icon: theme.muted, placeholder: theme.muted, value: theme.text, selection: theme.focus,
-                }
-            });
+            .style(framed_input(
+                theme.surface_alt,
+                theme.border,
+                theme.focus,
+                theme.control_border_width,
+                theme.control_border_width + 0.5,
+                8.0,
+                theme.muted,
+                theme.text,
+                theme.focus,
+            ));
 
         let input_row = container(input).width(Length::Fill).padding(Padding { top: 0.0, right: search_inward, bottom: 0.0, left: search_inward });
 
@@ -699,16 +694,10 @@ impl AppLauncher {
                 };
 
                 let seek_bar = iced::widget::slider(0.0..=m.length_sec.max(1.0), m.position_sec, LauncherMessage::MusicSeek)
-                    .style(move |_t, _s| iced::widget::slider::Style {
-                        rail: iced::widget::slider::Rail { backgrounds: (iced::Background::Color(theme.text), iced::Background::Color(theme.surface_alt)), width: 2.0, border: iced::Border { color: focus_border(1), width: 2.0, radius: 2.0.into() } },
-                        handle: iced::widget::slider::Handle { shape: iced::widget::slider::HandleShape::Rectangle { width: 10, border_radius: 0.0.into() }, background: iced::Background::Color(theme.text), border_color: focus_border(1), border_width: 2.0 },
-                    });
+                    .style(slider_style(theme.text, theme.surface_alt, focus_border(1), 2.0));
 
                 let vol_bar = iced::widget::slider(0..=100, m.volume_pct, LauncherMessage::MusicSetVolume)
-                    .style(move |_t, _s| iced::widget::slider::Style {
-                        rail: iced::widget::slider::Rail { backgrounds: (iced::Background::Color(theme.text), iced::Background::Color(theme.surface_alt)), width: 2.0, border: iced::Border { color: focus_border(2), width: 2.0, radius: 2.0.into() } },
-                        handle: iced::widget::slider::Handle { shape: iced::widget::slider::HandleShape::Rectangle { width: 10, border_radius: 0.0.into() }, background: iced::Background::Color(theme.text), border_color: focus_border(2), border_width: 2.0 },
-                    });
+                    .style(slider_style(theme.text, theme.surface_alt, focus_border(2), 2.0));
 
                 let btn_style = move |idx: usize| {
                     opt_btn_text(Some(focus_bg(idx)), focus_border(idx), 2.0, 4.0, theme.text)
@@ -763,11 +752,7 @@ impl AppLauncher {
                     .on_input(LauncherMessage::MusicSearchChanged)
                     .on_submit(LauncherMessage::MusicSearchSubmit)
                     .padding(8).size(14)
-                    .style(move |_t, _s| text_input::Style {
-                        background: iced::Background::Color(focus_bg(0)),
-                        border: iced::Border { color: focus_border(0), width: 2.0, radius: 4.0.into() },
-                        icon: theme.text, placeholder: theme.text, value: theme.text, selection: theme.text,
-                    });
+                    .style(framed_input(focus_bg(0), focus_border(0), focus_border(0), 2.0, 2.0, 4.0, theme.text, theme.text, theme.text));
 
                 let mut results_col = column![].spacing(2);
                 for (i, (title, url)) in self.music_search_results.iter().enumerate() {

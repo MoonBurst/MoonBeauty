@@ -151,19 +151,133 @@ pub fn solid_btn(
     opt_btn(Some(bg), border, width, radius)
 }
 
-pub fn bordered_box(
-    bg: iced::Color,
+fn box_style(
+    bg: Option<iced::Color>,
     border: iced::Color,
     width: f32,
     radius: f32,
-) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
-    move |_t| iced::widget::container::Style {
-        background: Some(iced::Background::Color(bg)),
+) -> iced::widget::container::Style {
+    iced::widget::container::Style {
+        background: bg.map(iced::Background::Color),
         border: iced::Border {
             color: border,
             width,
             radius: radius.into(),
         },
         ..Default::default()
+    }
+}
+
+/// Container with an optional fill, a border, and rounded corners.
+pub fn opt_box(
+    bg: Option<iced::Color>,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    move |_t| box_style(bg, border, width, radius)
+}
+
+pub fn bordered_box(
+    bg: iced::Color,
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    opt_box(Some(bg), border, width, radius)
+}
+
+/// Borderless filled container; `radius` still rounds the fill.
+pub fn fill_box(
+    bg: iced::Color,
+    radius: f32,
+) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    opt_box(Some(bg), iced::Color::TRANSPARENT, 0.0, radius)
+}
+
+/// Transparent container with just a border outline.
+pub fn border_box(
+    border: iced::Color,
+    width: f32,
+    radius: f32,
+) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
+    opt_box(None, border, width, radius)
+}
+
+/// Text input with a border that thickens and takes the accent colour when focused.
+pub fn framed_input(
+    bg: iced::Color,
+    border: iced::Color,
+    focus: iced::Color,
+    width: f32,
+    focus_width: f32,
+    radius: f32,
+    muted: iced::Color,
+    text: iced::Color,
+    selection: iced::Color,
+) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style {
+    move |_t, status| {
+        let focused = matches!(
+            status,
+            iced::widget::text_input::Status::Focused { .. }
+        );
+        iced::widget::text_input::Style {
+            background: iced::Background::Color(bg),
+            border: iced::Border {
+                color: if focused { focus } else { border },
+                width: if focused { focus_width } else { width },
+                radius: radius.into(),
+            },
+            icon: muted,
+            placeholder: muted,
+            value: text,
+            selection,
+        }
+    }
+}
+
+/// Transparent, borderless text input meant to sit on a shaped background.
+pub fn bare_input(
+    icon: iced::Color,
+    text: iced::Color,
+    selection: iced::Color,
+) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style {
+    move |_t, _s| iced::widget::text_input::Style {
+        background: iced::Background::Color(iced::Color::TRANSPARENT),
+        border: iced::Border::default(),
+        icon,
+        placeholder: icon,
+        value: text,
+        selection,
+    }
+}
+
+/// Square-handled slider: `fg` fills the played rail and handle, `bg` the rest.
+/// `border`/`border_width` accent the rail and handle outline (width 0 = none).
+pub fn slider_style(
+    fg: iced::Color,
+    bg: iced::Color,
+    border: iced::Color,
+    border_width: f32,
+) -> impl Fn(&iced::Theme, iced::widget::slider::Status) -> iced::widget::slider::Style {
+    move |_t, _s| iced::widget::slider::Style {
+        rail: iced::widget::slider::Rail {
+            backgrounds: (iced::Background::Color(fg), iced::Background::Color(bg)),
+            width: 2.0,
+            border: iced::Border {
+                color: border,
+                width: border_width,
+                radius: 2.0.into(),
+            },
+        },
+        handle: iced::widget::slider::Handle {
+            shape: iced::widget::slider::HandleShape::Rectangle {
+                width: 10,
+                border_radius: 0.0.into(),
+            },
+            background: iced::Background::Color(fg),
+            border_color: border,
+            border_width,
+        },
     }
 }

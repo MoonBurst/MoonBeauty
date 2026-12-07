@@ -8,7 +8,7 @@
 
 use super::magick_or_convert;
 use crate::libraries::config::settings::ScreenshotSaveFormat;
-use crate::libraries::style::{opt_btn, opt_btn_text};
+use crate::libraries::style::{bordered_box, fill_box, opt_btn, opt_btn_text};
 use iced::widget::canvas::{self, Canvas, Frame, Geometry};
 use iced::widget::{button, container, text, text_input, Column, Row, Stack};
 use iced::{mouse, Alignment, Color, Element, Length, Point, Rectangle, Size};
@@ -482,10 +482,7 @@ impl AnnotatorOverlay {
                 .height(Length::Fill)
                 .center_x(Length::Fill)
                 .center_y(Length::Fill)
-                .style(|_t| container::Style {
-                    background: Some(iced::Background::Color(Color::from_rgb(0.05, 0.02, 0.02))),
-                    ..Default::default()
-                })
+                .style(fill_box(Color::from_rgb(0.05, 0.02, 0.02), 0.0))
                 .into();
         }
 
@@ -536,17 +533,7 @@ impl AnnotatorOverlay {
                 .width(Length::Fill)
                 .padding([32, 20])
                 .center_x(Length::Fill)
-                .style(|_t| container::Style {
-                    background: Some(iced::Background::Color(Color::from_rgba(
-                        0.0, 0.0, 0.0, 0.88,
-                    ))),
-                    border: iced::Border {
-                        color: Color::WHITE,
-                        width: 2.0,
-                        radius: 8.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(bordered_box(Color::from_rgba(0.0, 0.0, 0.0, 0.88), Color::WHITE, 2.0, 8.0))
                 .into()
             } else if self.reveal_mode {
                 // Plate case: amplified image is the reveal. No banner.
@@ -577,10 +564,7 @@ impl AnnotatorOverlay {
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(|_t| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgb(0.02, 0.02, 0.03))),
-            ..Default::default()
-        });
+        .style(fill_box(Color::from_rgb(0.02, 0.02, 0.03), 0.0));
 
         // Toolbar
         let mut tool_row = Row::new().spacing(6).align_y(Alignment::Center);
@@ -700,20 +684,14 @@ impl AnnotatorOverlay {
         )
         .width(Length::Fill)
         .padding([10, 12])
-        .style(|_t| container::Style {
-            background: Some(iced::Background::Color(Color::from_rgb(0.05, 0.05, 0.08))),
-            ..Default::default()
-        });
+        .style(fill_box(Color::from_rgb(0.05, 0.05, 0.08), 0.0));
 
         let status_bar = if self.text_editing.is_some() {
             let hint = format!("[TEXT MODE] Drag the box to reposition · F2=place · Esc=cancel · [ ]=font ({:.0}px)", self.text_font_size);
             container(text(hint).size(12).color(Color::WHITE))
                 .width(Length::Fill)
                 .padding([6, 14])
-                .style(|_t| container::Style {
-                    background: Some(iced::Background::Color(Color::from_rgb(0.2, 0.2, 0.25))),
-                    ..Default::default()
-                })
+                .style(fill_box(Color::from_rgb(0.2, 0.2, 0.25), 0.0))
         } else {
             container(
                 text(self.status.clone())
@@ -722,10 +700,7 @@ impl AnnotatorOverlay {
             )
             .width(Length::Fill)
             .padding([6, 14])
-            .style(|_t| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgb(0.05, 0.05, 0.08))),
-                ..Default::default()
-            })
+            .style(fill_box(Color::from_rgb(0.05, 0.05, 0.08), 0.0))
         };
 
         Column::new()

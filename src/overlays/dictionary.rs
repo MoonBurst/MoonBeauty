@@ -9,7 +9,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{flat_btn, framed_input};
 
 pub const DICT_SEARCH_ID: &str = "dict_search";
 
@@ -182,22 +182,7 @@ impl DictionaryOverlay {
             })
             .size((theme.font_size_overlay) as f32)
             .width(Length::Fill)
-            .style(move |_t, status| text_input::Style {
-                background: iced::Background::Color(theme.surface_alt),
-                border: iced::Border {
-                    color: match status {
-                        text_input::Status::Focused { .. } => theme.focus,
-                        text_input::Status::Hovered => theme.border,
-                        _ => theme.border,
-                    },
-                    width: theme.control_border_width,
-                    radius: 8.0.into(),
-                },
-                icon: theme.muted,
-                placeholder: theme.muted,
-                value: theme.text,
-                selection: theme.focus,
-            });
+            .style(framed_input(theme.surface_alt, theme.border, theme.focus, theme.control_border_width, theme.control_border_width, 8.0, theme.muted, theme.text, theme.focus));
 
         let input_row = container(input).width(Length::Fill).padding(Padding {
             top: 0.0,

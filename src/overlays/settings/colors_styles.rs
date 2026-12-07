@@ -1,4 +1,4 @@
-use crate::libraries::style::{bordered_box, flat_btn};
+use crate::libraries::style::{bordered_box, flat_btn, opt_box};
 use super::*;
 use iced::widget::column;
 
@@ -101,14 +101,7 @@ impl SettingsOverlay {
                     container(text(""))
                         .width(Length::Fixed(14.0))
                         .height(Length::Fixed(14.0))
-                        .style(move |_t| container::Style {
-                            background: Some(iced::Background::Color(p_val)),
-                            border: iced::Border {
-                                radius: 3.0.into(),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        }),
+                        .style(opt_box(Some(p_val), Color::TRANSPARENT, 0.0, 3.0)),
                 )
                 .on_press(SettingsMessage::ColorChanged(s_clone, p_str))
                 .padding(2)

@@ -1,4 +1,4 @@
-use crate::libraries::style::{opt_btn_text, solid_btn};
+use crate::libraries::style::{framed_input, opt_btn_text, slider_style, solid_btn};
 use super::*;
 use iced::widget::column;
 
@@ -121,25 +121,7 @@ impl App {
             text(pos_str).size((fs - 2) as f32).color(text_col),
             container(
                 iced::widget::slider(0.0..=len.max(1.0), pos, Message::MusicSeek)
-                    .style(move |_t, _s| iced::widget::slider::Style {
-                        rail: iced::widget::slider::Rail {
-                            backgrounds: (
-                                iced::Background::Color(slider_fg),
-                                iced::Background::Color(slider_bg)
-                            ),
-                            width: 2.0,
-                            border: iced::Border::default(),
-                        },
-                        handle: iced::widget::slider::Handle {
-                            shape: iced::widget::slider::HandleShape::Rectangle {
-                                width: 10,
-                                border_radius: 0.0.into()
-                            },
-                            background: iced::Background::Color(slider_fg),
-                            border_color: slider_fg,
-                            border_width: 0.0,
-                        },
-                    })
+                    .style(slider_style(slider_fg, slider_bg, slider_fg, 0.0))
                     .width(Length::Fill)
             )
             .width(Length::Fill)
@@ -156,25 +138,7 @@ impl App {
             text("VOL").size((fs - 2) as f32).bold().color(text_col),
             container(
                 iced::widget::slider(0..=100, vol, Message::MusicSetVolume)
-                    .style(move |_t, _s| iced::widget::slider::Style {
-                        rail: iced::widget::slider::Rail {
-                            backgrounds: (
-                                iced::Background::Color(slider_fg),
-                                iced::Background::Color(slider_bg)
-                            ),
-                            width: 2.0,
-                            border: iced::Border::default(),
-                        },
-                        handle: iced::widget::slider::Handle {
-                            shape: iced::widget::slider::HandleShape::Rectangle {
-                                width: 10,
-                                border_radius: 0.0.into()
-                            },
-                            background: iced::Background::Color(slider_fg),
-                            border_color: slider_fg,
-                            border_width: 0.0,
-                        },
-                    })
+                    .style(slider_style(slider_fg, slider_bg, slider_fg, 0.0))
                     .width(Length::Fill)
             )
             .width(Length::Fill)
@@ -294,18 +258,17 @@ impl App {
             .on_submit(Message::MusicSearchSubmit)
             .padding(6)
             .size((fs - 2) as f32)
-            .style(move |_t, _s| iced::widget::text_input::Style {
-                background: iced::Background::Color(bg_col_l),
-                border: iced::Border {
-                    color: text_col_l,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                icon: text_col_l,
-                placeholder: text_col_l,
-                value: text_col_l,
-                selection: text_col_l,
-            });
+            .style(framed_input(
+                bg_col_l,
+                text_col_l,
+                text_col_l,
+                1.0,
+                1.0,
+                4.0,
+                text_col_l,
+                text_col_l,
+                text_col_l,
+            ));
 
         col = spec.push(col, &mut y, search_input.into(), search_h, gap);
 

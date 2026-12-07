@@ -1,5 +1,6 @@
 use super::*;
 use iced::widget::column;
+use crate::libraries::style::opt_box;
 
 impl App {
     pub(super) fn render_clock<'a>(
@@ -47,7 +48,7 @@ impl App {
                 let t_color = if *is_me { success } else { text_col };
                 let is_me_val = *is_me;
                 let bg = if is_me_val {
-                    Some(iced::Background::Color(a(t.surface_alt)))
+                    Some(a(t.surface_alt))
                 } else {
                     None
                 };
@@ -82,15 +83,7 @@ impl App {
                 )
                 .padding([4, 8])
                 .width(Length::Fill)
-                .style(move |_t| container::Style {
-                    background: bg,
-                    border: iced::Border {
-                        color: border_c,
-                        width: if is_me_val { 1.0 } else { 0.0 },
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(opt_box(bg, border_c, if is_me_val { 1.0 } else { 0.0 }, 4.0));
                 col_widget = col_widget.push(item);
             }
             grid_row = grid_row.push(col_widget);

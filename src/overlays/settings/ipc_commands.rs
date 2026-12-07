@@ -1,4 +1,4 @@
-use crate::libraries::style::{bordered_box, hover_btn_text};
+use crate::libraries::style::{border_box, bordered_box, hover_btn_text};
 use super::*;
 use iced::widget::column;
 
@@ -184,14 +184,7 @@ impl SettingsOverlay {
                 )
                 .padding([6, 10])
                 .width(Length::Fill)
-                .style(move |_t| container::Style {
-                    border: iced::Border {
-                        color: theme.border,
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                });
+                .style(border_box(theme.border, 1.0, 4.0));
 
                 section_col = section_col.push(row);
             }

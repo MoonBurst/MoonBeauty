@@ -1,10 +1,10 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input, Row, Stack};
-use iced::{Alignment, Color, Element, Length, Padding};
+use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{bare_input, flat_btn};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ClipItem {
@@ -599,14 +599,7 @@ impl ClipboardOverlay {
             })
             .size((theme.font_size_overlay) as f32)
             .width(Length::Fill)
-            .style(move |_t, _s| text_input::Style {
-                background: iced::Background::Color(Color::TRANSPARENT),
-                border: iced::Border::default(),
-                icon: theme.muted,
-                placeholder: theme.muted,
-                value: theme.text,
-                selection: theme.surface_alt,
-            });
+            .style(bare_input(theme.muted, theme.text, theme.surface_alt));
 
         let search_bg = ShapeBox::new()
             .shape(ShapeType::Hexagon { cut })

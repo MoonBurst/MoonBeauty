@@ -5,7 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
-use crate::libraries::style::{opt_btn, opt_btn_text, TextExt};
+use crate::libraries::style::{bordered_box, opt_box, opt_btn, opt_btn_text, TextExt};
 
 #[derive(Debug, Clone)]
 pub struct CrewmateState {
@@ -371,20 +371,9 @@ impl AmogusOverlay {
                 }
 
                 if has_badges {
-                    let bg_color = theme.background;
-                    let border_color = theme.text;
-
-                    let badge_box = container(badge_col).padding([2, 4]).style(move |_t| {
-                        iced::widget::container::Style {
-                            background: Some(iced::Background::Color(bg_color)),
-                            border: iced::Border {
-                                color: border_color,
-                                width: 1.0,
-                                radius: 4.0.into(),
-                            },
-                            ..Default::default()
-                        }
-                    });
+                    let badge_box = container(badge_col)
+                        .padding([2, 4])
+                        .style(bordered_box(theme.background, theme.text, 1.0, 4.0));
 
                     bean_stack = bean_stack.push(
                         container(badge_box)
@@ -397,9 +386,9 @@ impl AmogusOverlay {
                 }
 
                 let tile_bg = if c.dead {
-                    Some(iced::Background::Color(theme.background))
+                    Some(theme.background)
                 } else if c.impostor {
-                    Some(iced::Background::Color(theme.surface_alt))
+                    Some(theme.surface_alt)
                 } else {
                     None
                 };
@@ -498,15 +487,7 @@ impl AmogusOverlay {
                     .height(Length::Fixed(245.0))
                     .align_x(iced::alignment::Horizontal::Center)
                     .align_y(iced::alignment::Vertical::Center)
-                    .style(move |_t| container::Style {
-                        background: tile_bg,
-                        border: iced::Border {
-                            color: tile_border,
-                            width: tile_border_w,
-                            radius: 6.0.into(),
-                        },
-                        ..Default::default()
-                    });
+                    .style(opt_box(tile_bg, tile_border, tile_border_w, 6.0));
 
                 grid_row = grid_row.push(tile_btn);
                 actual_count += 1;

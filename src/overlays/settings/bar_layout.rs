@@ -1,4 +1,4 @@
-use crate::libraries::style::{flat_btn, opt_btn, opt_btn_text, solid_btn};
+use crate::libraries::style::{border_box, flat_btn, opt_btn, opt_btn_text, solid_btn};
 use super::*;
 use iced::widget::column;
 
@@ -527,14 +527,7 @@ impl SettingsOverlay {
             container(content_col)
                 .padding([8, 10])
                 .width(Length::Fill)
-                .style(move |_t| container::Style {
-                    border: iced::Border {
-                        color: theme.text,
-                        width: 1.0,
-                        radius: 6.0.into(),
-                    },
-                    ..Default::default()
-                })
+                .style(border_box(theme.text, 1.0, 6.0))
                 .into()
         };
 
@@ -547,14 +540,7 @@ impl SettingsOverlay {
                 row![].width(Length::Fill),
             ])
             .padding([4, 12])
-            .style(move |_t| container::Style {
-                border: iced::Border {
-                    color,
-                    width: 1.5,
-                    radius: 6.0.into(),
-                },
-                ..Default::default()
-            })
+            .style(border_box(color, 1.5, 6.0))
             .width(Length::Fill)
         };
 

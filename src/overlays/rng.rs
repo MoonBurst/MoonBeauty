@@ -310,15 +310,7 @@ impl RngOverlay {
                     )
                     .height(Length::Fixed(36.0))
                     .width(Length::Fill)
-                    .style(move |_t| container::Style {
-                        background: Some(iced::Background::Color(bg)),
-                        border: iced::Border {
-                            color: border,
-                            width: 1.5,
-                            radius: 4.0.into()
-                        },
-                        ..Default::default()
-                    })
+                    .style(bordered_box(bg, border, 1.5, 4.0))
                 ]
                 .spacing(4)
                 .width(Length::Fill)
