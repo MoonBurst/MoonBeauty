@@ -31,14 +31,18 @@
         # External CLI tools the shell invokes via Command::new().
         # Added to PATH via wrapProgram at build time, so the systemd
         # service doesn't need to know about them.
+        #
+        # Compositor IPC tools (swaymsg / hyprctl / niri) are deliberately
+        # NOT bundled: they come from the compositor you already run, and
+        # pulling all of them in would put a whole second compositor on the
+        # wrapper PATH. Output queries fall back to wlr-randr.
         runtimeTools = p: with p; [
           grim              # screenshots
           slurp             # region selection
-          sway              # swaymsg for output queries
+          wlr-randr         # output geometry fallback
           wl-clipboard      # wl-copy / wl-paste
           libnotify         # notify-send
           imagemagick       # watermark / annotation compose
-          libjxl            # cjxl/djxl for JXL encode/decode
           libjxl            # cjxl/djxl for JXL encode/decode
           tesseract         # OCR
           curl              # weather

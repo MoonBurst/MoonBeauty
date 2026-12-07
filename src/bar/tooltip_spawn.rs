@@ -130,7 +130,7 @@ fn cached_outputs() -> OutputsCacheEntry {
     let mut focused_width = 1920u32;
     let mut primary_name: Option<String> = None;
     let mut focused_name: Option<String> = None;
-    for out in crate::libraries::process::list_sway_outputs(None) {
+    for out in crate::libraries::compositor::list_outputs() {
         if primary_name.is_none() && out.primary {
             primary_name = Some(out.name.clone());
         }

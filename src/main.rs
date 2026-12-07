@@ -155,7 +155,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         Some(settings.notif_screen_name.clone())
     } else {
         {
-            let outs = moonbeauty::libraries::process::list_sway_outputs(None);
+            let outs = moonbeauty::libraries::compositor::list_outputs();
             outs.iter()
                 .find(|o| o.primary)
                 .or_else(|| outs.iter().find(|o| o.focused))

@@ -4,35 +4,7 @@ use moonbeauty::overlays::screenshot::annotator::Tool;
 use moonbeauty::overlays::*;
 
 pub fn focused_app_id() -> Option<String> {
-    let out = std::process::Command::new("swaymsg")
-        .args(["-t", "get_tree", "-r"])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    fn walk(node: &serde_json::Value) -> Option<String> {
-        if node.get("focused").and_then(|f| f.as_bool()) == Some(true) {
-            if let Some(app_id) = node.get("app_id").and_then(|a| a.as_str()) {
-                if !app_id.is_empty() {
-                    return Some(app_id.to_string());
-                }
-            }
-        }
-        for key in ["nodes", "floating_nodes"] {
-            if let Some(nodes) = node.get(key).and_then(|n| n.as_array()) {
-                for child in nodes {
-                    if let Some(r) = walk(child) {
-                        return Some(r);
-                    }
-                }
-            }
-        }
-        None
-    }
-    walk(&v)
+    moonbeauty::libraries::compositor::focused_app_id()
 }
 
 pub fn notification_candidates(app_name: &str, desktop_entry: Option<&str>) -> Vec<String> {
@@ -69,15 +41,10 @@ pub fn focus_notification_app(
     if is_app_focused(&candidates) {
         return true;
     }
-    if std::env::var("SWAYSOCK").is_ok() {
-        for cand in &candidates {
-            let _ = std::process::Command::new("swaymsg")
-                .args(["-t", "command", &format!("[app_id=\"{}\"] focus", cand)])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-        }
-        if is_app_focused(&candidates) {
+    for cand in &candidates {
+        if moonbeauty::libraries::compositor::activate_app(cand)
+            && is_app_focused(&candidates)
+        {
             return true;
         }
     }

@@ -987,59 +987,6 @@ pub fn is_jxl_bytes(bytes: &[u8]) -> bool {
         ])
 }
 
-#[derive(Debug, Clone)]
-pub struct SwayOutput {
-    pub name: String,
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub active: bool,
-    pub primary: bool,
-    pub focused: bool,
-}
-
-pub fn list_sway_outputs(swaymsg_bin: Option<&std::path::Path>) -> Vec<SwayOutput> {
-    let bin = swaymsg_bin
-        .map(|p| p.as_os_str())
-        .unwrap_or_else(|| std::ffi::OsStr::new("swaymsg"));
-    let Ok(out) = std::process::Command::new(bin)
-        .args(["-t", "get_outputs", "-r"])
-        .output()
-    else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
-    }
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
-        return Vec::new();
-    };
-    let Some(arr) = v.as_array() else {
-        return Vec::new();
-    };
-    arr.iter()
-        .filter_map(|o| {
-            let name = o.get("name")?.as_str()?.to_string();
-            let rect = o.get("rect");
-            let x = rect.and_then(|r| r.get("x")).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let y = rect.and_then(|r| r.get("y")).and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-            let width = rect.and_then(|r| r.get("width")).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let height = rect.and_then(|r| r.get("height")).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            Some(SwayOutput {
-                name,
-                x,
-                y,
-                width,
-                height,
-                active: o.get("active").and_then(|a| a.as_bool()) != Some(false),
-                primary: o.get("primary").and_then(|p| p.as_bool()) == Some(true),
-                focused: o.get("focused").and_then(|f| f.as_bool()) == Some(true),
-            })
-        })
-        .collect()
-}
-
 pub fn find_bin(name: &str, fallbacks: &[&str]) -> Option<std::path::PathBuf> {
     for p in fallbacks {
         let pb = std::path::Path::new(p);

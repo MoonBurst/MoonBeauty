@@ -393,19 +393,38 @@ impl LockCoordinator {
             let socket_watch = socket_path.clone();
             let primary_output_watch = primary_output.clone();
             tokio::spawn(async move {
+                // sway has a native output event stream. Other compositors
+                // (Hyprland, niri, dwl/mango, …) go straight to polling, and
+                // the stream path falls back to polling if it cannot start or
+                // dies mid-lock.
+                if crate::libraries::compositor::detect()
+                    != crate::libraries::compositor::Compositor::Sway
+                {
+                    watch_outputs_poll(children_watch, socket_watch, primary_output_watch).await;
+                    return;
+                }
                 let mut cmd = match tokio::process::Command::new("swaymsg")
                     .args(["-t", "subscribe", "-m", r#"["output"]"#])
+                    .envs(crate::libraries::compositor::session_env())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::null())
                     .spawn()
                 {
                     Ok(c) => c,
                     Err(e) => {
-                        eprintln!("[lock-coord] hotplug watcher: {}", e);
+                        eprintln!(
+                            "[lock-coord] output stream unavailable ({}); polling instead",
+                            e
+                        );
+                        watch_outputs_poll(children_watch, socket_watch, primary_output_watch)
+                            .await;
                         return;
                     }
                 };
-                let Some(out) = cmd.stdout.take() else { return; };
+                let Some(out) = cmd.stdout.take() else {
+                    watch_outputs_poll(children_watch, socket_watch, primary_output_watch).await;
+                    return;
+                };
                 let mut lines = BufReader::new(out).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else {
@@ -931,11 +950,67 @@ impl LockCoordinator {
     }
 
     fn list_outputs() -> Vec<String> {
-        let sway_bin = find_bin("swaymsg").unwrap_or_else(|| std::path::PathBuf::from("swaymsg"));
-        crate::libraries::process::list_sway_outputs(Some(&sway_bin))
+        crate::libraries::compositor::list_outputs()
             .into_iter()
             .filter(|o| o.active)
             .map(|o| o.name)
             .collect()
+    }
+}
+
+/// Universal output hotplug fallback: diff the compositor's output list.
+///
+/// Used on compositors without a sway-style event stream, and as a takeover
+/// when that stream cannot be started or ends. Children of vanished outputs
+/// are kept alive as blockers (no unlocked gap); when the output comes back
+/// its child is replaced with a fresh surface, matching the event path.
+async fn watch_outputs_poll(
+    children: Arc<Mutex<HashMap<String, Child>>>,
+    socket_path: PathBuf,
+    primary_output: Arc<Mutex<Option<String>>>,
+) {
+    let mut known: Vec<String> = children
+        .lock()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    loop {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let now: Vec<String> = crate::libraries::compositor::list_outputs()
+            .into_iter()
+            .filter(|o| o.active)
+            .map(|o| o.name)
+            .collect();
+        if now.is_empty() {
+            // Query failed (compositor restarting, no output tool installed).
+            // An empty list does not mean every output was removed.
+            continue;
+        }
+        // Forget outputs that vanished so a replug rebuilds their surface.
+        known.retain(|o| now.iter().any(|n| n == o));
+        let added: Vec<String> = now.into_iter().filter(|o| !known.contains(o)).collect();
+        for output in added {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let is_primary = {
+                let mut po = primary_output.lock().unwrap();
+                if po.as_deref() == Some(output.as_str()) {
+                    *po = None;
+                    true
+                } else if po.is_none() {
+                    *po = Some(output.clone());
+                    true
+                } else {
+                    false
+                }
+            };
+            if let Ok(mut map) = children.lock() {
+                if let Some(mut old) = map.remove(&output) {
+                    eprintln!("[lock-coord] hotplug: replacing child for {:?}", output);
+                    let _ = old.kill();
+                    let _ = old.wait();
+                }
+            }
+            LockCoordinator::spawn_child(&output, &socket_path, &children, is_primary);
+            known.push(output);
+        }
     }
 }

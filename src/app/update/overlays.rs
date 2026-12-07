@@ -39,19 +39,7 @@ async fn execute_power_action(action: PowerAction) {
             let _ = TokioCommand::new("systemctl").arg("poweroff").status().await;
         }
         PowerAction::Logout => {
-            if std::env::var("HYPRLAND_INSTANCE_SIGNATURE").is_ok() {
-                let _ = TokioCommand::new("hyprctl")
-                    .args(["dispatch", "exit"])
-                    .status()
-                    .await;
-            } else if std::env::var("SWAYSOCK").is_ok() {
-                let _ = TokioCommand::new("swaymsg").arg("exit").status().await;
-            } else {
-                let _ = TokioCommand::new("loginctl")
-                    .args(["terminate-session", "self"])
-                    .status()
-                    .await;
-            }
+            moonbeauty::libraries::compositor::logout();
         }
     }
 }
