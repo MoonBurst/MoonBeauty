@@ -3688,6 +3688,12 @@ impl<T: 'static> WindowState<T> {
                     window_state.closed_ids.clear();
 
 
+                    // Poll at 1 kHz only while a surface is actually
+                    // presenting. Unconditional 1 ms re-arming meant an idle
+                    // bar woke the process ~1000x/s forever (~3% of a core);
+                    // backing off when nothing is queued costs at most one
+                    // extra frame of latency when an animation starts.
+                    let mut presenting = false;
                     for idx in 0..window_state.units.len() {
                         let unit = &mut window_state.units[idx];
                         let (width, height) = unit.size;
@@ -3696,6 +3702,7 @@ impl<T: 'static> WindowState<T> {
                             continue;
                         }
                         if unit.take_present_slot() {
+                            presenting = true;
                             let unit_id = unit.id;
                             let is_created = unit.becreated;
                             let scale_float = unit.scale_float();
@@ -3729,9 +3736,14 @@ impl<T: 'static> WindowState<T> {
                             window_state.units[idx].reset_present_slot();
                         }
                     }
-                    TimeoutAction::ToDuration(std::time::Duration::from_millis(1))
+                                        TimeoutAction::ToDuration(if presenting {
+                        std::time::Duration::from_millis(1)
+                    } else {
+                        std::time::Duration::from_millis(16)
+                    })
                 },
             )
+
             .expect("Cannot insert_source");
         event_loop
             .run(

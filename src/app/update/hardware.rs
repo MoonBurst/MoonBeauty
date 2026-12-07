@@ -81,10 +81,24 @@ impl MoonBeautyShellApp {
             .collect();
         let net_collector = self.system_collector.clone();
 
+        // The per-process scan is expensive (walks every /proc entry) and is
+        // only needed to size the CPU/RAM tooltips, which read the process
+        // lists from telemetry. Refresh it once every N polls instead of on
+        // every tick; the capsules themselves only need the totals.
+        const PROCS_EVERY_N_TICKS: u64 = 10;
+        static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let want_procs = TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            % PROCS_EVERY_N_TICKS
+            == 0;
+
         Command::perform(
             async move {
                 let (cpu, ram) = if need_cpu_ram {
-                    SystemCollector::collect_totals().await
+                    if want_procs {
+                        SystemCollector::collect_all().await
+                    } else {
+                        SystemCollector::collect_totals().await
+                    }
                 } else {
                     Default::default()
                 };

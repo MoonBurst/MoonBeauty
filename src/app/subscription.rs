@@ -183,7 +183,9 @@ impl MoonBeautyShellApp {
                 }
                 Some(OverlayTarget::Lockscreen) => {
                     subs.push(iced::event::listen_with(handle_lock_keypress));
-                    subs.push(every_ms(16, |_| Message::Lock(LockMessage::PollIpc)));
+                    // 30 Hz is imperceptible for typing feedback and halves
+                    // the idle wakeups (~62/s → ~31/s) for the whole lock.
+                    subs.push(every_ms(33, |_| Message::Lock(LockMessage::PollIpc)));
                     if self.is_standalone {
                         subs.push(every_ms(500, |_| Message::Lock(LockMessage::Tick)));
                     }

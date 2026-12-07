@@ -41,8 +41,12 @@ lock-debug-bypass = []
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+# `fat` links the whole dependency graph as one unit: measurably smaller than
+# `thin` here (wgpu/naga/iced dominate the binary) at the cost of build time.
+lto = "fat"
 codegen-units = 1
+# Unwinding keeps a panic in one task from killing the whole shell; the bar
+# runs under Restart=always, but an abort also drops every open overlay.
 panic = "unwind"
 strip = true
 
