@@ -581,6 +581,16 @@ impl ClipboardOverlay {
         let (win_w, win_h) = settings.get_window_size("clipboard", 1000, 700);
         let cut = theme.overlay_cut as u16;
 
+        // Control heights, row spacing and type are all expressed against the
+        // overlay's own height, so the card keeps its proportions and stays
+        // legible whether it is 700 px or 1400 px tall.
+        let u = win_h / 100.0; // 1% of the overlay height: 10 px at 1000
+        let fs = u / 10.0; // type scale: 1.0 at a 1000 px tall overlay
+        let row_h = u * 4.8;
+        let item_h = u * 5.6;
+        let pad_x = u * 2.4;
+        let font = |px: u16| (px as f32) * fs;
+
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
         let geo = AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg);
@@ -598,12 +608,12 @@ impl ClipboardOverlay {
         let search_input = text_input("Search clipboard...", &self.search_query)
             .on_input(ClipboardMessage::SearchChanged)
             .padding(Padding {
-                top: 12.0,
-                right: 24.0,
-                bottom: 12.0,
-                left: 24.0,
+                top: u * 1.2,
+                right: pad_x,
+                bottom: u * 1.2,
+                left: pad_x,
             })
-            .size((theme.font_size_overlay) as f32)
+            .size(font(theme.font_size_overlay))
             .width(Length::Fill)
             .style(bare_input(theme.muted, theme.text, theme.surface_alt));
 
@@ -611,37 +621,37 @@ impl ClipboardOverlay {
             .shape(ShapeType::Hexagon { cut })
             .background(theme.background)
             .border(theme.border, theme.control_border_width)
-            .size(Length::Fill, Length::Fixed(48.0));
+            .size(Length::Fill, Length::Fixed(row_h));
 
         let search_bar = container(Stack::new().push(search_bg.view()).push(search_input))
-            .height(Length::Fixed(48.0));
+            .height(Length::Fixed(row_h));
 
         let wipe_btn = button(
             container(
                 text("Wipe")
-                    .size((theme.font_size_overlay) as f32)
+                    .size(font(theme.font_size_overlay))
                     .color(theme.danger),
             )
             .center_y(Length::Fill)
             .center_x(Length::Fill),
         )
         .on_press(ClipboardMessage::WipeAll)
-        .height(Length::Fixed(48.0))
-        .width(Length::Fixed(100.0))
+        .height(Length::Fixed(row_h))
+        .width(Length::Fixed(u * 10.0))
         .style(flat_btn);
 
         let wipe_bg = ShapeBox::new()
             .shape(ShapeType::Hexagon { cut })
             .background(theme.background)
             .border(theme.danger, theme.control_border_width)
-            .size(Length::Fixed(100.0), Length::Fixed(48.0));
+            .size(Length::Fixed(u * 10.0), Length::Fixed(row_h));
 
         let wipe_bar = container(Stack::new().push(wipe_bg.view()).push(wipe_btn))
-            .height(Length::Fixed(48.0))
-            .width(Length::Fixed(100.0));
+            .height(Length::Fixed(row_h))
+            .width(Length::Fixed(u * 10.0));
 
         let ocr_btn = button(
-            container(text("OCR").size((theme.font_size_overlay) as f32).color(
+            container(text("OCR").size(font(theme.font_size_overlay)).color(
                 if is_image_selected {
                     theme.text
                 } else {
@@ -654,8 +664,8 @@ impl ClipboardOverlay {
         .on_press_maybe(Some(ClipboardMessage::RunOcr(
             self.selected_id.unwrap_or(0),
         )))
-        .height(Length::Fixed(48.0))
-        .width(Length::Fixed(80.0))
+        .height(Length::Fixed(row_h))
+        .width(Length::Fixed(u * 8.0))
         .style(flat_btn);
 
         let ocr_bg = ShapeBox::new()
@@ -669,13 +679,13 @@ impl ClipboardOverlay {
                 },
                 theme.control_border_width,
             )
-            .size(Length::Fixed(80.0), Length::Fixed(48.0));
+            .size(Length::Fixed(u * 8.0), Length::Fixed(row_h));
 
         let ocr_bar = container(Stack::new().push(ocr_bg.view()).push(ocr_btn))
-            .height(Length::Fixed(48.0))
-            .width(Length::Fixed(80.0));
+            .height(Length::Fixed(row_h))
+            .width(Length::Fixed(u * 8.0));
 
-        let mut top_row = Row::new().spacing(12).align_y(Alignment::Center);
+        let mut top_row = Row::new().spacing(u * 1.2).align_y(Alignment::Center);
         top_row = top_row.push(search_bar);
         top_row = top_row.push(ocr_bar);
         top_row = top_row.push(wipe_bar);
@@ -696,24 +706,24 @@ impl ClipboardOverlay {
                 theme.background
             };
             let border = if is_active { theme.text } else { theme.border };
-            let text_w = label.chars().count() as f32 * (theme.font_size_overlay as f32) * 0.6;
-            let w = (text_w + (cut as f32 * 2.0) + 24.0).max(80.0);
+            let text_w = label.chars().count() as f32 * font(theme.font_size_overlay) * 0.6;
+            let w = (text_w + (cut as f32 * 2.0) + pad_x).max(u * 8.0);
             let shape = ShapeBox::new()
                 .shape(ShapeType::Hexagon { cut })
                 .background(bg)
                 .border(border, theme.control_border_width)
-                .size(Length::Fixed(w), Length::Fixed(48.0));
+                .size(Length::Fixed(w), Length::Fixed(row_h));
             button(
                 Stack::new().push(shape.view()).push(
                     container(
                         text(label)
-                            .size((theme.font_size_overlay) as f32)
+                            .size(font(theme.font_size_overlay))
                             .color(theme.text),
                     )
                     .center_x(Length::Fill)
                     .center_y(Length::Fill)
                     .width(Length::Fixed(w))
-                    .height(Length::Fixed(48.0)),
+                    .height(Length::Fixed(row_h)),
                 ),
             )
             .on_press(ClipboardMessage::SetFilter(filter))
@@ -734,26 +744,26 @@ impl ClipboardOverlay {
         };
 
         let reveal_text_w =
-            "Reveal".chars().count() as f32 * (theme.font_size_overlay as f32) * 0.6;
-        let reveal_w = (reveal_text_w + (cut as f32 * 2.0) + 24.0).max(80.0);
+            "Reveal".chars().count() as f32 * font(theme.font_size_overlay) * 0.6;
+        let reveal_w = (reveal_text_w + (cut as f32 * 2.0) + pad_x).max(u * 8.0);
 
         let reveal_shape = ShapeBox::new()
             .shape(ShapeType::Hexagon { cut })
             .background(reveal_bg_col)
             .border(reveal_border_col, theme.control_border_width)
-            .size(Length::Fixed(reveal_w), Length::Fixed(48.0));
+            .size(Length::Fixed(reveal_w), Length::Fixed(row_h));
 
         let reveal_btn = button(
             Stack::new().push(reveal_shape.view()).push(
                 container(
                     text("Reveal")
-                        .size((theme.font_size_overlay) as f32)
+                        .size(font(theme.font_size_overlay))
                         .color(theme.text),
                 )
                 .center_x(Length::Fill)
                 .center_y(Length::Fill)
                 .width(Length::Fixed(reveal_w))
-                .height(Length::Fixed(48.0)),
+                .height(Length::Fixed(row_h)),
             ),
         )
         .on_press_maybe(if is_image_selected {
@@ -765,23 +775,23 @@ impl ClipboardOverlay {
         .style(flat_btn);
 
         let reveal_bar = container(reveal_btn)
-            .height(Length::Fixed(48.0))
+            .height(Length::Fixed(row_h))
             .width(Length::Fixed(reveal_w));
 
-        let mut bot_row = Row::new().spacing(12).align_y(Alignment::Center);
+        let mut bot_row = Row::new().spacing(u * 1.2).align_y(Alignment::Center);
         bot_row = bot_row.push(mk_tab("Text", ClipFilter::Text));
         bot_row = bot_row.push(mk_tab("Images", ClipFilter::Images));
         bot_row = bot_row.push(reveal_bar);
 
         let filter_row = container(bot_row).width(Length::Fill).padding(Padding {
-            top: 12.0,
+            top: u * 1.2,
             right: search_inward,
             bottom: 0.0,
             left: search_inward,
         });
 
         // Left Pane (List)
-        let mut list_col = column![].spacing(8);
+        let mut list_col = column![].spacing(u * 0.8);
         let q = self.search_query.to_lowercase();
         let selected_pos = self.selected_id.and_then(|sel| {
             self.entries
@@ -827,22 +837,22 @@ impl ClipboardOverlay {
                 raw_text
             };
 
-            let mut item_row = row![].spacing(12).align_y(Alignment::Center);
+            let mut item_row = row![].spacing(u * 1.2).align_y(Alignment::Center);
             if item.is_image {
                 item_row = item_row.push(
-                    container(text("📸").size(16).color(theme.muted))
-                        .width(Length::Fixed(40.0))
-                        .height(Length::Fixed(40.0))
+                    container(text("📸").size(u * 1.6).color(theme.muted))
+                        .width(Length::Fixed(u * 4.0))
+                        .height(Length::Fixed(u * 4.0))
                         .center_x(Length::Fill)
                         .center_y(Length::Fill),
                 );
             } else {
-                item_row = item_row.push(text("■").size(10).color(theme.muted));
+                item_row = item_row.push(text("■").size(u).color(theme.muted));
             }
 
             let text_container = container(
                 text(display_text)
-                    .size((theme.font_size_overlay) as f32)
+                    .size(font(theme.font_size_overlay))
                     .color(text_color),
             )
             .width(Length::Fill)
@@ -852,24 +862,24 @@ impl ClipboardOverlay {
             let btn_content = container(item_row)
                 .padding(Padding {
                     top: 0.0,
-                    right: 24.0,
+                    right: pad_x,
                     bottom: 0.0,
-                    left: 24.0,
+                    left: pad_x,
                 })
                 .width(Length::Fill)
-                .height(Length::Fixed(56.0))
+                .height(Length::Fixed(item_h))
                 .align_y(Alignment::Center);
 
             let item_bg = ShapeBox::new()
                 .shape(ShapeType::Hexagon { cut })
                 .background(theme.background)
                 .border(border_color, theme.control_border_width)
-                .size(Length::Fill, Length::Fixed(56.0));
+                .size(Length::Fill, Length::Fixed(item_h));
 
             let item_btn = button(Stack::new().push(item_bg.view()).push(btn_content))
                 .on_press(ClipboardMessage::SelectEntry(item.id))
                 .width(Length::Fill)
-                .height(Length::Fixed(56.0))
+                .height(Length::Fixed(item_h))
                 .style(flat_btn);
 
             list_col = list_col.push(item_btn);
@@ -920,7 +930,7 @@ impl ClipboardOverlay {
                     scrollable(
                         container(
                             text(&self.preview_text)
-                                .size((theme.font_size_overlay) as f32)
+                                .size(font(theme.font_size_overlay))
                                 .font(iced::Font::MONOSPACE)
                                 .color(theme.text)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
@@ -937,7 +947,7 @@ impl ClipboardOverlay {
             } else {
                 container(
                     text("Select an entry to preview")
-                        .size((theme.font_size_overlay) as f32)
+                        .size(font(theme.font_size_overlay))
                         .color(theme.muted),
                 )
                 .center_x(Length::Fill)
