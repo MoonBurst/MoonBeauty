@@ -10,7 +10,6 @@ use crate::libraries::style::{bordered_box, flat_btn, opt_btn, solid_btn, TextEx
 pub const COMPOSE_TO_ID: &str = "compose_to";
 pub const COMPOSE_SUBJ_ID: &str = "compose_subj";
 pub const COMPOSE_BODY_ID: &str = "compose_body";
-pub const COMPOSE_MANUAL_ATTACH_ID: &str = "compose_manual_attach";
 pub const EMAIL_SEARCH_ID: &str = "email_search";
 
 /// Reject auto-opening attachments whose extension could yield code execution on double-click.
@@ -294,17 +293,6 @@ impl EmailOverlay {
                     .is_some_and(|p| p.text.to_lowercase().contains(&q))
             })
             .collect()
-    }
-
-    /// Called by the delete path (app/update/email.rs) before issuing the
-    /// IMAP delete. Hides the row immediately and tombstones it so an
-    /// in-flight poll can't resurrect it after the ack lands.
-    pub fn optimistic_delete(&mut self, folder: &str, id: &str) {
-        self.pending_deletes
-            .insert(envelope_tombstone_key(folder, id));
-        if folder == self.active_folder {
-            self.envelopes.retain(|m| m.id != id);
-        }
     }
 
     pub fn select_after_removal(&mut self, vis_pos: Option<usize>) -> Option<String> {

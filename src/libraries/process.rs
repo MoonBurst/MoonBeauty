@@ -358,28 +358,6 @@ pub fn spawn_and_reap(cmd: &mut std::process::Command) -> std::io::Result<u32> {
     Ok(pid)
 }
 
-/// Like `spawn_and_reap`, but sets `PR_SET_PDEATHSIG(SIGKILL)` so the
-/// child cannot outlive the parent even on crash.
-pub fn spawn_and_reap_pdeathsig(cmd: &mut std::process::Command) -> std::io::Result<u32> {
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::process::CommandExt;
-        #[allow(unsafe_code)]
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-                Ok(())
-            });
-        }
-    }
-    let mut child = cmd.spawn()?;
-    let pid = child.id();
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(pid)
-}
-
 /// Resolve the current executable path, stripping the " (deleted)" suffix
 /// that `/proc/PID/exe` appends after `cargo build` replaces a running binary.
 pub fn resolve_exe() -> PathBuf {

@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use super::client::NativeEnvelope;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LocalSort {
@@ -106,104 +105,6 @@ pub fn folder_name_from_sender(email: &str, display: &str) -> String {
     "Unknown".to_string()
 }
 
-/// Run auto-sort. Idempotent — running twice creates nothing new.
-/// Returns (folders_created, emails_assigned).
-pub fn auto_sort(
-    envelopes: &[NativeEnvelope],
-    gmail_folder: &str,
-    threshold: usize,
-) -> (usize, usize) {
-    if envelopes.is_empty() || threshold == 0 {
-        return (0, 0);
-    }
-    let mut state = load();
-    let mut created = 0;
-    let mut assigned = 0;
-
-    // Group by sender key
-    let mut by_sender: HashMap<String, Vec<&NativeEnvelope>> = HashMap::new();
-    for env in envelopes {
-        let key = sender_key(&env.sender_email, &env.sender);
-        state.sender_names.insert(key.clone(), env.sender.clone());
-        by_sender.entry(key).or_default().push(env);
-    }
-
-    for (key, envs) in &by_sender {
-        if envs.len() < threshold {
-            continue;
-        }
-        // Already have a folder for this sender?
-        if state.folders.values().any(|f| &f.sender_key == key) {
-            // Ensure all matching emails are assigned (in case new ones arrived)
-            let folder_name = state
-                .folders
-                .iter()
-                .find(|(_, f)| &f.sender_key == key)
-                .map(|(n, _)| n.clone());
-            if let Some(name) = folder_name {
-                for env in envs {
-                    let k = format!("{}@{}", env.id, gmail_folder);
-                    if let std::collections::hash_map::Entry::Vacant(e) = state.assignments.entry(k) {
-                        e.insert(name.clone());
-                        assigned += 1;
-                    }
-                }
-            }
-            continue;
-        }
-
-        // Create new folder. If a Gmail label shares the name, suffix it
-        // to avoid a confusing duplicate in the sidebar.
-        let base = folder_name_from_sender(&envs[0].sender_email, &envs[0].sender);
-        let gmail_collision = super::client::load_folders_cache()
-            .iter()
-            .any(|f| f == &base);
-        let base_with_suffix = if gmail_collision {
-            format!("{} (local)", base)
-        } else {
-            base.clone()
-        };
-        let mut final_name = base_with_suffix.clone();
-        let mut n = 2;
-        while state.folders.contains_key(&final_name) {
-            final_name = format!("{} ({})", base_with_suffix, n);
-            n += 1;
-        }
-        state.folders.insert(
-            final_name.clone(),
-            FolderInfo {
-                sender_key: key.clone(),
-                sender_display: envs[0].sender.clone(),
-                created_at: chrono::Local::now().to_rfc3339(),
-                email_count: envs.len(),
-            },
-        );
-        created += 1;
-
-        for env in envs {
-            let k = format!("{}@{}", env.id, gmail_folder);
-            state.assignments.insert(k, final_name.clone());
-            assigned += 1;
-        }
-    }
-
-    // Refresh counts on existing folders
-    for info in state.folders.values_mut() {
-        info.email_count = by_sender
-            .get(&info.sender_key)
-            .map(|v| v.len())
-            .unwrap_or(0);
-    }
-
-    if created > 0 || assigned > 0 {
-        save(&state);
-        eprintln!(
-            "[auto-sort] {} folders created, {} emails assigned (threshold {})",
-            created, assigned, threshold
-        );
-    }
-    (created, assigned)
-}
 /// Produce Gmail filter text for a local folder. User pastes this into
 /// Gmail → Settings → Filters → Create new filter → "Matches: ...".
 pub fn gmail_filter_text_for(folder_name: &str) -> Option<String> {
@@ -236,16 +137,6 @@ pub fn source_folder_for(uid: &str, current_folder: &str) -> Option<String> {
     None
 }
 
-/// Remove a local folder. Assignments are cleared so emails reappear in INBOX.
-pub fn delete_folder(folder_name: &str) -> bool {
-    let mut state = load();
-    if state.folders.remove(folder_name).is_none() {
-        return false;
-    }
-    state.assignments.retain(|_, v| v != folder_name);
-    save(&state);
-    true
-}
 
 #[cfg(test)]
 mod folder_name_tests {

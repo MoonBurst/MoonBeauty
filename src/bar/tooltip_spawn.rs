@@ -5,19 +5,6 @@
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::ShellSettings;
 
-/// Read per-capsule offset bias from env, added on top of global offsets.
-pub fn read_offset_extra() -> (i32, i32) {
-    let read = |key: &str| -> i32 {
-        std::env::var(key)
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0)
-    };
-    (
-        read("MBS_TOOLTIP_OFFSET_LEFT_EXTRA"),
-        read("MBS_TOOLTIP_OFFSET_RIGHT_EXTRA"),
-    )
-}
 
 /// Compute the popup height for a given tooltip id.
 ///

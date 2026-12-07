@@ -259,10 +259,6 @@ impl ClockBackend {
         load_events_at(&calendar_events_path())
     }
 
-    pub fn save_events(events: &[CalendarEvent]) -> std::io::Result<()> {
-        save_events_at(&calendar_events_path(), events)
-    }
-
     pub fn add_event(
         title: String,
         month: u32,
