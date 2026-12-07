@@ -94,6 +94,11 @@ impl WaylandBuffer {
         // Create wayland shm pool and buffer
         let pool = shm.create_pool(tempfile.as_fd(), pool_size, qh, ());
         let released = Arc::new(AtomicBool::new(true));
+        // PATCHED (moonbeauty): upstream hardcodes `Xrgb8888`, which declares
+        // every layer surface opaque, so transparent regions composite black.
+        // iced's tiny-skia renderer writes premultiplied RGBA into this same
+        // mapping, so advertise `Argb8888` and let the compositor honour the
+        // alpha channel. See vendor/README.md.
         let buffer = pool.create_buffer(
             0,
             width,
@@ -134,6 +139,7 @@ impl WaylandBuffer {
             }
 
             // Create buffer with correct size
+            // PATCHED (moonbeauty): keep alpha on resize too — see `new`.
             self.buffer = self.pool.create_buffer(
                 0,
                 width,

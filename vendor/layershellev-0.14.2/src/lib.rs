@@ -3736,6 +3736,9 @@ impl<T: 'static> WindowState<T> {
                             window_state.units[idx].reset_present_slot();
                         }
                     }
+                    // PATCHED (moonbeauty): poll at 1 ms only while a frame is
+                    // pending; otherwise idle at ~60 Hz instead of waking the
+                    // process 1000 times a second. See vendor/README.md.
                                         TimeoutAction::ToDuration(if presenting {
                         std::time::Duration::from_millis(1)
                     } else {
