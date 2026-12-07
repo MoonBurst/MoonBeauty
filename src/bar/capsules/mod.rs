@@ -14,13 +14,11 @@ mod audio;
 mod battery;
 mod calendar;
 mod clock;
-mod cpu;
 mod custom;
-mod gpu;
 mod music;
 mod net;
 mod notify;
-mod ram;
+pub mod system;
 mod tray;
 mod unified;
 mod weather;
@@ -143,9 +141,9 @@ impl CapsuleRenderer {
             "audio" => audio::render::<Message>(telemetry, theme),
             "mic" => audio::render_mic::<Message>(telemetry, theme),
             "net" => net::render::<Message>(telemetry, theme),
-            "cpu" => cpu::render::<Message>(telemetry, theme),
-            "gpu" => gpu::render::<Message>(telemetry, theme, settings),
-            "ram" => ram::render::<Message>(telemetry, theme),
+            "cpu" | "gpu" | "ram" => {
+                system::render::<Message>(id, telemetry, theme, settings).expect("system capsule")
+            }
             "battery" => battery::render::<Message>(telemetry, theme),
             "custom" => custom::render::<Message>(theme),
             "tray" => tray::render::<Message>(theme, region),

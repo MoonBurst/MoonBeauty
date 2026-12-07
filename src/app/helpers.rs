@@ -93,8 +93,12 @@ impl MoonBeautyApp {
             &self.settings,
             &self.telemetry,
         );
-        let final_w = if id == "ram" {
-            tip_w.max(cap_w as u32).max(540)
+        // The capsule module owns the tooltip geometry it needs.
+        let sys_kind = moonbeauty::bar::capsules::system::Kind::of(&id);
+        let sys_min_w = sys_kind.map(|k| k.tooltip_min_width()).unwrap_or(0);
+        let sys_min_h = sys_kind.map(|k| k.tooltip_min_height()).unwrap_or(0);
+        let final_w = if sys_min_w > 0 {
+            tip_w.max(cap_w as u32).max(sys_min_w)
         } else if id == "calendar" {
             tip_w.max(cap_w as u32).max(420)
         } else if id == "unified" {
@@ -102,7 +106,7 @@ impl MoonBeautyApp {
         } else {
             tip_w.max(cap_w as u32)
         };
-        let final_h = if id == "ram" { tip_h.max(480) } else { tip_h };
+        let final_h = tip_h.max(sys_min_h);
         let cfg = moonbeauty::overlays::tooltip_common::InBarTooltipConfig {
             id: id.clone(),
             w: final_w,
