@@ -171,10 +171,10 @@ pub struct CapsuleItem {
     pub ext: f32,
     /// Height of the body below the capsule's box.
     pub body_h: f32,
-    /// Horizontal run of the body's edges over its full height, signed toward
-    /// the screen middle. The bar module's own slant width, so the dropdown is
-    /// the same slanted box as the capsule and every other bar shape.
-    pub slant: f32,
+    /// Horizontal run per pixel of height, signed toward the screen middle.
+    /// The bar module's own edge slope, so the body descends at exactly the
+    /// capsule's angle and its outer edge continues the capsule's.
+    pub lean: f32,
     pub border_width: f32,
 }
 
@@ -210,9 +210,11 @@ impl CapsuleItem {
         self.cap_h + self.body_h - self.half()
     }
 
-    /// Horizontal shift of the body's bottom edge: the parallelogram's lean.
+    /// Horizontal shift of the body's bottom edge. It follows the height the
+    /// body has reached, so growing the body down keeps its sides at the
+    /// module's angle instead of throwing the bottom sideways all at once.
     pub fn shear(&self) -> f32 {
-        self.slant
+        self.lean * self.body_h
     }
 
     /// Width of the body, constant over its height (a parallelogram).
@@ -343,6 +345,8 @@ fn right_insets(run: f32, w: f32) -> (f32, f32) {
 mod tests {
     use super::*;
 
+    const LEAN: f32 = 28.0 / 38.0;
+
     const CAP: CapsuleItem = CapsuleItem {
         cap_w: 200.0,
         cap_h: 42.0,
@@ -352,7 +356,7 @@ mod tests {
         grow_right: true,
         ext: 0.0,
         body_h: 0.0,
-        slant: 28.0,
+        lean: LEAN,
         border_width: 4.0,
     };
 
@@ -378,7 +382,7 @@ mod tests {
         let c = dropped.corners();
         assert!((dropped.panel_left() - c.bottom_left.x).abs() < 0.001);
         assert!((dropped.panel_w() - (c.bottom_right.x - c.bottom_left.x)).abs() < 0.001);
-        assert!((dropped.shear() - 28.0).abs() < 0.001);
+        assert!((dropped.shear() - LEAN * 120.0).abs() < 0.001);
         // Both sides lean by the same amount: it is a parallelogram.
         let bottom_left = dropped.panel_left() + dropped.shear();
         let bottom_right = dropped.panel_right() + dropped.shear();
@@ -399,12 +403,12 @@ mod tests {
             grow_right: false,
             body_h: 120.0,
             ext: 60.0,
-            slant: -28.0,
+            lean: -LEAN,
             ..CAP
         };
         assert!((mirror.panel_right() - c.bottom_right.x).abs() < 0.001);
         assert!((mirror.panel_left() - (c.bottom_right.x - mirror.panel_w())).abs() < 0.001);
-        assert!((mirror.shear() + 28.0).abs() < 0.001);
+        assert!((mirror.shear() + LEAN * 120.0).abs() < 0.001);
     }
 
     #[test]
@@ -412,6 +416,7 @@ mod tests {
         let cap_h = 42.0;
         let bw = 4.0;
         let panel_w = 500.0;
+        let body_h = 400.0;
         let c = slant_corners(200.0, bw / 2.0, cap_h - bw / 2.0, 28.0, -28.0, bw / 2.0);
         let w = crate::overlays::tooltip_engine::capsule_item_surface_w(
             200.0,
@@ -421,9 +426,10 @@ mod tests {
             bw,
             true,
             panel_w,
-            28.0,
+            LEAN,
+            body_h,
         );
-        assert!((w - (c.bottom_left.x + panel_w + 28.0)).abs() < 0.01);
+        assert!((w - (c.bottom_left.x + panel_w + LEAN * body_h)).abs() < 0.01);
         let wl = crate::overlays::tooltip_engine::capsule_item_surface_w(
             200.0,
             cap_h,
@@ -432,9 +438,10 @@ mod tests {
             bw,
             false,
             panel_w,
-            -28.0,
+            -LEAN,
+            body_h,
         );
-        assert!((wl - (200.0 - (c.bottom_right.x - panel_w - 28.0))).abs() < 0.01);
+        assert!((wl - (200.0 - (c.bottom_right.x - panel_w - LEAN * body_h))).abs() < 0.01);
     }
 
     #[test]

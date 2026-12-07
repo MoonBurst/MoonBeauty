@@ -207,9 +207,8 @@ impl Capsule {
             }
         };
         // The body leans at the bar module's own angle, toward the screen
-        // middle: the same run per pixel of height the capsule is drawn with,
-        // scaled to the tooltip's height.
-        let shear = angle.slope() * height as f32 * if grow_right { 1.0 } else { -1.0 };
+        // middle: the same run per pixel of height the capsule is drawn with.
+        let lean = angle.slope() * if grow_right { 1.0 } else { -1.0 };
         let surface_w = crate::overlays::tooltip_engine::capsule_item_surface_w(
             cap_w,
             cap_h,
@@ -218,7 +217,8 @@ impl Capsule {
             theme.control_border_width,
             grow_right,
             width as f32,
-            shear,
+            lean,
+            height as f32,
         )
         .min(sw as f32);
         TooltipSpec {

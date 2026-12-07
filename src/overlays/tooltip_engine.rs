@@ -152,13 +152,16 @@ pub fn capsule_item_surface_w(
     border_width: f32,
     grow_right: bool,
     panel_w: f32,
-    shear: f32,
+    lean: f32,
+    body_h: f32,
 ) -> f32 {
     let h = border_width / 2.0;
     let c = slant_corners(cap_w, h, cap_h - h, left_run, right_run, h);
     let cap_bottom_w = c.bottom_right.x - c.bottom_left.x;
     let ext = (panel_w - cap_bottom_w).max(0.0);
     let w = cap_bottom_w + ext;
+    // The widest the body ever gets: full height, fully leaned.
+    let shear = lean * body_h;
     let span = if grow_right {
         c.bottom_left.x + w + shear
     } else {
@@ -494,7 +497,7 @@ impl TooltipShell {
             grow_right: self.grow_right,
             ext,
             body_h,
-            slant: self.slant_run(),
+            lean: self.lean(),
             border_width: self.border(),
         }
     }
@@ -502,17 +505,16 @@ impl TooltipShell {
     /// The bar module's own edge angle, signed toward the screen middle: the
     /// same run per pixel of height the capsule is drawn at, so the body is a
     /// scaled-up copy of the module's parallelogram.
-    fn slant_run(&self) -> f32 {
+    fn lean(&self) -> f32 {
         let slope = crate::libraries::style::SlantAngle::for_capsules(
             self.theme.slant_width,
             self.settings.bar_height.max(1) as f32,
         )
         .slope();
-        let run = slope * self.h as f32;
         if self.grow_right {
-            run
+            slope
         } else {
-            -run
+            -slope
         }
     }
 
@@ -526,9 +528,9 @@ impl TooltipShell {
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
         crate::overlays::tooltip_common::SlantedRowSpec {
             total_h: self.h as f32,
-            slant_h: self.slant_run().abs(),
+            slant_h: (self.lean() * self.h as f32).abs(),
             slant_right: self.grow_right,
-            shear: self.slant_run(),
+            shear: self.lean() * self.h as f32,
             safe,
             w_f: self.w as f32,
             is_octagon: self.is_octagon,
