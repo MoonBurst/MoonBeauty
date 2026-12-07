@@ -7,7 +7,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::TextExt;
 
-pub use crate::overlays::tooltip_common::{slanted_row, SlantedRowSpec};
+pub use crate::overlays::tooltip_common::SlantedRowSpec;
 use crate::overlays::tooltip_common::InBarTooltipConfig;
 use crate::overlays::tooltip_engine::TooltipShell;
 

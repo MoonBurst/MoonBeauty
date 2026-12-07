@@ -29,33 +29,6 @@ fn padded_row<'a, M: 'a>(
     .into()
 }
 
-pub fn octagon_cut(w: f32, h: f32) -> f32 {
-    (w.min(h) * 0.15).max(0.0).min(w * 0.35).min(h * 0.45)
-}
-
-pub fn octagon_inset_at(y: f32, total_h: f32, cut: f32) -> f32 {
-    if cut <= 0.0 {
-        return 0.0;
-    }
-    if y < cut {
-        cut - y
-    } else if y > total_h - cut {
-        y - (total_h - cut)
-    } else {
-        0.0
-    }
-}
-
-fn octagon_insets(y_mid: f32, total_h: f32, cut: f32, safe: f32, row_h: f32) -> (f32, f32) {
-    let half_row = row_h * 0.5;
-    let y_top = (y_mid - half_row).max(0.0);
-    let y_bot = (y_mid + half_row).min(total_h);
-    // Take the max of top/bottom insets so a row that straddles the
-    // diagonal doesn't poke out on one corner.
-    let inset = octagon_inset_at(y_top, total_h, cut).max(octagon_inset_at(y_bot, total_h, cut));
-    (inset + safe, inset + safe)
-}
-
 #[derive(Clone, Copy)]
 pub struct SlantedRowSpec {
     pub total_h: f32,
@@ -72,7 +45,6 @@ pub struct SlantedRowSpec {
     pub surface_w: f32,
     /// The body's left edge where it meets the capsule, in surface coordinates.
     pub body_left: f32,
-    pub is_octagon: bool,
 }
 
 impl SlantedRowSpec {
@@ -83,19 +55,13 @@ impl SlantedRowSpec {
     /// it rather than being trimmed on one side, so the text block leans at
     /// that same angle, keeps its full width all the way down, and mirrors
     /// correctly when the capsule is on the other half of the bar.
-    pub fn row_insets(&self, y_mid: f32, row_h: f32) -> (f32, f32) {
-        if self.is_octagon {
-            let cut = octagon_cut(self.w_f, self.total_h);
-            let (a, b) = octagon_insets(y_mid, self.total_h, cut, self.safe, row_h);
-            (self.body_left + a, self.surface_w - self.body_left - self.w_f + b)
-        } else {
-            let frac = (y_mid / self.total_h.max(1.0)).clamp(0.0, 1.0);
-            let shift = self.shear * frac;
-            let inner = self.inner_w();
-            let lp = (self.body_left + shift + self.safe)
-                .clamp(0.0, (self.surface_w - inner).max(0.0));
-            (lp, (self.surface_w - inner - lp).max(0.0))
-        }
+    pub fn row_insets(&self, y_mid: f32) -> (f32, f32) {
+        let frac = (y_mid / self.total_h.max(1.0)).clamp(0.0, 1.0);
+        let shift = self.shear * frac;
+        let inner = self.inner_w();
+        let lp = (self.body_left + shift + self.safe)
+            .clamp(0.0, (self.surface_w - inner).max(0.0));
+        (lp, (self.surface_w - inner - lp).max(0.0))
     }
 
     /// Width of the content inside a row: the body's width, the same at every
@@ -110,7 +76,7 @@ impl SlantedRowSpec {
         y_mid: f32,
         row_h: f32,
     ) -> Element<'a, M> {
-        let (lp, rp) = self.row_insets(y_mid, row_h);
+        let (lp, rp) = self.row_insets(y_mid);
         padded_row(inner, lp, rp, self.surface_w, row_h)
     }
 
@@ -126,34 +92,6 @@ impl SlantedRowSpec {
         *y += row_h + gap;
         out
     }
-}
-
-/// Convenience adapter for callers that only need a slanted row and do
-/// not build a reusable [`SlantedRowSpec`]. Delegates to `SlantedRowSpec`
-/// so the inset math exists in one place.
-#[allow(dead_code)]
-pub fn slanted_row<'a, M: 'a>(
-    inner: Element<'a, M>,
-    y_mid: f32,
-    total_h: f32,
-    slant: f32,
-    slant_right: bool,
-    safe: f32,
-    total_w: f32,
-    row_h: f32,
-) -> Element<'a, M> {
-    SlantedRowSpec {
-        total_h,
-        slant_h: slant,
-        slant_right,
-        shear: if slant_right { slant } else { -slant },
-        safe,
-        w_f: total_w,
-        surface_w: total_w,
-        body_left: 0.0,
-        is_octagon: false,
-    }
-    .row(inner, y_mid, row_h)
 }
 
 pub struct KillButtonShape {
@@ -410,11 +348,7 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
     let y_mid_search = y + search_h * 0.5;
     let search_w = spec.inner_w().max(100.0);
     let half_s = control_border_width * 0.5;
-    let search_slant = if spec.is_octagon {
-        0.0
-    } else {
-        tooltip_slope * (search_h - 2.0 * half_s)
-    };
+    let search_slant = tooltip_slope * (search_h - 2.0 * half_s);
 
     let search_bg = crate::overlays::tooltip_engine::ParallelogramBg {
         w: search_w,
@@ -469,30 +403,11 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{octagon_cut, SlantedRowSpec};
+    use super::SlantedRowSpec;
 
     #[test]
-    fn row_insets_switch_between_octagon_and_slanted() {
-        let spec_oct = SlantedRowSpec {
-            total_h: 320.0,
-            slant_h: 0.0,
-            slant_right: false,
-            shear: 0.0,
-            safe: 16.0,
-            w_f: 540.0,
-            surface_w: 540.0,
-            body_left: 0.0,
-            is_octagon: true,
-        };
-        let cut = octagon_cut(540.0, 320.0);
-        // Middle band is symmetric with only `safe` padding.
-        assert_eq!(spec_oct.row_insets(160.0, 30.0), (16.0, 16.0));
-        // Top row takes symmetric corner cut inset.
-        let (lp_top, rp_top) = spec_oct.row_insets(15.0, 30.0);
-        assert!((lp_top - rp_top).abs() < 0.01);
-        assert!((lp_top - (cut + 16.0)).abs() < 0.01);
-
-        let spec_slant = SlantedRowSpec {
+    fn rows_slide_along_the_slant_at_constant_width() {
+        let spec = SlantedRowSpec {
             total_h: 320.0,
             slant_h: 80.0,
             slant_right: false,
@@ -501,23 +416,22 @@ mod tests {
             w_f: 540.0,
             surface_w: 620.0,
             body_left: 80.0,
-            is_octagon: false,
         };
         // A body leaning left slides its rows left as they sit lower: the
         // content keeps the body's width at every depth and moves as a block.
-        assert!((spec_slant.inner_w() - 508.0).abs() < 0.01);
-        let (lp_top, rp_top) = spec_slant.row_insets(0.0, 30.0);
+        assert!((spec.inner_w() - 508.0).abs() < 0.01);
+        let (lp_top, rp_top) = spec.row_insets(0.0);
         assert!((lp_top - 96.0).abs() < 0.01);
         assert!((rp_top - 16.0).abs() < 0.01);
-        let (lp_mid, rp_mid) = spec_slant.row_insets(160.0, 30.0);
+        let (lp_mid, rp_mid) = spec.row_insets(160.0);
         assert!((lp_mid - 56.0).abs() < 0.01);
         assert!((rp_mid - 56.0).abs() < 0.01);
-        let (lp_bot, rp_bot) = spec_slant.row_insets(320.0, 30.0);
+        let (lp_bot, rp_bot) = spec.row_insets(320.0);
         assert!((lp_bot - 16.0).abs() < 0.01);
         assert!((rp_bot - 96.0).abs() < 0.01);
         // Every row keeps the same content width.
         for y in [0.0, 80.0, 160.0, 240.0, 320.0] {
-            let (l, r) = spec_slant.row_insets(y, 30.0);
+            let (l, r) = spec.row_insets(y);
             assert!((620.0 - l - r - 508.0).abs() < 0.01);
         }
     }

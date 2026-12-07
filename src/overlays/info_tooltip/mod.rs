@@ -521,11 +521,7 @@ impl App {
         let slant_right = spec.slant_right;
         let w_f = spec.w_f;
         let half_tt = settings.control_border_width * 0.5;
-        let tooltip_slope = if spec.is_octagon {
-            0.0
-        } else {
-            slant_h / (total_h - 2.0 * half_tt)
-        };
+        let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
         let vpad = 14.0;
         let gap = 8.0;
 
@@ -536,7 +532,7 @@ impl App {
         if let Some(d) = &self.data {
             match d {
                 InfoData::Calendar(c) => {
-                    col = self.render_calendar(c, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                    col = self.render_calendar(c, col, &mut y, t, settings, slant_h, slant_right, safe, w_f, alpha);
                 }
                 InfoData::Music(track_opt) => {
                     col = self.render_music(track_opt, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);

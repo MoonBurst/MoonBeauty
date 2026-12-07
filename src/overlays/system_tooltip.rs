@@ -8,7 +8,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 
 use crate::overlays::tooltip_common::{
-    octagon_cut, octagon_inset_at, proc_kill_row, slanted_search_bar, truncate_proc_name,
+    proc_kill_row, slanted_search_bar, truncate_proc_name,
     InBarTooltipConfig, SlantedRowSpec,
 };
 use crate::overlays::tooltip_engine::TooltipShell;
@@ -264,7 +264,6 @@ struct DiagonalScrollbar {
     w_f: f32,
     slant_h: f32,
     slant_right: bool,
-    is_octagon: bool,
     half_tt: f32,
     rail_color: Color,
     thumb_color: Color,
@@ -273,16 +272,11 @@ struct DiagonalScrollbar {
 impl DiagonalScrollbar {
     fn track_cx(&self, local_y: f32) -> f32 {
         let global_y = self.y_top + local_y;
-        let border_x = if self.is_octagon {
-            let cut = octagon_cut(self.w_f, self.total_h);
-            self.w_f - octagon_inset_at(global_y, self.total_h, cut) - self.half_tt
+        let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
+        let border_x = if self.slant_right {
+            self.w_f - self.slant_h * frac - self.half_tt
         } else {
-            let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
-            if self.slant_right {
-                self.w_f - self.slant_h * frac - self.half_tt
-            } else {
-                self.w_f - self.slant_h * (1.0 - frac) - self.half_tt
-            }
+            self.w_f - self.slant_h * (1.0 - frac) - self.half_tt
         };
         border_x - 8.0
     }
@@ -523,7 +517,6 @@ impl App {
             w_f,
             slant_h: spec.slant_h,
             slant_right: spec.slant_right,
-            is_octagon: spec.is_octagon,
             half_tt,
             rail_color: Color {
                 a: t.muted.a * alpha * 0.35,
@@ -577,11 +570,7 @@ impl App {
         let slant_h = spec.slant_h;
         let half_tt = settings.control_border_width * 0.5;
         // The tooltip's actual edge slope: slant measured over the path height (h - 2 * half_border)
-        let tooltip_slope = if spec.is_octagon {
-            0.0
-        } else {
-            slant_h / (total_h - 2.0 * half_tt)
-        };
+        let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
         // One-time diagnostic
         {
             use std::sync::atomic::{AtomicBool, Ordering};

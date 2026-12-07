@@ -9,7 +9,6 @@ impl App {
         y_ref: &mut f32,
         t: &ShellTheme,
         settings: &ShellSettings,
-        total_h: f32,
         slant_h: f32,
         _slant_right: bool,
         safe: f32,
@@ -86,13 +85,9 @@ impl App {
         .into();
         col = spec.push(col, &mut y, month_el, month_h, gap);
 
-        // Grid setup: slanted/octagon rows reserve horizontal margin + 2*safe.
+        // Grid setup: slanted rows reserve the slant plus 2*safe.
         let cell_h = fs as f32 + 10.0;
-        let horiz_margin = if spec.is_octagon {
-            2.0 * crate::overlays::tooltip_common::octagon_cut(w_f, total_h)
-        } else {
-            slant_h
-        };
+        let horiz_margin = slant_h;
         let cell_w = ((w_f - horiz_margin - safe * 2.0) / 7.0).max(20.0);
 
         // Days of week

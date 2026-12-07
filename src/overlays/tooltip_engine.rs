@@ -1,5 +1,5 @@
-use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
-use iced::{alignment::Horizontal, Color, Element, Length, Padding, Point, Rectangle, Theme};
+use iced::widget::canvas::{self, Frame, Geometry};
+use iced::{alignment::Horizontal, Color, Element, Length, Padding, Rectangle, Theme};
 use std::sync::OnceLock;
 
 use crate::libraries::style::shape_box::SlantSide;
@@ -356,47 +356,6 @@ pub fn clip_content<'a, Message: 'a>(
         .into()
 }
 
-pub fn align_to_side<'a, Message: 'a>(
-    el: Element<'a, Message>,
-    align: Horizontal,
-) -> Element<'a, Message> {
-    iced::widget::container(el)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(align)
-        .align_y(iced::alignment::Vertical::Top)
-        .into()
-}
-
-// ── OctagonBg: same animation cadence as ParallelogramBg but with 8
-// equal corner cuts (diamond-cornered rectangle). Kept for surfaces that ask
-// for an octagon explicitly.
-
-pub struct OctagonBg {
-    pub w: f32,
-    pub h: f32,
-    pub cut: f32,
-    pub background: Color,
-    pub border_color: Color,
-    pub border_width: f32,
-    pub frame: u64,
-}
-
-impl OctagonBg {
-    pub fn view<Message: 'static>(self) -> Element<'static, Message> {
-        let (w, h, frame) = (self.w, self.h, self.frame);
-        let inner = OctagonCanvas {
-            w: self.w,
-            h: self.h,
-            cut: self.cut,
-            background: self.background,
-            border_color: self.border_color,
-            border_width: self.border_width,
-        };
-        animated_canvas(inner, w, h, frame)
-    }
-}
-
 /// A bar capsule and the dropdown that hangs from it, rendered as one item.
 pub struct TooltipShell {
     pub opened: std::time::Instant,
@@ -418,7 +377,6 @@ pub struct TooltipShell {
     pub anim_frame: u64,
     pub settings: crate::libraries::config::ShellSettings,
     pub theme: crate::libraries::config::ShellTheme,
-    pub is_octagon: bool,
     pub should_close: bool,
 }
 
@@ -448,7 +406,6 @@ impl TooltipShell {
             anim_frame: 0,
             settings,
             theme,
-            is_octagon: false,
             should_close: false,
         }
     }
@@ -536,7 +493,6 @@ impl TooltipShell {
             w_f: item.panel_w(),
             surface_w: self.surface_w,
             body_left: item.panel_left(),
-            is_octagon: self.is_octagon,
         }
     }
 
@@ -687,83 +643,6 @@ impl TooltipShell {
             .height(Length::Fixed(surface_h))
             .clip(true)
             .into()
-    }
-}
-
-pub struct OctagonCanvas {
-    pub w: f32,
-    pub h: f32,
-    pub cut: f32,
-    pub background: Color,
-    pub border_color: Color,
-    pub border_width: f32,
-}
-
-impl<Message> canvas::Program<Message> for OctagonCanvas {
-    // (bounds, w, h, cut) — same redraw-on-change pattern as TooltipBg.
-    type State = Option<(Rectangle, f32, f32, f32)>;
-
-    fn update(
-        &self,
-        state: &mut Self::State,
-        _event: &iced::Event,
-        bounds: Rectangle,
-        _cursor: iced::mouse::Cursor,
-    ) -> Option<iced::widget::Action<Message>> {
-        let key = (bounds, self.w, self.h, self.cut);
-        if *state != Some(key) {
-            *state = Some(key);
-            return Some(iced::widget::Action::request_redraw());
-        }
-        None
-    }
-
-    fn draw(
-        &self,
-        _s: &Self::State,
-        renderer: &iced::Renderer,
-        _t: &Theme,
-        bounds: Rectangle,
-        _c: iced::mouse::Cursor,
-    ) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let w = bounds.width;
-        let h = bounds.height;
-        let half = self.border_width / 2.0;
-
-        if w <= 2.0 * half || h <= 2.0 * half {
-            return vec![frame.into_geometry()];
-        }
-
-        // Clamp the cut so the two corner cuts never overlap the opposite
-        // sides. 0.35/0.45 matches ShapeBox::Hexagon's own clamps.
-        let cut = self.cut.min(w * 0.35).min(h * 0.45);
-
-        let path = Path::new(|b| {
-            b.move_to(Point::new(cut + half, half));
-            b.line_to(Point::new(w - cut - half, half));
-            b.line_to(Point::new(w - half, cut + half));
-            b.line_to(Point::new(w - half, h - cut - half));
-            b.line_to(Point::new(w - cut - half, h - half));
-            b.line_to(Point::new(cut + half, h - half));
-            b.line_to(Point::new(half, h - cut - half));
-            b.line_to(Point::new(half, cut + half));
-            b.close();
-        });
-
-        if self.background.a > 0.0 {
-            frame.fill(&path, self.background);
-        }
-        if self.border_width > 0.0 && self.border_color.a > 0.0 {
-            frame.stroke(
-                &path,
-                Stroke::default()
-                    .with_color(self.border_color)
-                    .with_width(self.border_width),
-            );
-        }
-
-        vec![frame.into_geometry()]
     }
 }
 
