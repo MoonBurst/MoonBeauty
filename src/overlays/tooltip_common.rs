@@ -408,7 +408,7 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
     let search_bg = crate::overlays::tooltip_engine::ParallelogramBg {
         w: search_w,
         h: search_h,
-        slant: search_slant,
+        angle: crate::libraries::style::SlantAngle::new(tooltip_slope),
         slant_right: spec.slant_right,
         background: Color {
             a: t.surface_alt.a * alpha,

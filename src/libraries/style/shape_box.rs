@@ -1,3 +1,4 @@
+use super::slant::{slanted_path, SlantAngle};
 use iced::mouse::Cursor;
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Size, Theme};
@@ -64,6 +65,9 @@ pub struct ShapeBox {
     pub border_color: Color,
     pub border_width: f32,
     pub slant_width: f32,
+    /// When set, the slanted shape uses this angle instead of `slant_width`,
+    /// so its edge matches the bar capsules at any height.
+    pub slant_angle: Option<SlantAngle>,
     pub width: Length,
     pub height: Length,
 }
@@ -79,6 +83,7 @@ impl Default for ShapeBox {
             border_color: Color::from_rgb8(0, 51, 153),
             border_width: 2.0,
             slant_width: 12.0,
+            slant_angle: None,
             width: Length::Fill,
             height: Length::Fill,
         }
@@ -108,6 +113,13 @@ impl ShapeBox {
 
     pub fn slant_width(mut self, width: f32) -> Self {
         self.slant_width = width;
+        self
+    }
+
+    /// Draw the slant at the given angle rather than `slant_width` pixels over
+    /// this box's height, so the edge matches the bar capsules.
+    pub fn slant_angle(mut self, angle: SlantAngle) -> Self {
+        self.slant_angle = Some(angle);
         self
     }
 
@@ -204,35 +216,18 @@ impl<Message> canvas::Program<Message> for ShapeBox {
                 )
             }
             ShapeType::Slant { left, right } => {
-                let sw = self.slant_width.min(w / 2.0);
-                let x1 = if left == SlantSide::Right {
-                    sw + half
-                } else {
-                    half
+                // One angle for the bar and its dropdowns: the run comes from
+                // the slant angle over this box's height, so a capsule and the
+                // dropdown that continues it always share one edge line.
+                let angle = self.slant_angle.unwrap_or_else(|| {
+                    SlantAngle::new(self.slant_width / (h - self.border_width).max(1.0))
+                });
+                let run = angle.run(h - self.border_width);
+                let run_for = |side: SlantSide| match side {
+                    SlantSide::Left => run,
+                    SlantSide::Right => -run,
                 };
-                let x2 = if left == SlantSide::Left {
-                    sw + half
-                } else {
-                    half
-                };
-                let x3 = if right == SlantSide::Left {
-                    w - sw - half
-                } else {
-                    w - half
-                };
-                let x4 = if right == SlantSide::Right {
-                    w - sw - half
-                } else {
-                    w - half
-                };
-
-                Path::new(|builder| {
-                    builder.move_to(Point::new(x1, half));
-                    builder.line_to(Point::new(x3, half));
-                    builder.line_to(Point::new(x4, h - half));
-                    builder.line_to(Point::new(x2, h - half));
-                    builder.close();
-                })
+                slanted_path(w, half, h - half, run_for(left), run_for(right), half)
             }
             ShapeType::Hexagon { cut } => {
                 let c = (cut as f32).min(w * 0.35).min(h * 0.45);

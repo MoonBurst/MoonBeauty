@@ -194,13 +194,22 @@ impl Capsule {
         let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
         // Where the capsule's edge meets the bar's bottom: its slant width when
         // the slant runs inward from that corner, otherwise the corner itself.
+        let angle = crate::libraries::style::SlantAngle::for_capsules(
+            theme.slant_width,
+            settings.bar_height.max(1) as f32,
+        );
+        let run = angle
+            .run(crate::bar::geometry::capsule_height(
+                settings.bar_height.max(1) as f32,
+            ))
+            .round() as i32;
         let inset_l = if slant_l == crate::libraries::style::shape_box::SlantSide::Left {
-            theme.slant_width as i32
+            run
         } else {
             0
         };
         let inset_r = if slant_r == crate::libraries::style::shape_box::SlantSide::Left {
-            theme.slant_width as i32
+            run
         } else {
             0
         };
@@ -339,7 +348,11 @@ impl CapsuleRenderer {
             .shape(shape_type)
             .background(theme.background)
             .border(border_color, theme.control_border_width)
-            .slant_width(theme.slant_width)
+            // The same angle the dropdown under this capsule draws itself at.
+            .slant_angle(crate::libraries::style::SlantAngle::for_capsules(
+                theme.slant_width,
+                settings.bar_height.max(1) as f32,
+            ))
             .size(Length::Fixed(bounding_w), Length::Fill);
 
         let button_content = container(content)

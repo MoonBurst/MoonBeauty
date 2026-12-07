@@ -1,5 +1,5 @@
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
-use iced::{Color, Element, Length, Point, Rectangle, Size, Theme};
+use iced::{Color, Element, Length, Point, Rectangle, Theme};
 use std::sync::OnceLock;
 
 pub struct Anim {
@@ -175,7 +175,7 @@ pub fn compute_close_from(
 pub struct ParallelogramBg {
     pub w: f32,
     pub h: f32,
-    pub slant: f32,
+    pub angle: crate::libraries::style::SlantAngle,
     pub slant_right: bool,
     pub background: Color,
     pub border_color: Color,
@@ -192,7 +192,7 @@ impl ParallelogramBg {
         let inner = TooltipBg {
             w: self.w,
             h: self.h,
-            slant: self.slant,
+            angle: self.angle,
             slant_right: self.slant_right,
             background: self.background,
             border_color: self.border_color,
@@ -205,7 +205,7 @@ impl ParallelogramBg {
 pub struct TooltipBg {
     pub w: f32,
     pub h: f32,
-    pub slant: f32,
+    pub angle: crate::libraries::style::SlantAngle,
     pub slant_right: bool,
     pub background: Color,
     pub border_color: Color,
@@ -224,7 +224,7 @@ impl<Message> canvas::Program<Message> for TooltipBg {
         bounds: Rectangle,
         _cursor: iced::mouse::Cursor,
     ) -> Option<iced::widget::Action<Message>> {
-        let key = (bounds, self.w, self.h, self.slant);
+        let key = (bounds, self.w, self.h, self.angle.slope());
         if *state != Some(key) {
             *state = Some(key);
             return Some(iced::widget::Action::request_redraw());
@@ -260,87 +260,28 @@ impl<Message> canvas::Program<Message> for TooltipBg {
         let half = bw / 2.0;
         let w = bounds.width;
         let h = bounds.height;
-        // Scale slant so slope matches when the canvas is clipped shorter.
-        let sl = self.slant * (h / self.h.max(1.0));
+        // Same angle as the capsule this dropdown hangs under; the run follows
+        // this canvas's height, so the edge cannot drift away from the bar.
+        let run = self.angle.run(h);
+        let lean = if self.slant_right { -run } else { run };
         // Keep the bottom border + fill safely inside the visible canvas.
         let border_inset = bw.max(4.0);
 
-        // Fill path — bottom at h - border_inset, not self.h.
-        let path = if self.slant_right {
-            Path::new(|b| {
-                b.move_to(Point::new(sl + half, half));
-                b.line_to(Point::new(w - half, half));
-                b.line_to(Point::new(w - sl - half, h - border_inset));
-                b.line_to(Point::new(half, h - border_inset));
-                b.close();
-            })
-        } else {
-            Path::new(|b| {
-                b.move_to(Point::new(half, half));
-                b.line_to(Point::new(w - sl - half, half));
-                b.line_to(Point::new(w - half, h - border_inset));
-                b.line_to(Point::new(sl + half, h - border_inset));
-                b.close();
-            })
-        };
-        if self.background.a > 0.0 {
-            frame.fill(&path, self.background);
-        }
-
-        if bw > 0.0 && self.border_color.a > 0.0 {
-            // Parallelogram corner x-coords:
-            //   slant_right=true  (\ \): top-left=sl+half, top-right=w-half, bot-left=half, bot-right=w-sl-half
-            //   slant_right=false (/ /): top-left=half, top-right=w-sl-half, bot-left=sl+half, bot-right=w-half
-            let (top_left_x, top_right_x, bot_left_x, bot_right_x) = if self.slant_right {
-                (sl + half, w - half, half, w - sl - half)
-            } else {
-                (half, w - sl - half, sl + half, w - half)
-            };
-
-            // Top border — spans the parallelogram's top edge exactly
-            let top_w = (top_right_x - top_left_x).max(1.0);
-            frame.fill_rectangle(
-                Point::new(top_left_x, half),
-                Size::new(top_w, bw),
-                self.border_color,
-            );
-
-            // Bottom border — spans the parallelogram's bottom edge exactly
-            let bot_w = (bot_right_x - bot_left_x).max(1.0);
-            frame.fill_rectangle(
-                Point::new(bot_left_x, h - border_inset - bw),
-                Size::new(bot_w, bw),
-                self.border_color,
-            );
-
-            // Diagonal sides — stroked, connecting the corners above
-            let stroke = Stroke::default()
-                .with_color(self.border_color)
-                .with_width(bw);
-            if self.slant_right {
-                let left_edge = Path::new(|b| {
-                    b.move_to(Point::new(sl + half, half));
-                    b.line_to(Point::new(half, h - border_inset));
-                });
-                let right_edge = Path::new(|b| {
-                    b.move_to(Point::new(w - half, half));
-                    b.line_to(Point::new(w - sl - half, h - border_inset));
-                });
-                frame.stroke(&left_edge, stroke);
-                frame.stroke(&right_edge, stroke);
-            } else {
-                let left_edge = Path::new(|b| {
-                    b.move_to(Point::new(half, half));
-                    b.line_to(Point::new(sl + half, h - border_inset));
-                });
-                let right_edge = Path::new(|b| {
-                    b.move_to(Point::new(w - sl - half, half));
-                    b.line_to(Point::new(w - half, h - border_inset));
-                });
-                frame.stroke(&left_edge, stroke);
-                frame.stroke(&right_edge, stroke);
-            }
-        }
+        let top = half;
+        let bottom = (h - border_inset).max(top);
+        // One outline, drawn by the same code as the bar's capsules.
+        crate::libraries::style::slant::draw_slanted_box(
+            &mut frame,
+            w,
+            top,
+            bottom,
+            lean,
+            lean,
+            half,
+            self.background,
+            self.border_color,
+            bw,
+        );
         vec![frame.into_geometry()]
     }
 }
@@ -447,14 +388,23 @@ impl TooltipShell {
         }
     }
 
+    /// The capsule edge angle this dropdown continues. The bar draws its
+    /// capsules at this angle and the dropdown draws itself at it too, so the
+    /// two edges are one line at any bar height or screen size.
+    pub fn angle(&self) -> crate::libraries::style::SlantAngle {
+        if self.is_octagon {
+            crate::libraries::style::SlantAngle::flat()
+        } else {
+            crate::libraries::style::SlantAngle::for_capsules(
+                self.theme.slant_width,
+                self.settings.bar_height.max(1) as f32,
+            )
+        }
+    }
+
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
         let total_h = self.h as f32;
-        let cap_h = crate::bar::geometry::capsule_height(self.settings.bar_height.max(1) as f32);
-        let slant_h = if self.is_octagon {
-            0.0
-        } else {
-            self.theme.slant_width * (total_h / cap_h)
-        };
+        let slant_h = self.angle().run(total_h);
         crate::overlays::tooltip_common::SlantedRowSpec {
             total_h,
             slant_h,
@@ -477,7 +427,10 @@ impl TooltipShell {
     }
 
     fn slant_base(&self) -> f32 {
-        if self.is_octagon { 0.0 } else { self.theme.slant_width }
+        // Run over the capsule's own height, which is what the bar cuts.
+        self.angle().run(crate::bar::geometry::capsule_height(
+            self.settings.bar_height.max(1) as f32,
+        ))
     }
 
     pub fn dismiss(&mut self) -> bool {
@@ -581,11 +534,10 @@ impl TooltipShell {
             }
             .view()
         } else {
-            let slant_h = self.theme.slant_width * (anim.h / self.settings.bar_height.max(1) as f32);
             ParallelogramBg {
                 w: anim.w,
                 h: anim.h,
-                slant: slant_h,
+                angle: self.angle(),
                 slant_right: self.slant_l == crate::libraries::style::shape_box::SlantSide::Right,
                 background: self.theme.background,
                 border_color: self.theme.text,
