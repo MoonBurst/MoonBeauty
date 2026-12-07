@@ -862,9 +862,9 @@ pub(crate) fn overlay_surface_size_for(
     settings: &ShellSettings,
 ) -> (u32, u32) {
     let (w, h) = match target {
+        // The annotator and the lock screen are separate surfaces with their
+        // own geometry, not launcher overlays.
         OverlayTarget::Annotator | OverlayTarget::Lockscreen => (1600.0, 1000.0),
-        OverlayTarget::Power => (680.0, 520.0),
-        OverlayTarget::Web => (740.0, 300.0),
         OverlayTarget::Dictionary => settings.get_window_size("dictionary", 0, 0),
         _ => settings.get_window_size(target.as_arg().as_ref(), 0, 0),
     };

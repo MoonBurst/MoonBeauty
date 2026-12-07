@@ -98,7 +98,11 @@ impl MoonBeautyShellApp {
                     .view(&self.theme, &self.settings)
                     .map(Message::Pass),
             ),
-            Some(OverlayTarget::Power) => Some(self.power.view(&self.theme).map(Message::Power)),
+            Some(OverlayTarget::Power) => Some(
+                self.power
+                    .view(&self.theme, &self.settings)
+                    .map(Message::Power),
+            ),
             Some(OverlayTarget::Todo) => Some(
                 self.todo
                     .view(&self.theme, &self.settings)
@@ -119,7 +123,9 @@ impl MoonBeautyShellApp {
                     .view(&self.theme, &self.settings)
                     .map(Message::Unicode),
             ),
-            Some(OverlayTarget::Web) => Some(self.web.view(&self.theme).map(Message::Web)),
+            Some(OverlayTarget::Web) => {
+                Some(self.web.view(&self.theme, &self.settings).map(Message::Web))
+            }
             Some(OverlayTarget::Amogus) => Some(
                 self.amogus
                     .view(&self.theme, &self.settings)

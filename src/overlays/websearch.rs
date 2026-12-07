@@ -3,6 +3,7 @@ use iced::{Alignment, Element, Length};
 use tokio::process::Command;
 
 use crate::libraries::config::theme::ShellTheme;
+use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::flat_btn;
@@ -89,7 +90,12 @@ impl WebSearchOverlay {
         let _ = Command::new("xdg-open").arg(url).spawn();
     }
 
-    pub fn view<'a>(&'a self, theme: &ShellTheme) -> Element<'a, WebSearchMessage> {
+    pub fn view<'a>(
+        &'a self,
+        theme: &ShellTheme,
+        settings: &ShellSettings,
+    ) -> Element<'a, WebSearchMessage> {
+        let (win_w, win_h) = settings.get_window_size("web", 740, 300);
         let input = text_input("Type search query [!g, !d, !w, !nix, !gh]...", &self.query)
             .on_input(WebSearchMessage::InputChanged)
             .on_submit(WebSearchMessage::ExecuteSearch)
@@ -133,8 +139,8 @@ impl WebSearchOverlay {
             .spacing(16)
             .padding(24),
         )
-        .width(Length::Fixed(740.0))
-        .height(Length::Fixed(300.0));
+        .width(Length::Fixed(win_w))
+        .height(Length::Fixed(win_h));
 
         let card = Stack::new().push(card_bg.view()).push(card_content);
 

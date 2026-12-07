@@ -2,6 +2,7 @@ use iced::widget::{button, column, container, row, text, Stack};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::theme::ShellTheme;
+use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::flat_btn;
@@ -62,7 +63,12 @@ impl PowerOverlay {
         }
     }
 
-    pub fn view<'a>(&'a self, theme: &ShellTheme) -> Element<'a, PowerMessage> {
+    pub fn view<'a>(
+        &'a self,
+        theme: &ShellTheme,
+        settings: &ShellSettings,
+    ) -> Element<'a, PowerMessage> {
+        let (win_w, win_h) = settings.get_window_size("power", 680, 520);
         let actions = [
             (
                 PowerAction::Lock,
@@ -155,8 +161,8 @@ impl PowerOverlay {
             .spacing(14)
             .padding(24),
         )
-        .width(Length::Fixed(680.0))
-        .height(Length::Fixed(520.0));
+        .width(Length::Fixed(win_w))
+        .height(Length::Fixed(win_h));
 
         let card = Stack::new().push(card_bg.view()).push(card_content);
 
