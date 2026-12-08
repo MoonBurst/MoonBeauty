@@ -113,21 +113,22 @@ pub fn capsule_min_width(id: &str) -> f32 {
     }
 }
 
+/// Width the bar laid this capsule out with. The tray's recorded width is
+/// its animated width, so expanding it moves every dropdown that is measured
+/// after it — exactly as the bar itself moved.
 pub fn capsule_actual_width(id: &str) -> f32 {
     crate::bar::capsules::lookup_width(id).unwrap_or_else(|| capsule_min_width(id))
 }
 
-pub fn row_width(items: &[&String], sp: f32, settings: &ShellSettings) -> f32 {
+/// Width of a whole row: its capsules plus the spacing between them, taken
+/// from the widths the bar actually laid out.
+pub fn row_width(items: &[&String], sp: f32) -> f32 {
     let n = items.len();
     items
         .iter()
         .enumerate()
         .map(|(i, id)| {
-            let w = if id.as_str() == "tray" {
-                settings.tray_width as f32
-            } else {
-                capsule_actual_width(id.as_str())
-            };
+            let w = capsule_actual_width(id.as_str());
             if i + 1 < n {
                 w + sp
             } else {
@@ -147,13 +148,7 @@ pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
     let center_items: Vec<&String> = s.bar_center.iter().filter(|id| visible(id)).collect();
     let right_items: Vec<&String> = s.bar_right.iter().filter(|id| visible(id)).collect();
 
-    let w_of = |id: &str| -> f32 {
-        if id == "tray" {
-            s.tray_width as f32
-        } else {
-            capsule_actual_width(id)
-        }
-    };
+    let w_of = capsule_actual_width;
 
     // 1. bar_left
     let mut x = pad;
@@ -166,9 +161,9 @@ pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
     }
 
     // 2. bar_center
-    let left_w = row_width(&left_items, sp, s);
-    let right_w = row_width(&right_items, sp, s);
-    let center_w = row_width(&center_items, sp, s);
+    let left_w = row_width(&left_items, sp);
+    let right_w = row_width(&right_items, sp);
+    let center_w = row_width(&center_items, sp);
     let avail = sw_f - 2.0 * pad;
     let fill_w = ((avail - left_w - center_w - right_w) / 2.0).max(0.0);
     let mut x = pad + left_w + fill_w;

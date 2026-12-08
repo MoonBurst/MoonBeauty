@@ -23,6 +23,7 @@ impl MoonBeautyApp {
         if self.tooltip_window_id == Some(wid) {
             self.tooltip_window_id = None;
             self.in_bar_tooltip = None;
+            self.tooltip_placement = None;
         }
         Command::none()
     }

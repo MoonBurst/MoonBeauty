@@ -60,6 +60,13 @@ pub enum Message {
     ResizeNotifSurface(Option<iced::window::Id>, u32, u32),
     OpenNotifLayer(iced::window::Id, iced_layershell::reexport::NewLayerShellSettings),
     CloseNotifLayer(iced::window::Id),
+    /// Move an existing layer surface, in `(top, right, bottom, left)` margins.
+    MoveNotifLayer(iced::window::Id, (i32, i32, i32, i32)),
+    /// Re-anchor an existing layer surface (a dropdown crossing the bar's
+    /// middle grows the other way, so its anchor has to flip too).
+    AnchorNotifLayer(iced::window::Id, iced_layershell::reexport::Anchor),
+    /// Re-measure the open in-bar dropdown against the bar's current layout.
+    SyncTooltipPlacement,
     TopBar(TopBarMessage),
     Launcher(LauncherMessage),
     Calc(CalcMessage),
@@ -144,6 +151,18 @@ impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message
                     iced_layershell::actions::LayershellCustomAction::RemoveWindow,
                 ))
             }
+            Message::MoveNotifLayer(id, margin) => {
+                Ok(iced_layershell::actions::LayershellCustomActionWithId::new(
+                    Some(id),
+                    iced_layershell::actions::LayershellCustomAction::MarginChange(margin),
+                ))
+            }
+            Message::AnchorNotifLayer(id, anchor) => {
+                Ok(iced_layershell::actions::LayershellCustomActionWithId::new(
+                    Some(id),
+                    iced_layershell::actions::LayershellCustomAction::AnchorChange(anchor),
+                ))
+            }
             Message::RequestXdgActivation(cb) => {
                 Ok(iced_layershell::actions::LayershellCustomActionWithId::new(
                     None,
@@ -159,6 +178,21 @@ pub enum InBarTooltip {
     Weather(moonbeauty::bar::weather::tooltip::App),
     System(moonbeauty::overlays::system_tooltip::App),
     Info(moonbeauty::overlays::info_tooltip::App),
+}
+
+/// Where an open in-bar dropdown's surface currently sits.
+///
+/// The bar and the dropdown are separate layer surfaces: the dropdown's
+/// placement is measured from the bar's geometry when it opens. The bar keeps
+/// re-laying itself out (a label grows, the tray opens), so this snapshot is
+/// what the open dropdown is compared against and moved with.
+#[derive(Debug, Clone)]
+pub struct TooltipPlacement {
+    pub id: String,
+    pub window: iced::window::Id,
+    pub anchor: iced_layershell::reexport::Anchor,
+    pub margin: (i32, i32, i32, i32),
+    pub size: (u32, u32),
 }
 
 pub struct MoonBeautyApp {
@@ -181,6 +215,7 @@ pub struct MoonBeautyApp {
     pub in_bar_tooltip: Option<InBarTooltip>,
     pub tooltip_window_id: Option<iced::window::Id>,
     pub closing_tooltip_id: Option<iced::window::Id>,
+    pub tooltip_placement: Option<TooltipPlacement>,
     pub overlay_window_id: Option<iced::window::Id>,
     pub closing_overlay_id: Option<iced::window::Id>,
     pub tray_expanded: bool,

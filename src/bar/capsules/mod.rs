@@ -93,13 +93,6 @@ pub fn lookup_accent(id: &str) -> Option<Color> {
     accents_map().lock().ok().and_then(|m| m.get(id).copied())
 }
 
-pub fn tooltip_bias(id: &str, theme: &ShellTheme) -> (i32, i32) {
-    match id {
-        "tray" => tray::tooltip_bias(theme),
-        _ => (0, 0),
-    }
-}
-
 // ══════════════ A capsule and its tooltip ══════════════
 
 /// Which dropdown program renders a capsule's tooltip.
@@ -132,8 +125,6 @@ pub struct TooltipSpec {
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
     pub is_keystone: bool,
-    pub bias_l: i32,
-    pub bias_r: i32,
 }
 
 /// A bar capsule: its id, how it draws in the bar, which tooltip program serves
@@ -214,7 +205,6 @@ impl Capsule {
         // Only the slant module shape draws a keystone (the trapezoid angled on
         // both edges); under any other shape the module is not one.
         let is_keystone = keystone_slot && settings.module_shape == "slant";
-        let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
         let bar_h = settings.bar_height.max(1) as f32;
         // The dropdown is drawn as the capsule's box plus a body under it, so
         // it needs the capsule's real box height and its own edge runs.
@@ -263,8 +253,6 @@ impl Capsule {
             slant_l,
             slant_r,
             is_keystone,
-            bias_l,
-            bias_r,
         }
     }
 }

@@ -420,6 +420,24 @@ impl TooltipShell {
         }
     }
 
+    /// Keep an open dropdown pinned to its module after the bar re-lays-out.
+    ///
+    /// The bar and the dropdown are separate layer surfaces, and the
+    /// dropdown's placement is measured once, when it opens. A label that
+    /// grows, a neighbour that resizes or the tray opening all move the
+    /// module afterwards, so the same spec is re-applied here and the surface
+    /// is moved with it. Only the shape the drawing is based on is refreshed:
+    /// the body's size (`w`/`h`) stays as it opened.
+    pub fn set_geometry(&mut self, cfg: &crate::overlays::tooltip_common::InBarTooltipConfig) {
+        self.grow_right = cfg.grow_right;
+        self.cap_w = cfg.cap_w;
+        self.cap_h = cfg.cap_h;
+        self.surface_w = cfg.surface_w;
+        self.slant_l = cfg.slant_l;
+        self.slant_r = cfg.slant_r;
+        self.keystone = cfg.is_keystone;
+    }
+
     fn border(&self) -> f32 {
         self.theme.control_border_width
     }

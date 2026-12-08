@@ -216,6 +216,7 @@ impl MoonBeautyApp {
             in_bar_tooltip: None,
             tooltip_window_id: None,
             closing_tooltip_id: None,
+            tooltip_placement: None,
             notif_window_id: None,
             closing_notif_id: None,
             overlay_window_id: None,

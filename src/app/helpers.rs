@@ -52,11 +52,112 @@ impl MoonBeautyApp {
 
     pub(crate) fn dismiss_tooltip_child(&mut self) -> Command<Message> {
         self.in_bar_tooltip = None;
+        self.tooltip_placement = None;
         if let Some(wid) = self.tooltip_window_id.take() {
             self.closing_tooltip_id = Some(wid);
             return Command::done(Message::CloseNotifLayer(wid));
         }
         Command::none()
+    }
+
+    /// Everything the dropdown layer needs, measured from the same capsule
+    /// spec the bar draws with. Used when the dropdown opens and again every
+    /// time the bar re-lays-out.
+    pub(crate) fn tooltip_config(
+        &self,
+        id: &str,
+        spec: &moonbeauty::bar::capsules::TooltipSpec,
+    ) -> moonbeauty::overlays::tooltip_common::InBarTooltipConfig {
+        moonbeauty::overlays::tooltip_common::InBarTooltipConfig {
+            id: id.to_string(),
+            w: spec.width,
+            h: spec.height,
+            cx: spec.cx,
+            sw: spec.sw,
+            cap_w: spec.cap_w,
+            grow_right: spec.grow_right,
+            slant_l: spec.slant_l,
+            slant_r: spec.slant_r,
+            is_keystone: spec.is_keystone,
+            drop_ms: self.settings.tooltip_drop_ms as f32,
+            expand_ms: self.settings.tooltip_expand_ms as f32,
+            cap_h: spec.cap_h,
+            surface_w: spec.surface_w as f32,
+        }
+    }
+
+    /// Keep an open dropdown under its bar module.
+    ///
+    /// The bar re-lays-out on every telemetry update: a label that grows with
+    /// its number ("9%" → "12%", a net rate) or the tray expanding moves every
+    /// module after it. The dropdown is its own surface, placed once when it
+    /// opened, so re-measure it from the bar's current geometry and move the
+    /// surface when it drifted. The body's height stays as it was when it
+    /// opened, so the panel does not resize under the pointer when a process
+    /// list changes length.
+    pub(crate) fn sync_in_bar_tooltip(&mut self) -> Command<Message> {
+        let Some(place) = self.tooltip_placement.clone() else {
+            return Command::none();
+        };
+        if self.in_bar_tooltip.is_none() || self.tooltip_window_id != Some(place.window) {
+            self.tooltip_placement = None;
+            return Command::none();
+        }
+
+        let cap = moonbeauty::bar::capsules::Capsule::of(&place.id);
+        let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry);
+        let cfg = self.tooltip_config(&place.id, &spec);
+        // Give the dropdown the new numbers before the surface moves, so the
+        // frame it draws after the move already has the capsule in place.
+        match self.in_bar_tooltip.as_mut() {
+            Some(InBarTooltip::Weather(app)) => app.shell.set_geometry(&cfg),
+            Some(InBarTooltip::System(app)) => app.shell.set_geometry(&cfg),
+            Some(InBarTooltip::Info(app)) => app.shell.set_geometry(&cfg),
+            None => {}
+        }
+
+        let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
+            &self.settings,
+            spec.cap_w,
+            spec.cx,
+            spec.sw as i32,
+            spec.grow_right,
+            spec.surface_w as f32,
+            spec.is_keystone,
+        );
+        // Only the width follows the module; the height stays as it opened.
+        let size = (spec.surface_w, place.size.1);
+        if anchor == place.anchor && margin == place.margin && size == place.size {
+            return Command::none();
+        }
+
+        let mut cmds = Vec::new();
+        if anchor != place.anchor {
+            cmds.push(Command::done(Message::AnchorNotifLayer(
+                place.window,
+                anchor,
+            )));
+        }
+        if margin != place.margin {
+            cmds.push(Command::done(Message::MoveNotifLayer(
+                place.window,
+                margin,
+            )));
+        }
+        if size != place.size {
+            cmds.push(Command::done(Message::ResizeNotifSurface(
+                Some(place.window),
+                size.0,
+                size.1,
+            )));
+        }
+        self.tooltip_placement = Some(TooltipPlacement {
+            anchor,
+            margin,
+            size,
+            ..place
+        });
+        Command::batch(cmds)
     }
 
     /// Toggle the tooltip for `id` (bar capsule click handler):
@@ -74,22 +175,7 @@ impl MoonBeautyApp {
         // The capsule measures itself against the bar's screen and reports the
         // output to place its dropdown on.
         let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry);
-        let cfg = moonbeauty::overlays::tooltip_common::InBarTooltipConfig {
-            id: id.clone(),
-            w: spec.width,
-            h: spec.height,
-            cx: spec.cx,
-            sw: spec.sw,
-            cap_w: spec.cap_w,
-            grow_right: spec.grow_right,
-            slant_l: spec.slant_l,
-            slant_r: spec.slant_r,
-            is_keystone: spec.is_keystone,
-            drop_ms: self.settings.tooltip_drop_ms as f32,
-            expand_ms: self.settings.tooltip_expand_ms as f32,
-            cap_h: spec.cap_h,
-            surface_w: spec.surface_w as f32,
-        };
+        let cfg = self.tooltip_config(&id, &spec);
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
             &self.settings,
             spec.cap_w,
@@ -98,8 +184,6 @@ impl MoonBeautyApp {
             spec.grow_right,
             spec.surface_w as f32,
             spec.is_keystone,
-            spec.bias_l,
-            spec.bias_r,
         );
         let (tip_state, init_cmd) = match spec.program {
             moonbeauty::bar::capsules::TooltipProgram::Weather => {
@@ -117,9 +201,10 @@ impl MoonBeautyApp {
         };
         let win_id = iced::window::Id::unique();
         let ns = format!("mbs-inbar-tip-{}", id);
+        let surface_h = spec.cap_h.ceil() as u32 + spec.height;
         let layer_settings = iced_layershell::reexport::NewLayerShellSettings {
             // The surface holds the capsule's own box and the dropdown body.
-            size: Some((spec.surface_w, spec.cap_h.ceil() as u32 + spec.height)),
+            size: Some((spec.surface_w, surface_h)),
             layer: iced_layershell::reexport::Layer::Overlay,
             anchor,
             exclusive_zone: Some(-1),
@@ -137,6 +222,15 @@ impl MoonBeautyApp {
         };
         self.in_bar_tooltip = Some(tip_state);
         self.tooltip_window_id = Some(win_id);
+        // Remembered so the bar can be checked against it while the dropdown
+        // is open and the surface moved if the module drifted.
+        self.tooltip_placement = Some(TooltipPlacement {
+            id: id.clone(),
+            window: win_id,
+            anchor,
+            margin,
+            size: (spec.surface_w, surface_h),
+        });
         let ov_close = if self.overlay_window_id.is_some() {
             self.close_in_process_overlay()
         } else {

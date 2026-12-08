@@ -262,8 +262,6 @@ pub fn layer_anchor_and_margin_for(
     grow_right: bool,
     surface_w: f32,
     keystone: bool,
-    bias_l: i32,
-    bias_r: i32,
 ) -> (iced_layershell::reexport::Anchor, (i32, i32, i32, i32)) {
     use iced_layershell::reexport::Anchor;
 
@@ -280,12 +278,12 @@ pub fn layer_anchor_and_margin_for(
     } else if grow_right {
         (
             Anchor::Top | Anchor::Left,
-            (margin_top, 0, 0, (cap_left + bias_l).max(0)),
+            (margin_top, 0, 0, cap_left.max(0)),
         )
     } else {
         (
             Anchor::Top | Anchor::Right,
-            (margin_top, (sw - cap_left - cap_w as i32 + bias_r).max(0), 0, 0),
+            (margin_top, (sw - cap_left - cap_w as i32).max(0), 0, 0),
         )
     }
 }

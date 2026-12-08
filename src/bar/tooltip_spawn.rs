@@ -16,7 +16,7 @@ use crate::libraries::config::ShellSettings;
 pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTelemetry) -> u32 {
     // User-dragged override wins.
     if let Some((w, h)) = settings.tooltip_sizes.get(id) {
-        eprintln!(
+        crate::dbg_log!(
             "[compute-h] id={} EXPLICIT OVERRIDE {}x{} (from tooltip_sizes)",
             id, w, h
         );
@@ -90,7 +90,7 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
         _ => 400,
     };
     let total = content_h + bar_h + 20;
-    eprintln!(
+    crate::dbg_log!(
         "[compute-h] id={} DEFAULT content_h={} bar_h={} total={} (no override)",
         id, content_h, bar_h, total
     );

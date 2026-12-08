@@ -200,6 +200,13 @@ impl MoonBeautyApp {
             }
         }
 
+        if self.in_bar_tooltip.is_some() {
+            // The bar re-lays-out whenever a label's width changes, but the
+            // dropdown is its own layer surface. Re-measure its placement while
+            // it is open so it stays under the module it belongs to.
+            subs.push(every_ms(250, |_| Message::SyncTooltipPlacement));
+        }
+
         if matches!(
             self.in_bar_tooltip,
             Some(InBarTooltip::Info(ref app)) if app.is_music_search_nav()
