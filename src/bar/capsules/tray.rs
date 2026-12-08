@@ -42,11 +42,10 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
     let spacing = 4.0_f32;
 
     let shown = items.len().min(8);
-    let bounding_w = display_width + theme.slant_width * 2.0;
-    // The tray's slot stays `tray_width` while it expands: the bar's content
-    // row is full, so the extra width is clamped away and only the pill overflows.
-    // Recording `display_width` here would move every dropdown measured after
-    // the tray away from a module that never moved.
+    // `display_width` already carries the slant allowance for its contents, so
+    // the pill is drawn exactly as wide as the slot it gets: padding it again
+    // here pushed the last capsule past the bar's right edge.
+    let bounding_w = display_width;
     let show_icons = display_width > settings.tray_width as f32 + 3.0;
 
     let hover_bg = theme.surface_alt;

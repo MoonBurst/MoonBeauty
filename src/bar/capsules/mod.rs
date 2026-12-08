@@ -28,6 +28,22 @@ mod weather;
 
 thread_local! {
     static LABEL_W: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// Width the bar's row actually gives the tray this frame. A row whose
+    /// modules are wider than the bar squeezes its last module instead of
+    /// shifting the others, so the requested `tray_width` is an upper bound.
+    static TRAY_SLOT: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// Tell the tray how wide the bar's row will lay it out this frame.
+pub fn set_tray_slot(w: f32) {
+    TRAY_SLOT.with(|c| c.set(w));
+}
+
+fn tray_slot() -> Option<f32> {
+    TRAY_SLOT.with(|c| {
+        let w = c.get();
+        (w > 0.0).then_some(w)
+    })
 }
 
 fn est_text_width(txt: &str, size: u16) -> f32 {
@@ -341,23 +357,20 @@ impl CapsuleRenderer {
         // Let all capsules dynamically size to their text content.
         // Fira Code (monospace) ensures numbers don't cause jitter.
         let bounding_w = if id == "tray" {
-            settings.tray_width as f32 + theme.slant_width * 2.0
+            // The pill is drawn at exactly the slot the bar lays out for it:
+            // `tray_width`, less whatever a full row squeezes out of it.
+            // Drawing it `slant_width * 2` wider pushed the last capsule past
+            // the bar's right padding and off the output.
+            tray_slot().unwrap_or(settings.tray_width as f32)
         } else if let Some(fw) = settings.custom_module(id).and_then(|m| m.fixed_width_px) {
             fw as f32 + theme.slant_width * 2.0
         } else {
             // Add a 16px buffer so the text never touches the slanted edges
             text_w + theme.slant_width * 2.0 + settings.capsule_internal_padding as f32 + 16.0
         };
-        // The tray is drawn wider than the slot it is given (its pill keeps the
-        // slant runs outside `tray_width`), but the bar lays it out at
-        // `tray_width`. Record the slot so the tooltip geometry measures the
-        // module the bar actually placed, not the pill's overflow.
-        let slot_w = if id == "tray" {
-            settings.tray_width as f32
-        } else {
-            bounding_w
-        };
-        record_width(id, slot_w);
+        // The pill and its slot are the same width, so this is also the width
+        // the tooltip geometry has to measure against.
+        record_width(id, bounding_w);
 
         let border_color = if border_color == theme.border {
             theme.text

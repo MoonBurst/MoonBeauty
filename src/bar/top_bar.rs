@@ -35,19 +35,11 @@ fn render_capsule_slot<'a>(
             tray_items, theme, settings, sl, sr, region, tray_anim_width, |a| TopBarMessage::Action(Box::new(a)),
         )
     } else {
-        let cap = CapsuleRenderer::render(
+        // The tray pill is drawn at `tray_width`, so its own width is the slot.
+        CapsuleRenderer::render(
             id, telemetry, theme, settings, sl, sr, &settings.module_shape, region,
             |a| TopBarMessage::Action(Box::new(a)),
-        );
-        if id == "tray" {
-            // The slot is `tray_width`; the recorded width (and so the tooltip
-            // geometry) now matches it instead of the pill's padded box.
-            container(cap)
-                .width(Length::Fixed(settings.tray_width as f32))
-                .into()
-        } else {
-            cap
-        }
+        )
     }
 }
 
@@ -61,6 +53,37 @@ impl TopBar {
         tray_anim_width: f32,
     ) -> Element<'a, TopBarMessage> {
         let spacing_px = settings.capsule_spacing as f32;
+
+        // A bar whose modules are wider than its content row squeezes its last
+        // module instead of shifting the others, so the tray gets less than
+        // `tray_width`. Work out what it will get before drawing: the tray's
+        // own width, and the geometry of every dropdown measured after it, has
+        // to be the width the bar actually lays out.
+        let tray_slot = {
+            let sw = crate::bar::tooltip_spawn::get_screen_width_for(
+                crate::bar::tooltip_spawn::bar_output(settings).as_deref(),
+            ) as f32;
+            let visible = |id: &String| settings.visible_capsules.get(id).copied().unwrap_or(true);
+            let rows = [&settings.bar_left, &settings.bar_center, &settings.bar_right];
+            let mut total = 0.0_f32;
+            for row in rows {
+                let items: Vec<&String> = row.iter().filter(|id| visible(id)).collect();
+                let n = items.len();
+                for (i, id) in items.iter().enumerate() {
+                    // The tray counts at the width it asks for, not the width it
+                    // got last frame, or the squeeze would feed back into itself.
+                    let w = if id.as_str() == "tray" {
+                        settings.tray_width as f32
+                    } else {
+                        super::geometry::capsule_actual_width(id)
+                    };
+                    total += if i + 1 < n { w + spacing_px } else { w };
+                }
+            }
+            let avail = sw - 2.0 * super::geometry::BAR_PADDING_X;
+            (settings.tray_width as f32 - (total - avail).max(0.0)).max(0.0)
+        };
+        crate::bar::capsules::set_tray_slot(tray_slot);
 
         let mut left_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_left {
