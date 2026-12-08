@@ -1,7 +1,7 @@
 //! Notification toast deck and history drawer rendering.
 
-use iced::widget::{button, column, container, pin, row, scrollable, text, MouseArea, Stack};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{button, column, container, float, row, scrollable, text, MouseArea, Stack};
+use iced::{Alignment, Element, Length, Padding, Vector};
 
 use super::ui::{NotifMessage, NotificationOverlay, NotificationToast};
 use crate::libraries::config::settings::ShellSettings;
@@ -328,13 +328,20 @@ pub fn render_toasts<'a>(
             toast_body.into()
         };
 
-        // Full-height close column.
-        let close_btn = button(text("✕").size(12).color(theme.muted))
-            .on_press(NotifMessage::DismissToast(id))
-            .padding(0)
-            .width(Length::Fixed(48.0))
-            .height(Length::Fill)
-            .style(flat_btn);
+        // Full-height close column. `button` lays its content out at the top
+        // of the padding box, so the glyph is centred by hand — otherwise the
+        // ✕ floats in the card's top corner like a stray mark.
+        let close_btn = button(
+            container(text("✕").size(12).color(theme.muted))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_y(iced::alignment::Vertical::Center),
+        )
+        .on_press(NotifMessage::DismissToast(id))
+        .padding(0)
+        .width(Length::Fixed(48.0))
+        .height(Length::Fill)
+        .style(flat_btn);
 
         let content = row![left_col, close_btn]
             .spacing(0)
@@ -345,8 +352,14 @@ pub fn render_toasts<'a>(
             .width(Length::Fixed(card_w))
             .height(Length::Fixed(card_h));
 
-        // Pin widget directly positions the card without applying flex compression
-        deck = deck.push(pin(toast_card).x(x_pos).y(y_pos));
+        // Position by translation instead of `pin`: `pin` subtracts the offset
+        // from the child's layout limits, so a card sliding past the right edge
+        // was squeezed into a sliver (its text re-wrapping on the way out)
+        // instead of leaving the surface at full size. Whole pixels keep the
+        // border on the pixel grid, which stops the faint ghost lines that
+        // partial repaints left where the card used to be.
+        let (x, y) = (x_pos.round(), y_pos.round());
+        deck = deck.push(float(toast_card).translate(move |_, _| Vector::new(x, y)));
     }
 
     // Clip container to ensure the card cleanly enters and exits across the strip boundary
