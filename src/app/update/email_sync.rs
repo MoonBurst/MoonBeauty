@@ -23,9 +23,25 @@ impl MoonBeautyApp {
                             old_envs.iter().map(|e| e.id.as_str()).collect();
                         let has_new = new_envs.iter().any(|e| !old_ids.contains(e.id.as_str()));
                         if has_new || new_envs.len() != old_envs.len() {
-                            moonbeauty::libraries::backend::email::client::save_index(
-                                &folder, &new_envs,
-                            );
+                            // If a delete (or the overlay window) rewrote the
+                            // index while this fetch was in flight, the result
+                            // predates that change. Writing it would resurrect
+                            // rows the user just deleted.
+                            let current =
+                                moonbeauty::libraries::backend::email::client::load_index(&folder);
+                            let index_unchanged = current
+                                .iter()
+                                .map(|e| e.id.as_str())
+                                .eq(old_envs.iter().map(|e| e.id.as_str()));
+                            if index_unchanged {
+                                moonbeauty::libraries::backend::email::client::save_index(
+                                    &folder, &new_envs,
+                                );
+                            } else if std::env::var_os("MBS_DEBUG").is_some() {
+                                eprintln!(
+                                    "[sync] index changed during fetch; keeping local list"
+                                );
+                            }
                         }
                         if has_new {
                             moonbeauty::libraries::backend::email::client::sync_bodies_background(

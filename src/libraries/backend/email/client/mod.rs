@@ -713,25 +713,14 @@ pub fn read_draft(id: &str) -> Option<ParsedEmail> {
     read_draft_from_str(&content, id)
 }
 
-pub async fn fetch_envelopes(folder: &str) -> Result<Vec<NativeEnvelope>, String> {
-    if std::env::var_os("MBS_DEBUG").is_some() {
-        eprintln!("[sync] fetch_envelopes called for {}", folder);
-    }
+/// Envelope list from the on-disk index only. Never touches the network; the
+/// caller is expected to paint this and then kick off `fetch_from_network`.
+pub fn load_envelopes_cached(folder: &str) -> Vec<NativeEnvelope> {
     let mut cached = load_index(folder);
-    if !cached.is_empty() {
-        if folder == "Unread" {
-            cached.retain(|e| !e.is_read);
-        }
-        if std::env::var_os("MBS_DEBUG").is_some() {
-            eprintln!("[sync] loaded {} emails from cache", cached.len());
-        }
-        return Ok(cached);
+    if folder == "Unread" {
+        cached.retain(|e| !e.is_read);
     }
-    let envs = fetch_from_network(folder).await?;
-    if folder != "Unread" {
-        save_index(folder, &envs);
-    }
-    Ok(envs)
+    cached
 }
 
 /// One-shot IMAP + SMTP diagnostic. Called by `--test-email`.

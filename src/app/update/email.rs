@@ -93,12 +93,17 @@ impl MoonBeautyApp {
                 self.email.is_loading = true;
                 let f_fetch = f.clone();
                 let f_resp = f;
+                // Show the cached list right away; the response handler below
+                // runs the single network refresh. Going through
+                // `fetch_envelopes` here would sync twice on a cold folder
+                // (network fetch, then another one from the response).
                 return Command::perform(
-                    async move { moonbeauty::libraries::backend::email::client::fetch_envelopes(&f_fetch).await },
-                    move |res| match res {
-                        Ok(envs) => Message::Email(EmailMessage::EnvelopesLoaded(f_resp, envs)),
-                        Err(e) => Message::Email(EmailMessage::Error(e)),
+                    async move {
+                        moonbeauty::libraries::backend::email::client::load_envelopes_cached(
+                            &f_fetch,
+                        )
                     },
+                    move |envs| Message::Email(EmailMessage::EnvelopesLoaded(f_resp, envs)),
                 );
             }
             EmailMessage::SelectMail(id) => {
@@ -457,9 +462,16 @@ impl MoonBeautyApp {
                     }
                     return Command::none(); // NEVER accept IMAP updates for Drafts
                 }
+                let cache_empty = envs.is_empty();
+                let is_active = folder == self.email.active_folder;
                 let mut cmds = Vec::new();
-                if folder == self.email.active_folder {
+                if is_active {
                     self.email.update(EmailMessage::EnvelopesLoaded(folder.clone(), envs));
+                    if cache_empty {
+                        // No cache for this folder: hold the spinner until the
+                        // network list lands instead of flashing "No messages".
+                        self.email.is_loading = true;
+                    }
                     if self.email.active_mail_id.is_none()
                         && !self.email.is_composing
                         && !self.email.is_logging_in
@@ -468,6 +480,9 @@ impl MoonBeautyApp {
                             cmds.push(self.handle_email(EmailMessage::SelectMail(id)));
                         }
                     }
+                } else {
+                    // Stale load for a folder the user has already left.
+                    return Command::batch(cmds);
                 }
                 let folder_for_fetch = folder.clone();
                 let folder_for_resp = folder;
@@ -483,6 +498,7 @@ impl MoonBeautyApp {
                             folder_for_resp,
                             envs,
                         )),
+                        Err(e) if cache_empty => Message::Email(EmailMessage::Error(e)),
                         Err(_) => Message::Email(EmailMessage::SyncDone),
                     },
                 ));
@@ -571,7 +587,12 @@ impl MoonBeautyApp {
                             return Command::batch(cmds);
                         }
 
-                        self.email.envelopes.remove(self.email.selected_index);
+                        // Tombstone before the request goes out: a poll that
+                        // started earlier must not put the row back.
+                        self.email.optimistic_delete(&folder, &id);
+                        if source != folder {
+                            self.email.optimistic_delete(&source, &id);
+                        }
                         let next_id = self.email.select_after_removal(vis_pos);
                         let mut cmds = self.email_post_remove_commands(next_id);
 
@@ -589,6 +610,9 @@ impl MoonBeautyApp {
                             );
                         }
 
+                        let key_folder = folder.clone();
+                        let key_source = source.clone();
+                        let key_id = id.clone();
                         cmds.push(Command::perform(
                             async move {
                                 if is_trash {
@@ -603,9 +627,14 @@ impl MoonBeautyApp {
                                     .await
                                 }
                             },
-                            |res| match res {
+                            move |res| match res {
                                 Ok(_) => Message::Email(EmailMessage::SyncDone),
-                                Err(e) => Message::Email(EmailMessage::Error(e)),
+                                Err(e) => Message::Email(EmailMessage::DeleteFailed {
+                                    folder: key_folder,
+                                    source: key_source,
+                                    id: key_id,
+                                    error: e,
+                                }),
                             },
                         ));
                         return Command::batch(cmds);
@@ -667,10 +696,16 @@ impl MoonBeautyApp {
                     let folder = self.email.active_folder.clone();
                     let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
                         .unwrap_or_else(|| folder.clone());
-                    self.email.envelopes.remove(self.email.selected_index);
+                    self.email.optimistic_delete(&folder, &id);
+                    if source != folder {
+                        self.email.optimistic_delete(&source, &id);
+                    }
                     let next_id = self.email.select_after_removal(vis_pos);
                     let mut cmds = self.email_post_remove_commands(next_id);
                     self.remove_from_email_indexes(&id, &folder, &source);
+                    let key_folder = folder.clone();
+                    let key_source = source.clone();
+                    let key_id = id.clone();
                     cmds.push(Command::perform(
                         async move {
                             moonbeauty::libraries::backend::email::client::move_to_spam(
@@ -678,9 +713,14 @@ impl MoonBeautyApp {
                             )
                             .await
                         },
-                        |res| match res {
+                        move |res| match res {
                             Ok(_) => Message::Email(EmailMessage::SyncDone),
-                            Err(e) => Message::Email(EmailMessage::Error(e)),
+                            Err(e) => Message::Email(EmailMessage::DeleteFailed {
+                                folder: key_folder,
+                                source: key_source,
+                                id: key_id,
+                                error: e,
+                            }),
                         },
                     ));
                     return Command::batch(cmds);
@@ -697,20 +737,28 @@ impl MoonBeautyApp {
                 }
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
-                    self.email.envelopes.remove(self.email.selected_index);
+                    let folder = self.email.active_folder.clone();
+                    self.email.optimistic_delete(&folder, &id);
                     let next_id = self.email.select_after_removal(vis_pos);
                     let mut cmds = self.email_post_remove_commands(next_id);
                     moonbeauty::libraries::backend::email::client::save_index(
                         "Spam",
                         &self.email.envelopes,
                     );
+                    let key_folder = folder.clone();
+                    let key_id = id.clone();
                     cmds.push(Command::perform(
                         async move {
                             moonbeauty::libraries::backend::email::client::mark_not_spam(&id).await
                         },
-                        |res| match res {
+                        move |res| match res {
                             Ok(_) => Message::Email(EmailMessage::SyncDone),
-                            Err(e) => Message::Email(EmailMessage::Error(e)),
+                            Err(e) => Message::Email(EmailMessage::DeleteFailed {
+                                folder: key_folder.clone(),
+                                source: key_folder,
+                                id: key_id,
+                                error: e,
+                            }),
                         },
                     ));
                     return Command::batch(cmds);
@@ -806,23 +854,21 @@ impl MoonBeautyApp {
                     Ok(_) => {
                         self.email.is_logging_in = false;
                         self.email.login_error = None;
-                        return Command::batch(vec![
-                            Command::perform(
-                                async move {
-                                    moonbeauty::libraries::backend::email::client::fetch_envelopes(
-                                        "INBOX",
-                                    )
-                                    .await
-                                },
-                                |res| match res {
-                                    Ok(envs) => Message::Email(EmailMessage::EnvelopesLoaded(
-                                        "INBOX".to_string(),
-                                        envs,
-                                    )),
-                                    Err(e) => Message::Email(EmailMessage::Error(e)),
-                                },
-                            ),
-                        ]);
+                        // Paint the cached INBOX immediately; EnvelopesLoaded
+                        // runs the one network refresh.
+                        return Command::batch(vec![Command::perform(
+                            async {
+                                moonbeauty::libraries::backend::email::client::load_envelopes_cached(
+                                    "INBOX",
+                                )
+                            },
+                            |envs| {
+                                Message::Email(EmailMessage::EnvelopesLoaded(
+                                    "INBOX".to_string(),
+                                    envs,
+                                ))
+                            },
+                        )]);
                     }
                     Err(e) => {
                         self.email.login_error = Some(e);

@@ -660,15 +660,15 @@ impl MoonBeautyApp {
                     ),
                     Command::perform(
                         async {
-                            moonbeauty::libraries::backend::email::client::fetch_envelopes("INBOX")
-                                .await
+                            moonbeauty::libraries::backend::email::client::load_envelopes_cached(
+                                "INBOX",
+                            )
                         },
-                        |res| match res {
-                            Ok(envs) => Message::Email(EmailMessage::EnvelopesLoaded(
+                        |envs| {
+                            Message::Email(EmailMessage::EnvelopesLoaded(
                                 "INBOX".to_string(),
                                 envs,
-                            )),
-                            Err(e) => Message::Email(EmailMessage::Error(e)),
+                            ))
                         },
                     ),
                 ])

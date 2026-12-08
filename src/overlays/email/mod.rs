@@ -47,6 +47,15 @@ pub enum EmailMessage {
     MessageLoaded(crate::libraries::backend::email::client::ParsedEmail),
     MessageLoadedFor(String, String, crate::libraries::backend::email::client::ParsedEmail),
     Error(String),
+    /// A delete/move-out failed after the row was already hidden. Carries the
+    /// tombstone bookkeeping so the row is not hidden for the rest of the
+    /// session.
+    DeleteFailed {
+        folder: String,
+        source: String,
+        id: String,
+        error: String,
+    },
     SetLoading,
     OpenComposer,
     ToChanged(String),
@@ -295,6 +304,71 @@ impl EmailOverlay {
             .collect()
     }
 
+    /// Called by the delete path before issuing the IMAP move/delete: hide
+    /// the row immediately and tombstone it so a poll that started before the
+    /// server ack can't put it back.
+    pub fn optimistic_delete(&mut self, folder: &str, id: &str) {
+        self.pending_deletes
+            .insert(envelope_tombstone_key(folder, id));
+        if folder == self.active_folder {
+            self.envelopes.retain(|m| m.id != id);
+        }
+    }
+
+    /// Apply a fetched envelope list. `from_network` distinguishes server
+    /// truth from a cached list: only the server can confirm that a delete
+    /// landed, so a cache load must never prune a tombstone.
+    fn apply_envelopes(
+        &mut self,
+        folder: &str,
+        envs: Vec<crate::libraries::backend::email::client::NativeEnvelope>,
+        from_network: bool,
+    ) {
+        // Drop stale responses for a folder the user has since left.
+        // Without this a slow INBOX fetch can overwrite the Drafts
+        // list (and re-show a mail the user just deleted).
+        if folder != self.active_folder {
+            return;
+        }
+
+        if from_network {
+            // Prune tombstones the server no longer reports (ack landed).
+            let prefix = format!("{}|", folder);
+            let present: std::collections::HashSet<String> = envs
+                .iter()
+                .map(|m| envelope_tombstone_key(folder, &m.id))
+                .collect();
+            self.pending_deletes.retain(|k| {
+                if !k.starts_with(&prefix) {
+                    return true;
+                }
+                present.contains(k)
+            });
+        }
+
+        // Hide rows whose delete is still in flight.
+        let tombstones = self.pending_deletes.clone();
+        self.envelopes = envs
+            .into_iter()
+            .filter(|m| !tombstones.contains(&envelope_tombstone_key(folder, &m.id)))
+            .collect();
+
+        if self.selected_index >= self.envelopes.len() {
+            self.selected_index = self.envelopes.len().saturating_sub(1);
+        }
+        let active_gone = self
+            .active_mail_id
+            .as_ref()
+            .is_some_and(|id| !self.envelopes.iter().any(|m| &m.id == id));
+        if active_gone {
+            self.active_mail_id = None;
+            self.parsed_email = None;
+        }
+
+        self.is_loading = false;
+        self.imap_error = None;
+    }
+
     pub fn select_after_removal(&mut self, vis_pos: Option<usize>) -> Option<String> {
         self.parsed_email = None;
         self.active_mail_id = None;
@@ -365,51 +439,26 @@ impl EmailOverlay {
                     }
                 }
             }
-            EmailMessage::EnvelopesLoaded(folder, envs)
-            | EmailMessage::NetworkEnvelopesLoaded(folder, envs) => {
-                // Drop stale responses for a folder the user has since left.
-                // Without this a slow INBOX fetch can overwrite the Drafts
-                // list (and re-show a mail the user just deleted).
-                if folder != self.active_folder {
-                    return;
+            EmailMessage::EnvelopesLoaded(folder, envs) => {
+                self.apply_envelopes(&folder, envs, false);
+            }
+            EmailMessage::NetworkEnvelopesLoaded(folder, envs) => {
+                self.apply_envelopes(&folder, envs, true);
+            }
+            EmailMessage::DeleteFailed {
+                folder,
+                source,
+                id,
+                error,
+            } => {
+                self.pending_deletes
+                    .remove(&envelope_tombstone_key(&folder, &id));
+                if source != folder {
+                    self.pending_deletes
+                        .remove(&envelope_tombstone_key(&source, &id));
                 }
-
-                // Prune tombstones the server no longer reports (ack landed).
-                let prefix = format!("{}|", folder);
-                let present: std::collections::HashSet<String> = envs
-                    .iter()
-                    .map(|m| envelope_tombstone_key(&folder, &m.id))
-                    .collect();
-                self.pending_deletes.retain(|k| {
-                    if !k.starts_with(&prefix) {
-                        return true;
-                    }
-                    present.contains(k)
-                });
-
-                // Hide rows whose delete is still in flight.
-                let tombstones = self.pending_deletes.clone();
-                self.envelopes = envs
-                    .into_iter()
-                    .filter(|m| {
-                        !tombstones.contains(&envelope_tombstone_key(&folder, &m.id))
-                    })
-                    .collect();
-
-                if self.selected_index >= self.envelopes.len() {
-                    self.selected_index = self.envelopes.len().saturating_sub(1);
-                }
-                let active_gone = self
-                    .active_mail_id
-                    .as_ref()
-                    .is_some_and(|id| !self.envelopes.iter().any(|m| &m.id == id));
-                if active_gone {
-                    self.active_mail_id = None;
-                    self.parsed_email = None;
-                }
-
+                self.imap_error = Some(error);
                 self.is_loading = false;
-                self.imap_error = None;
             }
             EmailMessage::SyncDone => {}
             EmailMessage::FoldersLoaded(raw) => {
@@ -1725,7 +1774,7 @@ impl EmailOverlay {
 
 #[cfg(test)]
 mod search_delete_tests {
-    use super::EmailOverlay;
+    use super::{EmailMessage, EmailOverlay};
     use crate::libraries::backend::email::client::NativeEnvelope;
 
     fn env(id: &str, subject: &str) -> NativeEnvelope {
@@ -1738,6 +1787,61 @@ mod search_delete_tests {
             is_read: true,
             dedup_key: String::new(),
         }
+    }
+
+    #[test]
+    fn delete_tombstone_survives_cached_loads_and_stale_polls() {
+        let mut ov = EmailOverlay::empty();
+        ov.active_folder = "INBOX".into();
+        ov.envelopes = vec![env("1", "one"), env("2", "two")];
+        ov.selected_index = 1;
+        ov.optimistic_delete("INBOX", "2");
+        assert_eq!(ov.envelopes.len(), 1);
+
+        // A cached list can't prove the delete landed, so it leaves the
+        // tombstone alone even though the row is already absent.
+        ov.update(EmailMessage::EnvelopesLoaded(
+            "INBOX".into(),
+            vec![env("1", "one")],
+        ));
+        assert!(ov.pending_deletes.contains("INBOX|2"));
+
+        // A poll that started before the IMAP ack still lists the row.
+        ov.update(EmailMessage::NetworkEnvelopesLoaded(
+            "INBOX".into(),
+            vec![env("1", "one"), env("2", "two")],
+        ));
+        assert_eq!(ov.envelopes.len(), 1);
+
+        // Only a server list without the row confirms the delete.
+        ov.update(EmailMessage::NetworkEnvelopesLoaded(
+            "INBOX".into(),
+            vec![env("1", "one")],
+        ));
+        assert!(ov.pending_deletes.is_empty());
+    }
+
+    #[test]
+    fn failed_delete_releases_the_tombstone() {
+        let mut ov = EmailOverlay::empty();
+        ov.active_folder = "INBOX".into();
+        ov.optimistic_delete("INBOX", "7");
+        ov.update(EmailMessage::DeleteFailed {
+            folder: "INBOX".into(),
+            source: "INBOX".into(),
+            id: "7".into(),
+            error: "imap down".into(),
+        });
+        assert!(ov.pending_deletes.is_empty());
+        ov.update(EmailMessage::NetworkEnvelopesLoaded(
+            "INBOX".into(),
+            vec![env("7", "back")],
+        ));
+        assert_eq!(
+            ov.envelopes.len(),
+            1,
+            "a failed delete must not hide the message forever"
+        );
     }
 
     #[test]
