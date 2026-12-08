@@ -125,7 +125,11 @@ pub fn compute_close_from(
     let width_ms = (base_ms * 0.7 * scale).max(1.0);
     let height_ms = (base_ms * 0.8 * scale).max(1.0);
 
-    let o_t = (elapsed_ms / fade_ms).clamp(0.0, 1.0);
+    // Fade across the whole close, not just its first 40%: the body's height
+    // and width collapse after the fade would have finished, and the shell
+    // used to stay fully opaque through that, leaving a bright one-pixel
+    // outline under the capsule once the body was gone.
+    let o_t = (elapsed_ms / height_ms).clamp(0.0, 1.0);
     let opacity = from_opacity * (1.0 - o_t * o_t);
 
     let w_t = ((elapsed_ms - fade_ms).max(0.0) / width_ms).clamp(0.0, 1.0);
@@ -647,13 +651,26 @@ impl TooltipShell {
         };
         let item = self.item(anim.body_h, anim.ext);
         let surface_h = self.cap_h + self.h as f32;
+        // The shell carries the same opacity as its content while closing, so
+        // the collapsing body fades out instead of ending as a bright line.
+        let fade = if self.closing_at.is_some() {
+            anim.opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let accent = crate::bar::capsules::lookup_accent(&self.id).unwrap_or(self.theme.text);
         let bg_view: Element<'a, M> = ItemBg {
             surface_w: self.surface_w,
             surface_h,
             item,
-            background: self.theme.background,
-            border_color: crate::bar::capsules::lookup_accent(&self.id)
-                .unwrap_or(self.theme.text),
+            background: Color {
+                a: self.theme.background.a * fade,
+                ..self.theme.background
+            },
+            border_color: Color {
+                a: accent.a * fade,
+                ..accent
+            },
             border_width: self.border(),
             frame,
         }
