@@ -43,6 +43,23 @@ impl AngledHexGeometry {
     }
 }
 
+/// Horizontal insets `(header, body, footer)` that keep a standalone overlay's
+/// rows clear of the angled-hexagon corner cuts.
+pub fn hex_insets(cut: f32, angle_deg: f32, win_w: f32, win_h: f32) -> (f32, f32, f32) {
+    AngledHexGeometry::new(win_w, win_h, cut, angle_deg).standard_insets()
+}
+
+/// `(search, list_top, list_bottom, list_side)` insets for search-and-list
+/// overlays shaped as the same angled hexagon.
+pub fn hex_search_insets(
+    cut: f32,
+    angle_deg: f32,
+    win_w: f32,
+    win_h: f32,
+) -> (f32, f32, f32, f32) {
+    AngledHexGeometry::new(win_w, win_h, cut, angle_deg).search_list_insets()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ShapeType {
     Rounded(u16),

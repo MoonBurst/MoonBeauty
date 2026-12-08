@@ -6,7 +6,7 @@ use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::solid_btn;
 
@@ -109,7 +109,7 @@ impl AskpassApp {
         let cut_f = theme.overlay_cut.min(24.0);
         let angle_deg = theme.overlay_angle;
         let (header_inset, body_inset, footer_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).standard_insets();
+            hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay.max(14) as f32;
         let fs_sm = (fs * 0.85).max(11.0);

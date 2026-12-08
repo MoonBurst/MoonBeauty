@@ -1,7 +1,9 @@
 pub mod shape_box;
 pub mod slant;
 
-pub use shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
+pub use shape_box::{
+    angled_hex_card, hex_insets, hex_search_insets, AngledHexGeometry, ShapeBox, ShapeType, SlantSide,
+};
 pub use slant::{draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners};
 
 /// Shell font family. Matches `fontFamily` in the QML build (Shapes.qml / Theme.qml).

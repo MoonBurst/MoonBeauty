@@ -7,7 +7,7 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_search_insets, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{flat_btn, framed_input};
 
@@ -168,7 +168,7 @@ impl DictionaryOverlay {
         let pad_top = 18.0_f32;
         let pad_bottom = 16.0_f32;
         let (search_inward, list_top_inset, list_bottom_inset, list_side_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).search_list_insets();
+            hex_search_insets(cut_f, angle_deg, win_w, win_h);
 
         let input = text_input("Type a word and press Enter...", &self.word_query)
             .id(DICT_SEARCH_ID)

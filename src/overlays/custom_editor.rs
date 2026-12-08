@@ -6,7 +6,7 @@ use crate::libraries::config::settings::{
     CustomExecMode, CustomModuleDef, CustomOpenMode, ReadoutSeverity, ShellSettings, UnifiedButton,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::{bordered_box, flat_btn, solid_btn, TextExt};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
@@ -415,7 +415,7 @@ impl CustomEditorOverlay {
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
         let (header_inset, body_inset, footer_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).standard_insets();
+            hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let fs_sm = (fs * 0.82).max(11.0);

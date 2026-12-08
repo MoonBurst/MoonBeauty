@@ -4,7 +4,7 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::{flat_btn, opt_box};
 
 #[derive(Debug, Clone)]
@@ -313,7 +313,7 @@ impl UnicodeOverlay {
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
         let (header_inset, body_inset, footer_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).standard_insets();
+            hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let input = text_input("Search unicode glyphs and symbols...", &self.search_query)
             .id(UNICODE_INPUT_ID)

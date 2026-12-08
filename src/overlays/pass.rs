@@ -6,7 +6,7 @@ use walkdir::WalkDir;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::{flat_btn, framed_input};
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_search_insets, ShapeBox, ShapeType, SlantSide};
 
 pub const PASS_SEARCH_ID: &str = "pass_search";
 
@@ -112,7 +112,7 @@ impl PassOverlay {
         let pad_top = 18.0_f32;
         let pad_bottom = 16.0_f32;
         let (search_inward, list_top_inset, list_bottom_inset, list_side_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).search_list_insets();
+            hex_search_insets(cut_f, angle_deg, win_w, win_h);
 
         // Themed search input
         let input = text_input("Search password store...", &self.search_query)

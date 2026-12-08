@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_insets, ShapeBox, ShapeType};
 use crate::libraries::style::{bordered_box, flat_btn, opt_btn, solid_btn, TextExt};
 
 pub const COMPOSE_TO_ID: &str = "compose_to";
@@ -901,7 +901,7 @@ impl EmailOverlay {
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
         let (header_inset, body_inset, footer_inset) =
-            AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).standard_insets();
+            hex_insets(cut_f, angle_deg, win_w, win_h);
 
         if self.is_logging_in {
             let email_input = text_input("you@gmail.com", &self.login_email)

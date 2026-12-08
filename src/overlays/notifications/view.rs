@@ -6,7 +6,7 @@ use iced::{Alignment, Element, Length, Padding};
 use super::ui::{NotifMessage, NotificationOverlay, NotificationToast};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{angled_hex_card, hex_insets, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{flat_btn, hover_btn_text, opt_btn};
 
@@ -378,7 +378,7 @@ pub fn render_history<'a>(
     let pad_top = 20.0_f32;
     let pad_bottom = 20.0_f32;
     let (header_inset, body_inset, footer_inset) =
-        AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg).standard_insets();
+        hex_insets(cut_f, angle_deg, win_w, win_h);
 
     let fs = theme.font_size_overlay as f32;
     let fs_sm = fs * 0.85;
