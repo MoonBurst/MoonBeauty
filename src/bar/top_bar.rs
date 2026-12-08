@@ -26,21 +26,13 @@ fn render_capsule_slot<'a>(
     sl: SlantSide,
     sr: SlantSide,
     region: &str,
-    tray_expanded: bool,
-    tray_items: &'a [TrayItem],
-    tray_anim_width: f32,
 ) -> Element<'a, TopBarMessage> {
-    if id == "tray" && (tray_expanded || tray_anim_width > settings.tray_width as f32 + 0.5) {
-        CapsuleRenderer::render_tray_expanded(
-            tray_items, theme, settings, sl, sr, region, tray_anim_width, |a| TopBarMessage::Action(Box::new(a)),
-        )
-    } else {
-        // The tray pill is drawn at `tray_width`, so its own width is the slot.
-        CapsuleRenderer::render(
-            id, telemetry, theme, settings, sl, sr, &settings.module_shape, region,
-            |a| TopBarMessage::Action(Box::new(a)),
-        )
-    }
+    // The tray's slot always holds its collapsed pill; the expanded one is
+    // drawn over the bar (see `view`), so it never has to fit in the row.
+    CapsuleRenderer::render(
+        id, telemetry, theme, settings, sl, sr, &settings.module_shape, region,
+        |a| TopBarMessage::Action(Box::new(a)),
+    )
 }
 
 impl TopBar {
@@ -89,7 +81,7 @@ impl TopBar {
         for id in &settings.bar_left {
             if settings.visible_capsules.get(id).copied().unwrap_or(true) {
                 let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0);
-                left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left", tray_expanded, tray_items, tray_anim_width));
+                left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left"));
             }
         }
 
@@ -107,14 +99,14 @@ impl TopBar {
                 i,
                 visible_center.len(),
             );
-            center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center", tray_expanded, tray_items, tray_anim_width));
+            center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center"));
         }
 
         let mut right_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_right {
             if settings.visible_capsules.get(id).copied().unwrap_or(true) {
                 let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
-                right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right", tray_expanded, tray_items, tray_anim_width));
+                right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right"));
             }
         }
 
@@ -180,9 +172,42 @@ impl TopBar {
         .width(Length::Fill)
         .height(Length::Fixed(settings.bar_height as f32));
 
-        container(Stack::new().push(bar_background.view()).push(content))
-            .width(Length::Fill)
-            .height(Length::Fixed(settings.bar_height as f32))
-            .into()
+        let mut layered = Stack::new().push(
+            container(Stack::new().push(bar_background.view()).push(content))
+                .width(Length::Fill)
+                .height(Length::Fixed(settings.bar_height as f32)),
+        );
+
+        // The expanded tray is drawn over the bar, right-aligned, instead of
+        // taking room in the row. On a bar whose modules already fill it there
+        // is no room to take: the row squeezed the expansion down to nothing,
+        // so the tray could not be opened at all. Growing over its neighbours
+        // works whatever the bar's content adds up to.
+        if tray_expanded || tray_anim_width > settings.tray_width as f32 + 0.5 {
+            let (sl, sr, _) =
+                region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
+            let pill = CapsuleRenderer::render_tray_expanded(
+                tray_items,
+                theme,
+                settings,
+                sl,
+                sr,
+                "right",
+                tray_anim_width,
+                |a| TopBarMessage::Action(Box::new(a)),
+            );
+            layered = layered.push(
+                container(pill)
+                    .width(Length::Fill)
+                    .height(Length::Fixed(settings.bar_height as f32))
+                    .padding([
+                        crate::bar::geometry::BAR_PADDING_Y as u16,
+                        crate::bar::geometry::BAR_PADDING_X as u16,
+                    ])
+                    .align_x(Alignment::End)
+                    .align_y(Alignment::Center),
+            );
+        }
+        layered.into()
     }
 }
