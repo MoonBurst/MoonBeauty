@@ -202,9 +202,11 @@ impl MoonBeautyApp {
 
         if self.in_bar_tooltip.is_some() {
             // The bar re-lays-out whenever a label's width changes, but the
-            // dropdown is its own layer surface. Re-measure its placement while
-            // it is open so it stays under the module it belongs to.
-            subs.push(every_ms(250, |_| Message::SyncTooltipPlacement));
+            // dropdown is its own layer surface. Re-measure its placement every
+            // frame it is open, so it moves with the module rather than a beat
+            // behind it. The reactive renderer skips the repaint when the tree
+            // is unchanged, so an idle dropdown costs no drawing.
+            subs.push(every_ms(16, |_| Message::SyncTooltipPlacement));
         }
 
         if matches!(

@@ -35,12 +35,19 @@ fn render_capsule_slot<'a>(
             tray_items, theme, settings, sl, sr, region, tray_anim_width, |a| TopBarMessage::Action(Box::new(a)),
         )
     } else {
-        // The tray is drawn at the width it records, so its row slot, the
-        // tooltip geometry and the pill itself are all the same width.
-        CapsuleRenderer::render(
+        let cap = CapsuleRenderer::render(
             id, telemetry, theme, settings, sl, sr, &settings.module_shape, region,
             |a| TopBarMessage::Action(Box::new(a)),
-        )
+        );
+        if id == "tray" {
+            // The slot is `tray_width`; the recorded width (and so the tooltip
+            // geometry) now matches it instead of the pill's padded box.
+            container(cap)
+                .width(Length::Fixed(settings.tray_width as f32))
+                .into()
+        } else {
+            cap
+        }
     }
 }
 

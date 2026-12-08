@@ -348,7 +348,16 @@ impl CapsuleRenderer {
             // Add a 16px buffer so the text never touches the slanted edges
             text_w + theme.slant_width * 2.0 + settings.capsule_internal_padding as f32 + 16.0
         };
-        record_width(id, bounding_w);
+        // The tray is drawn wider than the slot it is given (its pill keeps the
+        // slant runs outside `tray_width`), but the bar lays it out at
+        // `tray_width`. Record the slot so the tooltip geometry measures the
+        // module the bar actually placed, not the pill's overflow.
+        let slot_w = if id == "tray" {
+            settings.tray_width as f32
+        } else {
+            bounding_w
+        };
+        record_width(id, slot_w);
 
         let border_color = if border_color == theme.border {
             theme.text
