@@ -66,7 +66,7 @@ impl NotifServer {
         } else {
             next_id()
         };
-        eprintln!(
+        crate::dbg_log!(
             "[notif-raw] app={:?} summary={:?} body={:?}",
             app_name, summary, body
         );

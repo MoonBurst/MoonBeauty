@@ -82,10 +82,12 @@ fn widths_map() -> &'static Mutex<std::collections::HashMap<String, f32>> {
 
 pub fn record_width(id: &str, w: f32) {
     if let Ok(mut m) = widths_map().lock() {
-        let old = m.get(id).copied();
-        if old != Some(w) && std::env::var_os("MBS_DEBUG").is_some() {
-            eprintln!("[capsule-width] {} = {:.1}px", id, w);
+        // Called for every capsule on every view; the width rarely changes, so
+        // don't allocate an id String and rewrite the map when it hasn't.
+        if m.get(id).copied() == Some(w) {
+            return;
         }
+        crate::dbg_log!("[capsule-width] {} = {:.1}px", id, w);
         m.insert(id.to_string(), w);
     }
 }
@@ -101,6 +103,10 @@ fn accents_map() -> &'static Mutex<std::collections::HashMap<String, Color>> {
 /// normal/warning/danger accent carries over instead of being guessed.
 pub fn record_accent(id: &str, color: Color) {
     if let Ok(mut m) = accents_map().lock() {
+        // Same as `record_width`: only rewrite when the colour actually moved.
+        if m.get(id).copied() == Some(color) {
+            return;
+        }
         m.insert(id.to_string(), color);
     }
 }

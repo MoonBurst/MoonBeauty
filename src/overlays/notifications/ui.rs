@@ -469,7 +469,7 @@ impl NotificationOverlay {
             }
         }
         let tts_command = settings.tts_command.clone();
-        eprintln!(
+        crate::dbg_log!(
             "[tts-defer] app={:?} pending={} summary={:?}",
             app_name, tts_pending, summary,
         );

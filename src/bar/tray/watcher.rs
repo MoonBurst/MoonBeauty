@@ -356,7 +356,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             }
             Err(_) => String::new(),
         };
-        eprintln!("[tray-fetch] item: {} path: {:?}", title, icon_path);
+        crate::dbg_log!("[tray-fetch] item: {} path: {:?}", title, icon_path);
         if title.trim().is_empty() {
             title = id.clone();
         }

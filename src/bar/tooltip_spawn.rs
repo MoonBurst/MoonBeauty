@@ -99,7 +99,6 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
 
 // Wayland output lookup — resolve primary/focused output and screen width.
 
-#[derive(Clone)]
 struct OutputsCacheEntry {
     fetched_at: std::time::Instant,
     primary_or_focused: Option<String>,
@@ -107,12 +106,12 @@ struct OutputsCacheEntry {
     focused_width: u32,
 }
 
-fn cached_outputs() -> OutputsCacheEntry {
+fn outputs_cache() -> &'static std::sync::Mutex<Option<OutputsCacheEntry>> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<OutputsCacheEntry>>> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
-    if let Some(entry) = &*cache.lock().unwrap() {
-        if entry.fetched_at.elapsed().as_secs() < 60 { return entry.clone(); }
-    }
+    CACHE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn fetch_outputs() -> OutputsCacheEntry {
     let mut widths = std::collections::HashMap::new();
     let mut focused_width = 1920u32;
     let mut primary_name: Option<String> = None;
@@ -130,13 +129,25 @@ fn cached_outputs() -> OutputsCacheEntry {
             focused_width = w;
         }
     }
-    let entry = OutputsCacheEntry { fetched_at: std::time::Instant::now(), primary_or_focused: primary_name.or(focused_name), widths, focused_width };
-    *cache.lock().unwrap() = Some(entry.clone());
-    entry
+    OutputsCacheEntry { fetched_at: std::time::Instant::now(), primary_or_focused: primary_name.or(focused_name), widths, focused_width }
+}
+
+/// Borrow the cached output snapshot, refetching it once it is a minute old.
+/// Callers read one number out of it, so this hands out the guard instead of
+/// cloning the map the way it used to (the bar asks for this every view).
+fn outputs() -> std::sync::MutexGuard<'static, Option<OutputsCacheEntry>> {
+    let mut guard = outputs_cache().lock().unwrap();
+    let stale = guard
+        .as_ref()
+        .map_or(true, |e| e.fetched_at.elapsed().as_secs() >= 60);
+    if stale {
+        *guard = Some(fetch_outputs());
+    }
+    guard
 }
 
 pub fn resolve_primary_output() -> Option<String> {
-    cached_outputs().primary_or_focused
+    outputs().as_ref().and_then(|e| e.primary_or_focused.clone())
 }
 
 /// Output the bar is drawn on, which is the coordinate space its tooltips
@@ -151,6 +162,11 @@ pub fn bar_output(settings: &crate::libraries::config::ShellSettings) -> Option<
 }
 
 pub fn get_screen_width_for(output: Option<&str>) -> u32 {
-    let snap = cached_outputs();
-    output.and_then(|n| snap.widths.get(n).copied()).unwrap_or(snap.focused_width)
+    let guard = outputs();
+    let Some(entry) = guard.as_ref() else {
+        return 1920;
+    };
+    output
+        .and_then(|n| entry.widths.get(n).copied())
+        .unwrap_or(entry.focused_width)
 }
