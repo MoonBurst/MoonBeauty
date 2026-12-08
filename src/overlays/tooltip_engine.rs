@@ -373,6 +373,10 @@ pub struct TooltipShell {
     pub surface_w: f32,
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
+    /// Id of the capsule this dropdown hangs from. Its outline colour is read
+    /// back from the bar each frame, so both halves of the item share one
+    /// accent even when the module's status changes while it is open.
+    pub id: String,
     pub closing_at: Option<ClosingState>,
     pub anim_frame: u64,
     pub settings: crate::libraries::config::ShellSettings,
@@ -402,6 +406,7 @@ impl TooltipShell {
             surface_w: cfg.surface_w,
             slant_l: cfg.slant_l,
             slant_r: cfg.slant_r,
+            id: cfg.id.clone(),
             closing_at: None,
             anim_frame: 0,
             settings,
@@ -596,7 +601,8 @@ impl TooltipShell {
             surface_h,
             item,
             background: self.theme.background,
-            border_color: self.theme.text,
+            border_color: crate::bar::capsules::lookup_accent(&self.id)
+                .unwrap_or(self.theme.text),
             border_width: self.border(),
             frame,
         }

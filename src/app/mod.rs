@@ -181,9 +181,6 @@ pub struct MoonBeautyApp {
     pub in_bar_tooltip: Option<InBarTooltip>,
     pub tooltip_window_id: Option<iced::window::Id>,
     pub closing_tooltip_id: Option<iced::window::Id>,
-    /// Capsule whose dropdown is open. The dropdown draws that capsule's
-    /// outline as part of the item, so the bar leaves the border off it.
-    pub tooltip_capsule: Option<String>,
     pub overlay_window_id: Option<iced::window::Id>,
     pub closing_overlay_id: Option<iced::window::Id>,
     pub tray_expanded: bool,

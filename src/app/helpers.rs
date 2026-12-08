@@ -52,7 +52,6 @@ impl MoonBeautyApp {
 
     pub(crate) fn dismiss_tooltip_child(&mut self) -> Command<Message> {
         self.in_bar_tooltip = None;
-        self.tooltip_capsule = None;
         if let Some(wid) = self.tooltip_window_id.take() {
             self.closing_tooltip_id = Some(wid);
             return Command::done(Message::CloseNotifLayer(wid));
@@ -136,7 +135,6 @@ impl MoonBeautyApp {
         };
         self.in_bar_tooltip = Some(tip_state);
         self.tooltip_window_id = Some(win_id);
-        self.tooltip_capsule = Some(id.clone());
         let ov_close = if self.overlay_window_id.is_some() {
             self.close_in_process_overlay()
         } else {

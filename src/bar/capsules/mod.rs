@@ -74,6 +74,25 @@ pub fn record_width(id: &str, w: f32) {
     }
 }
 
+static CAPSULE_ACCENTS: OnceLock<Mutex<std::collections::HashMap<String, Color>>> = OnceLock::new();
+
+fn accents_map() -> &'static Mutex<std::collections::HashMap<String, Color>> {
+    CAPSULE_ACCENTS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+/// The outline colour the bar last drew a capsule with. The dropdown redraws
+/// that capsule's outline while it is open and reads it back here, so the
+/// normal/warning/danger accent carries over instead of being guessed.
+pub fn record_accent(id: &str, color: Color) {
+    if let Ok(mut m) = accents_map().lock() {
+        m.insert(id.to_string(), color);
+    }
+}
+
+pub fn lookup_accent(id: &str) -> Option<Color> {
+    accents_map().lock().ok().and_then(|m| m.get(id).copied())
+}
+
 pub fn tooltip_bias(id: &str, theme: &ShellTheme) -> (i32, i32) {
     match id {
         "tray" => tray::tooltip_bias(theme),
@@ -290,9 +309,6 @@ impl CapsuleRenderer {
         slant_right: SlantSide,
         module_shape: &str,
         region: &str,
-        // The dropdown draws this capsule's outline while it is open, so the
-        // bar must not draw a second border (which would cut the item in two).
-        outline_by_tooltip: bool,
         on_action: impl Fn(CapsuleAction) -> Message + 'static + Copy,
     ) -> Element<'a, Message> {
         LABEL_W.with(|w| w.set(0.0));
@@ -342,6 +358,9 @@ impl CapsuleRenderer {
         } else {
             border_color
         };
+        // The open dropdown redraws this capsule's outline; record the accent
+        // so the two halves of the item never disagree on colour.
+        record_accent(id, border_color);
 
         let shape_type = match module_shape {
             "hexagon" => ShapeType::Hexagon {
@@ -355,15 +374,13 @@ impl CapsuleRenderer {
             },
         };
 
-        let (border_color, border_width) = if outline_by_tooltip {
-            (Color::TRANSPARENT, 0.0)
-        } else {
-            (border_color, theme.control_border_width)
-        };
         let background_shape = ShapeBox::new()
             .shape(shape_type)
             .background(theme.background)
-            .border(border_color, border_width)
+            // Always drawn, even while the dropdown is open: the dropdown
+            // strokes the same outline over it, and hiding it here shifted the
+            // capsule's fill outward by the border width on every click.
+            .border(border_color, theme.control_border_width)
             // The same angle the dropdown under this capsule draws itself at.
             .slant_angle(crate::libraries::style::SlantAngle::for_capsules(
                 theme.slant_width,

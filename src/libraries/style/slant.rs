@@ -259,45 +259,17 @@ impl CapsuleItem {
         })
     }
 
-    /// One closed outline for the capsule plus its body. At `body_h == 0` and
-    /// `ext == 0` every body point collapses onto the capsule's bottom edge.
-    pub fn path(&self) -> Path {
-        let c = self.corners();
-        let top = self.panel_top();
-        let left = self.panel_left();
-        let right = self.panel_right();
-        let bottom = self.body_bottom();
-        let shear = self.shear();
-        Path::new(|b| {
-            b.move_to(c.top_left);
-            b.line_to(c.top_right);
-            b.line_to(c.bottom_right);
-            if self.grow_right {
-                // The body hangs off the capsule's outer corner and reaches
-                // toward the middle; both of its sides lean with the capsule.
-                b.line_to(Point::new(right, top));
-                b.line_to(Point::new(right + shear, bottom));
-                b.line_to(Point::new(left + shear, bottom));
-                b.line_to(Point::new(left, top));
-            } else {
-                b.line_to(Point::new(right + shear, bottom));
-                b.line_to(Point::new(left + shear, bottom));
-                b.line_to(Point::new(left, top));
-                b.line_to(Point::new(c.bottom_left.x, top));
-            }
-            b.line_to(c.bottom_left);
-            b.close();
-        })
-    }
 }
 
-/// Fill and outline a [`CapsuleItem`] as a single shape: one path, one fill,
-/// one stroke. The old dropdown drew its border as two rectangles plus two
-/// diagonals and stopped the bottom short, which left a seam under the bar.
+/// Fill and outline the dropdown's body — the parallelogram hanging under the
+/// capsule.
 ///
-/// Only the body is filled: the capsule part of the outline is drawn by the
-/// bar, so filling it here would cover the capsule's label. The stroke runs
-/// around the whole item, which is what makes the two read as one shape.
+/// The capsule itself is left alone: the bar draws it, border and accent
+/// colour included, and the dropdown only has to continue that outline. The
+/// body's top corners are the capsule's own bottom corners and its sides lean
+/// at the same angle, so stroking the body alone joins the two without a seam.
+/// Redrawing the capsule here used to make the module's outline jump to the
+/// dropdown's colour (and shift inward by a border width) the moment it opened.
 pub fn draw_capsule_item(
     frame: &mut iced::widget::canvas::Frame,
     item: &CapsuleItem,
@@ -305,9 +277,9 @@ pub fn draw_capsule_item(
     border_color: Color,
     border_width: f32,
 ) {
-    let path = item.path();
+    let path = item.body_path();
     if background.a > 0.0 {
-        frame.fill(&item.body_path(), background);
+        frame.fill(&path, background);
     }
     if border_width > 0.0 && border_color.a > 0.0 {
         frame.stroke(

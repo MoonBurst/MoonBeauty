@@ -60,7 +60,6 @@ impl MoonBeautyApp {
                 self.tray_expanded,
                 &self.tray_items,
                 self.tray_anim_width,
-                self.tooltip_capsule.as_deref(),
             )
             .map(Message::TopBar);
         }
@@ -201,7 +200,6 @@ impl MoonBeautyApp {
             self.tray_expanded,
             &self.tray_items,
             self.tray_anim_width,
-            self.tooltip_capsule.as_deref(),
         )
         .map(Message::TopBar);
 
