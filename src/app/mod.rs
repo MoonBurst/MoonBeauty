@@ -33,7 +33,9 @@ pub struct CollectedMetrics {
     pub mpris: Option<MprisTrack>,
     pub net: NetMetrics,
     pub borg: moonbeauty::libraries::backend::unified::borg::BorgStatus,
-    pub unified_items: Vec<moonbeauty::libraries::backend::unified::checks::UnifiedItemStatus>,
+    /// `None` on polls that did not refresh the unified checks, so the last
+    /// known statuses stay on screen.
+    pub unified_items: Option<Vec<moonbeauty::libraries::backend::unified::checks::UnifiedItemStatus>>,
     pub custom_modules: std::collections::HashMap<String, moonbeauty::libraries::backend::custom::CustomModuleStatus>,
 }
 

@@ -11,7 +11,9 @@ impl MoonBeautyApp {
         self.telemetry.mpris = m.mpris;
         self.telemetry.net = m.net;
         self.telemetry.borg = m.borg;
-        self.telemetry.unified_items = m.unified_items;
+        if let Some(items) = m.unified_items {
+            self.telemetry.unified_items = items;
+        }
         let active_ids: std::collections::HashSet<&str> = self
             .settings
             .custom_modules
@@ -91,6 +93,26 @@ impl MoonBeautyApp {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             .is_multiple_of(PROCS_EVERY_N_TICKS);
 
+        // The unified capsule's checks are the user's own shell pipelines (one
+        // of them pipes `journalctl -n 50` through grep); running them with
+        // every hardware poll cost about 8% of a core. Service status does not
+        // need sub-second resolution, so refresh it on its own slower cadence
+        // and leave the last statuses on screen in between.
+        const UNIFIED_POLL_SECS: u64 = 15;
+        static LAST_UNIFIED: std::sync::OnceLock<std::sync::Mutex<Option<std::time::Instant>>> =
+            std::sync::OnceLock::new();
+        let poll_unified = need_unified && !unified_cfg.is_empty() && {
+            let mut last = LAST_UNIFIED
+                .get_or_init(|| std::sync::Mutex::new(None))
+                .lock()
+                .unwrap();
+            let due = last.map_or(true, |t| t.elapsed().as_secs() >= UNIFIED_POLL_SECS);
+            if due {
+                *last = Some(std::time::Instant::now());
+            }
+            due
+        };
+
         Command::perform(
             async move {
                 let (cpu, ram) = if need_cpu_ram {
@@ -127,13 +149,15 @@ impl MoonBeautyApp {
                 } else {
                     Default::default()
                 };
-                let unified_items = if need_unified && !unified_cfg.is_empty() {
-                    moonbeauty::libraries::backend::unified::checks::check_unified_items(
-                        &unified_cfg,
+                let unified_items = if poll_unified {
+                    Some(
+                        moonbeauty::libraries::backend::unified::checks::check_unified_items(
+                            &unified_cfg,
+                        )
+                        .await,
                     )
-                    .await
                 } else {
-                    Vec::new()
+                    None
                 };
                 let net = if need_net {
                     tokio::task::spawn_blocking(move || {
