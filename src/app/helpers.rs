@@ -34,6 +34,22 @@ impl MoonBeautyApp {
         }
     }
 
+    /// Animate the open in-bar tooltip away; `None` when none is open.
+    pub(crate) fn dismiss_in_bar_tooltip(&mut self) -> Option<Command<Message>> {
+        let tip = self.in_bar_tooltip.as_mut()?;
+        Some(match tip {
+            InBarTooltip::Weather(app) => app
+                .update(moonbeauty::bar::weather::tooltip::Message::Dismiss)
+                .map(Message::InBarWeatherTip),
+            InBarTooltip::System(app) => app
+                .update(moonbeauty::overlays::system_tooltip::Message::Dismiss)
+                .map(Message::InBarSysTip),
+            InBarTooltip::Info(app) => app
+                .update(moonbeauty::overlays::info_tooltip::Message::Dismiss)
+                .map(Message::InBarInfoTip),
+        })
+    }
+
     pub(crate) fn dismiss_tooltip_child(&mut self) -> Command<Message> {
         self.in_bar_tooltip = None;
         self.tooltip_capsule = None;
@@ -49,19 +65,9 @@ impl MoonBeautyApp {
     /// the in-bar layer surface.
     pub fn toggle_tooltip(&mut self, id: &str) -> Command<Message> {
         let id = id.to_string();
-        if let Some(ref mut tip) = self.in_bar_tooltip {
+        if self.in_bar_tooltip.is_some() {
             eprintln!("[tooltip] Already open in-bar; toggling off (animate)");
-            return match tip {
-                InBarTooltip::Weather(app) => app
-                    .update(moonbeauty::bar::weather::tooltip::Message::Dismiss)
-                    .map(Message::InBarWeatherTip),
-                InBarTooltip::System(app) => app
-                    .update(moonbeauty::overlays::system_tooltip::Message::Dismiss)
-                    .map(Message::InBarSysTip),
-                InBarTooltip::Info(app) => app
-                    .update(moonbeauty::overlays::info_tooltip::Message::Dismiss)
-                    .map(Message::InBarInfoTip),
-            };
+            return self.dismiss_in_bar_tooltip().unwrap_or_else(Command::none);
         }
         // One object owns the capsule's bar geometry, its dropdown program and
         // the dropdown's size/placement, so bar and tooltip can't drift apart.

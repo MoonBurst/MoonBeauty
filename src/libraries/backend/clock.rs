@@ -446,16 +446,16 @@ mod tests {
             NaiveDate::from_ymd_opt(2100, 2, 28)
         );
 
-        let leap_markers = month_events_for(&[leap_bday.clone()], 2024, 2);
+        let leap_markers = month_events_for(std::slice::from_ref(&leap_bday), 2024, 2);
         assert!(leap_markers.contains_key(&29));
         assert!(!leap_markers.contains_key(&28));
 
-        let non_leap_markers = month_events_for(&[leap_bday.clone()], 2026, 2);
+        let non_leap_markers = month_events_for(std::slice::from_ref(&leap_bday), 2026, 2);
         assert!(non_leap_markers.contains_key(&28));
         assert!(!non_leap_markers.contains_key(&29));
 
         let today_leap = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
-        let up_leap = upcoming_events_from(&[leap_bday.clone()], today_leap, 5);
+        let up_leap = upcoming_events_from(std::slice::from_ref(&leap_bday), today_leap, 5);
         assert_eq!(up_leap.len(), 1);
         assert_eq!(up_leap[0].days_until, 0);
         assert_eq!(up_leap[0].date, today_leap);

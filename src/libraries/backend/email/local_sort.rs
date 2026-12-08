@@ -18,8 +18,6 @@ pub struct LocalSort {
     pub folders: HashMap<String, FolderInfo>,
     /// "uid@folder" → folder_name. Which emails are sorted out of their Gmail folder.
     pub assignments: HashMap<String, String>,
-    /// sender_key → display name (for the user to see)
-    pub sender_names: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,7 +25,6 @@ pub struct FolderInfo {
     pub sender_key: String,
     pub sender_display: String,
     pub created_at: String,
-    pub email_count: usize,
 }
 
 pub fn path() -> PathBuf {

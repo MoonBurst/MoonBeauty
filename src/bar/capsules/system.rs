@@ -226,6 +226,19 @@ fn render_ram<'a, Message: 'a>(
     )
 }
 
+pub(super) fn render<'a, Message: 'a>(
+    id: &str,
+    telemetry: &'a UnifiedTelemetry,
+    theme: &ShellTheme,
+    settings: &ShellSettings,
+) -> Option<(Element<'a, Message>, CapsuleAction, Color)> {
+    Some(match Kind::of(id)? {
+        Kind::Cpu => render_cpu(telemetry, theme),
+        Kind::Gpu => render_gpu(telemetry, theme, settings),
+        Kind::Ram => render_ram(telemetry, theme),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::Kind;
@@ -251,17 +264,4 @@ mod tests {
         assert_eq!(Kind::Gpu.tooltip_min_height(), 0);
         assert_eq!(Kind::Ram.tooltip_min_height(), 480);
     }
-}
-
-pub(super) fn render<'a, Message: 'a>(
-    id: &str,
-    telemetry: &'a UnifiedTelemetry,
-    theme: &ShellTheme,
-    settings: &ShellSettings,
-) -> Option<(Element<'a, Message>, CapsuleAction, Color)> {
-    Some(match Kind::of(id)? {
-        Kind::Cpu => render_cpu(telemetry, theme),
-        Kind::Gpu => render_gpu(telemetry, theme, settings),
-        Kind::Ram => render_ram(telemetry, theme),
-    })
 }

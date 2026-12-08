@@ -6,16 +6,9 @@
 use super::*;
 
 impl MoonBeautyApp {
+    /// Drop the tooltip and close its layer surface, when one is open.
     fn close_tooltip_if_needed(&mut self, should_close: bool) -> Option<Command<Message>> {
-        if !should_close {
-            return None;
-        }
-        self.in_bar_tooltip = None;
-        self.tooltip_capsule = None;
-        self.tooltip_window_id.take().map(|wid| {
-            self.closing_tooltip_id = Some(wid);
-            Command::done(Message::CloseNotifLayer(wid))
-        })
+        should_close.then(|| self.dismiss_tooltip_child())
     }
 
     fn finish_simple_tooltip(

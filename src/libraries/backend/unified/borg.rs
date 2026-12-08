@@ -15,7 +15,6 @@ pub struct BorgStatus {
 }
 
 #[derive(Deserialize)]
-#[allow(dead_code)]
 struct RawBorgPayload {
     status: Option<String>,
     percent: Option<u8>,

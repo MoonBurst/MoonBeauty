@@ -46,6 +46,37 @@ pub struct UnifiedButton {
     pub else_command: Option<String>,
 }
 
+impl UnifiedButton {
+    /// Trim a draft button and reject an empty label or an else-branch with no
+    /// command. `ok_hint`/`fail_hint` name the two fields in the error message.
+    pub fn from_draft(
+        index: usize,
+        label: &str,
+        command: &str,
+        else_command: &str,
+        ok_hint: &str,
+        fail_hint: &str,
+    ) -> Result<Self, String> {
+        let label = label.trim().to_string();
+        if label.is_empty() {
+            return Err(format!("Button {} label cannot be empty", index + 1));
+        }
+        let command = command.trim().to_string();
+        let else_command = else_command.trim().to_string();
+        if command.is_empty() && !else_command.is_empty() {
+            return Err(format!(
+                "Button {:?}: fill '{}' before adding an '{}' branch",
+                label, ok_hint, fail_hint
+            ));
+        }
+        Ok(Self {
+            label,
+            command,
+            else_command: (!else_command.is_empty()).then_some(else_command),
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadoutTrigger {
@@ -318,12 +349,6 @@ impl Default for GpuThresholds {
 pub struct WindowDim {
     pub width: u32,
     pub height: u32,
-    #[serde(default, alias = "fieldHeight")]
-    pub field_height: Option<u32>,
-    #[serde(default, alias = "dismissOnBlur")]
-    pub dismiss_on_blur: Option<bool>,
-    #[serde(default, alias = "escapeCloses")]
-    pub escape_closes: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

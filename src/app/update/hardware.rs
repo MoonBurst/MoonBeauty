@@ -87,9 +87,9 @@ impl MoonBeautyApp {
         // every tick; the capsules themselves only need the totals.
         const PROCS_EVERY_N_TICKS: u64 = 10;
         static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let want_procs = TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-            % PROCS_EVERY_N_TICKS
-            == 0;
+        let want_procs = TICK
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .is_multiple_of(PROCS_EVERY_N_TICKS);
 
         Command::perform(
             async move {

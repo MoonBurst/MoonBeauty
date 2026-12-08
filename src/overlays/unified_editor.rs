@@ -179,27 +179,14 @@ impl UnifiedEditorOverlay {
 
         let mut buttons = Vec::with_capacity(self.draft_buttons.len());
         for (i, db) in self.draft_buttons.iter().enumerate() {
-            let lbl = db.label.trim().to_string();
-            if lbl.is_empty() {
-                return Err(format!("Button {} label cannot be empty", i + 1));
-            }
-            let cmd = db.command.trim().to_string();
-            let else_cmd = db.else_command.trim().to_string();
-            if cmd.is_empty() && !else_cmd.is_empty() {
-                return Err(format!(
-                    "Button {:?}: fill 'Cmd / If ●' before adding an 'Else / If ○' branch",
-                    lbl
-                ));
-            }
-            buttons.push(UnifiedButton {
-                label: lbl,
-                command: cmd,
-                else_command: if else_cmd.is_empty() {
-                    None
-                } else {
-                    Some(else_cmd)
-                },
-            });
+            buttons.push(UnifiedButton::from_draft(
+                i,
+                &db.label,
+                &db.command,
+                &db.else_command,
+                "Cmd / If ●",
+                "Else / If ○",
+            )?);
         }
 
         let mut event_rules = Vec::with_capacity(self.draft_event_rules.len());
