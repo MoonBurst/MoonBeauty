@@ -45,6 +45,10 @@ pub struct SlantedRowSpec {
     pub surface_w: f32,
     /// The body's left edge where it meets the capsule, in surface coordinates.
     pub body_left: f32,
+    /// Horizontal and vertical chamfer of the body's four corners. Zero for a
+    /// leaning body; non-zero for a keystone's wide, upright panel, whose rows
+    /// have to stay clear of the cut corners.
+    pub corner_cut: (f32, f32),
 }
 
 impl SlantedRowSpec {
@@ -55,13 +59,38 @@ impl SlantedRowSpec {
     /// it rather than being trimmed on one side, so the text block leans at
     /// that same angle, keeps its full width all the way down, and mirrors
     /// correctly when the capsule is on the other half of the bar.
-    pub fn row_insets(&self, y_mid: f32) -> (f32, f32) {
+    pub fn row_insets(&self, y_mid: f32, row_h: f32) -> (f32, f32) {
+        // A row that straddles a chamfered corner has to clear both ends of
+        // it, or it pokes out of the body's cut.
+        let half_row = row_h * 0.5;
+        let cut = self
+            .corner_inset((y_mid - half_row).max(0.0))
+            .max(self.corner_inset((y_mid + half_row).min(self.total_h)));
+        if cut > 0.0 {
+            // A keystone's panel is upright and centred: both sides of the row
+            // pull in by the same amount, so the content stays inside the cut
+            // and the block stays centred.
+            let lp = self.body_left + self.safe + cut;
+            let rp = self.surface_w - self.w_f - self.body_left + self.safe + cut;
+            return (lp.max(0.0), rp.max(0.0));
+        }
         let frac = (y_mid / self.total_h.max(1.0)).clamp(0.0, 1.0);
         let shift = self.shear * frac;
         let inner = self.inner_w();
         let lp = (self.body_left + shift + self.safe)
             .clamp(0.0, (self.surface_w - inner).max(0.0));
         (lp, (self.surface_w - inner - lp).max(0.0))
+    }
+
+    /// How far inside the body's edge `y` is, because of a chamfered corner.
+    fn corner_inset(&self, y: f32) -> f32 {
+        let (cut_x, cut_y) = self.corner_cut;
+        if cut_x <= 0.0 || cut_y <= 0.0 {
+            return 0.0;
+        }
+        let from_top = (cut_y - y).max(0.0) * cut_x / cut_y;
+        let from_bottom = (y - (self.total_h - cut_y)).max(0.0) * cut_x / cut_y;
+        from_top.max(from_bottom)
     }
 
     /// Width of the content inside a row: the body's width, the same at every
@@ -76,7 +105,7 @@ impl SlantedRowSpec {
         y_mid: f32,
         row_h: f32,
     ) -> Element<'a, M> {
-        let (lp, rp) = self.row_insets(y_mid);
+        let (lp, rp) = self.row_insets(y_mid, row_h);
         padded_row(inner, lp, rp, self.surface_w, row_h)
     }
 
@@ -231,6 +260,8 @@ pub fn layer_anchor_and_margin_for(
     cx: i32,
     sw: i32,
     grow_right: bool,
+    surface_w: f32,
+    keystone: bool,
     bias_l: i32,
     bias_r: i32,
 ) -> (iced_layershell::reexport::Anchor, (i32, i32, i32, i32)) {
@@ -239,7 +270,14 @@ pub fn layer_anchor_and_margin_for(
     let margin_top = crate::bar::geometry::capsule_box_top().max(0.0) as i32;
     let cap_left = cx - (cap_w / 2.0) as i32;
 
-    if grow_right {
+    if keystone {
+        // A keystone's panel is centred on the capsule, so the surface is too:
+        // the capsule lands in the middle of it whatever the panel's width.
+        (
+            Anchor::Top | Anchor::Left,
+            (margin_top, 0, 0, (cx - (surface_w / 2.0) as i32).max(0)),
+        )
+    } else if grow_right {
         (
             Anchor::Top | Anchor::Left,
             (margin_top, 0, 0, (cap_left + bias_l).max(0)),
@@ -444,24 +482,50 @@ mod tests {
             w_f: 540.0,
             surface_w: 620.0,
             body_left: 80.0,
+            corner_cut: (0.0, 0.0),
         };
         // A body leaning left slides its rows left as they sit lower: the
         // content keeps the body's width at every depth and moves as a block.
         assert!((spec.inner_w() - 508.0).abs() < 0.01);
-        let (lp_top, rp_top) = spec.row_insets(0.0);
+        let (lp_top, rp_top) = spec.row_insets(0.0, 30.0);
         assert!((lp_top - 96.0).abs() < 0.01);
         assert!((rp_top - 16.0).abs() < 0.01);
-        let (lp_mid, rp_mid) = spec.row_insets(160.0);
+        let (lp_mid, rp_mid) = spec.row_insets(160.0, 30.0);
         assert!((lp_mid - 56.0).abs() < 0.01);
         assert!((rp_mid - 56.0).abs() < 0.01);
-        let (lp_bot, rp_bot) = spec.row_insets(320.0);
+        let (lp_bot, rp_bot) = spec.row_insets(320.0, 30.0);
         assert!((lp_bot - 16.0).abs() < 0.01);
         assert!((rp_bot - 96.0).abs() < 0.01);
         // Every row keeps the same content width.
         for y in [0.0, 80.0, 160.0, 240.0, 320.0] {
-            let (l, r) = spec.row_insets(y);
+            let (l, r) = spec.row_insets(y, 30.0);
             assert!((620.0 - l - r - 508.0).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn keystone_rows_are_centred_and_clear_the_cut_corners() {
+        let spec = SlantedRowSpec {
+            total_h: 320.0,
+            slant_h: 0.0,
+            slant_right: false,
+            shear: 0.0,
+            safe: 16.0,
+            w_f: 540.0,
+            surface_w: 540.0,
+            body_left: 0.0,
+            corner_cut: (28.0, 38.0),
+        };
+        // Middle of the panel: symmetric, body width only.
+        assert_eq!(spec.row_insets(160.0, 30.0), (16.0, 16.0));
+        // First and last rows pull in from both chamfered corners by the same
+        // amount, so the text block stays centred.
+        let (lp_top, rp_top) = spec.row_insets(15.0, 30.0);
+        assert!((lp_top - rp_top).abs() < 0.01);
+        assert!((lp_top - 16.0 - 28.0).abs() < 0.01);
+        let (lp_bot, rp_bot) = spec.row_insets(305.0, 30.0);
+        assert!((lp_bot - 16.0 - 28.0).abs() < 0.01);
+        assert!((rp_bot - 16.0 - 28.0).abs() < 0.01);
     }
 }
 

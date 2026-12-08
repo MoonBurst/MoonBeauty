@@ -96,6 +96,8 @@ impl MoonBeautyApp {
             spec.cx,
             spec.sw as i32,
             spec.grow_right,
+            spec.surface_w as f32,
+            spec.is_keystone,
             spec.bias_l,
             spec.bias_r,
         );

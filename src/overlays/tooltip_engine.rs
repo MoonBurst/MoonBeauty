@@ -373,6 +373,10 @@ pub struct TooltipShell {
     pub surface_w: f32,
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
+    /// A keystone module's dropdown: centred under the capsule and chamfered
+    /// on all four corners, because a keystone has no side of the bar to grow
+    /// toward.
+    pub keystone: bool,
     /// Id of the capsule this dropdown hangs from. Its outline colour is read
     /// back from the bar each frame, so both halves of the item share one
     /// accent even when the module's status changes while it is open.
@@ -406,6 +410,7 @@ impl TooltipShell {
             surface_w: cfg.surface_w,
             slant_l: cfg.slant_l,
             slant_r: cfg.slant_r,
+            keystone: cfg.is_keystone,
             id: cfg.id.clone(),
             closing_at: None,
             anim_frame: 0,
@@ -441,6 +446,11 @@ impl TooltipShell {
     }
 
     fn origin(&self) -> f32 {
+        if self.keystone {
+            // The panel is centred on the capsule, so the capsule is centred
+            // in the surface.
+            return (self.surface_w - self.cap_w) * 0.5;
+        }
         if self.grow_right {
             0.0
         } else {
@@ -461,13 +471,35 @@ impl TooltipShell {
             body_h,
             lean: self.lean(),
             border_width: self.border(),
+            keystone: self.keystone,
+            corner_cut: self.corner_cut(),
         }
+    }
+
+    /// The chamfer on a keystone panel's corners: the capsule's own edge run
+    /// across its box, so the panel's cuts are parallel to the module's edges.
+    fn corner_cut(&self) -> (f32, f32) {
+        if !self.keystone {
+            return (0.0, 0.0);
+        }
+        let run = self.runs().0.abs();
+        let slope = crate::libraries::style::SlantAngle::for_capsules(
+            self.theme.slant_width,
+            self.settings.bar_height.max(1) as f32,
+        )
+        .slope();
+        let down = if slope > 0.0 { run / slope } else { 0.0 };
+        (run, down)
     }
 
     /// The bar module's own edge angle, signed toward the screen middle: the
     /// same run per pixel of height the capsule is drawn at, so the body is a
     /// scaled-up copy of the module's parallelogram.
     fn lean(&self) -> f32 {
+        if self.keystone {
+            // Upright: the panel grows evenly both ways, so it has no lean.
+            return 0.0;
+        }
         let slope = crate::libraries::style::SlantAngle::for_capsules(
             self.theme.slant_width,
             self.settings.bar_height.max(1) as f32,
@@ -498,6 +530,7 @@ impl TooltipShell {
             w_f: item.panel_w(),
             surface_w: self.surface_w,
             body_left: item.panel_left(),
+            corner_cut: self.corner_cut(),
         }
     }
 
@@ -608,7 +641,9 @@ impl TooltipShell {
         }
         .view();
 
-        let align = if self.grow_right {
+        let align = if self.keystone {
+            Horizontal::Center
+        } else if self.grow_right {
             Horizontal::Left
         } else {
             Horizontal::Right

@@ -210,7 +210,10 @@ impl Capsule {
             .min(sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32));
         let height = crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
             .max(min_h);
-        let (slant_l, slant_r, is_keystone) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
+        let (slant_l, slant_r, keystone_slot) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
+        // Only the slant module shape draws a keystone (the trapezoid angled on
+        // both edges); under any other shape the module is not one.
+        let is_keystone = keystone_slot && settings.module_shape == "slant";
         let (bias_l, bias_r) = tooltip_bias(&self.id, theme);
         let bar_h = settings.bar_height.max(1) as f32;
         // The dropdown is drawn as the capsule's box plus a body under it, so
@@ -228,17 +231,23 @@ impl Capsule {
         // The body leans at the bar module's own angle, toward the screen
         // middle: the same run per pixel of height the capsule is drawn with.
         let lean = angle.slope() * if grow_right { 1.0 } else { -1.0 };
-        let surface_w = crate::overlays::tooltip_engine::capsule_item_surface_w(
-            cap_w,
-            cap_h,
-            run_of(slant_l),
-            run_of(slant_r),
-            theme.control_border_width,
-            grow_right,
-            width as f32,
-            lean,
-            height as f32,
-        )
+        let surface_w = if is_keystone {
+            // A keystone's panel is centred on the module and never leans, so
+            // the surface is exactly the panel's width.
+            width as f32
+        } else {
+            crate::overlays::tooltip_engine::capsule_item_surface_w(
+                cap_w,
+                cap_h,
+                run_of(slant_l),
+                run_of(slant_r),
+                theme.control_border_width,
+                grow_right,
+                width as f32,
+                lean,
+                height as f32,
+            )
+        }
         .min(sw as f32);
         TooltipSpec {
             program: self.tooltip_program(),

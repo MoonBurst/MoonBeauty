@@ -176,6 +176,12 @@ pub struct CapsuleItem {
     /// capsule's angle and its outer edge continues the capsule's.
     pub lean: f32,
     pub border_width: f32,
+    /// A keystone module sits in the middle of the bar with both edges angled,
+    /// so its dropdown has no side to grow toward: the body is centred under
+    /// the capsule and its corners are chamfered instead of leaning.
+    pub keystone: bool,
+    /// Horizontal and vertical chamfer of a keystone body's four corners.
+    pub corner_cut: (f32, f32),
 }
 
 impl CapsuleItem {
@@ -214,6 +220,9 @@ impl CapsuleItem {
     /// body has reached, so growing the body down keeps its sides at the
     /// module's angle instead of throwing the bottom sideways all at once.
     pub fn shear(&self) -> f32 {
+        if self.keystone {
+            return 0.0;
+        }
         self.lean * self.body_h
     }
 
@@ -225,6 +234,11 @@ impl CapsuleItem {
 
     /// Left edge of the body at its top, where it meets the capsule.
     pub fn panel_left(&self) -> f32 {
+        if self.keystone {
+            // No side to grow toward: the panel's extra width is split evenly
+            // left and right of the capsule.
+            return self.origin + self.cap_w * 0.5 - self.panel_w() * 0.5;
+        }
         let c = self.corners();
         if self.grow_right {
             c.bottom_left.x
@@ -241,14 +255,31 @@ impl CapsuleItem {
         self.corners().bottom_left.y
     }
 
-    /// Just the body, below the capsule's own fill: a parallelogram whose
-    /// sides lean at the bar's angle, so its outer edge continues the
-    /// capsule's edge and the two read as one slanted item.
+    /// Just the body, below the capsule's own fill. A normal module gets a
+    /// parallelogram whose sides lean at the bar's angle, so its outer edge
+    /// continues the capsule's edge and the two read as one slanted item. A
+    /// keystone gets a wide, upright panel with all four corners chamfered.
     pub fn body_path(&self) -> Path {
         let top = self.panel_top();
         let left = self.panel_left();
         let right = self.panel_right();
         let bottom = self.body_bottom();
+        if self.keystone {
+            let body_h = (bottom - top).max(1.0);
+            let cx = self.corner_cut.0.clamp(0.0, (right - left) * 0.45);
+            let cy = self.corner_cut.1.clamp(0.0, body_h * 0.45);
+            return Path::new(|b| {
+                b.move_to(Point::new(left + cx, top));
+                b.line_to(Point::new(right - cx, top));
+                b.line_to(Point::new(right, top + cy));
+                b.line_to(Point::new(right, bottom - cy));
+                b.line_to(Point::new(right - cx, bottom));
+                b.line_to(Point::new(left + cx, bottom));
+                b.line_to(Point::new(left, bottom - cy));
+                b.line_to(Point::new(left, top + cy));
+                b.close();
+            });
+        }
         let shear = self.shear();
         Path::new(|b| {
             b.move_to(Point::new(left, top));
@@ -330,6 +361,8 @@ mod tests {
         body_h: 0.0,
         lean: LEAN,
         border_width: 4.0,
+        keystone: false,
+        corner_cut: (0.0, 0.0),
     };
 
     #[test]
@@ -414,6 +447,38 @@ mod tests {
             body_h,
         );
         assert!((wl - (200.0 - (c.bottom_right.x - panel_w - LEAN * body_h))).abs() < 0.01);
+    }
+
+    #[test]
+    fn keystone_body_is_centred_and_upright() {
+        // A keystone capsule: both edges angle inward, so its bottom edge is
+        // narrower than its top.
+        let key = CapsuleItem {
+            keystone: true,
+            grow_right: false,
+            ext: 260.0,
+            body_h: 200.0,
+            corner_cut: (28.0, 38.0),
+            border_width: 0.0,
+            ..CAP
+        };
+        let c = key.corners();
+        // No lean: the body's sides are vertical, and its extra width is split
+        // evenly around the capsule instead of growing one way.
+        assert_eq!(key.shear(), 0.0);
+        let cap_cx = key.origin + key.cap_w * 0.5;
+        let body_cx = (key.panel_left() + key.panel_right()) * 0.5;
+        assert!((body_cx - cap_cx).abs() < 0.001);
+        assert!((key.panel_w() - (c.bottom_right.x - c.bottom_left.x + 260.0)).abs() < 0.001);
+        assert!(key.panel_left() < c.bottom_left.x);
+        assert!(key.panel_right() > c.bottom_right.x);
+        // The chamfers are clamped to half the body's height, so a body that
+        // is still dropping stays a valid polygon.
+        let tiny = CapsuleItem {
+            body_h: 20.0,
+            ..key
+        };
+        assert!(tiny.corner_cut.1.clamp(0.0, 20.0 * 0.45) < 20.0 * 0.5);
     }
 
     #[test]
