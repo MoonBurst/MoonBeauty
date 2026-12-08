@@ -98,11 +98,34 @@ pub struct KillButtonShape {
     pub w: f32,
     pub h: f32,
     pub slant: f32,
+    /// Lean of the tooltip body this button sits in: true when the body leans
+    /// right, so the button's bottom edge sits further right than its top.
     pub slant_right: bool,
     pub background: Color,
     pub border_color: Color,
     pub border_width: f32,
     pub x_color: Color,
+}
+
+/// Corners of the kill button's parallelogram, clockwise from top-left. The
+/// button leans with the tooltip body so a row on either side of the bar reads
+/// as one slanted surface.
+fn kill_button_corners(w: f32, h: f32, slant: f32, half: f32, slant_right: bool) -> [Point; 4] {
+    if slant_right {
+        [
+            Point::new(half, half),
+            Point::new(w - slant - half, half),
+            Point::new(w - half, h - half),
+            Point::new(slant + half, h - half),
+        ]
+    } else {
+        [
+            Point::new(slant + half, half),
+            Point::new(w - half, half),
+            Point::new(w - slant - half, h - half),
+            Point::new(half, h - half),
+        ]
+    }
 }
 
 impl<Message> canvas::Program<Message> for KillButtonShape {
@@ -121,23 +144,15 @@ impl<Message> canvas::Program<Message> for KillButtonShape {
         let h = self.h;
         let sl = self.slant;
 
-        let path = if self.slant_right {
-            Path::new(|b| {
-                b.move_to(Point::new(sl + half, half));
-                b.line_to(Point::new(w - half, half));
-                b.line_to(Point::new(w - sl - half, h - half));
-                b.line_to(Point::new(half, h - half));
-                b.close();
-            })
-        } else {
-            Path::new(|b| {
-                b.move_to(Point::new(half, half));
-                b.line_to(Point::new(w - sl - half, half));
-                b.line_to(Point::new(w - half, h - half));
-                b.line_to(Point::new(sl + half, h - half));
-                b.close();
-            })
-        };
+        let [tl_p, tr_p, br_p, bl_p] =
+            kill_button_corners(w, h, sl, half, self.slant_right);
+        let path = Path::new(|b| {
+            b.move_to(tl_p);
+            b.line_to(tr_p);
+            b.line_to(br_p);
+            b.line_to(bl_p);
+            b.close();
+        });
 
         if self.background.a > 0.0 {
             frame.fill(&path, self.background);
@@ -158,7 +173,7 @@ impl<Message> canvas::Program<Message> for KillButtonShape {
         let stroke_w = (h * 0.09).max(1.5);
 
         let inner_h = (h - 2.0 * half).max(1.0);
-        let sl_sign = if self.slant_right { 1.0 } else { -1.0 };
+        let sl_sign = if self.slant_right { -1.0 } else { 1.0 };
         let delta = sl_sign * sl * r_y / inner_h;
 
         let tl = Point::new(cx - r_x + delta, cy - r_y);
@@ -403,7 +418,20 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::SlantedRowSpec;
+    use super::{kill_button_corners, SlantedRowSpec};
+
+    #[test]
+    fn kill_button_leans_with_the_tooltip_body() {
+        // Leaning right: the bottom edge is shifted right of the top edge.
+        let right = kill_button_corners(40.0, 24.0, 8.0, 2.0, true);
+        assert!(right[3].x > right[0].x + 1.0);
+        assert!(right[2].x > right[1].x + 1.0);
+
+        // Leaning left: mirrored, so right-side tooltips point the other way.
+        let left = kill_button_corners(40.0, 24.0, 8.0, 2.0, false);
+        assert!(left[3].x < left[0].x - 1.0);
+        assert!(left[2].x < left[1].x - 1.0);
+    }
 
     #[test]
     fn rows_slide_along_the_slant_at_constant_width() {
