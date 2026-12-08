@@ -261,24 +261,28 @@ struct DiagonalScrollbar {
     content_h: f32,
     scroll_y: f32,
     total_h: f32,
-    w_f: f32,
-    slant_h: f32,
-    slant_right: bool,
+    surface_w: f32,
+    /// Left edge of the body where it meets the capsule, in surface coords.
+    body_left: f32,
+    body_w: f32,
+    /// Signed slide of the body's sides over the full height: positive when
+    /// the body leans right, negative when it leans left.
+    shear: f32,
     half_tt: f32,
     rail_color: Color,
     thumb_color: Color,
 }
 
 impl DiagonalScrollbar {
+    /// Centre of the rail at a local y. The rail sits on the body's right
+    /// edge, which slides with the body's lean, so it must move the same way
+    /// the edge does (and it lives in surface coordinates because the edge
+    /// travels outside the body's top-row width).
     fn track_cx(&self, local_y: f32) -> f32 {
         let global_y = self.y_top + local_y;
         let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
-        let border_x = if self.slant_right {
-            self.w_f - self.slant_h * frac - self.half_tt
-        } else {
-            self.w_f - self.slant_h * (1.0 - frac) - self.half_tt
-        };
-        border_x - 8.0
+        let border_x = self.body_left + self.body_w + self.shear * frac - self.half_tt;
+        (border_x - 8.0).clamp(6.0, (self.surface_w - 6.0).max(6.0))
     }
 }
 
@@ -514,9 +518,10 @@ impl App {
             content_h,
             scroll_y: self.scroll_y,
             total_h,
-            w_f,
-            slant_h: spec.slant_h,
-            slant_right: spec.slant_right,
+            surface_w: spec.surface_w,
+            body_left: spec.body_left,
+            body_w: w_f,
+            shear: spec.shear,
             half_tt,
             rail_color: Color {
                 a: t.muted.a * alpha * 0.35,
@@ -527,22 +532,9 @@ impl App {
                 ..t.text
             },
         })
-        .width(Length::Fixed(w_f))
+        .width(Length::Fixed(spec.surface_w))
         .height(Length::Fixed(list_h))
         .into();
-
-        // The rail is drawn in body coordinates, so shift it back onto the
-        // body now that the list spans the whole surface.
-        let diag_bar: Element<'a, Message> = iced::widget::container(diag_bar)
-            .width(Length::Fixed(spec.surface_w))
-            .height(Length::Fixed(list_h))
-            .padding(Padding {
-                top: 0.0,
-                bottom: 0.0,
-                left: spec.body_left,
-                right: (spec.surface_w - spec.body_left - w_f).max(0.0),
-            })
-            .into();
 
         Stack::new()
             .push(scroll_el)
@@ -841,8 +833,39 @@ fn select_gpu_index(gpu_list: &[GpuInfo], selected_id: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::select_gpu_index;
+    use super::{select_gpu_index, DiagonalScrollbar};
     use crate::libraries::backend::system::GpuInfo;
+    use iced::Color;
+
+    fn bar(shear: f32) -> DiagonalScrollbar {
+        DiagonalScrollbar {
+            y_top: 0.0,
+            list_h: 200.0,
+            content_h: 400.0,
+            scroll_y: 0.0,
+            total_h: 400.0,
+            surface_w: 400.0,
+            body_left: 20.0,
+            body_w: 200.0,
+            shear,
+            half_tt: 2.0,
+            rail_color: Color::BLACK,
+            thumb_color: Color::BLACK,
+        }
+    }
+
+    #[test]
+    fn scrollbar_rail_follows_the_body_lean() {
+        // Right edge sits 8px inside the body's border, at the body's top row.
+        let edge = 20.0 + 200.0 - 2.0 - 8.0;
+        let right = bar(100.0);
+        assert!((right.track_cx(0.0) - edge).abs() < 0.01);
+        assert!((right.track_cx(400.0) - (edge + 100.0)).abs() < 0.01);
+
+        // A body leaning left must carry the rail left, not right.
+        let left = bar(-100.0);
+        assert!((left.track_cx(400.0) - (edge - 100.0)).abs() < 0.01);
+    }
 
     fn gpu(card_id: &str) -> GpuInfo {
         GpuInfo {
