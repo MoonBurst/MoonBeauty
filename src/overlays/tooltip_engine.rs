@@ -110,33 +110,47 @@ pub fn compute(
     }
 }
 
-/// Interrupt-safe close: fade, then pull the extension back in, then retract
-/// the body upward. Duration scales with how open the item still is, so a
-/// tooltip 30%-open closes proportionally faster than one at 100%.
+/// How long the close takes: the open timeline played backwards — content
+/// fade, extension retracted, the pause, then the body pulled back up.
+pub fn close_duration_ms(drop_ms: f32, expand_ms: f32) -> f32 {
+    let fade_ms = (drop_ms * 0.6).max(1.0);
+    fade_ms + expand_ms.max(1.0) + tooltip_pause_ms() + drop_ms.max(1.0)
+}
+
+/// Interrupt-safe close: the open animation run backwards, so the item shuts
+/// the way it opened instead of dissolving in place.
+///
+/// The content fades out first (the reverse of its fade-in at the end of the
+/// drop), then the body narrows back to the capsule's width, holds for the
+/// same pause the drop used, and finally retracts up into the capsule. Every
+/// stage starts from where the item actually is, so closing a half-open
+/// tooltip is the same animation cut short rather than a snap.
 pub fn compute_close_from(
     elapsed_ms: f32,
     from_body_h: f32,
     from_ext: f32,
     from_opacity: f32,
-    base_ms: f32,
+    drop_ms: f32,
+    expand_ms: f32,
 ) -> Anim {
-    let scale = 1.0_f32;
-    let fade_ms = (base_ms * 0.4 * scale).max(1.0);
-    let width_ms = (base_ms * 0.7 * scale).max(1.0);
-    let height_ms = (base_ms * 0.8 * scale).max(1.0);
+    let fade_ms = (drop_ms * 0.6).max(1.0);
+    let expand_ms = expand_ms.max(1.0);
+    let drop_ms = drop_ms.max(1.0);
+    let pause_ms = tooltip_pause_ms();
 
-    // Fade across the whole close, not just its first 40%: the body's height
-    // and width collapse after the fade would have finished, and the shell
-    // used to stay fully opaque through that, leaving a bright one-pixel
-    // outline under the capsule once the body was gone.
-    let o_t = (elapsed_ms / height_ms).clamp(0.0, 1.0);
+    // Content fade-out: the mirror of `compute`'s fade-in curve.
+    let o_t = (elapsed_ms / fade_ms).clamp(0.0, 1.0);
     let opacity = from_opacity * (1.0 - o_t * o_t);
 
-    let w_t = ((elapsed_ms - fade_ms).max(0.0) / width_ms).clamp(0.0, 1.0);
-    let ext = from_ext * (1.0 - w_t * w_t * w_t);
+    // Extension retracted toward the capsule, mirroring the expand phase.
+    let w_t = ((elapsed_ms - fade_ms).max(0.0) / expand_ms).clamp(0.0, 1.0);
+    let ext = from_ext * smoothstep(1.0 - w_t);
 
-    let h_t = ((elapsed_ms - fade_ms - width_ms).max(0.0) / height_ms).clamp(0.0, 1.0);
-    let body_h = from_body_h * (1.0 - h_t * h_t * h_t);
+    // Body pulled back up, mirroring the drop phase. The pause in between is
+    // the same one the open animation holds between drop and expand.
+    let h_start = fade_ms + expand_ms + pause_ms;
+    let h_t = ((elapsed_ms - h_start).max(0.0) / drop_ms).clamp(0.0, 1.0);
+    let body_h = from_body_h * smoothstep(1.0 - h_t);
 
     Anim {
         body_h,
@@ -595,7 +609,12 @@ impl TooltipShell {
         }
 
         if let Some(t) = &self.closing_at {
-            if t.started.elapsed().as_millis() > (self.drop_ms * 3.0) as u128 {
+            // Close the surface the moment the animation ends: the body is a
+            // bare outline by then, and leaving it up any longer showed that
+            // outline under the capsule.
+            if t.started.elapsed().as_millis() as f32
+                > close_duration_ms(self.drop_ms, self.expand_ms)
+            {
                 self.should_close = true;
                 return None;
             }
@@ -620,6 +639,7 @@ impl TooltipShell {
                 t.from_ext,
                 t.from_opacity,
                 self.drop_ms,
+                self.expand_ms,
             )
         } else {
             compute(
@@ -649,19 +669,28 @@ impl TooltipShell {
         } else {
             0
         };
-        let item = self.item(anim.body_h, anim.ext);
+        // Whole pixels keep the body's edges on the pixel grid, and sizing the
+        // shell to the item means its bounds shrink as the body retracts: Iced
+        // then damages the old and new shell rects, which clears the rows the
+        // body vacates. A shell fixed at the full surface height left each
+        // frame's bottom edge behind as a faint line.
+        let body_h = anim.body_h.round();
+        let ext = anim.ext.round();
+        let item = self.item(body_h, ext);
         let surface_h = self.cap_h + self.h as f32;
-        // The shell carries the same opacity as its content while closing, so
-        // the collapsing body fades out instead of ending as a bright line.
+        let shell_h = self.cap_h + body_h;
+        // The shell stays opaque while the body retracts, so the close is the
+        // open animation played backwards; only its last few pixels fade, so
+        // the body cannot end as a bright one-pixel outline under the capsule.
         let fade = if self.closing_at.is_some() {
-            anim.opacity.clamp(0.0, 1.0)
+            (body_h / 16.0).clamp(0.0, 1.0)
         } else {
             1.0
         };
         let accent = crate::bar::capsules::lookup_accent(&self.id).unwrap_or(self.theme.text);
         let bg_view: Element<'a, M> = ItemBg {
             surface_w: self.surface_w,
-            surface_h,
+            surface_h: shell_h,
             item,
             background: Color {
                 a: self.theme.background.a * fade,
@@ -683,7 +712,7 @@ impl TooltipShell {
         } else {
             Horizontal::Right
         };
-        let clipped = clip_content(content, self.surface_w, anim.body_h.max(1.0), align);
+        let clipped = clip_content(content, self.surface_w, body_h.max(1.0), align);
         // Content sits in the body, below the capsule. Rows place themselves
         // across the whole surface, because the body slides toward the middle
         // as it descends.
@@ -724,15 +753,47 @@ impl TooltipShell {
 
 #[cfg(test)]
 mod tests {
-    use super::{compute, compute_close_from};
+    use super::{close_duration_ms, compute, compute_close_from};
 
     #[test]
     fn mid_open_close_does_not_snap_above_captured_size() {
         let mid = compute(90.0, 420.0, 300.0, 180.0, 162.0);
-        let closed = compute_close_from(0.0, mid.body_h, mid.ext, mid.opacity, 180.0);
+        let closed = compute_close_from(0.0, mid.body_h, mid.ext, mid.opacity, 180.0, 162.0);
         assert!((closed.body_h - mid.body_h).abs() < 0.01);
         assert!((closed.ext - mid.ext).abs() < 0.01);
         assert!((closed.opacity - mid.opacity).abs() < 0.01);
+    }
+
+    #[test]
+    fn close_replays_the_open_animation_backwards() {
+        let (drop, expand) = (180.0_f32, 162.0_f32);
+        let total = close_duration_ms(drop, expand);
+        for elapsed in [0.0_f32, 40.0, 90.0, 180.0, 250.0, 380.0, 500.0, 560.0] {
+            let opened = compute(elapsed, 420.0, 300.0, drop, expand);
+            let closed =
+                compute_close_from(total - elapsed, 420.0, 300.0, 1.0, drop, expand);
+            assert!(
+                (opened.body_h - closed.body_h).abs() < 0.5,
+                "body_h at {elapsed}ms: open {} vs close {}",
+                opened.body_h,
+                closed.body_h
+            );
+            assert!(
+                (opened.ext - closed.ext).abs() < 0.5,
+                "ext at {elapsed}ms: open {} vs close {}",
+                opened.ext,
+                closed.ext
+            );
+            assert!(
+                (opened.opacity - closed.opacity).abs() < 0.02,
+                "opacity at {elapsed}ms: open {} vs close {}",
+                opened.opacity,
+                closed.opacity
+            );
+        }
+        // Fully closed: nothing left to draw.
+        let end = compute_close_from(total, 420.0, 300.0, 1.0, drop, expand);
+        assert!(end.body_h < 0.01 && end.ext < 0.01 && end.opacity < 0.01);
     }
 
     #[test]
