@@ -195,7 +195,7 @@ impl MoonBeautyApp {
             if !self.is_standalone {
                 let new_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
                 if new_ov_size != prev_ov_size {
-                    if let Some(wid) = self.overlay_window_id {
+                    if let Some(wid) = self.overlays.window() {
                         cmds.push(Command::done(Message::ResizeNotifSurface(Some(wid), new_ov_size.0, new_ov_size.1)));
                     }
                 }

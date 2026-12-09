@@ -155,12 +155,12 @@ impl MoonBeautyApp {
             subs.push(iced::event::listen_with(handle_annotator_text_input));
         } else {
             let allow_global_esc = !matches!(
-                self.active_overlay,
+                self.overlays.target(),
                 Some(OverlayTarget::Email | OverlayTarget::Lockscreen)
             );
             subs.push(listen_if(allow_global_esc, handle_escape_keypress));
 
-            match self.active_overlay {
+            match self.overlays.target() {
                 Some(OverlayTarget::Email) => subs.push(iced::event::listen_with(handle_email_keypress)),
                 Some(OverlayTarget::Annotator) => subs.push(iced::event::listen_with(handle_annotator_keypress)),
                 Some(OverlayTarget::Clipboard) => subs.push(iced::event::listen_with(handle_clipboard_keypress)),

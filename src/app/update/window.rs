@@ -12,12 +12,7 @@ impl MoonBeautyApp {
         if self.closing_notif_id == Some(wid) {
             self.closing_notif_id = None;
         }
-        if self.closing_overlay_id == Some(wid) {
-            self.closing_overlay_id = None;
-        }
-        if self.overlay_window_id == Some(wid) {
-            self.overlay_window_id = None;
-            self.active_overlay = None;
+        if self.overlays.closed(wid) {
             self.reset_overlay_state();
         }
         if self.tooltip_window_id == Some(wid) {

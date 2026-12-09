@@ -7,7 +7,7 @@ impl MoonBeautyApp {
         }
         // Todo edit mode: Escape cancels the edit rather than
         // closing the overlay.
-        if matches!(self.active_overlay, Some(OverlayTarget::Todo))
+        if matches!(self.overlays.target(), Some(OverlayTarget::Todo))
             && self.todo.editing_task_id.is_some()
         {
             self.todo
@@ -17,7 +17,7 @@ impl MoonBeautyApp {
         // Reminders: Escape clears the current input field, then the
         // list selection, then finally dismisses. Prevents a mistyped
         // reminder from wiping out the whole overlay on Esc.
-        if matches!(self.active_overlay, Some(OverlayTarget::Reminders)) {
+        if matches!(self.overlays.target(), Some(OverlayTarget::Reminders)) {
             if !self.reminders.task_text.is_empty() {
                 self.reminders.task_text.clear();
                 return Command::none();
@@ -32,7 +32,7 @@ impl MoonBeautyApp {
             }
         }
         // Persist if we're closing the Settings overlay via Esc.
-        if matches!(self.active_overlay, Some(OverlayTarget::Settings)) {
+        if matches!(self.overlays.target(), Some(OverlayTarget::Settings)) {
             let _ = self.settings.save();
         }
         if self.is_standalone {

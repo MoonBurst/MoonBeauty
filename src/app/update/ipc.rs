@@ -54,7 +54,7 @@ impl MoonBeautyApp {
                 // which systemd's Restart=on-failure honors).
                 if matches!(target, OverlayTarget::Lockscreen) {
                     eprintln!("[ipc] Close(Lockscreen) refused — requires auth via coordinator");
-                } else if self.active_overlay == Some(target) {
+                } else if self.overlays.target() == Some(&target) {
                     return self.close_in_process_overlay();
                 }
             }

@@ -329,7 +329,7 @@ impl MoonBeautyApp {
             margin,
             size: (spec.surface_w, surface_h),
         });
-        let ov_close = if self.overlay_window_id.is_some() {
+        let ov_close = if self.overlays.window().is_some() {
             self.close_in_process_overlay()
         } else {
             Command::none()
@@ -412,7 +412,7 @@ impl MoonBeautyApp {
                     ) {
                         self.spawn_standalone(target);
                     } else {
-                        self.active_overlay = Some(target);
+                        self.overlays.set_target(target);
                     }
                 }
             }
@@ -930,15 +930,15 @@ impl MoonBeautyApp {
             self.reset_overlay_state();
         }
         let init_cmd = self.build_overlay_init_cmd(&target);
-        self.active_overlay = Some(target.clone());
+        self.overlays.set_target(target.clone());
         let mut cmds = vec![tip_cmd, init_cmd];
         let (surf_w, surf_h) = self.overlay_surface_size(&target);
-        if self.overlay_window_id.is_none() {
+        if self.overlays.window().is_none() {
             use iced_layershell::reexport::{
                 Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
             };
             let wid = iced::window::Id::unique();
-            self.overlay_window_id = Some(wid);
+            self.overlays.attach(wid);
             let layer_settings = NewLayerShellSettings {
                 size: Some((surf_w, surf_h)),
                 exclusive_zone: Some(-1),
@@ -951,7 +951,7 @@ impl MoonBeautyApp {
                 namespace: Some(format!("mbs-overlay-{}", target.as_arg())),
             };
             cmds.push(Command::done(Message::OpenNotifLayer(wid, layer_settings)));
-        } else if let Some(wid) = self.overlay_window_id {
+        } else if let Some(wid) = self.overlays.window() {
             cmds.push(Command::done(Message::ResizeNotifSurface(Some(wid), surf_w, surf_h)));
         }
         Command::batch(cmds)
@@ -959,15 +959,13 @@ impl MoonBeautyApp {
 
     pub(crate) fn close_in_process_overlay(&mut self) -> Command<Message> {
         if matches!(
-            self.active_overlay,
+            self.overlays.target(),
             Some(OverlayTarget::Settings | OverlayTarget::Unified | OverlayTarget::CustomEditor)
         ) {
             let _ = self.settings.save();
         }
-        self.active_overlay = None;
         self.reset_overlay_state();
-        if let Some(wid) = self.overlay_window_id.take() {
-            self.closing_overlay_id = Some(wid);
+        if let Some(wid) = self.overlays.begin_close() {
             return Command::done(Message::CloseNotifLayer(wid));
         }
         Command::none()
@@ -1003,7 +1001,7 @@ impl MoonBeautyApp {
     }
 
     pub(crate) fn toggle_in_process_overlay(&mut self, target: OverlayTarget) -> Command<Message> {
-        if self.active_overlay.as_ref() == Some(&target) && self.overlay_window_id.is_some() {
+        if self.overlays.is_open_as(&target) {
             self.close_in_process_overlay()
         } else {
             self.open_in_process_overlay(target)

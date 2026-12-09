@@ -43,10 +43,10 @@ impl MoonBeautyApp {
         if self.notif_window_id == Some(id) {
             return self.build_notifs_view();
         }
-        if self.closing_notif_id == Some(id) || self.closing_overlay_id == Some(id) {
+        if self.closing_notif_id == Some(id) || self.overlays.is_closing(id) {
             return blank();
         }
-        if self.overlay_window_id == Some(id) {
+        if self.overlays.is_window(id) {
             if let Some(overlay) = self.build_overlay_element() {
                 return overlay;
             }
@@ -70,7 +70,7 @@ impl MoonBeautyApp {
         // Overlay type follows the card size; the bar and notifications keep
         // the base theme so their text never changes with the overlay setting.
         let overlay_theme = &self.overlay_theme;
-        match &self.active_overlay {
+        match self.overlays.target() {
             Some(OverlayTarget::Launcher) => Some(
                 self.launcher
                     .view(overlay_theme, &self.settings)
@@ -187,7 +187,7 @@ impl MoonBeautyApp {
                 return Stack::new().push(overlay).push(self.build_notifs_view()).into();
             } else {
                 eprintln!("[FATAL-EXIT] is_standalone=true but overlay_element=None");
-                eprintln!("[FATAL-EXIT] active_overlay = {:?}", self.active_overlay);
+                eprintln!("[FATAL-EXIT] active_overlay = {:?}", self.overlays.target());
                 eprintln!("[FATAL-EXIT] is_notif_surface = {}", self.is_notif_surface);
                 std::process::exit(0);
             }

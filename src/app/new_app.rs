@@ -212,7 +212,10 @@ impl MoonBeautyApp {
                 notify_count: init_notify_count,
                 custom_modules: std::collections::HashMap::new(),
             },
-            active_overlay: standalone_target.clone(),
+            overlays: standalone_target
+                .clone()
+                .map(OverlaySurface::standalone)
+                .unwrap_or_default(),
             in_bar_tooltip: None,
             tooltip_window_id: None,
             closing_tooltip_id: None,
@@ -220,8 +223,6 @@ impl MoonBeautyApp {
             pending_tooltip: None,
             notif_window_id: None,
             closing_notif_id: None,
-            overlay_window_id: None,
-            closing_overlay_id: None,
             is_standalone,
             system_collector: std::sync::Arc::new(std::sync::Mutex::new(SystemCollector::new())),
             standalone_child: None,

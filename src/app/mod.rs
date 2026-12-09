@@ -219,6 +219,85 @@ pub struct TooltipPlacement {
     pub size: (u32, u32),
 }
 
+/// The one in-process overlay surface, plus any window still closing.
+///
+/// `target` names what should be drawn; `window` is the layer-shell window
+/// that draws it. A standalone child runs with a `target` but no `window`,
+/// which is why the two are tracked separately rather than as one Option.
+/// `closing` remembers a window that was asked to close so its late
+/// `WindowClosed` event is recognised instead of being re-dispatched.
+#[derive(Debug, Default)]
+pub struct OverlaySurface {
+    target: Option<OverlayTarget>,
+    window: Option<iced::window::Id>,
+    closing: Option<iced::window::Id>,
+}
+
+impl OverlaySurface {
+    /// A standalone child's target: it never owns a layer window here.
+    pub fn standalone(target: OverlayTarget) -> Self {
+        Self {
+            target: Some(target),
+            ..Self::default()
+        }
+    }
+
+    pub fn target(&self) -> Option<&OverlayTarget> {
+        self.target.as_ref()
+    }
+
+    pub fn window(&self) -> Option<iced::window::Id> {
+        self.window
+    }
+
+    /// An overlay a toggle should close: a target with a surface of its own.
+    pub fn is_open_as(&self, target: &OverlayTarget) -> bool {
+        self.target.as_ref() == Some(target) && self.window.is_some()
+    }
+
+    pub fn is_window(&self, id: iced::window::Id) -> bool {
+        self.window == Some(id)
+    }
+
+    pub fn is_closing(&self, id: iced::window::Id) -> bool {
+        self.closing == Some(id)
+    }
+
+    pub fn set_target(&mut self, target: OverlayTarget) {
+        self.target = Some(target);
+    }
+
+    /// Adopt the window created for the target set by [`Self::set_target`].
+    pub fn attach(&mut self, id: iced::window::Id) {
+        self.window = Some(id);
+    }
+
+    /// Stop showing the overlay. Its window, if any, stays referenced by
+    /// `closing` until the compositor reports it gone.
+    pub fn begin_close(&mut self) -> Option<iced::window::Id> {
+        self.target = None;
+        let closing = self.window.take();
+        self.closing = closing;
+        closing
+    }
+
+    /// Handle `WindowClosed`: true when that window was the overlay's own
+    /// surface, so the caller can drop the overlay program too.
+    pub fn closed(&mut self, id: iced::window::Id) -> bool {
+        if self.closing == Some(id) {
+            self.closing = None;
+        }
+
+        if self.window == Some(id) {
+            self.window = None;
+            self.target = None;
+            return true;
+        }
+
+        false
+    }
+}
+
 pub struct MoonBeautyApp {
     pub settings: ShellSettings,
     pub theme: ShellTheme,
@@ -226,7 +305,8 @@ pub struct MoonBeautyApp {
     /// overlay views so resizing an overlay scales its type with it.
     pub overlay_theme: ShellTheme,
     pub telemetry: UnifiedTelemetry,
-    pub active_overlay: Option<OverlayTarget>,
+    /// In-process overlay surface and the window that shows it.
+    pub overlays: OverlaySurface,
     pub is_standalone: bool,
     pub system_collector: std::sync::Arc<std::sync::Mutex<SystemCollector>>,
     pub standalone_child: Option<(OverlayTarget, std::process::Child)>,
@@ -243,8 +323,6 @@ pub struct MoonBeautyApp {
     /// A capsule clicked while another dropdown was retracting. It opens as
     /// soon as that surface is gone, so two dropdowns never overlap on screen.
     pub pending_tooltip: Option<String>,
-    pub overlay_window_id: Option<iced::window::Id>,
-    pub closing_overlay_id: Option<iced::window::Id>,
     pub tray_expanded: bool,
     pub tray_items: Vec<moonbeauty::bar::tray::TrayItem>,
     pub tray_anim_width: f32,
