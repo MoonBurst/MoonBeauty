@@ -6,6 +6,7 @@ use moonbeauty::libraries::ipc::OverlayTarget;
 mod app;
 pub mod debug;
 
+use app::render_env::apply_renderer_env;
 use app::MoonBeautyApp;
 
 pub(crate) fn detect_notif_surface(args: &[String]) -> bool {
@@ -29,37 +30,11 @@ pub(crate) fn detect_standalone_overlay(args: &[String]) -> Option<OverlayTarget
     None
 }
 
-/// Pick the renderer and its GPU from settings before iced creates its
-/// compositor, because neither can change once a surface exists.
-///
-/// Both renderers are compiled in, so "auto" leaves `ICED_BACKEND` unset and
-/// iced's fallback compositor tries wgpu, dropping to tiny-skia if the driver
-/// cannot give it a surface. Explicit env vars from the service still win.
-fn apply_renderer_env(settings: &ShellSettings) {
-    // The shell only ever renders through Vulkan on Wayland. Letting wgpu
-    // probe every backend pulls Mesa's GL/EGL stack (libgallium and the
-    // llvmpipe driver, which JITs with libLLVM) into the process for a path
-    // never drawn with: idle PSS 101 → 86 MB, RSS 109 → 89 MB. An explicit
-    // WGPU_BACKEND from the service still wins; without Vulkan the fallback
-    // compositor uses tiny-skia instead.
-    if std::env::var_os("WGPU_BACKEND").is_none() {
-        std::env::set_var("WGPU_BACKEND", "vulkan");
-    }
-    if std::env::var_os("ICED_BACKEND").is_none() {
-        match settings.render_mode.as_str() {
-            "cpu" => std::env::set_var("ICED_BACKEND", "tiny-skia"),
-            "wgpu" => std::env::set_var("ICED_BACKEND", "wgpu"),
-            _ => {}
-        }
-    }
-    // Pin the wgpu adapter by PCI id. The patched compositor in
-    // vendor/iced_wgpu matches it against the adapter's vendor/device ids;
-    // the Vulkan loader's own selection does not reach wgpu's adapter choice.
-    let already_pinned = std::env::var_os("MBS_RENDER_GPU").is_some();
-    if !already_pinned && !settings.render_gpu.is_empty() {
-        std::env::set_var("MBS_RENDER_GPU", &settings.render_gpu);
-        eprintln!("[main] renderer pinned to GPU {}", settings.render_gpu);
-    }
+/// The output named in settings, or `None` to let the compositor choose.
+/// "Auto", "Auto (Primary)" and empty all mean "no explicit choice".
+fn configured_output(settings: &ShellSettings) -> Option<&str> {
+    let name = settings.notif_screen_name.as_str();
+    (!name.is_empty() && name != "Auto" && name != "Auto (Primary)").then_some(name)
 }
 
 /// Bind a surface to a named output, or let the compositor pick the active one.
@@ -80,40 +55,9 @@ fn app_style(_state: &MoonBeautyApp, _theme: &iced::Theme) -> iced::theme::Style
     }
 }
 
-/// Keep large overlay allocations out of the brk heap.
-///
-/// glibc raises its mmap threshold dynamically (up to 32 MiB) as big blocks
-/// are freed, so decoded mail, launcher icons and text conversions end up in
-/// the main heap. Closing an overlay frees them, but the heap keeps the pages
-/// mapped: with defaults the process sat ~14 MiB higher for its whole life
-/// after a mail/launcher round (PSS 144 MB vs 130 MB). A fixed 128 KiB
-/// threshold sends those blocks back to the kernel on free. Tunables already
-/// in the environment win.
-fn cap_malloc_thresholds() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    #[allow(unused_unsafe)]
-    unsafe {
-        if std::env::var_os("MALLOC_MMAP_THRESHOLD_").is_none() {
-            libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
-        }
-        if std::env::var_os("MALLOC_TRIM_THRESHOLD_").is_none() {
-            libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
-        }
-    }
-}
-
 pub fn main() -> Result<(), iced_layershell::Error> {
-    // The renderer (wgpu or tiny-skia) and its GPU are picked from settings
-    // further down, before iced creates its compositor. Cap glibc malloc
-    // arenas: the process is thread-heavy and each arena reserves its own VA
-    // arena. Explicit user env vars win.
-    #[allow(unused_unsafe)]
-    unsafe {
-        if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
-            std::env::set_var("MALLOC_ARENA_MAX", "2");
-        }
-    }
-    cap_malloc_thresholds();
+    // Allocator tuning first: it has to run before iced spawns its threads.
+    moonbeauty::libraries::process::tune_allocator();
     let args: Vec<String> = std::env::args().collect();
 
     if args.iter().any(|a| a == "--debug") {
@@ -161,28 +105,33 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     moonbeauty::overlays::askpass::run_cli(&args);
 
     let is_notif_surface = detect_notif_surface(&args);
+    let settings = ShellSettings::load();
 
     // notif-surface reads its target monitor directly from settings.json,
     // ignoring inherited MBS_OUTPUT so bar-spawn and D-Bus activation agree.
     if is_notif_surface {
-        let s = ShellSettings::load();
-        let target = &s.notif_screen_name;
-        if !target.is_empty() && target != "Auto" && target != "Auto (Primary)" {
-            std::env::set_var("MBS_OUTPUT", target);
-            eprintln!(
-                "[notif-surface] MBS_OUTPUT={:?} (from settings.json, overrides env)",
-                target
-            );
-        } else {
-            std::env::remove_var("MBS_OUTPUT");
-            eprintln!("[notif-surface] MBS_OUTPUT unset (settings=Auto; using sway primary)");
+        match configured_output(&settings) {
+            Some(target) => {
+                std::env::set_var("MBS_OUTPUT", target);
+                moonbeauty::dbg_log!(
+                    "[notif-surface] MBS_OUTPUT={:?} (from settings.json, overrides env)",
+                    target
+                );
+            }
+            None => {
+                std::env::remove_var("MBS_OUTPUT");
+                moonbeauty::dbg_log!(
+                    "[notif-surface] MBS_OUTPUT unset (settings=Auto; using sway primary)"
+                );
+            }
         }
     }
 
     let standalone_target = detect_standalone_overlay(&args);
-    eprintln!(
+    moonbeauty::dbg_log!(
         "[main] standalone_target={:?} is_notif={}",
-        standalone_target, is_notif_surface
+        standalone_target,
+        is_notif_surface
     );
     // Tighten user-content file permissions once per process (0600).
     // Only the bar owns these files; child surfaces just read/inherit them.
@@ -190,7 +139,6 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         moonbeauty::libraries::process::tighten_user_state_files();
     }
 
-    let settings = ShellSettings::load();
     apply_renderer_env(&settings);
     // Eager spawn: D-Bus cold-start takes ~800-1500ms, so keeping notif-surface
     // warm avoids late toast delivery while keeping D-Bus activation as fallback.
@@ -210,19 +158,14 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     // Fast path: bar already set MBS_OUTPUT — child inherits it.
     let resolved_output: Option<String> = if std::env::var("MBS_OUTPUT").is_ok() {
         None
-    } else if settings.notif_screen_name != "Auto"
-        && settings.notif_screen_name != "Auto (Primary)"
-        && !settings.notif_screen_name.is_empty()
-    {
-        Some(settings.notif_screen_name.clone())
+    } else if let Some(name) = configured_output(&settings) {
+        Some(name.to_string())
     } else {
-        {
-            let outs = moonbeauty::libraries::compositor::list_outputs();
-            outs.iter()
-                .find(|o| o.primary)
-                .or_else(|| outs.iter().find(|o| o.focused))
-                .map(|o| o.name.clone())
-        }
+        let outs = moonbeauty::libraries::compositor::list_outputs();
+        outs.iter()
+            .find(|o| o.primary)
+            .or_else(|| outs.iter().find(|o| o.focused))
+            .map(|o| o.name.clone())
     };
     // Only the top-level bar process resolves MBS_OUTPUT.
     // Child processes (notif-surface, standalone overlays) inherit
@@ -230,20 +173,20 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     if std::env::var("MBS_OUTPUT").is_err() {
         if let Some(ref name) = resolved_output {
             std::env::set_var("MBS_OUTPUT", name);
-            eprintln!("[bar] resolved binded_output_name → {} (parent)", name);
+            moonbeauty::dbg_log!("[bar] resolved bound output → {} (parent)", name);
         }
     } else {
-        eprintln!(
+        moonbeauty::dbg_log!(
             "[child] MBS_OUTPUT inherited → {:?}",
             std::env::var("MBS_OUTPUT")
         );
     }
-    let binded_output_name = std::env::var("MBS_OUTPUT").ok().filter(|s| !s.is_empty());
+    let bound_output_name = std::env::var("MBS_OUTPUT").ok().filter(|s| !s.is_empty());
 
     if is_notif_surface {
-        eprintln!(
-            "[notif-surface] startup binded_output_name={:?}",
-            binded_output_name
+        moonbeauty::dbg_log!(
+            "[notif-surface] startup bound output={:?}",
+            bound_output_name
         );
     }
     let layer_settings = if is_notif_surface {
@@ -256,10 +199,6 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             (false, true) => Anchor::Bottom | Anchor::Right,
             (false, false) => Anchor::Bottom | Anchor::Left,
         };
-        let _strip_w =
-            (settings.notif_card_width as i32 + 2 * settings.notif_margin_x + 40).max(200) as u32;
-        let _strip_h = (3 * settings.notif_card_height as i32 + 2 * settings.notif_margin_x + 100)
-            .max(300) as u32;
         LayerShellSettings {
             size: Some((1, 1)),
             exclusive_zone: -1,
@@ -267,7 +206,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Overlay,
             keyboard_interactivity: KeyboardInteractivity::None,
             events_transparent: false,
-            start_mode: start_mode(binded_output_name.clone()),
+            start_mode: start_mode(bound_output_name.clone()),
             ..Default::default()
         }
     } else if standalone_target.as_ref() == Some(&OverlayTarget::Lockscreen) {
@@ -279,7 +218,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         let lock_output = std::env::var("MBS_LOCK_OUTPUT")
             .ok()
             .filter(|s| !s.is_empty())
-            .or(binded_output_name.clone());
+            .or(bound_output_name.clone());
         let is_primary = std::env::var("MBS_LOCK_PRIMARY")
             .map(|s| s == "1")
             .unwrap_or(false);
@@ -308,7 +247,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Overlay,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             events_transparent: false,
-            start_mode: start_mode(binded_output_name.clone()),
+            start_mode: start_mode(bound_output_name.clone()),
             ..Default::default()
         }
     } else if let Some(target) = standalone_target.as_ref() {
@@ -357,7 +296,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         })
         .run()
     } else {
-        let _app = iced_layershell::application(
+        iced_layershell::application(
             MoonBeautyApp::new_app,
             || "moonbeauty".to_string(),
             MoonBeautyApp::update,
@@ -369,7 +308,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         .settings(Settings {
             layer_settings,
             ..Default::default()
-        });
-        _app.run()
+        })
+        .run()
     }
 }

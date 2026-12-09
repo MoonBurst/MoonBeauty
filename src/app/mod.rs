@@ -5,6 +5,7 @@
 pub mod helpers;
 pub mod keys;
 pub mod new_app;
+pub mod render_env;
 pub mod subscription;
 pub mod update;
 pub mod view;

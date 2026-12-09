@@ -11,6 +11,44 @@ extern "C" fn sigterm_handler(_sig: libc::c_int) {
     SIGTERM_FLAG.store(true, Ordering::SeqCst);
 }
 
+/// Process-wide allocator tuning. Call once at startup, before iced spawns
+/// its threads. Explicit environment settings always win.
+pub fn tune_allocator() {
+    // glibc reads the arena limit at startup, but children inherit the
+    // variable, so every spawned overlay/capture process gets two arenas
+    // instead of one per thread.
+    #[allow(unsafe_code)]
+    unsafe {
+        if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+            std::env::set_var("MALLOC_ARENA_MAX", "2");
+        }
+    }
+
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    cap_malloc_thresholds();
+}
+
+/// Keep large overlay allocations out of the brk heap.
+///
+/// glibc raises its mmap threshold dynamically (up to 32 MiB) as big blocks
+/// are freed, so decoded mail, launcher icons and text conversions end up in
+/// the main heap. Closing an overlay frees them, but the heap keeps the pages
+/// mapped: with defaults the process sat ~14 MiB higher for its whole life
+/// after a mail/launcher round (PSS 144 MB vs 130 MB). A fixed 128 KiB
+/// threshold sends those blocks back to the kernel on free.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn cap_malloc_thresholds() {
+    #[allow(unsafe_code)]
+    unsafe {
+        if std::env::var_os("MALLOC_MMAP_THRESHOLD_").is_none() {
+            libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
+        }
+        if std::env::var_os("MALLOC_TRIM_THRESHOLD_").is_none() {
+            libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
+        }
+    }
+}
+
 /// Install a SIGTERM handler that sets a process-global flag. Idempotent.
 /// Call once at app startup. Must be followed by `was_sigterm_signaled()`
 /// polling in a tick loop; the handler itself cannot wake async timers.

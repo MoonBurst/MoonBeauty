@@ -37,7 +37,23 @@ pub fn vulkan_device_key(card_id: &str) -> Option<String> {
     };
     let vendor = field("vendor")?;
     let device = field("device")?;
-    Some(format!("{vendor}:{device}").to_lowercase())
+    Some(render_gpu_key(&vendor, &device))
+}
+
+/// Format a `vendor`/`device` pair as the `render_gpu` key: lower-case hex
+/// without the `0x` prefix, e.g. `1002:744c`.
+///
+/// The patched compositor in `vendor/iced_wgpu/src/window/compositor.rs`
+/// parses both halves back into numbers, so the match does not depend on
+/// padding or casing surviving the trip through settings.json.
+pub fn render_gpu_key(vendor: &str, device: &str) -> String {
+    let id = |value: &str| {
+        value
+            .trim()
+            .trim_start_matches("0x")
+            .to_ascii_lowercase()
+    };
+    format!("{}:{}", id(vendor), id(device))
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1512,7 +1528,7 @@ impl SystemCollector {
 
 #[cfg(test)]
 mod tests {
-    use super::label_moonbeauty_from_cmdline;
+    use super::{label_moonbeauty_from_cmdline, render_gpu_key};
 
     #[test]
     fn labels_moonbeauty_roles_from_cmdline() {
@@ -1536,5 +1552,11 @@ mod tests {
             label_moonbeauty_from_cmdline("firefox", b"/usr/bin/firefox\0"),
             "firefox"
         );
+    }
+
+    #[test]
+    fn render_gpu_key_is_lowercase_hex_without_prefix() {
+        assert_eq!(render_gpu_key("0x1002", "0x744C"), "1002:744c");
+        assert_eq!(render_gpu_key("0x000a", "0x0a10"), "000a:0a10");
     }
 }

@@ -21,10 +21,12 @@ load into the process (PSS ~90 MB → ~32 MB, binary 36.4 MB → 31.6 MB).
 
 The compositor took whichever adapter wgpu ranked first, with no way to pick
 between several GPUs. It now reads `MBS_RENDER_GPU` (a `vendor:device` pair
-from sysfs, e.g. `1002:744c`) and uses the adapter whose PCI ids match, falling
-back to the normal ranking when there is no match or no such surface support.
-Settings → Hardware sets the variable from `render_gpu`; with `MBS_DEBUG` the
-chosen adapter is logged once at startup.
+from sysfs, e.g. `1002:744c`, produced by `render_gpu_key` in
+`libraries/backend/system.rs`) and uses the adapter whose PCI ids match.
+Both halves are parsed as numbers, so padding or casing in the key cannot
+defeat the match. It falls back to the normal ranking when there is no match
+or no such surface support. Settings → Hardware sets the variable from
+`render_gpu`; with `MBS_DEBUG` the chosen adapter is logged once at startup.
 
 ## `softbuffer` 0.4.8
 

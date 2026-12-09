@@ -94,8 +94,9 @@ impl Compositor {
         // does not depend on the Vulkan loader's own device selection.
         let pinned = std::env::var("MBS_RENDER_GPU")
             .ok()
-            .filter(|key| !key.is_empty());
-        let pinned_adapter = pinned.as_deref().and_then(|key| {
+            .filter(|key| !key.is_empty())
+            .and_then(|key| parse_gpu_key(&key));
+        let pinned_adapter = pinned.and_then(|(vendor, device)| {
             instance
                 .enumerate_adapters(settings.backends)
                 .into_iter()
@@ -104,7 +105,7 @@ impl Compositor {
                     let present = compatible_surface.as_ref().map_or(true, |surface| {
                         !surface.get_capabilities(adapter).formats.is_empty()
                     });
-                    present && format!("{:04x}:{:04x}", info.vendor, info.device) == key
+                    present && info.vendor == vendor && info.device == device
                 })
         });
         let pinned_used = pinned_adapter.is_some();
@@ -237,6 +238,18 @@ impl Compositor {
 
         Err(Error::RequestDeviceFailed(errors))
     }
+}
+
+/// Parse `vendor:device` from Settings → Hardware (`render_gpu`, written by
+/// `render_gpu_key` in the app's `libraries/backend/system.rs`). Both halves
+/// are read as numbers, so padding and casing cannot break the match.
+fn parse_gpu_key(key: &str) -> Option<(u32, u32)> {
+    let (vendor, device) = key.split_once(':')?;
+
+    Some((
+        u32::from_str_radix(vendor.trim(), 16).ok()?,
+        u32::from_str_radix(device.trim(), 16).ok()?,
+    ))
 }
 
 /// Creates a [`Compositor`] with the given [`Settings`] and window.
