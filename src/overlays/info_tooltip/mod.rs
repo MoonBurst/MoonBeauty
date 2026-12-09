@@ -205,7 +205,9 @@ impl App {
                 }
             }
             Message::Dismiss => {
-                if self.shell.dismiss() {
+                // `dismiss` starts the close; a press while it is closing picks
+                // the dropdown back up from the frame on screen.
+                if self.shell.dismiss() || self.shell.reopen() {
                     return crate::overlays::tooltip_engine::TooltipShell::sleep_tick(8, Message::Tick);
                 }
             }

@@ -13,13 +13,15 @@ pub struct Anim {
     pub opacity: f32,
 }
 
-/// Snapshot of animation state at the moment close was triggered.
+/// Snapshot of the open timeline at the moment close was triggered.
 #[derive(Debug, Clone, Copy)]
 pub struct ClosingState {
     pub started: std::time::Instant,
-    pub from_body_h: f32,
-    pub from_ext: f32,
-    pub from_opacity: f32,
+    /// Position on the open timeline (ms) the close rewinds from. Running the
+    /// open animation from here downwards *is* the close, so both directions
+    /// are the same curve and an interrupted close can resume on the exact
+    /// frame that was on screen.
+    pub from_ms: f32,
 }
 
 #[inline]
@@ -110,53 +112,25 @@ pub fn compute(
     }
 }
 
-/// How long the close takes: the open timeline played backwards — content
-/// fade, extension retracted, the pause, then the body pulled back up.
-pub fn close_duration_ms(drop_ms: f32, expand_ms: f32) -> f32 {
+/// Length of the open animation: the drop, the pause, the extension, then the
+/// content fading in. Closing from fully open rewinds exactly this far.
+pub fn open_duration_ms(drop_ms: f32, expand_ms: f32) -> f32 {
     let fade_ms = (drop_ms * 0.6).max(1.0);
     fade_ms + expand_ms.max(1.0) + tooltip_pause_ms() + drop_ms.max(1.0)
 }
 
-/// Interrupt-safe close: the open animation run backwards, so the item shuts
-/// the way it opened instead of dissolving in place.
-///
-/// The content fades out first (the reverse of its fade-in at the end of the
-/// drop), then the body narrows back to the capsule's width, holds for the
-/// same pause the drop used, and finally retracts up into the capsule. Every
-/// stage starts from where the item actually is, so closing a half-open
-/// tooltip is the same animation cut short rather than a snap.
-pub fn compute_close_from(
-    elapsed_ms: f32,
-    from_body_h: f32,
-    from_ext: f32,
-    from_opacity: f32,
-    drop_ms: f32,
-    expand_ms: f32,
-) -> Anim {
-    let fade_ms = (drop_ms * 0.6).max(1.0);
-    let expand_ms = expand_ms.max(1.0);
-    let drop_ms = drop_ms.max(1.0);
-    let pause_ms = tooltip_pause_ms();
+/// Where a close should rewind from, given how long the open had been running.
+/// Capped at the animation's own length: an item that has been up for a minute
+/// still closes in one animation's time, not in that minute.
+pub fn close_start_ms(open_ms: f32, drop_ms: f32, expand_ms: f32) -> f32 {
+    open_ms.min(open_duration_ms(drop_ms, expand_ms))
+}
 
-    // Content fade-out: the mirror of `compute`'s fade-in curve.
-    let o_t = (elapsed_ms / fade_ms).clamp(0.0, 1.0);
-    let opacity = from_opacity * (1.0 - o_t * o_t);
-
-    // Extension retracted toward the capsule, mirroring the expand phase.
-    let w_t = ((elapsed_ms - fade_ms).max(0.0) / expand_ms).clamp(0.0, 1.0);
-    let ext = from_ext * smoothstep(1.0 - w_t);
-
-    // Body pulled back up, mirroring the drop phase. The pause in between is
-    // the same one the open animation holds between drop and expand.
-    let h_start = fade_ms + expand_ms + pause_ms;
-    let h_t = ((elapsed_ms - h_start).max(0.0) / drop_ms).clamp(0.0, 1.0);
-    let body_h = from_body_h * smoothstep(1.0 - h_t);
-
-    Anim {
-        body_h,
-        ext,
-        opacity,
-    }
+/// The open timeline's position after a close that rewound from `from_ms` has
+/// been running for `elapsed_ms` — and so also the position an interrupted
+/// close hands back to the open animation.
+pub fn rewound_ms(from_ms: f32, elapsed_ms: f32) -> f32 {
+    (from_ms - elapsed_ms).max(0.0)
 }
 
 /// Width a surface needs to hold a capsule `cap_w` wide and a body `panel_w`
@@ -581,19 +555,44 @@ impl TooltipShell {
         self.last_interaction = std::time::Instant::now();
     }
 
+    /// Where the open animation stands, in ms along its timeline. While
+    /// closing this counts back down towards zero.
+    fn open_ms(&self) -> f32 {
+        match &self.closing_at {
+            Some(t) => rewound_ms(t.from_ms, t.started.elapsed().as_millis() as f32),
+            None => self.opened.elapsed().as_millis() as f32,
+        }
+    }
+
+    /// Start closing: the open animation rewound from wherever it is now, so an
+    /// item closed halfway through opening only has that much left to undo.
     pub fn dismiss(&mut self) -> bool {
         if self.closing_at.is_none() {
-            let cur = self.anim();
             self.closing_at = Some(ClosingState {
                 started: std::time::Instant::now(),
-                from_body_h: cur.body_h,
-                from_ext: cur.ext,
-                from_opacity: cur.opacity,
+                from_ms: close_start_ms(self.open_ms(), self.drop_ms, self.expand_ms),
             });
             true
         } else {
             false
         }
+    }
+
+    /// Pick a closing item back up: the open animation resumes at the frame
+    /// that is on screen, so the body rises back out of the retraction instead
+    /// of snapping to full size.
+    pub fn reopen(&mut self) -> bool {
+        let Some(t) = self.closing_at.take() else {
+            return false;
+        };
+        let at = rewound_ms(t.from_ms, t.started.elapsed().as_millis() as f32);
+        let now = std::time::Instant::now();
+        self.opened = now
+            .checked_sub(std::time::Duration::from_millis(at as u64))
+            .unwrap_or(now);
+        // Reopening counts as use, so the idle timer starts over.
+        self.last_interaction = now;
+        true
     }
 
     pub fn step_tick(
@@ -609,12 +608,10 @@ impl TooltipShell {
         }
 
         if let Some(t) = &self.closing_at {
-            // Close the surface the moment the animation ends: the body is a
-            // bare outline by then, and leaving it up any longer showed that
-            // outline under the capsule.
-            if t.started.elapsed().as_millis() as f32
-                > close_duration_ms(self.drop_ms, self.expand_ms)
-            {
+            // Close the surface the moment the rewind reaches the capsule: the
+            // body is a bare outline by then, and leaving it up any longer
+            // showed that outline under the capsule.
+            if t.started.elapsed().as_millis() as f32 >= t.from_ms.max(1.0) {
                 self.should_close = true;
                 return None;
             }
@@ -623,7 +620,7 @@ impl TooltipShell {
             return None;
         }
 
-        let anim_end_ms = (self.drop_ms + self.expand_ms + self.drop_ms * 0.6 + 60.0) as u64;
+        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms) as u64 + 60;
         if elapsed_ms < anim_end_ms || self.closing_at.is_some() {
             Some(tick_ms_override().unwrap_or(8))
         } else {
@@ -632,24 +629,15 @@ impl TooltipShell {
     }
 
     pub fn anim(&self) -> Anim {
-        if let Some(t) = &self.closing_at {
-            compute_close_from(
-                t.started.elapsed().as_millis() as f32,
-                t.from_body_h,
-                t.from_ext,
-                t.from_opacity,
-                self.drop_ms,
-                self.expand_ms,
-            )
-        } else {
-            compute(
-                self.opened.elapsed().as_millis() as f32,
-                self.h as f32,
-                self.ext_end(),
-                self.drop_ms,
-                self.expand_ms,
-            )
-        }
+        // Closing is the open animation rewound (see `open_ms`), so there is a
+        // single curve: the clock decides the direction, not the code path.
+        compute(
+            self.open_ms(),
+            self.h as f32,
+            self.ext_end(),
+            self.drop_ms,
+            self.expand_ms,
+        )
     }
 
     /// Draw the whole item — capsule and body — and place `content` inside the
@@ -661,7 +649,7 @@ impl TooltipShell {
         content: Element<'a, M>,
         dismiss: Option<M>,
     ) -> Element<'a, M> {
-        let anim_end_ms = self.drop_ms + self.expand_ms + self.drop_ms * 0.6 + 60.0;
+        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms) + 60.0;
         let frame = if self.closing_at.is_some()
             || (self.opened.elapsed().as_millis() as f32) < anim_end_ms
         {
@@ -679,14 +667,10 @@ impl TooltipShell {
         let item = self.item(body_h, ext);
         let surface_h = self.cap_h + self.h as f32;
         let shell_h = self.cap_h + body_h;
-        // The shell stays opaque while the body retracts, so the close is the
-        // open animation played backwards; only its last few pixels fade, so
-        // the body cannot end as a bright one-pixel outline under the capsule.
-        let fade = if self.closing_at.is_some() {
-            (body_h / 16.0).clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
+        // The shell fades over the item's last few pixels whichever way it is
+        // moving: a retracting body cannot end as a bright one-pixel outline
+        // under the capsule, and a click mid-close fades back in from there.
+        let fade = (body_h / 16.0).clamp(0.0, 1.0);
         let accent = crate::bar::capsules::lookup_accent(&self.id).unwrap_or(self.theme.text);
         let bg_view: Element<'a, M> = ItemBg {
             surface_w: self.surface_w,
@@ -753,47 +737,69 @@ impl TooltipShell {
 
 #[cfg(test)]
 mod tests {
-    use super::{close_duration_ms, compute, compute_close_from};
+    use super::{close_start_ms, compute, open_duration_ms, rewound_ms};
+
+    const DROP: f32 = 180.0;
+    const EXPAND: f32 = 162.0;
 
     #[test]
-    fn mid_open_close_does_not_snap_above_captured_size() {
-        let mid = compute(90.0, 420.0, 300.0, 180.0, 162.0);
-        let closed = compute_close_from(0.0, mid.body_h, mid.ext, mid.opacity, 180.0, 162.0);
-        assert!((closed.body_h - mid.body_h).abs() < 0.01);
-        assert!((closed.ext - mid.ext).abs() < 0.01);
-        assert!((closed.opacity - mid.opacity).abs() < 0.01);
+    fn a_close_rewinds_the_open_frame_for_frame() {
+        let total = open_duration_ms(DROP, EXPAND);
+        // Every close frame is an open frame replayed in reverse, so nothing
+        // about the item may grow while it shuts.
+        let mut prev = (f32::MAX, f32::MAX, f32::MAX);
+        let mut elapsed = 0.0;
+        while elapsed <= total {
+            let a = compute(rewound_ms(total, elapsed), 420.0, 300.0, DROP, EXPAND);
+            assert!(
+                a.body_h <= prev.0 + 0.01
+                    && a.ext <= prev.1 + 0.01
+                    && a.opacity <= prev.2 + 0.01,
+                "item grew {elapsed}ms into the close"
+            );
+            prev = (a.body_h, a.ext, a.opacity);
+            elapsed += 4.0;
+        }
+        // The rewind ends exactly at the capsule: nothing left to draw.
+        let end = compute(rewound_ms(total, total), 420.0, 300.0, DROP, EXPAND);
+        assert!(end.body_h < 0.01 && end.ext < 0.01 && end.opacity < 0.01);
     }
 
     #[test]
-    fn close_replays_the_open_animation_backwards() {
-        let (drop, expand) = (180.0_f32, 162.0_f32);
-        let total = close_duration_ms(drop, expand);
-        for elapsed in [0.0_f32, 40.0, 90.0, 180.0, 250.0, 380.0, 500.0, 560.0] {
-            let opened = compute(elapsed, 420.0, 300.0, drop, expand);
-            let closed =
-                compute_close_from(total - elapsed, 420.0, 300.0, 1.0, drop, expand);
+    fn a_close_only_undoes_as_much_as_was_opened() {
+        let total = open_duration_ms(DROP, EXPAND);
+        // Long open: still one animation's worth of close, not minutes of it.
+        assert_eq!(close_start_ms(60_000.0, DROP, EXPAND), total);
+        // Dismissed 90ms into the open: only those 90ms have to be undone.
+        assert!((close_start_ms(90.0, DROP, EXPAND) - 90.0).abs() < 0.01);
+        assert_eq!(rewound_ms(90.0, 90.0), 0.0);
+    }
+
+    #[test]
+    fn reopening_mid_close_resumes_on_the_frame_on_screen() {
+        let total = open_duration_ms(DROP, EXPAND);
+        let from = close_start_ms(total, DROP, EXPAND);
+        // Picked back up 260ms into the close: the open resumes at the exact
+        // position the rewind had reached, so the item does not snap back.
+        let at = rewound_ms(from, 260.0);
+        let closing = compute(at, 420.0, 300.0, DROP, EXPAND);
+        let reopened = compute(rewound_ms(from, 260.0), 420.0, 300.0, DROP, EXPAND);
+        assert_eq!(closing.body_h, reopened.body_h);
+        assert_eq!(closing.ext, reopened.ext);
+        assert_eq!(closing.opacity, reopened.opacity);
+        // ...and it runs forward again from there instead of from the start.
+        for step in [8.0_f32, 16.0, 32.0] {
+            let next = compute(at + step, 420.0, 300.0, DROP, EXPAND);
             assert!(
-                (opened.body_h - closed.body_h).abs() < 0.5,
-                "body_h at {elapsed}ms: open {} vs close {}",
-                opened.body_h,
-                closed.body_h
-            );
-            assert!(
-                (opened.ext - closed.ext).abs() < 0.5,
-                "ext at {elapsed}ms: open {} vs close {}",
-                opened.ext,
-                closed.ext
-            );
-            assert!(
-                (opened.opacity - closed.opacity).abs() < 0.02,
-                "opacity at {elapsed}ms: open {} vs close {}",
-                opened.opacity,
-                closed.opacity
+                next.body_h >= reopened.body_h
+                    && next.ext >= reopened.ext
+                    && next.opacity >= reopened.opacity,
+                "resumed animation went backwards at +{step}ms"
             );
         }
-        // Fully closed: nothing left to draw.
-        let end = compute_close_from(total, 420.0, 300.0, 1.0, drop, expand);
-        assert!(end.body_h < 0.01 && end.ext < 0.01 && end.opacity < 0.01);
+        // Reopened after the rewind had finished: replay from the capsule.
+        let restart = compute(rewound_ms(from, total + 50.0), 420.0, 300.0, DROP, EXPAND);
+        assert!(restart.body_h < 0.01 && restart.ext < 0.01);
     }
 
     #[test]
