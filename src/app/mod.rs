@@ -182,6 +182,17 @@ pub enum InBarTooltip {
     Info(moonbeauty::overlays::info_tooltip::App),
 }
 
+impl InBarTooltip {
+    /// Whether this dropdown is playing its close right now.
+    pub fn is_closing(&self) -> bool {
+        match self {
+            InBarTooltip::Weather(app) => app.shell.closing_at.is_some(),
+            InBarTooltip::System(app) => app.shell.closing_at.is_some(),
+            InBarTooltip::Info(app) => app.shell.closing_at.is_some(),
+        }
+    }
+}
+
 /// Where an open in-bar dropdown's surface currently sits.
 ///
 /// The bar and the dropdown are separate layer surfaces: the dropdown's
@@ -218,6 +229,9 @@ pub struct MoonBeautyApp {
     pub tooltip_window_id: Option<iced::window::Id>,
     pub closing_tooltip_id: Option<iced::window::Id>,
     pub tooltip_placement: Option<TooltipPlacement>,
+    /// A capsule clicked while another dropdown was retracting. It opens as
+    /// soon as that surface is gone, so two dropdowns never overlap on screen.
+    pub pending_tooltip: Option<String>,
     pub overlay_window_id: Option<iced::window::Id>,
     pub closing_overlay_id: Option<iced::window::Id>,
     pub tray_expanded: bool,

@@ -53,6 +53,9 @@ impl MoonBeautyApp {
     pub(crate) fn dismiss_tooltip_child(&mut self) -> Command<Message> {
         self.in_bar_tooltip = None;
         self.tooltip_placement = None;
+        // Tearing a dropdown down by other means (an overlay, a right-click)
+        // also drops a hand-over that was waiting for it to finish.
+        self.pending_tooltip = None;
         if let Some(wid) = self.tooltip_window_id.take() {
             self.closing_tooltip_id = Some(wid);
             return Command::done(Message::CloseNotifLayer(wid));
@@ -166,7 +169,21 @@ impl MoonBeautyApp {
     pub fn toggle_tooltip(&mut self, id: &str) -> Command<Message> {
         let id = id.to_string();
         if self.in_bar_tooltip.is_some() {
-            eprintln!("[tooltip] Already open in-bar; toggling off (animate)");
+            let current = self.tooltip_placement.as_ref().map(|p| p.id.clone());
+            if current.as_deref() == Some(id.as_str()) {
+                eprintln!("[tooltip] Already open in-bar; toggling (animate)");
+                // This press is about the dropdown on screen, so any hand-over
+                // that was waiting for it to finish is called off.
+                self.pending_tooltip = None;
+                return self.dismiss_in_bar_tooltip().unwrap_or_else(Command::none);
+            }
+            // Another capsule: let the dropdown on screen retract first, then
+            // open this one from its own capsule, so the two never overlap.
+            eprintln!("[tooltip] {:?} open; handing over to {:?}", current, id);
+            self.pending_tooltip = Some(id.clone());
+            if self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing()) {
+                return Command::none();
+            }
             return self.dismiss_in_bar_tooltip().unwrap_or_else(Command::none);
         }
         // One object owns the capsule's bar geometry, its dropdown program and
