@@ -36,6 +36,15 @@ pub(crate) fn detect_standalone_overlay(args: &[String]) -> Option<OverlayTarget
 /// iced's fallback compositor tries wgpu, dropping to tiny-skia if the driver
 /// cannot give it a surface. Explicit env vars from the service still win.
 fn apply_renderer_env(settings: &ShellSettings) {
+    // The shell only ever renders through Vulkan on Wayland. Letting wgpu
+    // probe every backend pulls Mesa's GL/EGL stack (libgallium and the
+    // llvmpipe driver, which JITs with libLLVM) into the process for a path
+    // never drawn with: idle PSS 101 → 86 MB, RSS 109 → 89 MB. An explicit
+    // WGPU_BACKEND from the service still wins; without Vulkan the fallback
+    // compositor uses tiny-skia instead.
+    if std::env::var_os("WGPU_BACKEND").is_none() {
+        std::env::set_var("WGPU_BACKEND", "vulkan");
+    }
     if std::env::var_os("ICED_BACKEND").is_none() {
         match settings.render_mode.as_str() {
             "cpu" => std::env::set_var("ICED_BACKEND", "tiny-skia"),
@@ -71,6 +80,28 @@ fn app_style(_state: &MoonBeautyApp, _theme: &iced::Theme) -> iced::theme::Style
     }
 }
 
+/// Keep large overlay allocations out of the brk heap.
+///
+/// glibc raises its mmap threshold dynamically (up to 32 MiB) as big blocks
+/// are freed, so decoded mail, launcher icons and text conversions end up in
+/// the main heap. Closing an overlay frees them, but the heap keeps the pages
+/// mapped: with defaults the process sat ~14 MiB higher for its whole life
+/// after a mail/launcher round (PSS 144 MB vs 130 MB). A fixed 128 KiB
+/// threshold sends those blocks back to the kernel on free. Tunables already
+/// in the environment win.
+fn cap_malloc_thresholds() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[allow(unused_unsafe)]
+    unsafe {
+        if std::env::var_os("MALLOC_MMAP_THRESHOLD_").is_none() {
+            libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
+        }
+        if std::env::var_os("MALLOC_TRIM_THRESHOLD_").is_none() {
+            libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
+        }
+    }
+}
+
 pub fn main() -> Result<(), iced_layershell::Error> {
     // The renderer (wgpu or tiny-skia) and its GPU are picked from settings
     // further down, before iced creates its compositor. Cap glibc malloc
@@ -82,6 +113,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             std::env::set_var("MALLOC_ARENA_MAX", "2");
         }
     }
+    cap_malloc_thresholds();
     let args: Vec<String> = std::env::args().collect();
 
     if args.iter().any(|a| a == "--debug") {
