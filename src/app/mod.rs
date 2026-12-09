@@ -191,6 +191,16 @@ impl InBarTooltip {
             InBarTooltip::Info(app) => app.shell.closing_at.is_some(),
         }
     }
+
+    /// Bring a running close to an end in a fixed span (a hand-over is
+    /// waiting for the surface).
+    pub fn hasten_close(&mut self) {
+        match self {
+            InBarTooltip::Weather(app) => app.shell.hasten_close(),
+            InBarTooltip::System(app) => app.shell.hasten_close(),
+            InBarTooltip::Info(app) => app.shell.hasten_close(),
+        }
+    }
 }
 
 /// Where an open in-bar dropdown's surface currently sits.

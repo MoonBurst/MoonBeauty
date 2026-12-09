@@ -84,6 +84,7 @@ impl MoonBeautyApp {
             is_keystone: spec.is_keystone,
             drop_ms: self.settings.tooltip_drop_ms as f32,
             expand_ms: self.settings.tooltip_expand_ms as f32,
+            pause_ms: self.settings.tooltip_pause_ms as f32,
             cap_h: spec.cap_h,
             surface_w: spec.surface_w as f32,
         }
@@ -181,10 +182,17 @@ impl MoonBeautyApp {
             // open this one from its own capsule, so the two never overlap.
             eprintln!("[tooltip] {:?} open; handing over to {:?}", current, id);
             self.pending_tooltip = Some(id.clone());
-            if self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing()) {
-                return Command::none();
+            let cmd = if self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing()) {
+                Command::none()
+            } else {
+                self.dismiss_in_bar_tooltip().unwrap_or_else(Command::none)
+            };
+            // The wait is for the space, not for the animation: finish the
+            // retraction briskly so the hand-over feels like one gesture.
+            if let Some(tip) = self.in_bar_tooltip.as_mut() {
+                tip.hasten_close();
             }
-            return self.dismiss_in_bar_tooltip().unwrap_or_else(Command::none);
+            return cmd;
         }
         // One object owns the capsule's bar geometry, its dropdown program and
         // the dropdown's size/placement, so bar and tooltip can't drift apart.

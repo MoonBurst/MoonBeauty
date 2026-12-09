@@ -243,6 +243,8 @@ pub struct InBarTooltipConfig {
     pub is_keystone: bool,
     pub drop_ms: f32,
     pub expand_ms: f32,
+    /// Hold between the drop and the widening phase (settings).
+    pub pause_ms: f32,
     /// Height of the capsule's box; the body starts exactly here.
     pub cap_h: f32,
     /// Width of the layer surface: the capsule plus the widest body.

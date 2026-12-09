@@ -22,6 +22,9 @@ pub struct ClosingState {
     /// are the same curve and an interrupted close can resume on the exact
     /// frame that was on screen.
     pub from_ms: f32,
+    /// How fast the open timeline is being rewound. 1.0 is frame-for-frame;
+    /// a hand-over for the surface speeds it up so the wait is short.
+    pub rate: f32,
 }
 
 #[inline]
@@ -30,18 +33,9 @@ fn smoothstep(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Read once. `MBS_TOOLTIP_PAUSE_MS` lets tests inject a pause between
-/// the height and width animation phases. Per-frame `getenv` was ~120
-/// wasted syscalls/sec at 60 Hz.
-pub(crate) fn tooltip_pause_ms() -> f32 {
-    static V: OnceLock<f32> = OnceLock::new();
-    *V.get_or_init(|| {
-        std::env::var("MBS_TOOLTIP_PAUSE_MS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0.0)
-    })
-}
+/// How long a hand-over waits for the dropdown on screen to get out of the
+/// way before the next one opens.
+pub const HANDOVER_CLOSE_MS: f32 = 220.0;
 
 /// Cached `MBS_TICK_DIAG` check.
 pub(crate) fn tick_diag_enabled() -> bool {
@@ -94,8 +88,9 @@ pub fn compute(
     ext_end: f32,
     drop_ms: f32,
     expand_ms: f32,
+    pause_ms: f32,
 ) -> Anim {
-    let pause_ms = tooltip_pause_ms();
+    let pause_ms = pause_ms.max(0.0);
     let h_t = (elapsed_ms / drop_ms.max(1.0)).clamp(0.0, 1.0);
     let body_h = smoothstep(h_t) * body_h_end;
     let w_start = drop_ms + pause_ms;
@@ -114,16 +109,23 @@ pub fn compute(
 
 /// Length of the open animation: the drop, the pause, the extension, then the
 /// content fading in. Closing from fully open rewinds exactly this far.
-pub fn open_duration_ms(drop_ms: f32, expand_ms: f32) -> f32 {
+pub fn open_duration_ms(drop_ms: f32, expand_ms: f32, pause_ms: f32) -> f32 {
     let fade_ms = (drop_ms * 0.6).max(1.0);
-    fade_ms + expand_ms.max(1.0) + tooltip_pause_ms() + drop_ms.max(1.0)
+    fade_ms + expand_ms.max(1.0) + pause_ms.max(0.0) + drop_ms.max(1.0)
 }
 
 /// Where a close should rewind from, given how long the open had been running.
 /// Capped at the animation's own length: an item that has been up for a minute
 /// still closes in one animation's time, not in that minute.
-pub fn close_start_ms(open_ms: f32, drop_ms: f32, expand_ms: f32) -> f32 {
-    open_ms.min(open_duration_ms(drop_ms, expand_ms))
+pub fn close_start_ms(open_ms: f32, drop_ms: f32, expand_ms: f32, pause_ms: f32) -> f32 {
+    open_ms.min(open_duration_ms(drop_ms, expand_ms, pause_ms))
+}
+
+/// Rewind rate for a close that has `remaining_ms` left of the open timeline
+/// still to undo. A hand-over gets the surface within `span_ms`, and a close
+/// that was already going to beat that is left alone.
+pub fn handover_rate(remaining_ms: f32, span_ms: f32) -> f32 {
+    (remaining_ms / span_ms.max(1.0)).max(1.0)
 }
 
 /// The open timeline's position after a close that rewound from `from_ms` has
@@ -357,6 +359,8 @@ pub struct TooltipShell {
     pub h: u32,
     pub drop_ms: f32,
     pub expand_ms: f32,
+    /// Hold between the drop and the widening phase, from settings.
+    pub pause_ms: f32,
     /// Width of the capsule's box, and the width the body starts at.
     pub cap_w: f32,
     /// Height of the capsule's box; the body starts exactly here.
@@ -397,6 +401,7 @@ impl TooltipShell {
             h: cfg.h.max(min_h),
             drop_ms: cfg.drop_ms,
             expand_ms: cfg.expand_ms,
+            pause_ms: cfg.pause_ms,
             cap_w: cfg.cap_w,
             cap_h: cfg.cap_h,
             surface_w: cfg.surface_w,
@@ -559,9 +564,14 @@ impl TooltipShell {
     /// closing this counts back down towards zero.
     fn open_ms(&self) -> f32 {
         match &self.closing_at {
-            Some(t) => rewound_ms(t.from_ms, t.started.elapsed().as_millis() as f32),
+            Some(t) => self.rewind_at(t),
             None => self.opened.elapsed().as_millis() as f32,
         }
+    }
+
+    /// Where the rewind stands now, honouring the close's rate.
+    fn rewind_at(&self, t: &ClosingState) -> f32 {
+        rewound_ms(t.from_ms, t.started.elapsed().as_millis() as f32 * t.rate)
     }
 
     /// Start closing: the open animation rewound from wherever it is now, so an
@@ -570,7 +580,13 @@ impl TooltipShell {
         if self.closing_at.is_none() {
             self.closing_at = Some(ClosingState {
                 started: std::time::Instant::now(),
-                from_ms: close_start_ms(self.open_ms(), self.drop_ms, self.expand_ms),
+                from_ms: close_start_ms(
+                    self.open_ms(),
+                    self.drop_ms,
+                    self.expand_ms,
+                    self.pause_ms,
+                ),
+                rate: 1.0,
             });
             true
         } else {
@@ -585,7 +601,7 @@ impl TooltipShell {
         let Some(t) = self.closing_at.take() else {
             return false;
         };
-        let at = rewound_ms(t.from_ms, t.started.elapsed().as_millis() as f32);
+        let at = self.rewind_at(&t);
         let now = std::time::Instant::now();
         self.opened = now
             .checked_sub(std::time::Duration::from_millis(at as u64))
@@ -593,6 +609,25 @@ impl TooltipShell {
         // Reopening counts as use, so the idle timer starts over.
         self.last_interaction = now;
         true
+    }
+
+    /// Speed the close up so the rest of the retraction finishes within
+    /// `HANDOVER_CLOSE_MS`, re-anchoring the rewind on the frame on screen so
+    /// the change of pace cannot make the body jump.
+    pub fn hasten_close(&mut self) {
+        let Some(t) = self.closing_at.take() else {
+            return;
+        };
+        let at = self.rewind_at(&t);
+        if at <= 0.0 {
+            self.closing_at = Some(t);
+            return;
+        }
+        self.closing_at = Some(ClosingState {
+            started: std::time::Instant::now(),
+            from_ms: at,
+            rate: handover_rate(at, HANDOVER_CLOSE_MS),
+        });
     }
 
     pub fn step_tick(
@@ -611,7 +646,7 @@ impl TooltipShell {
             // Close the surface the moment the rewind reaches the capsule: the
             // body is a bare outline by then, and leaving it up any longer
             // showed that outline under the capsule.
-            if t.started.elapsed().as_millis() as f32 >= t.from_ms.max(1.0) {
+            if self.rewind_at(t) <= 0.0 {
                 self.should_close = true;
                 return None;
             }
@@ -620,7 +655,8 @@ impl TooltipShell {
             return None;
         }
 
-        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms) as u64 + 60;
+        let anim_end_ms =
+            open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) as u64 + 60;
         if elapsed_ms < anim_end_ms || self.closing_at.is_some() {
             Some(tick_ms_override().unwrap_or(8))
         } else {
@@ -637,6 +673,7 @@ impl TooltipShell {
             self.ext_end(),
             self.drop_ms,
             self.expand_ms,
+            self.pause_ms,
         )
     }
 
@@ -649,7 +686,8 @@ impl TooltipShell {
         content: Element<'a, M>,
         dismiss: Option<M>,
     ) -> Element<'a, M> {
-        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms) + 60.0;
+        let anim_end_ms =
+            open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) + 60.0;
         let frame = if self.closing_at.is_some()
             || (self.opened.elapsed().as_millis() as f32) < anim_end_ms
         {
@@ -737,20 +775,31 @@ impl TooltipShell {
 
 #[cfg(test)]
 mod tests {
-    use super::{close_start_ms, compute, open_duration_ms, rewound_ms};
+    use super::{
+        close_start_ms, compute, handover_rate, open_duration_ms, rewound_ms,
+        HANDOVER_CLOSE_MS,
+    };
 
     const DROP: f32 = 180.0;
     const EXPAND: f32 = 162.0;
+    const PAUSE: f32 = 40.0;
 
     #[test]
     fn a_close_rewinds_the_open_frame_for_frame() {
-        let total = open_duration_ms(DROP, EXPAND);
+        let total = open_duration_ms(DROP, EXPAND, PAUSE);
         // Every close frame is an open frame replayed in reverse, so nothing
         // about the item may grow while it shuts.
         let mut prev = (f32::MAX, f32::MAX, f32::MAX);
         let mut elapsed = 0.0;
         while elapsed <= total {
-            let a = compute(rewound_ms(total, elapsed), 420.0, 300.0, DROP, EXPAND);
+            let a = compute(
+                rewound_ms(total, elapsed),
+                420.0,
+                300.0,
+                DROP,
+                EXPAND,
+                PAUSE,
+            );
             assert!(
                 a.body_h <= prev.0 + 0.01
                     && a.ext <= prev.1 + 0.01
@@ -761,35 +810,42 @@ mod tests {
             elapsed += 4.0;
         }
         // The rewind ends exactly at the capsule: nothing left to draw.
-        let end = compute(rewound_ms(total, total), 420.0, 300.0, DROP, EXPAND);
+        let end = compute(
+            rewound_ms(total, total),
+            420.0,
+            300.0,
+            DROP,
+            EXPAND,
+            PAUSE,
+        );
         assert!(end.body_h < 0.01 && end.ext < 0.01 && end.opacity < 0.01);
     }
 
     #[test]
     fn a_close_only_undoes_as_much_as_was_opened() {
-        let total = open_duration_ms(DROP, EXPAND);
+        let total = open_duration_ms(DROP, EXPAND, PAUSE);
         // Long open: still one animation's worth of close, not minutes of it.
-        assert_eq!(close_start_ms(60_000.0, DROP, EXPAND), total);
+        assert_eq!(close_start_ms(60_000.0, DROP, EXPAND, PAUSE), total);
         // Dismissed 90ms into the open: only those 90ms have to be undone.
-        assert!((close_start_ms(90.0, DROP, EXPAND) - 90.0).abs() < 0.01);
+        assert!((close_start_ms(90.0, DROP, EXPAND, PAUSE) - 90.0).abs() < 0.01);
         assert_eq!(rewound_ms(90.0, 90.0), 0.0);
     }
 
     #[test]
     fn reopening_mid_close_resumes_on_the_frame_on_screen() {
-        let total = open_duration_ms(DROP, EXPAND);
-        let from = close_start_ms(total, DROP, EXPAND);
+        let total = open_duration_ms(DROP, EXPAND, PAUSE);
+        let from = close_start_ms(total, DROP, EXPAND, PAUSE);
         // Picked back up 260ms into the close: the open resumes at the exact
         // position the rewind had reached, so the item does not snap back.
         let at = rewound_ms(from, 260.0);
-        let closing = compute(at, 420.0, 300.0, DROP, EXPAND);
-        let reopened = compute(rewound_ms(from, 260.0), 420.0, 300.0, DROP, EXPAND);
+        let closing = compute(at, 420.0, 300.0, DROP, EXPAND, PAUSE);
+        let reopened = compute(rewound_ms(from, 260.0), 420.0, 300.0, DROP, EXPAND, PAUSE);
         assert_eq!(closing.body_h, reopened.body_h);
         assert_eq!(closing.ext, reopened.ext);
         assert_eq!(closing.opacity, reopened.opacity);
         // ...and it runs forward again from there instead of from the start.
         for step in [8.0_f32, 16.0, 32.0] {
-            let next = compute(at + step, 420.0, 300.0, DROP, EXPAND);
+            let next = compute(at + step, 420.0, 300.0, DROP, EXPAND, PAUSE);
             assert!(
                 next.body_h >= reopened.body_h
                     && next.ext >= reopened.ext
@@ -798,22 +854,66 @@ mod tests {
             );
         }
         // Reopened after the rewind had finished: replay from the capsule.
-        let restart = compute(rewound_ms(from, total + 50.0), 420.0, 300.0, DROP, EXPAND);
+        let restart = compute(
+            rewound_ms(from, total + 50.0),
+            420.0,
+            300.0,
+            DROP,
+            EXPAND,
+            PAUSE,
+        );
         assert!(restart.body_h < 0.01 && restart.ext < 0.01);
+    }
+
+    #[test]
+    fn a_handover_finishes_the_rewind_within_its_span() {
+        let total = open_duration_ms(DROP, EXPAND, PAUSE);
+        // Fully open: the rewind would take the whole animation, so it is
+        // sped up to land inside the hand-over's span.
+        let rate = handover_rate(total, HANDOVER_CLOSE_MS);
+        assert!(rate > 1.0);
+        assert!((total / rate - HANDOVER_CLOSE_MS).abs() < 0.01);
+        // A close nearly done is not slowed down for it.
+        assert_eq!(handover_rate(50.0, HANDOVER_CLOSE_MS), 1.0);
+        // Speeding up is a change of pace, not a jump: the frame the rewind is
+        // handed back to is the frame on screen.
+        let from = close_start_ms(total, DROP, EXPAND, PAUSE);
+        let at = rewound_ms(from, 120.0);
+        let before = compute(at, 420.0, 300.0, DROP, EXPAND, PAUSE);
+        let after = compute(rewound_ms(at, 0.0), 420.0, 300.0, DROP, EXPAND, PAUSE);
+        assert_eq!(before.body_h, after.body_h);
+        assert_eq!(before.ext, after.ext);
+        // ...and at the faster rate it reaches the capsule sooner.
+        let fast = rewound_ms(at, 40.0 * rate);
+        assert!(fast < rewound_ms(at, 40.0));
+    }
+
+    #[test]
+    fn the_pause_setting_holds_the_widening_back() {
+        // With a pause, the width has not started at the end of the drop...
+        let with_pause = compute(DROP + PAUSE * 0.5, 420.0, 300.0, DROP, EXPAND, PAUSE);
+        assert_eq!(with_pause.ext, 0.0);
+        // ...and without one it is already widening.
+        let without = compute(DROP + PAUSE * 0.5, 420.0, 300.0, DROP, EXPAND, 0.0);
+        assert!(without.ext > 0.0);
+        // The pause is part of the open timeline, so a close undoes it too.
+        assert!(
+            open_duration_ms(DROP, EXPAND, PAUSE) - open_duration_ms(DROP, EXPAND, 0.0) == PAUSE
+        );
     }
 
     #[test]
     fn no_width_extension_until_the_drop_is_finished() {
         // Mid-drop: full 200px of body, still no extension.
-        let mid = compute(90.0, 200.0, 400.0, 180.0, 160.0);
+        let mid = compute(90.0, 200.0, 400.0, 180.0, 160.0, 0.0);
         assert!(mid.body_h > 0.0 && mid.body_h < 200.0);
         assert_eq!(mid.ext, 0.0);
         // Just after the drop the extension begins from zero.
-        let done = compute(181.0, 200.0, 400.0, 180.0, 160.0);
+        let done = compute(181.0, 200.0, 400.0, 180.0, 160.0, 0.0);
         assert!((done.body_h - 200.0).abs() < 1.0);
         assert!(done.ext < 1.0);
         // Fully open: both complete.
-        let full = compute(400.0, 200.0, 400.0, 180.0, 160.0);
+        let full = compute(400.0, 200.0, 400.0, 180.0, 160.0, 0.0);
         assert!((full.body_h - 200.0).abs() < 0.01);
         assert!((full.ext - 400.0).abs() < 0.01);
     }
