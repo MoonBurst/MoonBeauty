@@ -2,7 +2,8 @@ pub mod shape_box;
 pub mod slant;
 
 pub use shape_box::{
-    angled_hex_card, hex_insets, hex_search_insets, AngledHexGeometry, ShapeBox, ShapeType, SlantSide,
+    angled_hex_card, hex_insets, hex_search_insets, themed_hex_card, AngledHexGeometry, ShapeBox,
+    ShapeType, SlantSide,
 };
 pub use slant::{draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners};
 
@@ -14,6 +15,17 @@ pub fn inset_x(inset: f32) -> iced::Padding {
         right: inset,
         bottom: 0.0,
         left: inset,
+    }
+}
+
+/// No horizontal padding, a different inset top and bottom. Overlay cards use
+/// this to keep their content clear of the angled top and bottom cuts.
+pub fn inset_top_bottom(top: f32, bottom: f32) -> iced::Padding {
+    iced::Padding {
+        top,
+        right: 0.0,
+        bottom,
+        left: 0.0,
     }
 }
 

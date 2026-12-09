@@ -6,9 +6,9 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 use super::ui::{NotifMessage, NotificationOverlay, NotificationToast};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, hover_btn_text, inset_x, opt_btn};
+use crate::libraries::style::{flat_btn, hover_btn_text, inset_top_bottom, inset_x, opt_btn};
 
 // ── History row geometry (single source of truth) ─────────────────
 // Used by both render_history() and scroll_offset_for_selected() so
@@ -612,21 +612,14 @@ pub fn render_history<'a>(
     .width(Length::Fill)
     .padding(inset_x(footer_inset));
 
-    angled_hex_card(
+    themed_hex_card(
         win_w,
         win_h,
         cut_f,
         angle_deg,
-        theme.background,
-        theme.border,
-        theme.border_width,
+        theme,
         column![header_row, list_container, footer_row]
             .spacing(14)
-            .padding(Padding {
-                top: pad_top,
-                right: 0.0,
-                bottom: pad_bottom,
-                left: 0.0,
-            }),
+            .padding(inset_top_bottom(pad_top, pad_bottom)),
     )
 }

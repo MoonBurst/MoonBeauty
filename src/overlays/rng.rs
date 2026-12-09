@@ -6,9 +6,9 @@ use std::io::Read;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{bordered_box, flat_btn, inset_x, opt_btn_text, solid_btn};
+use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, inset_x, opt_btn_text, solid_btn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepMode {
@@ -547,14 +547,12 @@ impl RngOverlay {
             .into()
         };
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![
                 header_row,
                 main_body,
@@ -573,12 +571,7 @@ impl RngOverlay {
                 })
             ]
             .spacing(14.0 * theme.scale)
-            .padding(Padding {
-                top: pad_top,
-                right: 0.0,
-                bottom: pad_bottom,
-                left: 0.0,
-            }),
+            .padding(inset_top_bottom(pad_top, pad_bottom)),
         )
     }
 }

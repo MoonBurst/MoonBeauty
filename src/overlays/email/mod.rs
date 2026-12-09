@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets, ShapeBox, ShapeType};
-use crate::libraries::style::{bordered_box, flat_btn, opt_btn, solid_btn, TextExt};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card, ShapeBox, ShapeType};
+use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, opt_btn, solid_btn, TextExt};
 
 pub const COMPOSE_TO_ID: &str = "compose_to";
 pub const COMPOSE_SUBJ_ID: &str = "compose_subj";
@@ -1002,14 +1002,12 @@ impl EmailOverlay {
             );
 
             let login_form = form_col.spacing(16.0 * theme.scale).padding(40.0 * theme.scale).width(Length::Fixed(500.0 * theme.scale));
-            return angled_hex_card(
+            return themed_hex_card(
                 win_w,
                 win_h,
                 cut_f,
                 angle_deg,
-                theme.background,
-                theme.border,
-                theme.border_width,
+                theme,
                 container(login_form)
                     .width(Length::Fill)
                     .height(Length::Fill)
@@ -1736,20 +1734,13 @@ impl EmailOverlay {
         }
         root_col = root_col.push(main_row_container).push(footer_container);
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
-            root_col.padding(iced::Padding {
-                top: pad_top,
-                right: 0.0,
-                bottom: pad_bottom,
-                left: 0.0,
-            }),
+            theme,
+            root_col.padding(inset_top_bottom(pad_top, pad_bottom)),
         )
     }
 }

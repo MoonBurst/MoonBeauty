@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, inset_x, opt_box};
+use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, opt_box};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -678,22 +678,15 @@ impl TodoOverlay {
 
         let filter_container = container(filter_row).width(Length::Fill).padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![header_row, input_row, list_container, filter_container]
                 .spacing(14.0 * theme.scale)
-                .padding(Padding {
-                    top: pad_top,
-                    right: 0.0,
-                    bottom: pad_bottom,
-                    left: 0.0,
-                }),
+                .padding(inset_top_bottom(pad_top, pad_bottom)),
         )
     }
 }

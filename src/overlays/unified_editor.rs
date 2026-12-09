@@ -1,5 +1,5 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Length, Padding};
+use iced::{Alignment, Element, Length};
 
 use crate::libraries::backend::unified::checks::{effective_buttons, UnifiedItemStatus};
 use crate::libraries::config::settings::{
@@ -8,7 +8,7 @@ use crate::libraries::config::settings::{
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
-use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_x, solid_btn};
+use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_top_bottom, inset_x, solid_btn};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
 
@@ -875,12 +875,7 @@ impl UnifiedEditorOverlay {
             theme.border_width,
             column![header_row, body_row, footer_row]
                 .spacing(12.0 * theme.scale)
-                .padding(Padding {
-                    top: pad_top,
-                    right: 0.0,
-                    bottom: pad_bottom,
-                    left: 0.0,
-                }),
+                .padding(inset_top_bottom(pad_top, pad_bottom)),
         )
     }
 }

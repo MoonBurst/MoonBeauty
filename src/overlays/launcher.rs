@@ -7,8 +7,8 @@ use tokio::process::Command;
 use super::dictionary::{DictionaryOverlay, MeaningEntry};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::{TextExt, flat_btn, framed_input, inset_x, opt_btn, opt_btn_text, shell_font, slider_style};
+use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::{TextExt, flat_btn, framed_input, inset_top_bottom, inset_x, opt_btn, opt_btn_text, shell_font, slider_style};
 use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::backend::music::MusicSources;
 
@@ -790,17 +790,15 @@ impl AppLauncher {
 
             let music_list = container(music_ui).width(Length::Fill).height(Length::Fill).padding(Padding { top: 10.0, right: list_side_inset, bottom: 0.0, left: list_side_inset });
 
-            return angled_hex_card(
+            return themed_hex_card(
                 win_w,
                 win_h,
                 cut_f,
                 angle_deg,
-                theme.background,
-                theme.border,
-                theme.border_width,
+                theme,
                 column![input_row, music_list, bottom_footer]
                     .spacing(12)
-                    .padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 })
+                    .padding(inset_top_bottom(pad_top, pad_bottom))
                     .width(Length::Fill)
                     .height(Length::Fill),
             );
@@ -907,17 +905,15 @@ impl AppLauncher {
         let list_container = container(scrollable(content_col).id(iced::widget::Id::new("launcher_scroll")).height(Length::Fill).width(Length::Fill))
             .width(Length::Fill).height(Length::Fill).padding(inset_x(list_side_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![input_row, list_container, bottom_footer]
                 .spacing(us * 12.0)
-                .padding(Padding { top: pad_top, right: 0.0, bottom: pad_bottom, left: 0.0 })
+                .padding(inset_top_bottom(pad_top, pad_bottom))
                 .width(Length::Fill)
                 .height(Length::Fill),
         )

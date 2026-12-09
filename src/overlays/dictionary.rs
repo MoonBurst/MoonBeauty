@@ -7,9 +7,9 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_search_insets, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{hex_search_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, framed_input, inset_x};
+use crate::libraries::style::{flat_btn, framed_input, inset_top_bottom, inset_x};
 
 pub const DICT_SEARCH_ID: &str = "dict_search";
 
@@ -252,22 +252,15 @@ impl DictionaryOverlay {
         )
         .width(Length::Fill);
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![input_row, list_container, footer]
                 .spacing(12.0 * theme.scale)
-                .padding(Padding {
-                    top: pad_top,
-                    right: 0.0,
-                    bottom: pad_bottom,
-                    left: 0.0,
-                })
+                .padding(inset_top_bottom(pad_top, pad_bottom))
                 .width(Length::Fill)
                 .height(Length::Fill),
         )

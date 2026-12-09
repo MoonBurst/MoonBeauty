@@ -1,4 +1,5 @@
 use super::slant::{slanted_path, SlantAngle};
+use crate::libraries::config::theme::ShellTheme;
 use iced::mouse::Cursor;
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Size, Theme};
@@ -327,4 +328,26 @@ pub fn angled_hex_card<'a, M: 'static>(
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .into()
+}
+
+/// `angled_hex_card` colored the way overlays normally are: the shell theme's
+/// background and border, at the theme's border width.
+pub fn themed_hex_card<'a, M: 'static>(
+    win_w: f32,
+    win_h: f32,
+    cut: f32,
+    angle_deg: f32,
+    theme: &ShellTheme,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    angled_hex_card(
+        win_w,
+        win_h,
+        cut,
+        angle_deg,
+        theme.background,
+        theme.border,
+        theme.border_width,
+        content,
+    )
 }

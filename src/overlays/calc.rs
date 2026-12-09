@@ -4,7 +4,7 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
 use crate::libraries::style::inset_x;
 
 #[derive(Debug, Clone)]
@@ -235,14 +235,12 @@ impl CalculatorOverlay {
         .width(Length::Fill)
         .padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![
                 header_row,
                 input_row,

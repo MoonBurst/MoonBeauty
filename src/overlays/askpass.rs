@@ -1,5 +1,5 @@
 use iced::widget::{button, column, container, row, text, text_input};
-use iced::{Alignment, Element, Length, Padding, Task};
+use iced::{Alignment, Element, Length, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use zeroize::Zeroize;
@@ -9,6 +9,7 @@ use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::solid_btn;
+use crate::libraries::style::inset_top_bottom;
 use crate::libraries::style::inset_x;
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
@@ -194,12 +195,7 @@ impl AskpassApp {
             theme.border_width,
             column![header, body, footer]
                 .spacing(12.0 * theme.scale)
-                .padding(Padding {
-                    top: 18.0,
-                    right: 0.0,
-                    bottom: 16.0,
-                    left: 0.0,
-                }),
+                .padding(inset_top_bottom(18.0, 16.0)),
         )
     }
 }

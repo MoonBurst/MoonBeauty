@@ -1,11 +1,11 @@
 use iced::widget::{button, column, container, row, scrollable, text};
-use iced::{Alignment, Color, Element, Length, Padding, Rectangle};
+use iced::{Alignment, Color, Element, Length, Rectangle};
 use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
-use crate::libraries::style::{TextExt, bordered_box, inset_x, opt_box, opt_btn, opt_btn_text};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::{TextExt, bordered_box, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text};
 
 #[derive(Debug, Clone)]
 pub struct CrewmateState {
@@ -548,22 +548,15 @@ impl AmogusOverlay {
         .width(Length::Fill)
         .padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![header_row, grid_container, footer_row]
                 .spacing(14.0 * theme.scale)
-                .padding(Padding {
-                    top: pad_top,
-                    right: 0.0,
-                    bottom: pad_bottom,
-                    left: 0.0,
-                }),
+                .padding(inset_top_bottom(pad_top, pad_bottom)),
         )
     }
 }

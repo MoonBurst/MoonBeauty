@@ -52,7 +52,7 @@ fn mbs_dbg(msg: &str) {
     }
 }
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{bordered_box, flat_btn, hover_btn, inset_x, opt_btn, solid_btn};
 
@@ -1156,14 +1156,12 @@ impl SettingsOverlay {
         .width(Length::Fill)
         .padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             card_w,
             card_h,
             cut_f,
             angle_deg,
-            theme.background,
-            theme.border,
-            theme.border_width,
+            theme,
             column![
                 header_row,
                 tab_container,
