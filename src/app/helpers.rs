@@ -144,6 +144,22 @@ impl MoonBeautyApp {
             }
         }
         hits.sort_by(|a, b| a.left.total_cmp(&b.left));
+        moonbeauty::dbg_log!(
+            "[tooltip-hits] id={} sw={} cap_cx={} cap_w={:.0} surface_w={:.0} surface_left={:.0} hits={:?}",
+            id,
+            sw,
+            spec.cx,
+            spec.cap_w,
+            surface_w,
+            surface_left,
+            hits.iter()
+                .map(|h| (
+                    (surface_left + h.left).round() as i32,
+                    (surface_left + h.right).round() as i32,
+                    h.id.as_str()
+                ))
+                .collect::<Vec<_>>()
+        );
         hits
     }
 

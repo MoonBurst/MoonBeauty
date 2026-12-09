@@ -165,6 +165,23 @@ impl Capsule {
         &self.id
     }
 
+    /// What a press on this capsule does in the bar.
+    ///
+    /// A dropdown's layer surface sits in front of the bar row, so a press
+    /// there cannot reach the bar's own button. It is forwarded as this action
+    /// instead, which has to stay the same one the capsule's widget sends
+    /// (`notify` toggles DND, `audio`/`mic` mute, `tray` expands).
+    pub fn press_action(id: &str) -> CapsuleAction {
+        match id {
+            "notify" | "notifications" => CapsuleAction::ToggleNotificationDnd,
+            "audio" => CapsuleAction::ToggleSinkMute,
+            "mic" => CapsuleAction::ToggleSourceMute,
+            "tray" => CapsuleAction::ToggleTrayExpanded,
+            "battery" => CapsuleAction::OpenOverlay("power".into()),
+            _ => CapsuleAction::OpenOverlay(id.to_string()),
+        }
+    }
+
     /// Program that renders this capsule's dropdown.
     pub fn tooltip_program(&self) -> TooltipProgram {
         if self.id == "weather" {

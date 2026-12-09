@@ -47,10 +47,10 @@ impl MoonBeautyApp {
 
     /// A press on the bar row under an open dropdown: the dropdown's surface is
     /// in front of the bar there, so the press is forwarded to the module under
-    /// the pointer and behaves exactly like a press on the bar itself.
+    /// the pointer and does whatever that module's bar capsule does.
     fn press_module_under_tooltip(&mut self, id: String) -> Command<Message> {
         eprintln!("[tooltip] bar press under dropdown: {:?}", id);
-        self.toggle_tooltip(&id)
+        self.handle_capsule_action(moonbeauty::bar::capsules::Capsule::press_action(&id))
     }
 
     pub(crate) fn handle_in_bar_weather_tip(
