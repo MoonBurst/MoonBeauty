@@ -13,7 +13,6 @@ use iced::{Alignment, Color, Element, Length, Padding, Task};
 use std::time::Instant;
 
 use crate::libraries::backend::unified::checks::UnifiedItemStatus;
-use crate::libraries::backend::system::ProcessItem;
 use crate::libraries::backend::{ClockBackend, MprisTrack, SystemCollector};
 use crate::libraries::backend::clock::CalendarEventKind;
 use chrono::Datelike as _;

@@ -61,13 +61,17 @@ impl App {
         let proc_gap = 2.0;
         let mut procs_col = column![].spacing(proc_gap).width(Length::Fill);
         let q = self.search_query.to_lowercase();
-        let items: Vec<&ProcessItem> = net
+        let inner_w = spec.inner_w().max(10.0);
+        let mut shown = 0usize;
+        for p in net
             .top_procs
             .iter()
             .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
-            .collect();
-        for &p in items.iter().take(10) {
-            let inner_w = spec.inner_w().max(10.0);
+        {
+            if shown == 10 {
+                break;
+            }
+            shown += 1;
             let proc_row = crate::overlays::tooltip_common::proc_kill_row(
                 crate::overlays::tooltip_common::truncate_proc_name(&p.name),
                 p.metric.clone(),
@@ -83,7 +87,7 @@ impl App {
             );
             procs_col = spec.push(procs_col, &mut y, proc_row, proc_h, proc_gap);
         }
-        if !items.is_empty() {
+        if shown > 0 {
             col = col.push(procs_col);
         } else {
             let empty_el: Element<'a, Message> = container(
