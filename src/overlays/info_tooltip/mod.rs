@@ -45,6 +45,8 @@ pub enum Message {
     Tick,
     Loaded(InfoData),
     Dismiss,
+    /// A press on a bar module under this dropdown's surface.
+    CapsulePress(String),
     MusicPrev,
     MusicNext,
     MusicPlayPause,
@@ -211,6 +213,8 @@ impl App {
                     return crate::overlays::tooltip_engine::TooltipShell::sleep_tick(8, Message::Tick);
                 }
             }
+            // The bar shell decides what a press under the dropdown opens.
+            Message::CapsulePress(_) => {}
             Message::MusicPrev => {
                 return Task::perform(
                     async {
@@ -499,7 +503,14 @@ impl App {
         // The dropdown surface also covers the capsule it belongs to, so a
         // press there has to close it, like clicking the bar capsule would.
         self.shell
-            .render_frame(&anim, content, Some(Message::Dismiss))
+            .render_frame(
+                &anim,
+                content,
+                Some(Box::new(|capsule: Option<&str>| match capsule {
+                    Some(id) => Message::CapsulePress(id.to_string()),
+                    None => Message::Dismiss,
+                })),
+            )
     }
 
     fn build_content<'a>(

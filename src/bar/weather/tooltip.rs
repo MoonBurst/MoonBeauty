@@ -18,6 +18,8 @@ pub enum Message {
     Tick,
     Loaded(Option<WeatherData>),
     Dismiss,
+    /// A press on a bar module under this dropdown's surface.
+    CapsulePress(String),
 }
 
 pub struct App {
@@ -59,6 +61,8 @@ impl App {
                 }
                 return TooltipShell::sleep_tick(8, Message::Tick);
             }
+            // The bar shell decides what a press under the dropdown opens.
+            Message::CapsulePress(_) => {}
         }
         Task::none()
     }
@@ -66,10 +70,17 @@ impl App {
     pub fn view(&self) -> Element<'_, Message> {
         let anim = self.shell.anim();
         let content = self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity);
-        // The dropdown surface also covers the capsule it belongs to, so a
-        // press there has to close it, like clicking the bar capsule would.
-        self.shell
-            .render_frame(&anim, content, Some(Message::Dismiss))
+        // The dropdown surface also covers the bar row, so presses there go to
+        // the module under the pointer: its own capsule closes it, another
+        // module's takes over.
+        self.shell.render_frame(
+            &anim,
+            content,
+            Some(Box::new(|capsule: Option<&str>| match capsule {
+                Some(id) => Message::CapsulePress(id.to_string()),
+                None => Message::Dismiss,
+            })),
+        )
     }
 
     fn build_content<'a>(

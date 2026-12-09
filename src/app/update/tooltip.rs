@@ -45,10 +45,21 @@ impl MoonBeautyApp {
         cmd
     }
 
+    /// A press on the bar row under an open dropdown: the dropdown's surface is
+    /// in front of the bar there, so the press is forwarded to the module under
+    /// the pointer and behaves exactly like a press on the bar itself.
+    fn press_module_under_tooltip(&mut self, id: String) -> Command<Message> {
+        eprintln!("[tooltip] bar press under dropdown: {:?}", id);
+        self.toggle_tooltip(&id)
+    }
+
     pub(crate) fn handle_in_bar_weather_tip(
         &mut self,
         m: moonbeauty::bar::weather::tooltip::Message,
     ) -> Command<Message> {
+        if let moonbeauty::bar::weather::tooltip::Message::CapsulePress(id) = m {
+            return self.press_module_under_tooltip(id);
+        }
         let was_closing = self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing());
         let (cmd, should_close) = {
             let Some(InBarTooltip::Weather(ref mut app)) = self.in_bar_tooltip else {
@@ -67,6 +78,9 @@ impl MoonBeautyApp {
         &mut self,
         m: moonbeauty::overlays::system_tooltip::Message,
     ) -> Command<Message> {
+        if let moonbeauty::overlays::system_tooltip::Message::CapsulePress(id) = m {
+            return self.press_module_under_tooltip(id);
+        }
         let was_closing = self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing());
         let (cmd, should_close) = {
             let Some(InBarTooltip::System(ref mut app)) = self.in_bar_tooltip else {
@@ -85,6 +99,9 @@ impl MoonBeautyApp {
         &mut self,
         m: moonbeauty::overlays::info_tooltip::Message,
     ) -> Command<Message> {
+        if let moonbeauty::overlays::info_tooltip::Message::CapsulePress(id) = m {
+            return self.press_module_under_tooltip(id);
+        }
         let was_closing = self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing());
         let Some(InBarTooltip::Info(ref mut app)) = self.in_bar_tooltip else {
             return Command::none();

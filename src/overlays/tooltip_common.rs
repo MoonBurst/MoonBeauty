@@ -229,6 +229,18 @@ impl<Message> canvas::Program<Message> for KillButtonShape {
     }
 }
 
+/// A bar module's box, in the dropdown surface's own pixels.
+///
+/// An open dropdown's surface spans the bar row over every module its body
+/// reaches, so presses there would otherwise be swallowed by the surface
+/// instead of reaching the bar. Each hit is a module under the strip.
+#[derive(Debug, Clone)]
+pub struct BarHit {
+    pub left: f32,
+    pub right: f32,
+    pub id: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct InBarTooltipConfig {
     pub id: String,
@@ -245,6 +257,8 @@ pub struct InBarTooltipConfig {
     pub expand_ms: f32,
     /// Hold between the drop and the widening phase (settings).
     pub pause_ms: f32,
+    /// Bar modules the surface covers, sorted left to right.
+    pub bar_hits: Vec<BarHit>,
     /// Height of the capsule's box; the body starts exactly here.
     pub cap_h: f32,
     /// Width of the layer surface: the capsule plus the widest body.

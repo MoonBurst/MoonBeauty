@@ -85,9 +85,66 @@ impl MoonBeautyApp {
             drop_ms: self.settings.tooltip_drop_ms as f32,
             expand_ms: self.settings.tooltip_expand_ms as f32,
             pause_ms: self.settings.tooltip_pause_ms as f32,
+            bar_hits: self.bar_hits_in_tooltip(id, spec),
             cap_h: spec.cap_h,
             surface_w: spec.surface_w as f32,
         }
+    }
+
+    /// The bar modules an open dropdown's surface covers, in surface pixels.
+    ///
+    /// The dropdown is drawn as a layer surface over the bar row, as wide as
+    /// its body is ever going to be, so its top strip sits in front of every
+    /// module within that span. Recording those boxes lets a press on the strip
+    /// go to the module under the pointer instead of dismissing the dropdown.
+    fn bar_hits_in_tooltip(
+        &self,
+        id: &str,
+        spec: &moonbeauty::bar::capsules::TooltipSpec,
+    ) -> Vec<moonbeauty::overlays::tooltip_common::BarHit> {
+        let surface_w = spec.surface_w as f32;
+        let origin = if spec.is_keystone {
+            (surface_w - spec.cap_w) * 0.5
+        } else if spec.grow_right {
+            0.0
+        } else {
+            surface_w - spec.cap_w
+        };
+        // Bar coordinates of the surface's left edge.
+        let surface_left = spec.cx as f32 - spec.cap_w * 0.5 - origin;
+        let sw = moonbeauty::bar::tooltip_spawn::get_screen_width_for(spec.output.as_deref());
+        let mut hits = Vec::new();
+        for row in [
+            &self.settings.bar_left,
+            &self.settings.bar_center,
+            &self.settings.bar_right,
+        ] {
+            for other in row {
+                if other == id
+                    || !self
+                        .settings
+                        .visible_capsules
+                        .get(other)
+                        .copied()
+                        .unwrap_or(true)
+                {
+                    continue;
+                }
+                let cx = moonbeauty::bar::geometry::capsule_center_x(&self.settings, sw, other);
+                let w = moonbeauty::bar::geometry::capsule_actual_width(other);
+                let left = cx as f32 - w * 0.5 - surface_left;
+                let right = left + w;
+                if right > 0.5 && left < surface_w - 0.5 {
+                    hits.push(moonbeauty::overlays::tooltip_common::BarHit {
+                        left: left.max(0.0),
+                        right: right.min(surface_w),
+                        id: other.clone(),
+                    });
+                }
+            }
+        }
+        hits.sort_by(|a, b| a.left.total_cmp(&b.left));
+        hits
     }
 
     /// Keep an open dropdown under its bar module.

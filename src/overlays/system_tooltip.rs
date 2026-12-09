@@ -28,6 +28,8 @@ pub enum Message {
     Tick,
     Loaded(Data),
     Dismiss,
+    /// A press on a bar module under this dropdown's surface.
+    CapsulePress(String),
     KillProcess(u32),
     Noop,
     SearchChanged(String),
@@ -165,6 +167,8 @@ impl App {
                     return TooltipShell::sleep_tick(8, Message::Tick);
                 }
             }
+            // The bar shell decides what a press under the dropdown opens.
+            Message::CapsulePress(_) => {}
             Message::KillProcess(pid) => {
                 let target = self.target.clone();
                 let gpu_info = self
@@ -216,7 +220,14 @@ impl App {
         // The dropdown surface also covers the capsule it belongs to, so a
         // press there has to close it, like clicking the bar capsule would.
         self.shell
-            .render_frame(&anim, content, Some(Message::Dismiss))
+            .render_frame(
+                &anim,
+                content,
+                Some(Box::new(|capsule: Option<&str>| match capsule {
+                    Some(id) => Message::CapsulePress(id.to_string()),
+                    None => Message::Dismiss,
+                })),
+            )
     }
 }
 

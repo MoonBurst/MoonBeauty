@@ -335,6 +335,34 @@ impl<Message> canvas::Program<Message> for ItemBg {
     }
 }
 
+/// Cuts the dropdown's top strip into press segments: the width and the module
+/// under it, or `None` for the dropdown's own capsule and the gaps between
+/// modules. The segments together cover the whole strip, so nothing on the bar
+/// row is left swallowed by the surface.
+pub fn press_segments(
+    surface_w: f32,
+    hits: &[crate::overlays::tooltip_common::BarHit],
+) -> Vec<(f32, Option<&str>)> {
+    let mut out = Vec::new();
+    let mut x = 0.0_f32;
+    for hit in hits {
+        let left = hit.left.clamp(0.0, surface_w);
+        let right = hit.right.clamp(0.0, surface_w);
+        if right <= x {
+            continue;
+        }
+        if left > x {
+            out.push((left - x, None));
+        }
+        out.push((right - left.max(x), Some(hit.id.as_str())));
+        x = right;
+    }
+    if x < surface_w {
+        out.push((surface_w - x, None));
+    }
+    out
+}
+
 pub fn clip_content<'a, Message: 'a>(
     content: Element<'a, Message>,
     anim_w: f32,
@@ -350,6 +378,10 @@ pub fn clip_content<'a, Message: 'a>(
         .into()
 }
 
+/// Builds the message a press on the bar row under the surface sends: `None`
+/// for the dropdown's own capsule and the gaps, `Some(id)` for another module.
+pub type BarPressHandler<'a, M> = Box<dyn Fn(Option<&str>) -> M + 'a>;
+
 /// A bar capsule and the dropdown that hangs from it, rendered as one item.
 pub struct TooltipShell {
     pub opened: std::time::Instant,
@@ -361,6 +393,8 @@ pub struct TooltipShell {
     pub expand_ms: f32,
     /// Hold between the drop and the widening phase, from settings.
     pub pause_ms: f32,
+    /// Bar modules the surface covers, sorted left to right.
+    pub bar_hits: Vec<crate::overlays::tooltip_common::BarHit>,
     /// Width of the capsule's box, and the width the body starts at.
     pub cap_w: f32,
     /// Height of the capsule's box; the body starts exactly here.
@@ -402,6 +436,7 @@ impl TooltipShell {
             drop_ms: cfg.drop_ms,
             expand_ms: cfg.expand_ms,
             pause_ms: cfg.pause_ms,
+            bar_hits: cfg.bar_hits.clone(),
             cap_w: cfg.cap_w,
             cap_h: cfg.cap_h,
             surface_w: cfg.surface_w,
@@ -433,6 +468,7 @@ impl TooltipShell {
         self.slant_l = cfg.slant_l;
         self.slant_r = cfg.slant_r;
         self.keystone = cfg.is_keystone;
+        self.bar_hits = cfg.bar_hits.clone();
     }
 
     fn border(&self) -> f32 {
@@ -678,13 +714,15 @@ impl TooltipShell {
     }
 
     /// Draw the whole item — capsule and body — and place `content` inside the
-    /// body. `dismiss` is what a press on the item's capsule part sends, so the
-    /// bar capsule stays clickable now that the surface covers it.
+    /// body. `on_bar_press` builds what a press on the bar row under the
+    /// surface sends: `None` for the dropdown's own capsule (which dismisses
+    /// it) and for the gaps, `Some(id)` for another module, so that module's
+    /// dropdown takes over instead of the press being swallowed.
     pub fn render_frame<'a, M: 'static + Clone>(
         &self,
         anim: &Anim,
         content: Element<'a, M>,
-        dismiss: Option<M>,
+        on_bar_press: Option<BarPressHandler<'a, M>>,
     ) -> Element<'a, M> {
         let anim_end_ms =
             open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) + 60.0;
@@ -753,16 +791,20 @@ impl TooltipShell {
             .into();
 
         let mut stack = iced::widget::Stack::new().push(bg_view).push(placed);
-        if let Some(msg) = dismiss {
-            let strip: Element<'a, M> = iced::widget::Space::new()
+        if let Some(on_press) = on_bar_press {
+            let mut strip = iced::widget::Row::new()
                 .width(Length::Fixed(self.surface_w))
-                .height(Length::Fixed(self.cap_h))
-                .into();
-            let strip: Element<'a, M> = iced::widget::container(strip)
-                .width(Length::Fixed(self.surface_w))
-                .height(Length::Fixed(self.cap_h))
-                .into();
-            stack = stack.push(iced::widget::MouseArea::new(strip).on_press(msg));
+                .height(Length::Fixed(self.cap_h));
+            for (w, capsule) in press_segments(self.surface_w, &self.bar_hits) {
+                let seg: Element<'a, M> = iced::widget::Space::new()
+                    .width(Length::Fixed(w))
+                    .height(Length::Fixed(self.cap_h))
+                    .into();
+                strip = strip.push(
+                    iced::widget::MouseArea::new(seg).on_press(on_press(capsule)),
+                );
+            }
+            stack = stack.push(strip);
         }
 
         iced::widget::container(stack)
@@ -776,9 +818,10 @@ impl TooltipShell {
 #[cfg(test)]
 mod tests {
     use super::{
-        close_start_ms, compute, handover_rate, open_duration_ms, rewound_ms,
+        close_start_ms, compute, handover_rate, open_duration_ms, press_segments, rewound_ms,
         HANDOVER_CLOSE_MS,
     };
+    use crate::overlays::tooltip_common::BarHit;
 
     const DROP: f32 = 180.0;
     const EXPAND: f32 = 162.0;
@@ -886,6 +929,31 @@ mod tests {
         // ...and at the faster rate it reaches the capsule sooner.
         let fast = rewound_ms(at, 40.0 * rate);
         assert!(fast < rewound_ms(at, 40.0));
+    }
+
+    #[test]
+    fn the_bar_row_under_a_dropdown_routes_presses_to_its_modules() {
+        let hits = vec![BarHit {
+            left: 100.0,
+            right: 180.0,
+            id: "cpu".into(),
+        }];
+        let segs = press_segments(300.0, &hits);
+        assert_eq!(segs.len(), 3);
+        assert!((segs[0].0 - 100.0).abs() < 0.01 && segs[0].1.is_none());
+        assert!((segs[1].0 - 80.0).abs() < 0.01 && segs[1].1 == Some("cpu"));
+        assert!((segs[2].0 - 120.0).abs() < 0.01 && segs[2].1.is_none());
+        // A module hanging off the edge is clipped, and the segments still
+        // cover the whole strip: no part of the bar row is left swallowed.
+        let edge = vec![BarHit {
+            left: 250.0,
+            right: 340.0,
+            id: "ram".into(),
+        }];
+        let segs = press_segments(300.0, &edge);
+        assert!((segs[0].0 - 250.0).abs() < 0.01);
+        assert!((segs[1].0 - 50.0).abs() < 0.01 && segs[1].1 == Some("ram"));
+        assert!((segs.iter().map(|s| s.0).sum::<f32>() - 300.0).abs() < 0.01);
     }
 
     #[test]
