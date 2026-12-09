@@ -1046,9 +1046,12 @@ impl SystemCollector {
                 .map(short_gpu_name)
                 .unwrap_or_else(|| format!("GPU {}", card_id));
             let nv_idx: u32 = gpus.iter().filter(|g| g.is_nvidia).count() as u32;
-            eprintln!(
+            crate::dbg_log!(
                 "[gpu-detect] sysfs: {} pci={} pci_id={} name={}",
-                card_id, pci_addr, pci_id, name
+                card_id,
+                pci_addr,
+                pci_id,
+                name
             );
             gpus.push(GpuInfo {
                 card_id,
@@ -1062,7 +1065,18 @@ impl SystemCollector {
         gpus
     }
 
+    /// Every GPU this machine has, detected once per process.
+    ///
+    /// Detection shells out to `lspci` and scans /sys, and callers ask for it
+    /// on bar start, on every Settings → Hardware open and on every GPU
+    /// tooltip; the hardware cannot change under a running bar, so the cost
+    /// belongs in a process-wide cache.
     pub fn list_gpus_sync() -> Vec<GpuInfo> {
+        static CACHE: std::sync::OnceLock<Vec<GpuInfo>> = std::sync::OnceLock::new();
+        CACHE.get_or_init(Self::detect_gpus).clone()
+    }
+
+    fn detect_gpus() -> Vec<GpuInfo> {
         let mut gpus: Vec<GpuInfo> = Vec::new();
         let mut seen_pci = std::collections::HashSet::new();
 
@@ -1117,7 +1131,7 @@ impl SystemCollector {
         }
 
         if gpus.is_empty() {
-            eprintln!("[gpu-detect] lspci returned no GPUs; falling back to /sys/class/drm");
+            crate::dbg_log!("[gpu-detect] lspci returned no GPUs; falling back to /sys/class/drm");
             gpus = Self::list_gpus_via_sysfs();
         }
 

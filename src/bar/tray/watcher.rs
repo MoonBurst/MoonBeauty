@@ -55,13 +55,13 @@ impl TrayWatcher {
         };
         let is_new = self.items.lock().unwrap().insert(entry.clone());
         if is_new {
-            eprintln!("[tray-watcher] registered: {}", entry);
+            crate::dbg_log!("[tray-watcher] registered: {}", entry);
         }
         Ok(())
     }
 
     fn register_status_notifier_host(&self, service: String) -> zbus::fdo::Result<()> {
-        eprintln!("[tray-watcher] host registered: {}", service);
+        crate::dbg_log!("[tray-watcher] host registered: {}", service);
         Ok(())
     }
 
@@ -363,7 +363,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         
         // Skip ghost items that have no title and no icon
         if title.trim().is_empty() && icon_path.is_none() {
-            eprintln!("[tray-fetch] skipping ghost item: {}", raw);
+            crate::dbg_log!("[tray-fetch] skipping ghost item: {}", raw);
             continue;
         }
 
@@ -371,7 +371,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         let title_clean = title.trim().to_string();
         if let Some(&idx) = seen_names.get(&title_clean) {
             if icon_path.is_some() && out[idx].icon_path.is_none() {
-                eprintln!("[tray-fetch] replacing duplicate {} with better icon", title_clean);
+                crate::dbg_log!("[tray-fetch] replacing duplicate {} with better icon", title_clean);
                 out[idx] = TrayItem {
                     bus,
                     path,
@@ -508,7 +508,7 @@ pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMen
     }
 
     let items = parse_item(layout.0, layout.1, layout.2, 0);
-    eprintln!("[tray-menu] found {} items", items.len());
+    crate::dbg_log!("[tray-menu] found {} items", items.len());
     Some((menu_path, items))
 }
 
@@ -654,7 +654,7 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
             if is_valid {
                 return Some(cached.to_string_lossy().into_owned());
             } else {
-                eprintln!("[tray-icon] cached file {:?} is corrupt or too small, deleting", cached);
+                crate::dbg_log!("[tray-icon] cached file {:?} is corrupt or too small, deleting", cached);
                 let _ = std::fs::remove_file(&cached);
             }
         }

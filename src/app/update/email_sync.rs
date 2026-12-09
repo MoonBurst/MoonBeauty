@@ -9,7 +9,7 @@ impl MoonBeautyApp {
             return Command::none();
         }
         if moonbeauty::libraries::backend::email::client::config_exists() {
-            eprintln!("[sync] Boot/Timer triggered email sync");
+            moonbeauty::dbg_log!("[sync] Boot/Timer triggered email sync");
             let folder = "INBOX".to_string();
             return Command::perform(
                 async move {
@@ -69,7 +69,7 @@ impl MoonBeautyApp {
         old: Vec<moonbeauty::libraries::backend::email::client::NativeEnvelope>,
         new: Vec<moonbeauty::libraries::backend::email::client::NativeEnvelope>,
     ) -> Command<Message> {
-        eprintln!(
+        moonbeauty::dbg_log!(
             "[sync] EmailSyncedWithDiff: old={} new={}",
             old.len(),
             new.len()

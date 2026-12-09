@@ -96,9 +96,10 @@ impl MoonBeautyApp {
                     .map(|p| (p + 1) % ids.len())
                     .unwrap_or(0);
                 let next_id = ids[next_idx];
-                eprintln!(
+                moonbeauty::dbg_log!(
                     "[debug-nav] Down pressed. next_idx: {}, next_id: {}",
-                    next_idx, next_id
+                    next_idx,
+                    next_id
                 );
                 self.clipboard.selected_id = Some(next_id);
                 return Command::batch([
@@ -133,9 +134,10 @@ impl MoonBeautyApp {
                     .map(|p| (p + ids.len() - 1) % ids.len())
                     .unwrap_or(0);
                 let prev_id = ids[prev_idx];
-                eprintln!(
+                moonbeauty::dbg_log!(
                     "[debug-nav] Up pressed. prev_idx: {}, prev_id: {}",
-                    prev_idx, prev_id
+                    prev_idx,
+                    prev_id
                 );
                 self.clipboard.selected_id = Some(prev_id);
                 return Command::batch([
@@ -159,7 +161,7 @@ impl MoonBeautyApp {
                 ]);
             }
             ClipboardMessage::DeleteSelected => {
-                eprintln!(
+                moonbeauty::dbg_log!(
                     "[clip] Delete key pressed. Selected ID: {:?}",
                     self.clipboard.selected_id
                 );
@@ -215,7 +217,7 @@ impl MoonBeautyApp {
                 return Command::none();
             }
             ClipboardMessage::RunOcr(id) => {
-                eprintln!("[ocr] RunOcr triggered for id {}", id);
+                moonbeauty::dbg_log!("[ocr] RunOcr triggered for id {}", id);
                 let is_img = self
                     .clipboard
                     .entries
@@ -223,7 +225,7 @@ impl MoonBeautyApp {
                     .find(|e| e.id == id)
                     .map(|e| e.is_image)
                     .unwrap_or(false);
-                eprintln!("[ocr] entry found, is_image={}", is_img);
+                moonbeauty::dbg_log!("[ocr] entry found, is_image={}", is_img);
                 let ocr_fut = async move {
                     let _ = tokio::task::spawn_blocking(move || {
                         let tmp_path = moonbeauty::libraries::process::mbs_subdir("mbs-clip")
@@ -258,7 +260,7 @@ impl MoonBeautyApp {
                                 let text =
                                     String::from_utf8_lossy(&tess_out.stdout).trim().to_string();
                                 if !text.is_empty() {
-                                    eprintln!("[ocr] {} chars extracted", text.len());
+                                    moonbeauty::dbg_log!("[ocr] {} chars extracted", text.len());
                                     if let Ok(mut child) = std::process::Command::new("wl-copy")
                                         .stdin(std::process::Stdio::piped())
                                         .spawn()

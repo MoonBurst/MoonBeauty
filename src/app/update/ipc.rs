@@ -9,7 +9,7 @@ impl MoonBeautyApp {
                 // keyboard=Exclusive from its layer surface. The bar's own
                 // layer is KeyboardInteractivity::None, so in-bar overlays
                 // cannot receive keystrokes.
-                eprintln!("[ipc] toggle {:?} (standalone)", target);
+                moonbeauty::dbg_log!("[ipc] toggle {:?} (standalone)", target);
 
                 // SECURITY: the lockscreen must NEVER be unlockable via
                 // IPC. Before this guard, two rapid Toggle(Lockscreen)

@@ -152,7 +152,7 @@ impl MprisBackend {
             {
                 Ok(r) => r,
                 Err(_) => {
-                    eprintln!("[mpris] poll timed out at 10s");
+                    crate::dbg_log!("[mpris] poll timed out at 10s");
                     None
                 }
             };

@@ -57,7 +57,7 @@ impl MoonBeautyApp {
                             }
                             match serde_json::from_slice::<IpcCommand>(&buf) {
                                 Ok(cmd) => {
-                                    eprintln!("[ipc] accepted: {:?}", cmd);
+                                    moonbeauty::dbg_log!("[ipc] accepted: {:?}", cmd);
                                     if ipc_tx.send(cmd).is_err() {
                                         // Nothing will drain the channel again, so stop
                                         // advertising a socket nobody answers.
