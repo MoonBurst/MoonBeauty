@@ -157,12 +157,13 @@ impl SettingsOverlay {
                 text(section_label).size((scale_sz(0.85)) as f32).bold().color(theme.success),
             );
 
-            let (tw_fn, td_fn, vw_fn, vd_fn): (
+            type WarnFns = (
                 fn(u32) -> SettingsMessage,
                 fn(u32) -> SettingsMessage,
                 fn(u32) -> SettingsMessage,
                 fn(u32) -> SettingsMessage,
-            ) = if idx == 0 {
+            );
+            let (tw_fn, td_fn, vw_fn, vd_fn): WarnFns = if idx == 0 {
                 (SettingsMessage::GpuTempWarn, SettingsMessage::GpuTempDanger, SettingsMessage::GpuVramWarn, SettingsMessage::GpuVramDanger)
             } else {
                 (SettingsMessage::Gpu1TempWarn, SettingsMessage::Gpu1TempDanger, SettingsMessage::Gpu1VramWarn, SettingsMessage::Gpu1VramDanger)

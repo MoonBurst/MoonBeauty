@@ -182,11 +182,20 @@ pub fn validate_overlay_target(args: &[String]) {
 /// Returns the command that handled the arguments, or `None` when this
 /// process should start the GUI.
 pub fn dispatch(args: &[String]) -> Option<&'static Command> {
-    COMMANDS.iter().find_map(|command| match command.run {
-        Run::Checks(run) => run(args).then_some(command),
-        Run::Terminal(run) => {
-            run(args);
-            None
+    COMMANDS.iter().find(|command| command.claims(args))
+}
+
+impl Command {
+    /// Whether this row owns the arguments. A terminal handler runs here and
+    /// returns only after deciding the args are not its; nothing it can do
+    /// claims them, so it never reports a match.
+    fn claims(&self, args: &[String]) -> bool {
+        match self.run {
+            Run::Checks(run) => run(args),
+            Run::Terminal(run) => {
+                run(args);
+                false
+            }
         }
-    })
+    }
 }

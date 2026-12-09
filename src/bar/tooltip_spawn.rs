@@ -93,7 +93,7 @@ fn outputs() -> std::sync::MutexGuard<'static, Option<OutputsCacheEntry>> {
     let mut guard = outputs_cache().lock().unwrap();
     let stale = guard
         .as_ref()
-        .map_or(true, |e| e.fetched_at.elapsed().as_secs() >= 60);
+        .is_none_or(|e| e.fetched_at.elapsed().as_secs() >= 60);
     if stale {
         *guard = Some(fetch_outputs());
     }

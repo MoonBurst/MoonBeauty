@@ -286,15 +286,15 @@ impl MoonBeautyApp {
         let (tip_state, init_cmd) = match spec.program {
             moonbeauty::bar::capsules::TooltipProgram::Weather => {
                 let (app, cmd) = moonbeauty::bar::weather::tooltip::App::new_in_bar(&cfg);
-                (InBarTooltip::Weather(app), cmd.map(Message::InBarWeatherTip))
+                (InBarTooltip::Weather(Box::new(app)), cmd.map(Message::InBarWeatherTip))
             }
             moonbeauty::bar::capsules::TooltipProgram::Info => {
                 let (app, cmd) = moonbeauty::overlays::info_tooltip::App::new_in_bar(&cfg);
-                (InBarTooltip::Info(app), cmd.map(Message::InBarInfoTip))
+                (InBarTooltip::Info(Box::new(app)), cmd.map(Message::InBarInfoTip))
             }
             moonbeauty::bar::capsules::TooltipProgram::System => {
                 let (app, cmd) = moonbeauty::overlays::system_tooltip::App::new_in_bar(&cfg);
-                (InBarTooltip::System(app), cmd.map(Message::InBarSysTip))
+                (InBarTooltip::System(Box::new(app)), cmd.map(Message::InBarSysTip))
             }
         };
         let win_id = iced::window::Id::unique();

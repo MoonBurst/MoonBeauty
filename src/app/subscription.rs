@@ -72,16 +72,17 @@ fn notif_stream() -> impl futures_util::Stream<Item = Message> {
     receiver_stream(&NOTIF_RX, |notif| Message::IncomingNotif(Box::new(notif)))
 }
 
-pub(crate) static CUSTOM_STREAM_RX: std::sync::OnceLock<
-    std::sync::Arc<
-        tokio::sync::Mutex<
-            tokio::sync::mpsc::Receiver<(
-                String,
-                moonbeauty::libraries::backend::custom::CustomModuleStatus,
-            )>,
-        >,
+type CustomStreamRx = std::sync::Arc<
+    tokio::sync::Mutex<
+        tokio::sync::mpsc::Receiver<(
+            String,
+            moonbeauty::libraries::backend::custom::CustomModuleStatus,
+        )>,
     >,
-> = std::sync::OnceLock::new();
+>;
+
+pub(crate) static CUSTOM_STREAM_RX: std::sync::OnceLock<CustomStreamRx> =
+    std::sync::OnceLock::new();
 
 fn custom_stream() -> impl futures_util::Stream<Item = Message> {
     receiver_stream(&CUSTOM_STREAM_RX, |(id, status)| {

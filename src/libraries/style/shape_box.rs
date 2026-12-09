@@ -153,9 +153,12 @@ impl ShapeBox {
     }
 }
 
+/// Last-rendered bounds and shape parameters, used to skip needless redraws.
+type ShapeKey = (Rectangle, ShapeType, Color, Color, f32, f32);
+
 #[derive(Default)]
 pub struct ShapeBoxState {
-    key: std::cell::Cell<Option<(Rectangle, ShapeType, Color, Color, f32, f32)>>,
+    key: std::cell::Cell<Option<ShapeKey>>,
     cache: canvas::Cache,
 }
 

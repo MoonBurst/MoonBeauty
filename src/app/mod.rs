@@ -177,10 +177,13 @@ impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message
     }
 }
 
+/// At most one dropdown is open at a time, so the variants are boxed: the
+/// three app states differ in size by kilobytes and would otherwise set the
+/// size of every `Option<InBarTooltip>` in the app.
 pub enum InBarTooltip {
-    Weather(moonbeauty::bar::weather::tooltip::App),
-    System(moonbeauty::overlays::system_tooltip::App),
-    Info(moonbeauty::overlays::info_tooltip::App),
+    Weather(Box<moonbeauty::bar::weather::tooltip::App>),
+    System(Box<moonbeauty::overlays::system_tooltip::App>),
+    Info(Box<moonbeauty::overlays::info_tooltip::App>),
 }
 
 impl InBarTooltip {

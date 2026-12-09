@@ -106,7 +106,7 @@ impl MoonBeautyApp {
                 .get_or_init(|| std::sync::Mutex::new(None))
                 .lock()
                 .unwrap();
-            let due = last.map_or(true, |t| t.elapsed().as_secs() >= UNIFIED_POLL_SECS);
+            let due = last.is_none_or(|t| t.elapsed().as_secs() >= UNIFIED_POLL_SECS);
             if due {
                 *last = Some(std::time::Instant::now());
             }
