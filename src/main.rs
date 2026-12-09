@@ -89,6 +89,12 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         eprintln!("[main] MBS_DEBUG=1 enabled via --debug flag");
     }
 
+    // Last frame of the bar strip, shown while the bar restarts for a
+    // renderer change (Settings → Hardware). Runs its own surface and exits.
+    if moonbeauty::bar::cover::run_cli(&args) {
+        return Ok(());
+    }
+
     moonbeauty::overlays::clipboard::cli::run(&args);
 
     // Install restrictive ImageMagick policy via MAGICK_CONFIGURE_PATH for child processes.

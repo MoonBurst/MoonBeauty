@@ -7,8 +7,10 @@ use crate::libraries::config::settings::{
 };
 
 /// The renderer is chosen when the process starts, so a change only lands
-/// after the bar has been restarted.
-fn restart_for_renderer() {
+/// after the bar has been restarted. The strip's last frame is held on screen
+/// for the gap, so the switch does not flash the desktop underneath.
+fn restart_for_renderer(settings: &ShellSettings) {
+    crate::bar::cover::spawn(settings);
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::process::Command::new(exe).arg("--restart-bar").spawn();
     }
@@ -383,12 +385,12 @@ impl SettingsOverlay {
             SettingsMessage::SelectRenderMode(mode) => {
                 settings.render_mode = mode;
                 let _ = settings.save();
-                restart_for_renderer();
+                restart_for_renderer(settings);
             }
             SettingsMessage::SelectRenderGpu(id) => {
                 settings.render_gpu = id;
                 let _ = settings.save();
-                restart_for_renderer();
+                restart_for_renderer(settings);
             }
             SettingsMessage::SelectBarMonitor(s) => {
                 settings.bar_monitor = s.clone();

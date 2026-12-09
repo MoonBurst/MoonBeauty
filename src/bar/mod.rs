@@ -1,4 +1,5 @@
 pub mod capsules;
+pub mod cover;
 pub mod geometry;
 pub mod tooltip_spawn;
 pub mod top_bar;
