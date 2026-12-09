@@ -242,6 +242,33 @@ pub fn find_friend_profiles_path() -> PathBuf {
     target
 }
 
+/// Repair friend profiles written by older builds: templates that leaked the
+/// placeholder text into the spoken line, and profiles that predate the
+/// "logged in" rule.
+fn migrate_friend_profiles(profiles: &mut [FriendProfile]) {
+    for p in profiles {
+        if let Some(ref mut readout) = p.default_readout {
+            if readout.contains("a new")
+                || readout.contains("voice message")
+                || readout.contains("{summary}")
+            {
+                *readout = "Message from {name}".to_string();
+            }
+        }
+        if !p
+            .content_rules
+            .iter()
+            .any(|r| r.pattern.to_lowercase().contains("logged in"))
+        {
+            p.content_rules.push(ContentRule {
+                pattern: "logged in".into(),
+                readout: "{name} has logged in".into(),
+                sound_path: None,
+            });
+        }
+    }
+}
+
 pub fn load_friend_profiles() -> Vec<FriendProfile> {
     // 4 MB cap.
     crate::libraries::process::read_json_capped::<Vec<FriendProfile>>(
@@ -332,6 +359,17 @@ fn default_vram_warn() -> u32 {
 }
 fn default_vram_danger() -> u32 {
     2
+}
+
+/// The second GPU runs hotter by design (smaller die, shared airflow), so its
+/// out-of-the-box thresholds differ from [`GpuThresholds::default`].
+fn default_gpu1() -> GpuThresholds {
+    GpuThresholds {
+        temp_warn: 65,
+        temp_danger: 75,
+        vram_warn: 1,
+        vram_danger: 0,
+    }
 }
 
 impl Default for GpuThresholds {
@@ -505,7 +543,7 @@ pub struct ShellSettings {
     pub unified_items: Vec<UnifiedItem>,
     #[serde(default, alias = "customModules")]
     pub custom_modules: Vec<CustomModuleDef>,
-    #[serde(default, alias = "visibleCapsules")]
+    #[serde(default = "default_visible_capsules", alias = "visibleCapsules")]
     pub visible_capsules: HashMap<String, bool>,
     #[serde(default, alias = "standaloneWindows")]
     pub standalone_windows: HashMap<String, WindowDim>,
@@ -515,7 +553,7 @@ pub struct ShellSettings {
     pub overlay_height: u32,
     #[serde(default, alias = "gpu0")]
     pub gpu0: GpuThresholds,
-    #[serde(default, alias = "gpu1")]
+    #[serde(default = "default_gpu1", alias = "gpu1")]
     pub gpu1: GpuThresholds,
     #[serde(
         default = "default_gpu_selected_id",
@@ -778,16 +816,18 @@ fn default_bar_right() -> Vec<String> {
     ]
 }
 
+fn default_visible_capsules() -> HashMap<String, bool> {
+    [
+        "calendar", "music", "alarm", "weather", "unified", "notify", "clock", "audio", "mic",
+        "net", "cpu", "gpu", "ram", "tray", "battery", "custom",
+    ]
+    .iter()
+    .map(|key| (key.to_string(), true))
+    .collect()
+}
+
 impl Default for ShellSettings {
     fn default() -> Self {
-        let mut visible = HashMap::new();
-        for key in &[
-            "calendar", "music", "alarm", "weather", "unified", "notify", "clock", "audio", "mic",
-            "net", "cpu", "gpu", "ram", "tray", "battery", "custom",
-        ] {
-            visible.insert(key.to_string(), true);
-        }
-
         Self {
             bar_height: default_bar_height(),
             global_font_size: default_font_size(),
@@ -851,17 +891,12 @@ impl Default for ShellSettings {
             bar_left: default_bar_left(),
             bar_center: default_bar_center(),
             bar_right: default_bar_right(),
-            visible_capsules: visible,
+            visible_capsules: default_visible_capsules(),
             standalone_windows: HashMap::new(),
             overlay_width: default_overlay_width(),
             overlay_height: default_overlay_height(),
             gpu0: GpuThresholds::default(),
-            gpu1: GpuThresholds {
-                temp_warn: 65,
-                temp_danger: 75,
-                vram_warn: 1,
-                vram_danger: 0,
-            },
+            gpu1: default_gpu1(),
             gpu_selected_id: default_gpu_selected_id(),
             render_mode: default_render_mode(),
             render_gpu: String::new(),
@@ -967,29 +1002,7 @@ impl ShellSettings {
             {
                 let mut disk_profiles = load_friend_profiles();
                 if !disk_profiles.is_empty() {
-                    // Migrate broken templates that inject "a new" or {summary}
-                    for p in &mut disk_profiles {
-                        if let Some(ref mut readout) = p.default_readout {
-                            if readout.contains("a new")
-                                || readout.contains("voice message")
-                                || readout.contains("{summary}")
-                            {
-                                *readout = "Message from {name}".to_string();
-                            }
-                        }
-                        // Inject the default "logged in" rule if it's missing
-                        if !p
-                            .content_rules
-                            .iter()
-                            .any(|r| r.pattern.to_lowercase().contains("logged in"))
-                        {
-                            p.content_rules.push(ContentRule {
-                                pattern: "logged in".into(),
-                                readout: "{name} has logged in".into(),
-                                sound_path: None,
-                            });
-                        }
-                    }
+                    migrate_friend_profiles(&mut disk_profiles);
                     settings.friend_profiles = disk_profiles;
                 }
                 return settings;
@@ -1020,5 +1033,154 @@ impl ShellSettings {
             eprintln!("[save] OK -> {:?}", path);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `friend_profiles` is read from disk, so it is cleared before comparing;
+    /// everything else must be identical to a machine with no config file.
+    fn parsed(json: &str) -> ShellSettings {
+        let mut settings: ShellSettings = serde_json::from_str(json).expect("parse settings");
+        settings.friend_profiles.clear();
+        settings
+    }
+
+    fn defaults() -> ShellSettings {
+        let mut settings = ShellSettings::default();
+        settings.friend_profiles.clear();
+        settings
+    }
+
+    fn value(settings: &ShellSettings) -> serde_json::Value {
+        serde_json::to_value(settings).expect("serialize settings")
+    }
+
+    #[test]
+    fn empty_config_behaves_like_a_missing_config() {
+        assert_eq!(value(&parsed("{}")), value(&defaults()));
+    }
+
+    #[test]
+    fn unknown_keys_are_ignored() {
+        assert_eq!(
+            value(&parsed(r#"{"a_field_from_the_future": 3}"#)),
+            value(&defaults())
+        );
+    }
+
+    #[test]
+    fn partial_config_keeps_bar_and_second_gpu_defaults() {
+        let settings = parsed(r#"{"bar_height": 46}"#);
+        assert_eq!(settings.bar_height, 46);
+        assert_eq!(settings.bar_left, default_bar_left());
+        assert_eq!(settings.bar_center, default_bar_center());
+        assert_eq!(settings.bar_right, default_bar_right());
+        // The second GPU's thresholds are deliberately tighter than gpu0's,
+        // and a file without a "gpu1" block must still get them.
+        assert_eq!(settings.gpu1.temp_warn, 65);
+        assert_eq!(settings.gpu1.temp_danger, 75);
+        assert_eq!(settings.gpu1.vram_warn, 1);
+        assert_eq!(settings.gpu1.vram_danger, 0);
+        assert!(settings.is_capsule_active("clock"));
+    }
+
+    #[test]
+    fn legacy_camel_case_keys_still_load() {
+        let settings = parsed(
+            r#"{"barHeight": 46, "globalFontSize": 21, "notifCorner": "bottom-left", "visibleCapsules": {"clock": false}}"#,
+        );
+        assert_eq!(settings.bar_height, 46);
+        assert_eq!(settings.global_font_size, 21);
+        assert_eq!(settings.notif_corner, "bottom-left");
+        assert!(!settings.is_capsule_active("clock"));
+        assert!(settings.is_capsule_active("cpu"));
+    }
+
+    #[test]
+    fn a_saved_file_loads_back_unchanged() {
+        let original = value(&defaults());
+        let reloaded: ShellSettings =
+            serde_json::from_value(original.clone()).expect("reload serialized settings");
+        assert_eq!(value(&reloaded), original);
+    }
+
+    fn profile(readout: Option<&str>, rules: &[&str]) -> FriendProfile {
+        FriendProfile {
+            name: "Ana".into(),
+            summary: "Ana".into(),
+            color: default_profile_color(),
+            sound: false,
+            sound_path: None,
+            tts: false,
+            read_body: false,
+            default_readout: readout.map(str::to_string),
+            content_rules: rules
+                .iter()
+                .map(|pattern| ContentRule {
+                    pattern: (*pattern).into(),
+                    readout: "{name} pinged".into(),
+                    sound_path: None,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn migration_repairs_leaked_readout_placeholders() {
+        let mut profiles = vec![
+            profile(Some("a new voice message from {sender}"), &[]),
+            profile(Some("{summary}: {body}"), &[]),
+        ];
+        migrate_friend_profiles(&mut profiles);
+        assert_eq!(
+            profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert_eq!(
+            profiles[1].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+    }
+
+    #[test]
+    fn migration_adds_the_logged_in_rule_exactly_once() {
+        let mut profiles = vec![profile(None, &["hello"])];
+        migrate_friend_profiles(&mut profiles);
+        migrate_friend_profiles(&mut profiles);
+        let logged_in: Vec<&ContentRule> = profiles[0]
+            .content_rules
+            .iter()
+            .filter(|rule| rule.pattern.to_lowercase().contains("logged in"))
+            .collect();
+        assert_eq!(logged_in.len(), 1, "the rule must not accumulate on every load");
+        assert_eq!(logged_in[0].readout, "{name} has logged in");
+        assert!(profiles[0]
+            .content_rules
+            .iter()
+            .any(|rule| rule.pattern == "hello"));
+    }
+
+    #[test]
+    fn migration_keeps_a_readout_that_is_already_right() {
+        let mut profiles = vec![profile(Some("Message from {name}"), &["logged in"])];
+        migrate_friend_profiles(&mut profiles);
+        assert_eq!(
+            profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert_eq!(profiles[0].content_rules.len(), 1);
+    }
+
+    #[test]
+    fn cpu_thresholds_warn_below_danger() {
+        let settings = ShellSettings::default();
+        assert!(settings.cpu_temp_warn < settings.cpu_temp_danger);
+        assert!(settings.cpu_usage_warn < settings.cpu_usage_danger);
+        // RAM thresholds are both free-GiB floors (danger is the lower bound).
+        assert!(settings.ram_warn_gib > 0 && settings.ram_danger_gib > 0);
+        assert!(settings.bar_height > 0 && settings.global_font_size > 0);
     }
 }
