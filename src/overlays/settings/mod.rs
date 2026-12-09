@@ -104,6 +104,26 @@ pub(super) fn select_pill<'a>(
         .into()
 }
 
+/// The scrolling body of a settings tab: fills the overlay, keeps the frame's
+/// rounded cut-out clear, and clips the content to it.
+pub(super) fn tab_scroll<'a>(
+    col: iced::widget::Column<'a, SettingsMessage>,
+    settings: &ShellSettings,
+) -> Element<'a, SettingsMessage> {
+    let cut = (settings.overlay_cut as f32) + 16.0;
+    container(scrollable(col).height(Length::Fill).width(Length::Fill))
+        .padding(Padding {
+            top: 0.0,
+            right: cut,
+            bottom: cut,
+            left: cut,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .clip(true)
+        .into()
+}
+
 pub(super) fn settings_card<'a>(
     content: impl Into<Element<'a, SettingsMessage>>,
     border_col: Color,

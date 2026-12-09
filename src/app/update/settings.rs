@@ -22,7 +22,7 @@ impl MoonBeautyApp {
 
         if let SettingsMessage::TestProfileTts(idx) = msg {
             if let Some(p) = self.settings.friend_profiles.get(idx) {
-                moonbeauty::overlays::notifications::NotificationOverlay::speak_tts(
+                moonbeauty::overlays::notifications::tts::speak_tts(
                     "Diagnostics",
                     &p.summary,
                     "Sample message body",

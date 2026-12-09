@@ -526,26 +526,6 @@ impl NotificationOverlay {
         });
     }
 
-    pub fn speak_tts(
-        app_name: &str,
-        summary: &str,
-        body: &str,
-        custom_readout: Option<&str>,
-        tts_command: Option<String>,
-        volume: u32,
-        read_body: bool,
-    ) {
-        super::tts::speak_tts(
-            app_name,
-            summary,
-            body,
-            custom_readout,
-            tts_command,
-            volume,
-            read_body,
-        );
-    }
-
     pub fn tick_toasts(&mut self, hold_duration_sec: u64, volume: u32) {
         let hold_limit = std::time::Duration::from_secs(hold_duration_sec.max(1));
         let exit_duration = std::time::Duration::from_millis(300);
@@ -640,7 +620,7 @@ impl NotificationOverlay {
             };
             if let Some((a, s, b, r, c, read_body)) = payload {
                 crate::dbg_log!("[tts-fire] id={} app={:?}", fid, a);
-                Self::speak_tts(&a, &s, &b, r.as_deref(), c, volume, read_body);
+                super::tts::speak_tts(&a, &s, &b, r.as_deref(), c, volume, read_body);
             }
         }
     }

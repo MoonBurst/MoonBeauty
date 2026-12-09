@@ -191,16 +191,6 @@ impl SettingsOverlay {
             col = col.push(section_col);
         }
 
-        container(scrollable(col).height(Length::Fill).width(Length::Fill))
-            .padding(iced::Padding {
-                top: 0.0,
-                right: (settings.overlay_cut as f32) + 16.0,
-                bottom: (settings.overlay_cut as f32) + 16.0,
-                left: (settings.overlay_cut as f32) + 16.0,
-            })
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true)
-            .into()
+        tab_scroll(col, settings)
     }
 }

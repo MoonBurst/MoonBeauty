@@ -110,7 +110,7 @@ impl MoonBeautyApp {
                 );
 
                 // Spoken announcement
-                moonbeauty::overlays::notifications::NotificationOverlay::speak_tts(
+                moonbeauty::overlays::notifications::tts::speak_tts(
                     "Email",
                     &env.sender,
                     &env.subject,
