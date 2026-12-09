@@ -111,27 +111,13 @@ impl App {
                     } else {
                         btn.label.as_str()
                     };
-                    let btn_h = (row_h - 2.0).max(18.0);
-                    let btn_slant = slant_h * (btn_h / total_h.max(1.0));
-                    let btn_w =
-                        ((lbl.chars().count() as f32) * (fs as f32 * 0.58) + btn_slant * 2.0 + 16.0)
-                            .clamp(48.0, 160.0);
-                    let action_btn = make_slanted_button_styled(
-                        lbl.into(),
+                    row_el = row_el.push(action_button(
+                        lbl,
                         Message::UnifiedAction(idx, btn.button_idx),
-                        a(t.background),
-                        a(t.text),
-                        a(t.text),
-                        t.control_border_width,
-                        btn_slant,
-                        slant_side,
-                        fs - 3,
-                    );
-                    row_el = row_el.push(
-                        container(action_btn)
-                            .width(Length::Fixed(btn_w))
-                            .height(Length::Fixed(btn_h)),
-                    );
+                        t,
+                        alpha,
+                        &ActionRow { row_h, total_h, slant_h, slant_side, fs },
+                    ));
                 }
 
                 col = spec.push(col, &mut y, row_el.into(), row_h, gap);
@@ -147,28 +133,13 @@ impl App {
                         } else {
                             btn.label.as_str()
                         };
-                        let btn_h = (row_h - 2.0).max(18.0);
-                        let btn_slant = slant_h * (btn_h / total_h.max(1.0));
-                        let btn_w = ((lbl.chars().count() as f32) * (fs as f32 * 0.58)
-                            + btn_slant * 2.0
-                            + 16.0)
-                            .clamp(48.0, 160.0);
-                        let action_btn = make_slanted_button_styled(
-                            lbl.into(),
+                        btn_row = btn_row.push(action_button(
+                            lbl,
                             Message::UnifiedAction(idx, btn.button_idx),
-                            a(t.background),
-                            a(t.text),
-                            a(t.text),
-                            t.control_border_width,
-                            btn_slant,
-                            slant_side,
-                            fs - 3,
-                        );
-                        btn_row = btn_row.push(
-                            container(action_btn)
-                                .width(Length::Fixed(btn_w))
-                                .height(Length::Fixed(btn_h)),
-                        );
+                            t,
+                            alpha,
+                            &ActionRow { row_h, total_h, slant_h, slant_side, fs },
+                        ));
                     }
                     col = spec.push(col, &mut y, btn_row.into(), row_h, gap);
                 }
