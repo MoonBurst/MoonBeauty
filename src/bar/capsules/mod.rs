@@ -255,15 +255,32 @@ impl Capsule {
         } else {
             cx < (sw as i32) / 2
         };
+        // The calendar sizes itself to the month it shows: seven day columns,
+        // the rows that month needs and its upcoming list. A configured box
+        // wastes part of the panel when the month is short and clips a week
+        // out of it when the month is long.
+        let calendar = (self.id == "calendar").then(|| {
+            crate::overlays::info_tooltip::calendar::body_size(
+                settings,
+                theme,
+                &crate::libraries::backend::ClockBackend::compute_calendar(0, 0),
+            )
+        });
         let (configured_w, _) = settings.tooltip_size(&self.id);
         let boosted = ((configured_w as f32) * TOOLTIP_WIDTH_BOOST) as u32;
         let (min_w, min_h) = self.tooltip_floor();
-        let width = boosted
-            .max(cap_w as u32)
-            .max(min_w)
-            .min(sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32));
-        let height = crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
-            .max(min_h);
+        let width = match &calendar {
+            Some(c) => c.w.max(cap_w as u32),
+            None => boosted
+                .max(cap_w as u32)
+                .max(min_w)
+                .min(sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32)),
+        };
+        let height = match &calendar {
+            Some(c) => c.h,
+            None => crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
+                .max(min_h),
+        };
         let (slant_l, slant_r, keystone_slot) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
         // Only the slant module shape draws a keystone (the trapezoid angled on
         // both edges); under any other shape the module is not one.

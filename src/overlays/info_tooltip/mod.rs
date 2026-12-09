@@ -1,5 +1,5 @@
 mod buttons;
-mod calendar;
+pub mod calendar;
 mod music;
 mod unified;
 mod net;
@@ -545,7 +545,7 @@ impl App {
         if let Some(d) = &self.data {
             match d {
                 InfoData::Calendar(c) => {
-                    col = self.render_calendar(c, col, &mut y, t, settings, slant_h, slant_right, safe, w_f, alpha);
+                    col = self.render_calendar(c, col, &mut y, t, settings, slant_h, slant_right, safe, w_f, total_h, alpha);
                 }
                 InfoData::Music(track_opt) => {
                     col = self.render_music(track_opt, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);

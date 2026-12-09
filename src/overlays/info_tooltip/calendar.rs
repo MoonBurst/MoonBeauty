@@ -1,6 +1,64 @@
 use crate::libraries::style::{flat_btn, opt_btn, solid_btn};
 use super::*;
 
+/// What the calendar body needs for one month.
+///
+/// The dropdown is sized from this instead of a configured box: every row the
+/// month actually shows, its upcoming list, and seven day columns at a
+/// comfortable cell size, so the panel is snug around the calendar.
+pub struct CalendarSize {
+    pub cell_w: f32,
+    pub cell_h: f32,
+    pub rows: usize,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// Week rows a month needs in the calendar grid.
+pub fn month_rows(c: &crate::libraries::backend::CalendarViewData) -> usize {
+    (c.first_day_offset + c.days_in_month as usize).div_ceil(7).max(1)
+}
+
+pub fn body_size(
+    settings: &ShellSettings,
+    theme: &ShellTheme,
+    c: &crate::libraries::backend::CalendarViewData,
+) -> CalendarSize {
+    let fs = settings.tooltip_font_size;
+    let fs_sm = fs.saturating_sub(2).max(10) as f32;
+    let vpad = 14.0;
+    let gap = 8.0;
+    let safe = 16.0;
+    let header_h = fs as f32 + 16.0;
+    let month_h = fs as f32 + 12.0;
+    let dow_h = fs as f32 + 4.0;
+    let cell_h = fs as f32 + 10.0;
+    let cell_w = (fs as f32 * 3.0).max(36.0);
+    let rows = month_rows(c);
+    let grid_h = rows as f32 * cell_h + rows.saturating_sub(1) as f32 * 2.0;
+    let upcoming = c.upcoming_events.len().min(4);
+    // Header, month, weekday row and the grid, plus the upcoming section and
+    // one line per event. The column spaces every child by `gap`.
+    let mut children = 4usize;
+    let mut stacked_h = header_h + month_h + dow_h + grid_h;
+    if upcoming > 0 {
+        children += 1 + upcoming;
+        stacked_h += (fs_sm + 4.0) + upcoming as f32 * (fs_sm + 6.0);
+    }
+    let h = 2.0 * vpad + stacked_h + gap * (children.saturating_sub(1) as f32) + 4.0;
+    // The body's width is the row width: its lean only moves the rows, it does
+    // not narrow them (see `SlantedRowSpec::row_insets`).
+    let w = 7.0 * cell_w + 2.0 * safe + 2.0 * theme.control_border_width;
+    CalendarSize {
+        cell_w,
+        cell_h,
+        rows,
+        // A few pixels of slack: the rows add their own rounding.
+        w: w.ceil() as u32,
+        h: (h + 4.0).ceil() as u32,
+    }
+}
+
 impl App {
     pub(super) fn render_calendar<'a>(
         &'a self,
@@ -9,10 +67,11 @@ impl App {
         y_ref: &mut f32,
         t: &ShellTheme,
         settings: &ShellSettings,
-        slant_h: f32,
+        _slant_h: f32,
         _slant_right: bool,
         safe: f32,
         w_f: f32,
+        total_h: f32,
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
@@ -85,10 +144,24 @@ impl App {
         .into();
         col = spec.push(col, &mut y, month_el, month_h, gap);
 
-        // Grid setup: slanted rows reserve the slant plus 2*safe.
-        let cell_h = fs as f32 + 10.0;
-        let horiz_margin = slant_h;
-        let cell_w = ((w_f - horiz_margin - safe * 2.0) / 7.0).max(20.0);
+        // A row is laid out across the full body width less its padding; the
+        // lean slides the row, it does not shrink it.
+        let cell_w = ((w_f - safe * 2.0) / 7.0).max(20.0);
+        // The panel is sized to its content, so the grid takes whatever height
+        // is left: the cells grow or shrink with it instead of the last week
+        // falling out of the bottom of the panel.
+        let rows = month_rows(c) as f32;
+        let upcoming = c.upcoming_events.len().min(4);
+        let mut children = 4usize;
+        // (the weekday row's height, `dow_h`, is set below)
+        let mut other_h = header_h + month_h + (fs as f32 + 4.0);
+        if upcoming > 0 {
+            children += 1 + upcoming;
+            other_h += (fs_sm + 4.0) + upcoming as f32 * (fs_sm + 6.0);
+        }
+        let grid_h = total_h - 2.0 * 14.0 - other_h - gap * (children.saturating_sub(1) as f32);
+        let cell_h = ((grid_h - (rows - 1.0) * 2.0) / rows)
+            .clamp(fs as f32 + 6.0, fs as f32 + 26.0);
 
         // Days of week
         let dow_h = fs as f32 + 4.0;
@@ -225,6 +298,16 @@ impl App {
                 col = spec.push(col, &mut y, line.into(), item_h, 2.0);
             }
         }
+
+        crate::dbg_log!(
+            "[calendar-size] rows={} upcoming={} content_bottom={:.1} cell_h={:.1} panel_h={:.1} panel_w={:.1}",
+            grid_rows,
+            c.upcoming_events.len().min(4),
+            y,
+            cell_h,
+            total_h,
+            w_f
+        );
 
         *y_ref = y;
         col
