@@ -274,6 +274,12 @@ impl SettingsOverlay {
                 .style(flat_btn);
 
             let (min_w, min_h): (u32, u32) = min_size_for(id_str);
+            // These dropdowns measure their own rows, so a configured box is
+            // ignored: show that instead of a resizer that does nothing.
+            let content_sized = matches!(
+                id_str,
+                "calendar" | "music" | "net" | "unified" | "clock" | "custom"
+            ) || settings.custom_module(id_str).is_some();
 
             let size_controls = if id_str == "tray" {
                 row![
@@ -309,6 +315,25 @@ impl SettingsOverlay {
                 ]
                 .spacing(4.0 * theme.scale)
                 .align_y(Alignment::Center)
+            } else if content_sized {
+                let mut row = row![
+                    text("Fits content")
+                        .size((scale_sz(0.6)) as f32)
+                        .color(theme.text),
+                ]
+                .spacing(6.0 * theme.scale)
+                .align_y(Alignment::Center);
+                // A size saved before this dropdown became content-sized is
+                // ignored now, so keep a way to clear it.
+                if has_override {
+                    row = row.push(
+                        button(text("↺").size((scale_sz(0.7)) as f32).color(theme.warning))
+                            .on_press(SettingsMessage::ResetTooltipSize(id_reset))
+                            .padding([2.0 * theme.scale, 6.0 * theme.scale])
+                            .style(opt_btn(Some(theme.background), theme.warning, 1.0, 3.0)),
+                    );
+                }
+                row
             } else {
                 let resizer = crate::overlays::size_resizer::SizeResizer {
                     id: id_str.to_string(),
