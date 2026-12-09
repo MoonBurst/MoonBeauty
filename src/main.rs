@@ -80,6 +80,10 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         return Ok(());
     }
 
+    // `--overlay <name>` spawns one overlay child; a hand-typed one gets the
+    // list of overlays rather than a whole second bar.
+    cli::validate_overlay_target(&args);
+
     let is_notif_surface = detect_notif_surface(&args);
     let settings = ShellSettings::load();
 

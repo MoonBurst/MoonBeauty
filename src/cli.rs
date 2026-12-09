@@ -148,8 +148,33 @@ fn help_text() -> String {
             width = width
         ));
     }
-    out.push_str("\nDiagnostics: --debug (or MBS_DEBUG=1) logs start-up to stderr.\n");
+    out.push_str("\nOverlays for `--toggle <overlay>` and `--<overlay>`:\n  ");
+    out.push_str(&moonbeauty::libraries::ipc::toggle_target_lines());
+    out.push_str("\n\nDiagnostics: --debug (or MBS_DEBUG=1) logs start-up to stderr.\n");
     out
+}
+
+/// `--overlay <name>` is how the bar spawns an overlay child, and `--ipc
+/// <name>` is accepted for the same job. Someone typing either form by hand
+/// gets the list of overlays instead of silently starting a second bar.
+pub fn validate_overlay_target(args: &[String]) {
+    let Some(index) = args.iter().position(|arg| arg == "--overlay" || arg == "--ipc") else {
+        return;
+    };
+    let target = args.get(index + 1).map(String::as_str).unwrap_or_default();
+    if moonbeauty::libraries::ipc::OverlayTarget::from_str(target).is_some() {
+        return;
+    }
+    eprintln!(
+        "[overlay] {}\navailable overlays:\n  {}",
+        if target.is_empty() {
+            "missing overlay name".to_string()
+        } else {
+            format!("unknown target: {target}")
+        },
+        moonbeauty::libraries::ipc::toggle_target_lines()
+    );
+    std::process::exit(2);
 }
 
 /// Try every command in turn.

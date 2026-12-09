@@ -18,7 +18,15 @@ pub fn run(args: &[String]) {
                 }
             },
             None => {
-                eprintln!("[toggle] unknown target: {}", target_str);
+                eprintln!(
+                    "[toggle] {}\navailable overlays:\n  {}",
+                    if target_str.is_empty() {
+                        "missing overlay name".to_string()
+                    } else {
+                        format!("unknown target: {target_str}")
+                    },
+                    crate::libraries::ipc::toggle_target_lines()
+                );
                 std::process::exit(2);
             }
         }
