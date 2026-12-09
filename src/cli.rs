@@ -4,6 +4,9 @@
 //! `main` tries them. Startup continues only when no entry claims the
 //! arguments, so a new flag is one row in this table instead of another
 //! anonymous `module::cli::run(&args);` line in `main`.
+//!
+//! The table is also what `--help` prints, so a new row cannot go undocumented
+//! and the usage text cannot drift from the flags the binary accepts.
 
 /// How a command gives control back.
 enum Run {
@@ -16,10 +19,10 @@ enum Run {
 
 pub(crate) struct Command {
     /// Identifies the row: logged when a returning command (`Run::Checks`)
-    /// claims the arguments; documentation for the rest.
+    /// claims the arguments, and printed by `--help`.
     pub(crate) name: &'static str,
-    /// The flags this entry owns. Documentation only: the command itself
-    /// decides whether the arguments are its own.
+    /// Exactly the flags this entry owns, as `--help` shows them. The command
+    /// itself still decides whether the arguments are its own.
     pub(crate) flags: &'static str,
     run: Run,
 }
@@ -28,8 +31,13 @@ pub(crate) struct Command {
 /// is also the order the bar has always tried them in.
 const COMMANDS: &[Command] = &[
     Command {
+        name: "help",
+        flags: "--help, -h",
+        run: Run::Checks(help),
+    },
+    Command {
         name: "bar cover",
-        flags: "--bar-cover <png> <marker>",
+        flags: "--bar-cover <png> <marker> <pid> <height> <output>",
         run: Run::Checks(moonbeauty::bar::cover::run_cli),
     },
     Command {
@@ -59,7 +67,7 @@ const COMMANDS: &[Command] = &[
     },
     Command {
         name: "music",
-        flags: "--audio-daemon, --music-cycle/-next/-previous/-play-pause",
+        flags: "--audio-daemon, --music-cycle, --music-next, --music-previous, --music-play-pause",
         run: Run::Terminal(moonbeauty::libraries::backend::music::cli::run),
     },
     Command {
@@ -69,12 +77,12 @@ const COMMANDS: &[Command] = &[
     },
     Command {
         name: "ipc",
-        flags: "--toggle <overlay>, --ipc <overlay>, --<overlay>",
+        flags: "--toggle <overlay>, --<overlay>",
         run: Run::Terminal(moonbeauty::libraries::ipc::cli::run),
     },
     Command {
         name: "screenshot fragment",
-        flags: "--freeze-fragment <output> <x> <y> <png> <state>",
+        flags: "--freeze-fragment <output> <gx> <gy> <png> <state>",
         run: Run::Terminal(moonbeauty::overlays::screenshot::cli::run_fragment),
     },
     Command {
@@ -84,7 +92,7 @@ const COMMANDS: &[Command] = &[
     },
     Command {
         name: "tray menu",
-        flags: "--tray-context-menu <json> <bus> <path> <w> <h>",
+        flags: "--tray-context-menu <json> <bus> <menu> <w> <h>",
         run: Run::Terminal(moonbeauty::bar::tray::cli::run),
     },
     Command {
@@ -93,6 +101,36 @@ const COMMANDS: &[Command] = &[
         run: Run::Terminal(moonbeauty::overlays::askpass::run_cli),
     },
 ];
+
+/// `--help` / `-h`. A bare `-h` only counts on its own, so it cannot be
+/// swallowed out of an askpass prompt.
+fn help(args: &[String]) -> bool {
+    let requested = args.iter().any(|arg| arg == "--help") || (args.len() == 2 && args[1] == "-h");
+    if requested {
+        print!("{}", help_text());
+    }
+    requested
+}
+
+fn help_text() -> String {
+    let width = COMMANDS.iter().map(|c| c.name.len()).max().unwrap_or(0);
+    let mut out = String::from(
+        "moonbeauty - status bar for Wayland\n\n\
+         Usage: moonbeauty [command]\n\n\
+         With no command the bar starts. Otherwise the first matching command\n\
+         runs and exits:\n\n",
+    );
+    for command in COMMANDS {
+        out.push_str(&format!(
+            "  {:<width$}  {}\n",
+            command.name,
+            command.flags,
+            width = width
+        ));
+    }
+    out.push_str("\nDiagnostics: --debug (or MBS_DEBUG=1) logs start-up to stderr.\n");
+    out
+}
 
 /// Try every command in turn.
 ///
