@@ -5,8 +5,9 @@
 //! arguments, so a new flag is one row in this table instead of another
 //! anonymous `module::cli::run(&args);` line in `main`.
 //!
-//! The table is also what `--help` prints, so a new row cannot go undocumented
-//! and the usage text cannot drift from the flags the binary accepts.
+//! `--help` prints the rows that are not marked `hidden`, so the usage text
+//! cannot drift from the flags the binary accepts, and flags the bar spawns for
+//! itself do not clutter what a user reads.
 
 /// How a command gives control back.
 enum Run {
@@ -21,9 +22,12 @@ pub(crate) struct Command {
     /// Identifies the row: logged when a returning command (`Run::Checks`)
     /// claims the arguments, and printed by `--help`.
     pub(crate) name: &'static str,
-    /// Exactly the flags this entry owns, as `--help` shows them. The command
-    /// itself still decides whether the arguments are its own.
+    /// The flags this entry owns, as `--help` shows them. The command itself
+    /// still decides whether the arguments are its own.
     pub(crate) flags: &'static str,
+    /// Flags the bar spawns for its own children, which a user has no reason
+    /// to type. They still dispatch; they are just left out of `--help`.
+    hidden: bool,
     run: Run,
 }
 
@@ -33,71 +37,86 @@ const COMMANDS: &[Command] = &[
     Command {
         name: "help",
         flags: "--help, -h",
+        hidden: false,
         run: Run::Checks(help),
     },
     Command {
         name: "bar cover",
         flags: "--bar-cover <png> <marker> <pid> <height> <output>",
+        hidden: true,
         run: Run::Checks(moonbeauty::bar::cover::run_cli),
     },
     Command {
         name: "clipboard ingest",
         flags: "--clipboard-ingest",
+        hidden: true,
         run: Run::Terminal(moonbeauty::overlays::clipboard::cli::run),
     },
     Command {
         name: "lock auth test",
         flags: "--test-lock-auth",
+        hidden: true,
         run: Run::Terminal(crate::debug::lock_auth::run),
     },
     Command {
         name: "email test",
         flags: "--test-email",
+        hidden: true,
         run: Run::Terminal(crate::debug::email::run),
     },
     Command {
-        name: "lockscreen coordinator",
+        name: "lockscreen",
         flags: "--lockscreen",
+        hidden: false,
         run: Run::Terminal(moonbeauty::overlays::lockscreen::cli::run),
     },
     Command {
         name: "notifications",
-        flags: "--notify, --activate-latest-notif, --dismiss-notif, --notif-history",
+        flags: "--notify <summary> [body], --activate-latest-notif, --dismiss-notif, --notif-history",
+        hidden: false,
         run: Run::Terminal(moonbeauty::overlays::notifications::cli::run),
     },
     Command {
         name: "music",
-        flags: "--audio-daemon, --music-cycle, --music-next, --music-previous, --music-play-pause",
+        // Also owns `--audio-daemon`, which only the bar spawns.
+        flags: "--music-cycle, --music-next, --music-previous, --music-play-pause",
+        hidden: false,
         run: Run::Terminal(moonbeauty::libraries::backend::music::cli::run),
     },
     Command {
         name: "restart bar",
         flags: "--restart-bar",
+        hidden: false,
         run: Run::Terminal(crate::app::restart::run),
     },
     Command {
-        name: "ipc",
+        name: "overlays",
         flags: "--toggle <overlay>, --<overlay>",
+        hidden: false,
         run: Run::Terminal(moonbeauty::libraries::ipc::cli::run),
     },
     Command {
         name: "screenshot fragment",
         flags: "--freeze-fragment <output> <gx> <gy> <png> <state>",
+        hidden: true,
         run: Run::Terminal(moonbeauty::overlays::screenshot::cli::run_fragment),
     },
     Command {
         name: "screenshot",
         flags: "--screenshot",
+        hidden: false,
         run: Run::Terminal(moonbeauty::overlays::screenshot::cli::run_orchestrator),
     },
     Command {
         name: "tray menu",
         flags: "--tray-context-menu <json> <bus> <menu> <w> <h>",
+        hidden: true,
         run: Run::Terminal(moonbeauty::bar::tray::cli::run),
     },
     Command {
         name: "askpass",
         flags: "--askpass [prompt], --askpass-out <path> [prompt]",
+        hidden: true,
         run: Run::Terminal(moonbeauty::overlays::askpass::run_cli),
     },
 ];
@@ -113,14 +132,15 @@ fn help(args: &[String]) -> bool {
 }
 
 fn help_text() -> String {
-    let width = COMMANDS.iter().map(|c| c.name.len()).max().unwrap_or(0);
+    let shown = || COMMANDS.iter().filter(|command| !command.hidden);
+    let width = shown().map(|c| c.name.len()).max().unwrap_or(0);
     let mut out = String::from(
         "moonbeauty - status bar for Wayland\n\n\
          Usage: moonbeauty [command]\n\n\
          With no command the bar starts. Otherwise the first matching command\n\
          runs and exits:\n\n",
     );
-    for command in COMMANDS {
+    for command in shown() {
         out.push_str(&format!(
             "  {:<width$}  {}\n",
             command.name,
