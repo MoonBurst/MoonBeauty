@@ -13,6 +13,23 @@ pub const BAR_PADDING_X: f32 = 24.0;
 /// Vertical padding of the bar's content row.
 pub const BAR_PADDING_Y: f32 = 4.0;
 
+/// How far the bar squeezes its capsules before it lets them clip. A bar whose
+/// modules add up to more than its output shrinks all of them by one factor
+/// instead of drawing the last ones past the screen edge, where they cannot be
+/// seen or clicked.
+pub const MIN_FIT_SCALE: f32 = 0.55;
+/// Floor on a squeezed capsule's width, so it stays a clickable box.
+pub const FIT_MIN_CAPSULE_W: f32 = 48.0;
+
+/// Width scale the bar has to draw its capsules at to fit `natural` pixels of
+/// modules into `avail` pixels of bar. 1.0 when they already fit.
+pub fn fit_scale(natural: f32, avail: f32) -> f32 {
+    if natural <= avail || natural <= 0.0 {
+        return 1.0;
+    }
+    (avail / natural).clamp(MIN_FIT_SCALE, 1.0)
+}
+
 /// Vertical space a capsule gives up to the bar's row padding and its own slot
 /// inset. A capsule box is therefore `bar_height - CAPSULE_VERTICAL_INSET`
 /// tall, and its slanted edge cuts `slant_width` over that height — not over
@@ -231,6 +248,21 @@ mod tests {
             capsule_slants_for(&s, "mic"),
             (SlantSide::Right, SlantSide::Right, false)
         );
+    }
+
+    #[test]
+    fn the_bar_squeezes_its_capsules_only_when_they_do_not_fit() {
+        // Modules that fit are drawn at their natural width.
+        assert_eq!(super::fit_scale(1800.0, 2512.0), 1.0);
+        // More modules than the output holds: everything shrinks by one factor,
+        // so the last capsule lands inside the bar instead of off the edge.
+        let s = super::fit_scale(2500.0, 1872.0);
+        assert!((s - 0.7488).abs() < 0.001);
+        assert!(2500.0 * s <= 1872.0 + 0.01);
+        // ...but only so far: past the floor the labels would be illegible.
+        assert_eq!(super::fit_scale(10_000.0, 1872.0), super::MIN_FIT_SCALE);
+        // Nothing measured yet: leave the width alone.
+        assert_eq!(super::fit_scale(0.0, 1872.0), 1.0);
     }
 
     #[test]

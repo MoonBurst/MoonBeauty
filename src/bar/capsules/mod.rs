@@ -28,22 +28,18 @@ mod weather;
 
 thread_local! {
     static LABEL_W: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-    /// Width the bar's row actually gives the tray this frame. A row whose
-    /// modules are wider than the bar squeezes its last module instead of
-    /// shifting the others, so the requested `tray_width` is an upper bound.
-    static TRAY_SLOT: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// Factor the bar asked every capsule to shrink by this frame, when its
+    /// modules do not fit the output (`geometry::fit_scale`).
+    static FIT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
 }
 
-/// Tell the tray how wide the bar's row will lay it out this frame.
-pub fn set_tray_slot(w: f32) {
-    TRAY_SLOT.with(|c| c.set(w));
+/// Tell the capsules how much the bar had to shrink them this frame.
+pub fn set_fit_scale(f: f32) {
+    FIT_SCALE.with(|c| c.set(f.clamp(0.1, 1.0)));
 }
 
-fn tray_slot() -> Option<f32> {
-    TRAY_SLOT.with(|c| {
-        let w = c.get();
-        (w > 0.0).then_some(w)
-    })
+fn bar_fit_scale() -> f32 {
+    FIT_SCALE.with(|c| c.get())
 }
 
 fn est_text_width(txt: &str, size: u16) -> f32 {
@@ -75,6 +71,34 @@ fn label<'a, Message: 'a>(segments: &[(String, Color)], size: u16) -> Element<'a
 }
 
 static CAPSULE_WIDTHS: OnceLock<Mutex<std::collections::HashMap<String, f32>>> = OnceLock::new();
+/// Width each capsule would take with room to spare, before the bar's fit
+/// factor. Kept apart from [`CAPSULE_WIDTHS`] so the shrink factor cannot feed
+/// back into itself frame after frame.
+static CAPSULE_NATURAL_W: OnceLock<Mutex<std::collections::HashMap<String, f32>>> = OnceLock::new();
+
+fn natural_map() -> &'static Mutex<std::collections::HashMap<String, f32>> {
+    CAPSULE_NATURAL_W.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+pub fn record_natural_width(id: &str, w: f32) {
+    if let Ok(mut m) = natural_map().lock() {
+        if m.get(id).copied() == Some(w) {
+            return;
+        }
+        m.insert(id.to_string(), w);
+    }
+}
+
+/// Unsqueezed width of a capsule: what it needs for its label. The bar sums
+/// these to decide how much it has to shrink, and falls back to the drawn
+/// width before the first frame has measured anything.
+pub fn natural_width(id: &str) -> f32 {
+    natural_map()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(id).copied())
+        .unwrap_or_else(|| capsule_actual_width(id))
+}
 
 fn widths_map() -> &'static Mutex<std::collections::HashMap<String, f32>> {
     CAPSULE_WIDTHS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
@@ -379,18 +403,25 @@ impl CapsuleRenderer {
         
         // Let all capsules dynamically size to their text content.
         // Fira Code (monospace) ensures numbers don't cause jitter.
-        let bounding_w = if id == "tray" {
-            // The pill is drawn at exactly the slot the bar lays out for it:
-            // `tray_width`, less whatever a full row squeezes out of it.
-            // Drawing it `slant_width * 2` wider pushed the last capsule past
-            // the bar's right padding and off the output.
-            tray_slot().unwrap_or(settings.tray_width as f32)
+        let natural_w = if id == "tray" {
+            // The pill is drawn at the width the bar lays out for it:
+            // `tray_width`, scaled with every other capsule when the row has
+            // to be shrunk to fit the output.
+            settings.tray_width as f32
         } else if let Some(fw) = settings.custom_module(id).and_then(|m| m.fixed_width_px) {
             fw as f32 + theme.slant_width * 2.0
         } else {
             // Add a 16px buffer so the text never touches the slanted edges
             text_w + theme.slant_width * 2.0 + settings.capsule_internal_padding as f32 + 16.0
         };
+        // A bar whose modules do not fit its output shrinks every capsule by
+        // one factor. The width drawn is what the dropdown geometry and the
+        // press hit boxes measure against, so that one is recorded.
+        record_natural_width(id, natural_w);
+        let bounding_w = (natural_w * bar_fit_scale()).clamp(
+            natural_w.min(crate::bar::geometry::FIT_MIN_CAPSULE_W),
+            natural_w,
+        );
         // The pill and its slot are the same width, so this is also the width
         // the tooltip geometry has to measure against.
         record_width(id, bounding_w);
@@ -430,11 +461,14 @@ impl CapsuleRenderer {
             ))
             .size(Length::Fixed(bounding_w), Length::Fill);
 
+        // Clipped: a squeezed capsule is narrower than its label, and the text
+        // must stay inside its box rather than run over its neighbours.
         let button_content = container(content)
             .width(Length::Fixed(bounding_w))
             .height(Length::Fill)
             .align_x(Alignment::Center)
-            .align_y(Alignment::Center);
+            .align_y(Alignment::Center)
+            .clip(true);
 
         let action_btn = button(
             Stack::new()

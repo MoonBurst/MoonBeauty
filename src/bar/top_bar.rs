@@ -51,7 +51,9 @@ impl TopBar {
         // `tray_width`. Work out what it will get before drawing: the tray's
         // own width, and the geometry of every dropdown measured after it, has
         // to be the width the bar actually lays out.
-        let tray_slot = {
+        // What the row has to work with, and what its modules need at their
+        // natural size.
+        let (avail, total) = {
             let sw = crate::bar::tooltip_spawn::get_screen_width_for(
                 crate::bar::tooltip_spawn::bar_output(settings).as_deref(),
             ) as f32;
@@ -64,18 +66,23 @@ impl TopBar {
                 for (i, id) in items.iter().enumerate() {
                     // The tray counts at the width it asks for, not the width it
                     // got last frame, or the squeeze would feed back into itself.
+                    // Natural widths, not the drawn ones: the shrink below
+                    // must not feed back into the width it is computed from.
                     let w = if id.as_str() == "tray" {
                         settings.tray_width as f32
                     } else {
-                        super::geometry::capsule_actual_width(id)
+                        crate::bar::capsules::natural_width(id)
                     };
                     total += if i + 1 < n { w + spacing_px } else { w };
                 }
             }
-            let avail = sw - 2.0 * super::geometry::BAR_PADDING_X;
-            (settings.tray_width as f32 - (total - avail).max(0.0)).max(0.0)
+            (sw - 2.0 * super::geometry::BAR_PADDING_X, total)
         };
-        crate::bar::capsules::set_tray_slot(tray_slot);
+        // A row wider than the bar draws its last modules past the output's
+        // edge, where they can be neither seen nor clicked. Shrink every
+        // capsule by one common scale instead, so the whole bar stays on
+        // screen (and the tray keeps its share instead of absorbing the lot).
+        crate::bar::capsules::set_fit_scale(super::geometry::fit_scale(total, avail));
 
         let mut left_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_left {
