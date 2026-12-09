@@ -7,9 +7,6 @@ use super::*;
 /// month actually shows, its upcoming list, and seven day columns at a
 /// comfortable cell size, so the panel is snug around the calendar.
 pub struct CalendarSize {
-    pub cell_w: f32,
-    pub cell_h: f32,
-    pub rows: usize,
     pub w: u32,
     pub h: u32,
 }
@@ -50,9 +47,6 @@ pub fn body_size(
     // not narrow them (see `SlantedRowSpec::row_insets`).
     let w = 7.0 * cell_w + 2.0 * safe + 2.0 * theme.control_border_width;
     CalendarSize {
-        cell_w,
-        cell_h,
-        rows,
         // A few pixels of slack: the rows add their own rounding.
         w: w.ceil() as u32,
         h: (h + 4.0).ceil() as u32,

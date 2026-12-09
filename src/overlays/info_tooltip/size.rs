@@ -7,7 +7,7 @@
 //! ends up exactly as big as the rows it is about to draw.
 
 use crate::libraries::backend::{
-    ClockBackend, MprisTrack, NetMetrics, UnifiedTelemetry, WorldZoneColumn,
+    ClockBackend, MprisTrack, UnifiedTelemetry, WorldZoneColumn,
 };
 use crate::libraries::config::settings::CustomModuleDef;
 use crate::libraries::config::ShellSettings;
@@ -57,15 +57,12 @@ impl Stack {
     }
 }
 
-/// Turn a content width into a panel size: the rows' width plus their insets,
-/// never wider than the configured dropdown and never narrower than a capsule.
-fn panel(content_w: f32, safe: f32, settings: &ShellSettings, cap_w: u32, h: f32) -> TipSize {
-    // The configured dropdown width used to be the size to fill; now the rows
-    // decide it, so it only keeps a tiny panel from becoming unreadable.
-    let _ = cap_w;
+/// Turn a content width into a panel size: the rows' width plus their insets.
+fn panel(content_w: f32, safe: f32, settings: &ShellSettings, h: f32) -> TipSize {
     let border = settings.control_border_width;
     let w = (content_w + 2.0 * safe + 2.0 * border + 8.0).ceil().max(0.0) as u32;
     TipSize {
+        // The rows decide the width; the clamp only keeps a tiny panel readable.
         w: w.clamp(300, 1100),
         h: h.ceil().max(0.0) as u32,
     }
@@ -77,22 +74,16 @@ pub fn tip_size(
     id: &str,
     settings: &ShellSettings,
     telemetry: &UnifiedTelemetry,
-    cap_w: u32,
 ) -> Option<TipSize> {
     match id {
-        "music" => Some(music_size(
-            settings,
-            telemetry.mpris.as_ref(),
-            cap_w,
-        )),
-        "net" => Some(net_size(settings, &telemetry.net, cap_w)),
-        "unified" => Some(unified_size(settings, &telemetry.unified_items, cap_w)),
+        "music" => Some(music_size(settings, telemetry.mpris.as_ref())),
+        "net" => Some(net_size(settings)),
+        "unified" => Some(unified_size(settings, &telemetry.unified_items)),
         "clock" => Some(clock_size(
             settings,
             &ClockBackend::get_world_matrix(),
-            cap_w,
         )),
-        "custom" => Some(custom_hub_size(settings, cap_w)),
+        "custom" => Some(custom_hub_size(settings)),
         _ if id.starts_with("custom:") => {
             let def = settings.custom_module(id);
             let body = telemetry
@@ -107,19 +98,15 @@ pub fn tip_size(
                 })
                 .unwrap_or_default();
             Some(match def {
-                Some(def) => custom_module_size(settings, def, &body, cap_w),
-                None => custom_hub_size(settings, cap_w),
+                Some(def) => custom_module_size(settings, def, &body),
+                None => custom_hub_size(settings),
             })
         }
         _ => None,
     }
 }
 
-fn music_size(
-    settings: &ShellSettings,
-    track: Option<&MprisTrack>,
-    cap_w: u32,
-) -> TipSize {
+fn music_size(settings: &ShellSettings, track: Option<&MprisTrack>) -> TipSize {
     let fs = settings.tooltip_font_size as f32;
     let (title, artist) = match track {
         Some(t) => (t.title.as_str(), t.artist.as_str()),
@@ -149,33 +136,28 @@ fn music_size(
         .max(controls)
         .max(sources)
         .max(220.0);
-    panel(content, safe, settings, cap_w, h)
+    panel(content, safe, settings, h)
 }
 
-fn net_size(settings: &ShellSettings, _net: &NetMetrics, cap_w: u32) -> TipSize {
+fn net_size(settings: &ShellSettings) -> TipSize {
     let fs = settings.tooltip_font_size as f32;
     // The dropdown samples its own bandwidth over a second once it opens, so
     // bar telemetry rarely has the same process list: size for the full table.
-    let procs = 10;
+    let procs = 10.0;
     let proc_h = fs + 10.0;
-    let mut stack = Stack::new()
+    let stack = Stack::new()
         .row(32.0) // header
         .row(fs + 8.0) // interface + rates
-        .row(40.0); // search field
-    if procs == 0 {
-        stack = stack.row(20.0); // "(no active network procs)"
-    } else {
-        stack = stack.row(procs as f32 * proc_h + (procs - 1) as f32 * 2.0);
-    }
+        .row(40.0) // search field
+        .row(procs * proc_h + (procs - 1.0) * 2.0); // the process table
     // A process row: truncated name, its metric, and the kill button.
     let content = text_w(22, fs) + 180.0 + 44.0 + 16.0;
-    panel(content, SAFE, settings, cap_w, stack.height())
+    panel(content, SAFE, settings, stack.height())
 }
 
 fn unified_size(
     settings: &ShellSettings,
     items: &[crate::libraries::backend::unified::checks::UnifiedItemStatus],
-    cap_w: u32,
 ) -> TipSize {
     let fs = settings.tooltip_font_size as f32;
     let row_h = fs + 12.0;
@@ -204,10 +186,10 @@ fn unified_size(
             }
         }
     }
-    panel(content, SAFE, settings, cap_w, stack.height())
+    panel(content, SAFE, settings, stack.height())
 }
 
-fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn], cap_w: u32) -> TipSize {
+fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
     let fs = settings.tooltip_font_size as f32;
     // Each zone is its name over its code, with the time beside them, and the
     // zone column spaces every entry by 6 px under the column title.
@@ -241,24 +223,23 @@ fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn], cap_w: u32) ->
         }
         content += col_w;
     }
-    panel(content, SAFE, settings, cap_w, h)
+    panel(content, SAFE, settings, h)
 }
 
-fn custom_hub_size(settings: &ShellSettings, cap_w: u32) -> TipSize {
+fn custom_hub_size(settings: &ShellSettings) -> TipSize {
     let fs = settings.tooltip_font_size as f32;
     let h = Stack::new()
         .row(fs + 16.0) // header with "+ Create"
         .row(20.0) // the hint line
         .height();
     let content = text_w(47, fs).max(text_w(14, fs) + 96.0 + 40.0);
-    panel(content, SAFE, settings, cap_w, h)
+    panel(content, SAFE, settings, h)
 }
 
 fn custom_module_size(
     settings: &ShellSettings,
     def: &CustomModuleDef,
     body: &str,
-    cap_w: u32,
 ) -> TipSize {
     let fs = settings.tooltip_font_size as f32;
     let fs_sm = (fs - 2.0).max(10.0);
@@ -278,5 +259,5 @@ fn custom_module_size(
         .map(|l| mono_w(l.chars().count(), fs_sm))
         .fold(0.0, f32::max);
     content = content.max(text_w(def.name.chars().count(), fs) + 64.0 + 40.0);
-    panel(content, SAFE, settings, cap_w, stack.height())
+    panel(content, SAFE, settings, stack.height())
 }

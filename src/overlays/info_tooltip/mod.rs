@@ -526,7 +526,6 @@ impl App {
             ..c
         };
         let muted = a(t.muted);
-        let _half_tt = settings.control_border_width * 0.5;
 
         let fs = settings.tooltip_font_size;
         let spec = self.shell.row_spec(16.0);

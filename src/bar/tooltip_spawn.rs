@@ -8,11 +8,15 @@ use crate::libraries::config::ShellSettings;
 
 /// Compute the popup height for a given tooltip id.
 ///
+/// Only the System and weather dropdowns use this: the info dropdowns
+/// (calendar, music, net, unified, clock, custom) measure their own rows in
+/// `overlays::info_tooltip::size` and never reach here.
+///
 /// Priority:
 ///   1. If `settings.tooltip_sizes` contains an entry for this id, return
 ///      its height (produced by dragging the resize box in Settings → Bar Layout).
 ///   2. Otherwise, derive height from current telemetry content size
-///      (weather forecast line count, CPU/GPU/RAM process count, etc.).
+///      (weather forecast line count, CPU/GPU/RAM process count).
 pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTelemetry) -> u32 {
     // User-dragged override wins.
     if let Some((w, h)) = settings.tooltip_sizes.get(id) {
@@ -34,59 +38,9 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
                 .unwrap_or(1);
             lines * 24 + 40
         }
-        "calendar" => {
-            use chrono::Datelike;
-            let now = chrono::Local::now();
-            let first =
-                chrono::NaiveDate::from_ymd_opt(now.year(), now.month(), 1).unwrap_or_default();
-            let (ny, nm) = if now.month() == 12 {
-                (now.year() + 1, 1)
-            } else {
-                (now.year(), now.month() + 1)
-            };
-            let next = chrono::NaiveDate::from_ymd_opt(ny, nm, 1).unwrap_or_default();
-            let days = next.signed_duration_since(first).num_days() as u32;
-            let offset = first.weekday().num_days_from_sunday();
-            let weeks = (offset + days).div_ceil(7);
-            40 + 36 + 24 + weeks * 32 + 130
-        }
         "cpu" => telemetry.cpu.top_procs.len().min(10) as u32 * 24 + 100,
         "gpu" => telemetry.gpu.top_procs.len().min(10) as u32 * 24 + 100,
         "ram" => telemetry.ram.top_procs.len().min(10) as u32 * 24 + 100,
-        "net" => 450,
-        "music" => 520,
-        "unified" => {
-            let extra: u32 = settings
-                .unified_items
-                .iter()
-                .map(|it| {
-                    let btn_count = if !it.buttons.is_empty() {
-                        it.buttons.len()
-                    } else {
-                        usize::from(it.toggle.is_some())
-                            + usize::from(
-                                it.open_cmd.as_deref().is_some_and(|s| !s.trim().is_empty()),
-                            )
-                    };
-                    if btn_count > 1 { 68 } else { 34 }
-                })
-                .sum();
-            (180 + extra).clamp(180, 760)
-        }
-        "custom" => 300,
-        "clock" => 320,
-        _ if id.starts_with("custom:") => {
-            let btn_h = settings
-                .custom_module(id)
-                .map(|m| if m.buttons.is_empty() { 0 } else { 44 })
-                .unwrap_or(0);
-            let lines = telemetry
-                .custom_modules
-                .get(id)
-                .map(|s| s.tooltip_text.lines().count().clamp(1, 14) as u32)
-                .unwrap_or(4);
-            (lines * 24 + 90 + btn_h).clamp(200, 680)
-        }
         _ => 400,
     };
     let total = content_h + bar_h + 20;

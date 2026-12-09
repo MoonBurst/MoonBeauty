@@ -228,11 +228,7 @@ impl Capsule {
         if let Some(kind) = system::Kind::of(&self.id) {
             return (kind.tooltip_min_width(), kind.tooltip_min_height());
         }
-        match self.id.as_str() {
-            "calendar" => (420, 0),
-            "unified" => (520, 0),
-            _ => (0, 0),
-        }
+        (0, 0)
     }
 
     /// Everything the tooltip layer needs: size, anchor inputs and program.
@@ -268,19 +264,15 @@ impl Capsule {
         });
         let (configured_w, _) = settings.tooltip_size(&self.id);
         let boosted = ((configured_w as f32) * TOOLTIP_WIDTH_BOOST) as u32;
-        // Every other info dropdown measures its own rows the same way; the
-        // configured size only ever caps it.
+        // Every other info dropdown measures its own rows the same way.
+        // `boosted` is only used by the System and weather dropdowns below.
         let info = (self.tooltip_program() == TooltipProgram::Info && calendar.is_none())
-            .then(|| {
-                crate::overlays::info_tooltip::size::tip_size(
-                    &self.id, settings, telemetry, boosted,
-                )
-            })
+            .then(|| crate::overlays::info_tooltip::size::tip_size(&self.id, settings, telemetry))
             .flatten();
         if let Some(i) = &info {
             crate::dbg_log!(
-                "[tip-size] id={} content={}x{} (configured cap {})",
-                self.id, i.w, i.h, boosted
+                "[tip-size] id={} content={}x{}",
+                self.id, i.w, i.h
             );
         }
         let (min_w, min_h) = self.tooltip_floor();
