@@ -303,24 +303,49 @@ pub fn save_friend_profiles(profiles: &[FriendProfile]) -> Result<(), std::io::E
 
 type FileSig = Option<(Option<std::time::SystemTime>, u64, u64)>;
 
-fn file_sig(path: &std::path::Path) -> FileSig {
+fn file_sig(path: &Path) -> FileSig {
     use std::os::unix::fs::MetadataExt as _;
     let meta = fs::metadata(path).ok()?;
     Some((meta.modified().ok(), meta.ino(), meta.len()))
 }
 
-type SettingsCacheEntry = ((FileSig, FileSig), ShellSettings);
+/// One parsed settings file (and its friend-profile file), keyed by the
+/// signatures of both. Any change to either file invalidates the entry.
+#[derive(Default)]
+struct SettingsCache(Option<((FileSig, FileSig), ShellSettings)>);
 
-fn settings_cache() -> &'static std::sync::Mutex<Option<SettingsCacheEntry>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<SettingsCacheEntry>>> =
-        std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::Mutex::new(None))
+type SettingsCacheHandle = std::sync::Mutex<SettingsCache>;
+
+impl SettingsCache {
+    fn get(&self, sigs: (FileSig, FileSig)) -> Option<ShellSettings> {
+        match &self.0 {
+            Some((cached_sigs, cached)) if *cached_sigs == sigs => Some(cached.clone()),
+            _ => None,
+        }
+    }
+
+    fn store(&mut self, sigs: (FileSig, FileSig), settings: ShellSettings) {
+        self.0 = Some((sigs, settings));
+    }
+
+    fn clear(&mut self) {
+        self.0 = None;
+    }
+}
+
+fn settings_cache() -> &'static SettingsCacheHandle {
+    static CACHE: std::sync::OnceLock<SettingsCacheHandle> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| SettingsCacheHandle::new(SettingsCache::default()))
 }
 
 fn invalidate_settings_cache() {
-    if let Ok(mut g) = settings_cache().lock() {
-        *g = None;
-    }
+    lock_cache(settings_cache()).clear();
+}
+
+/// A poisoned lock still holds a usable cache, so recover the guard rather than
+/// silently skipping the cache (and re-reading the files forever).
+fn lock_cache(cache: &SettingsCacheHandle) -> std::sync::MutexGuard<'_, SettingsCache> {
+    cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -978,26 +1003,26 @@ impl ShellSettings {
     }
 
     pub fn load() -> Self {
-        let path = Self::config_path();
-        let fp_path = find_friend_profiles_path();
-        let sigs = (file_sig(&path), file_sig(&fp_path));
-        if let Ok(g) = settings_cache().lock() {
-            if let Some((cached_sigs, cached)) = &*g {
-                if *cached_sigs == sigs {
-                    return cached.clone();
-                }
-            }
-        }
-        let loaded = Self::load_uncached();
-        let new_sigs = (file_sig(&path), file_sig(&fp_path));
-        if let Ok(mut g) = settings_cache().lock() {
-            *g = Some((new_sigs, loaded.clone()));
-        }
-        loaded
+        Self::load_with_cache(
+            settings_cache(),
+            &Self::config_path(),
+            &find_friend_profiles_path(),
+        )
     }
 
-    fn load_uncached() -> Self {
-        Self::load_from_paths(&Self::config_path(), &find_friend_profiles_path())
+    /// Cached load: both files are stat'ed every call (cheap), and only a
+    /// changed signature re-reads them. Takes its cache by reference so tests
+    /// can use a private one instead of the process-wide entry.
+    fn load_with_cache(cache: &SettingsCacheHandle, path: &Path, fp_path: &Path) -> Self {
+        let sigs = (file_sig(path), file_sig(fp_path));
+        if let Some(hit) = lock_cache(cache).get(sigs) {
+            return hit;
+        }
+        // The lock is not held while reading (big files, several callers).
+        let loaded = Self::load_from_paths(path, fp_path);
+        let new_sigs = (file_sig(path), file_sig(fp_path));
+        lock_cache(cache).store(new_sigs, loaded.clone());
+        loaded
     }
 
     /// Read a settings file and its friend-profile file. Split out from
@@ -1302,6 +1327,84 @@ mod tests {
         assert_eq!(loaded.gpu1.temp_warn, 65);
         assert_eq!(loaded.friend_profiles.len(), 1);
         assert_eq!(loaded.friend_profiles[0].name, "Ana");
+    }
+
+    fn scratch_cache() -> SettingsCacheHandle {
+        SettingsCacheHandle::new(SettingsCache::default())
+    }
+
+    fn load_cached(cache: &SettingsCacheHandle, scratch: &Scratch) -> ShellSettings {
+        ShellSettings::load_with_cache(cache, &scratch.settings(), &scratch.profiles())
+    }
+
+    /// Replace a file's contents without changing its signature (mtime, inode,
+    /// length), to prove a load came from the cache rather than the disk.
+    fn overwrite_keeping_sig(path: &Path, contents: &str) {
+        let mtime = std::fs::metadata(path)
+            .expect("stat before overwrite")
+            .modified()
+            .expect("mtime before overwrite");
+        std::fs::write(path, contents).expect("overwrite scratch file");
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .expect("reopen scratch file")
+            .set_modified(mtime)
+            .expect("restore mtime");
+    }
+
+    #[test]
+    fn cache_serves_the_previous_load_while_the_signature_is_unchanged() {
+        let scratch = Scratch::new("cache-hit");
+        let cache = scratch_cache();
+        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+
+        overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
+        assert_eq!(
+            load_cached(&cache, &scratch).bar_height,
+            44,
+            "an unchanged signature must be answered from the cache"
+        );
+    }
+
+    #[test]
+    fn cache_rereads_when_the_settings_file_changes() {
+        let scratch = Scratch::new("cache-miss");
+        let cache = scratch_cache();
+        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+
+        scratch.write(&scratch.settings(), r#"{"bar_height": 460}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 460);
+    }
+
+    #[test]
+    fn cache_rereads_when_the_profiles_file_changes() {
+        let scratch = Scratch::new("cache-profiles");
+        let cache = scratch_cache();
+        scratch.write(
+            &scratch.settings(),
+            r#"{"friend_profiles": [{"name": "Embedded"}]}"#,
+        );
+        assert_eq!(load_cached(&cache, &scratch).friend_profiles[0].name, "Embedded");
+
+        // Creating friend_profiles.json alone must invalidate the entry.
+        scratch.write(&scratch.profiles(), r#"[{"name": "Added"}]"#);
+        assert_eq!(load_cached(&cache, &scratch).friend_profiles[0].name, "Added");
+    }
+
+    #[test]
+    fn clearing_the_cache_forces_a_reread() {
+        let scratch = Scratch::new("cache-clear");
+        let cache = scratch_cache();
+        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+
+        overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
+        // What `save` does after writing.
+        lock_cache(&cache).clear();
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 46);
     }
 
     #[test]
