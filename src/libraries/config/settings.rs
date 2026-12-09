@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::theme::Base16Palette;
 
@@ -245,6 +245,9 @@ pub fn find_friend_profiles_path() -> PathBuf {
 /// Repair friend profiles written by older builds: templates that leaked the
 /// placeholder text into the spoken line, and profiles that predate the
 /// "logged in" rule.
+///
+/// Applied on every read (it is idempotent) so a machine with
+/// `friend_profiles.json` but no `settings.json` is repaired too.
 fn migrate_friend_profiles(profiles: &mut [FriendProfile]) {
     for p in profiles {
         if let Some(ref mut readout) = p.default_readout {
@@ -269,13 +272,19 @@ fn migrate_friend_profiles(profiles: &mut [FriendProfile]) {
     }
 }
 
-pub fn load_friend_profiles() -> Vec<FriendProfile> {
+fn read_friend_profiles(path: &Path) -> Vec<FriendProfile> {
     // 4 MB cap.
-    crate::libraries::process::read_json_capped::<Vec<FriendProfile>>(
-        &find_friend_profiles_path(),
+    let mut profiles = crate::libraries::process::read_json_capped::<Vec<FriendProfile>>(
+        path,
         4 * 1024 * 1024,
     )
-    .unwrap_or_default()
+    .unwrap_or_default();
+    migrate_friend_profiles(&mut profiles);
+    profiles
+}
+
+pub fn load_friend_profiles() -> Vec<FriendProfile> {
+    read_friend_profiles(&find_friend_profiles_path())
 }
 
 pub fn save_friend_profiles(profiles: &[FriendProfile]) -> Result<(), std::io::Error> {
@@ -518,7 +527,9 @@ pub struct ShellSettings {
     #[serde(default = "default_alarm_sound_volume", alias = "alarmSoundVolume")]
     pub alarm_sound_volume: u32,
 
-    #[serde(default = "load_friend_profiles", alias = "friendProfiles")]
+    /// Filled by every load path (`Default` and `load_from_paths`) rather than
+    /// by deserialization, so parsing a file never reads the data directory.
+    #[serde(default, alias = "friendProfiles")]
     pub friend_profiles: Vec<FriendProfile>,
 
     #[serde(
@@ -986,7 +997,12 @@ impl ShellSettings {
     }
 
     fn load_uncached() -> Self {
-        let path = Self::config_path();
+        Self::load_from_paths(&Self::config_path(), &find_friend_profiles_path())
+    }
+
+    /// Read a settings file and its friend-profile file. Split out from
+    /// [`Self::load_uncached`] so tests can point it at a scratch directory.
+    fn load_from_paths(path: &Path, fp_path: &Path) -> Self {
         // Gate behind MBS_SETTINGS_DEBUG so 60fps view() calls don't spam logs.
         if std::env::var_os("MBS_SETTINGS_DEBUG").is_some() {
             eprintln!(
@@ -997,19 +1013,18 @@ impl ShellSettings {
         }
         // 2 MB cap on settings.json.
         if let Some(mut settings) =
-            crate::libraries::process::read_json_capped::<ShellSettings>(&path, 2 * 1024 * 1024)
+            crate::libraries::process::read_json_capped::<ShellSettings>(path, 2 * 1024 * 1024)
         {
-            {
-                let mut disk_profiles = load_friend_profiles();
-                if !disk_profiles.is_empty() {
-                    migrate_friend_profiles(&mut disk_profiles);
-                    settings.friend_profiles = disk_profiles;
-                }
-                return settings;
+            // friend_profiles.json wins when it has entries; otherwise keep the
+            // copy embedded in settings.json.
+            let disk_profiles = read_friend_profiles(fp_path);
+            if !disk_profiles.is_empty() {
+                settings.friend_profiles = disk_profiles;
             }
+            return settings;
         }
         let mut def = Self::default();
-        def.friend_profiles = load_friend_profiles();
+        def.friend_profiles = read_friend_profiles(fp_path);
         def
     }
 
@@ -1040,8 +1055,9 @@ impl ShellSettings {
 mod tests {
     use super::*;
 
-    /// `friend_profiles` is read from disk, so it is cleared before comparing;
-    /// everything else must be identical to a machine with no config file.
+    /// `ShellSettings::default()` still reads `friend_profiles` from disk, so it
+    /// is cleared before comparing; everything else must be identical to a
+    /// machine with no config file.
     fn parsed(json: &str) -> ShellSettings {
         let mut settings: ShellSettings = serde_json::from_str(json).expect("parse settings");
         settings.friend_profiles.clear();
@@ -1172,6 +1188,120 @@ mod tests {
             Some("Message from {name}")
         );
         assert_eq!(profiles[0].content_rules.len(), 1);
+    }
+
+    /// Scratch directory standing in for the config and data dirs, so the real
+    /// `load_from_paths` file path can be exercised without touching either.
+    struct Scratch {
+        dir: PathBuf,
+    }
+
+    impl Scratch {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "mbs-settings-test-{tag}-{}",
+                crate::libraries::process::random_token()
+            ));
+            std::fs::create_dir_all(&dir).expect("create scratch dir");
+            Self { dir }
+        }
+
+        fn settings(&self) -> PathBuf {
+            self.dir.join("settings.json")
+        }
+
+        fn profiles(&self) -> PathBuf {
+            self.dir.join("friend_profiles.json")
+        }
+
+        fn write(&self, path: &Path, contents: &str) {
+            std::fs::write(path, contents).expect("write scratch file");
+        }
+
+        fn load(&self) -> ShellSettings {
+            ShellSettings::load_from_paths(&self.settings(), &self.profiles())
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn missing_files_load_as_defaults() {
+        let scratch = Scratch::new("missing");
+        let loaded = scratch.load();
+        assert!(loaded.friend_profiles.is_empty());
+        assert_eq!(value(&loaded), value(&defaults()));
+    }
+
+    #[test]
+    fn settings_values_win_and_disk_profiles_replace_embedded_ones() {
+        let scratch = Scratch::new("precedence");
+        scratch.write(
+            &scratch.settings(),
+            r#"{"bar_height": 46, "friend_profiles": [{"name": "Embedded"}]}"#,
+        );
+        scratch.write(
+            &scratch.profiles(),
+            r#"[{"name": "Disk", "default_readout": "a new voice message from {sender}"}]"#,
+        );
+        let loaded = scratch.load();
+        assert_eq!(loaded.bar_height, 46);
+        assert_eq!(loaded.friend_profiles.len(), 1);
+        assert_eq!(loaded.friend_profiles[0].name, "Disk");
+        // Loaded through the same path, so the migration must have run.
+        assert_eq!(
+            loaded.friend_profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert!(loaded.friend_profiles[0]
+            .content_rules
+            .iter()
+            .any(|rule| rule.pattern.contains("logged in")));
+    }
+
+    #[test]
+    fn empty_profiles_file_keeps_the_profiles_embedded_in_settings() {
+        let scratch = Scratch::new("embedded");
+        scratch.write(
+            &scratch.settings(),
+            r#"{"friend_profiles": [{"name": "Embedded"}]}"#,
+        );
+        scratch.write(&scratch.profiles(), "[]");
+        let loaded = scratch.load();
+        assert_eq!(loaded.friend_profiles.len(), 1);
+        assert_eq!(loaded.friend_profiles[0].name, "Embedded");
+    }
+
+    #[test]
+    fn profiles_are_migrated_without_a_settings_file() {
+        let scratch = Scratch::new("no-settings");
+        scratch.write(
+            &scratch.profiles(),
+            r#"[{"name": "Ana", "default_readout": "{summary}: {body}"}]"#,
+        );
+        let loaded = scratch.load();
+        assert_eq!(loaded.bar_left, default_bar_left());
+        assert_eq!(
+            loaded.friend_profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert_eq!(loaded.friend_profiles[0].content_rules.len(), 1);
+    }
+
+    #[test]
+    fn unreadable_settings_file_falls_back_to_defaults() {
+        let scratch = Scratch::new("corrupt");
+        scratch.write(&scratch.settings(), "{ this is not json");
+        scratch.write(&scratch.profiles(), r#"[{"name": "Ana"}]"#);
+        let loaded = scratch.load();
+        assert_eq!(loaded.bar_height, default_bar_height());
+        assert_eq!(loaded.gpu1.temp_warn, 65);
+        assert_eq!(loaded.friend_profiles.len(), 1);
+        assert_eq!(loaded.friend_profiles[0].name, "Ana");
     }
 
     #[test]
