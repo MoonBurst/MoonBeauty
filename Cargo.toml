@@ -14,8 +14,11 @@ rodio = "0.23"
 sha2 = "0.10"
 libc = "0.2"
 zeroize = "1"
-iced = { version = "0.14", default-features = false, features = ["advanced", "tokio", "canvas", "image", "svg", "tiny-skia", "wayland"] }
-iced_layershell = { version = "0.14.2", default-features = false, features = ["tiny-skia", "fira-sans"] }
+# Both renderers are compiled in: iced_renderer then builds its fallback
+# compositor, which tries wgpu first and drops to tiny-skia when wgpu cannot
+# start. ICED_BACKEND pins one of them at runtime (Settings → Hardware).
+iced = { version = "0.14", default-features = false, features = ["advanced", "tokio", "canvas", "image", "svg", "tiny-skia", "wgpu", "wayland"] }
+iced_layershell = { version = "0.14.2", default-features = false, features = ["tiny-skia", "wgpu", "fira-sans"] }
 tokio = { version = "1.38", features = ["full"] }
 futures-util = "0.3"
 serde = { version = "1.0", features = ["derive"] }
@@ -54,6 +57,9 @@ panic = "unwind"
 strip = true
 
 [patch.crates-io]
+# Local fork: the compositor honours `MBS_RENDER_GPU` and picks the adapter
+# with that PCI id, so Settings → Hardware can pin one of several GPUs.
+iced_wgpu = { path = "vendor/iced_wgpu" }
 layershellev = { path = "vendor/layershellev-0.14.2" }
 iced_layershell = { path = "vendor/iced_layershell" }
 # Local fork: the Wayland backend advertises Argb8888 instead of the upstream

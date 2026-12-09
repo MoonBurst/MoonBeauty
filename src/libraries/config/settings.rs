@@ -523,6 +523,14 @@ pub struct ShellSettings {
         alias = "gpu_selected"
     )]
     pub gpu_selected_id: String,
+    /// Which renderer the shell starts with: "auto" (wgpu, tiny-skia if it
+    /// cannot start), "wgpu" or "cpu". Read in `main` before iced starts.
+    #[serde(default = "default_render_mode", alias = "renderMode")]
+    pub render_mode: String,
+    /// `vendor:device` of the GPU wgpu should use, e.g. "1002:744c".
+    /// Empty means let the driver choose.
+    #[serde(default, alias = "renderGpu")]
+    pub render_gpu: String,
     #[serde(default, alias = "customColors", alias = "palette")]
     pub palette: Base16Palette,
     #[serde(default, alias = "ttsCommand")]
@@ -675,6 +683,9 @@ fn default_notif_screen() -> String {
 }
 fn default_bar_monitor() -> String {
     "All".to_string()
+}
+fn default_render_mode() -> String {
+    "auto".to_string()
 }
 fn default_notif_baseline() -> i32 {
     340
@@ -852,6 +863,8 @@ impl Default for ShellSettings {
                 vram_danger: 0,
             },
             gpu_selected_id: default_gpu_selected_id(),
+            render_mode: default_render_mode(),
+            render_gpu: String::new(),
             palette: Base16Palette::default(),
             tts_command: None,
             attachment_download_dir: String::new(),

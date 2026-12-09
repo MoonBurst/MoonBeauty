@@ -16,6 +16,68 @@ impl SettingsOverlay {
         .spacing(12.0 * theme.scale)
         .width(Length::Fill);
 
+        // ── Renderer ──────────────────────────────────────
+        // Which backend and GPU the shell draws with. Both are fixed when
+        // the process starts, so a change here restarts the bar.
+        let mut renderer_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
+            .spacing(8.0 * theme.scale)
+            .align_y(Alignment::Center)
+            .push(
+                text("Renderer:")
+                    .size((scale_sz(0.8)) as f32)
+                    .bold()
+                    .color(theme.text),
+            );
+        for (value, label) in [("auto", "Auto (GPU)"), ("wgpu", "GPU only"), ("cpu", "CPU")] {
+            renderer_row = renderer_row.push(select_pill(
+                label,
+                settings.render_mode == value,
+                scale_sz(0.68) as f32,
+                [4, 12],
+                theme,
+                SettingsMessage::SelectRenderMode(value.to_string()),
+            ));
+        }
+        gpu_col = gpu_col.push(renderer_row);
+
+        let mut device_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
+            .spacing(8.0 * theme.scale)
+            .align_y(Alignment::Center)
+            .push(
+                text("Render GPU:")
+                    .size((scale_sz(0.8)) as f32)
+                    .bold()
+                    .color(theme.text),
+            )
+            .push(select_pill(
+                "Auto",
+                settings.render_gpu.is_empty(),
+                scale_sz(0.68) as f32,
+                [4, 12],
+                theme,
+                SettingsMessage::SelectRenderGpu(String::new()),
+            ));
+        for gpu in &self.detected_gpus {
+            let Some(key) = crate::libraries::backend::system::vulkan_device_key(&gpu.card_id)
+            else {
+                continue;
+            };
+            device_row = device_row.push(select_pill(
+                gpu.name.clone(),
+                settings.render_gpu == key,
+                scale_sz(0.68) as f32,
+                [4, 12],
+                theme,
+                SettingsMessage::SelectRenderGpu(key),
+            ));
+        }
+        gpu_col = gpu_col.push(device_row);
+        gpu_col = gpu_col.push(
+            text("Applies to the bar and its overlays after a restart; CPU uses tiny-skia.")
+                .size((scale_sz(0.68)) as f32)
+                .color(theme.muted),
+        );
+
         gpu_col = gpu_col.push(
             text("CPU & RAM WARNINGS")
                 .size((scale_sz(0.85)) as f32)

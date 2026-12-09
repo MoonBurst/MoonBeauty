@@ -17,6 +17,15 @@ while a frame is presenting and 16 ms otherwise.
 shell renders through tiny-skia instead of wgpu. wgpu, Mesa and LLVM no longer
 load into the process (PSS ~90 MB → ~32 MB, binary 36.4 MB → 31.6 MB).
 
+## `iced_wgpu` 0.14.0
+
+The compositor took whichever adapter wgpu ranked first, with no way to pick
+between several GPUs. It now reads `MBS_RENDER_GPU` (a `vendor:device` pair
+from sysfs, e.g. `1002:744c`) and uses the adapter whose PCI ids match, falling
+back to the normal ranking when there is no match or no such surface support.
+Settings → Hardware sets the variable from `render_gpu`; with `MBS_DEBUG` the
+chosen adapter is logged once at startup.
+
 ## `softbuffer` 0.4.8
 
 The Wayland backend hardcoded `wl_shm::Format::Xrgb8888`, which declares every

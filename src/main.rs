@@ -29,6 +29,30 @@ pub(crate) fn detect_standalone_overlay(args: &[String]) -> Option<OverlayTarget
     None
 }
 
+/// Pick the renderer and its GPU from settings before iced creates its
+/// compositor, because neither can change once a surface exists.
+///
+/// Both renderers are compiled in, so "auto" leaves `ICED_BACKEND` unset and
+/// iced's fallback compositor tries wgpu, dropping to tiny-skia if the driver
+/// cannot give it a surface. Explicit env vars from the service still win.
+fn apply_renderer_env(settings: &ShellSettings) {
+    if std::env::var_os("ICED_BACKEND").is_none() {
+        match settings.render_mode.as_str() {
+            "cpu" => std::env::set_var("ICED_BACKEND", "tiny-skia"),
+            "wgpu" => std::env::set_var("ICED_BACKEND", "wgpu"),
+            _ => {}
+        }
+    }
+    // Pin the wgpu adapter by PCI id. The patched compositor in
+    // vendor/iced_wgpu matches it against the adapter's vendor/device ids;
+    // the Vulkan loader's own selection does not reach wgpu's adapter choice.
+    let already_pinned = std::env::var_os("MBS_RENDER_GPU").is_some();
+    if !already_pinned && !settings.render_gpu.is_empty() {
+        std::env::set_var("MBS_RENDER_GPU", &settings.render_gpu);
+        eprintln!("[main] renderer pinned to GPU {}", settings.render_gpu);
+    }
+}
+
 /// Bind a surface to a named output, or let the compositor pick the active one.
 fn start_mode(output: Option<String>) -> iced_layershell::settings::StartMode {
     output
@@ -48,10 +72,10 @@ fn app_style(_state: &MoonBeautyApp, _theme: &iced::Theme) -> iced::theme::Style
 }
 
 pub fn main() -> Result<(), iced_layershell::Error> {
-    // The shell renders through iced's tiny-skia backend (no wgpu), so
-    // WGPU_BACKEND no longer applies. Still cap glibc malloc arenas: the
-    // process is thread-heavy and each arena reserves its own VA arena.
-    // Explicit user env vars win.
+    // The renderer (wgpu or tiny-skia) and its GPU are picked from settings
+    // further down, before iced creates its compositor. Cap glibc malloc
+    // arenas: the process is thread-heavy and each arena reserves its own VA
+    // arena. Explicit user env vars win.
     #[allow(unused_unsafe)]
     unsafe {
         if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
@@ -129,6 +153,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     }
 
     let settings = ShellSettings::load();
+    apply_renderer_env(&settings);
     // Eager spawn: D-Bus cold-start takes ~800-1500ms, so keeping notif-surface
     // warm avoids late toast delivery while keeping D-Bus activation as fallback.
     if !is_notif_surface && standalone_target.is_none() {

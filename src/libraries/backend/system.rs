@@ -22,6 +22,24 @@ pub struct GpuMetrics {
     pub top_procs: Vec<ProcessItem>,
 }
 
+/// `vendor:device` of a DRM card, the id the Vulkan loader's device
+/// selection wants (`VK_LOADER_DEVICE_SELECT` / `MESA_VK_DEVICE_SELECT`),
+/// e.g. "1002:744c" for the RX 7900 XT.
+///
+/// Read from sysfs rather than lspci so the bar does not depend on a tool
+/// having parsed the same device.
+pub fn vulkan_device_key(card_id: &str) -> Option<String> {
+    let field = |name: &str| {
+        std::fs::read_to_string(format!("/sys/class/drm/{card_id}/device/{name}"))
+            .ok()
+            .map(|v| v.trim().trim_start_matches("0x").to_string())
+            .filter(|v| !v.is_empty())
+    };
+    let vendor = field("vendor")?;
+    let device = field("device")?;
+    Some(format!("{vendor}:{device}").to_lowercase())
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct GpuInfo {
     pub card_id: String,

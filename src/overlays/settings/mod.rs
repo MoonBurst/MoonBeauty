@@ -6,6 +6,14 @@ use crate::libraries::config::settings::{
     ContentRule, FriendProfile, ScreenshotSaveFormat, ShellSettings,
 };
 
+/// The renderer is chosen when the process starts, so a change only lands
+/// after the bar has been restarted.
+fn restart_for_renderer() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).arg("--restart-bar").spawn();
+    }
+}
+
 /// Minimum tooltip size per module id, shared with the drag handler so
 /// the mapping `x_norm → w` matches the slider range.
 fn min_size_for(id: &str) -> (u32, u32) {
@@ -258,6 +266,8 @@ pub enum SettingsMessage {
     TestNotification,
     CopyIpc(String),
     SelectBarMonitor(String),
+    SelectRenderMode(String),
+    SelectRenderGpu(String),
     OpenUnifiedEditor,
     OpenCustomEditor(Option<String>),
     DeleteCustomModule(String),
@@ -370,6 +380,16 @@ impl SettingsOverlay {
             SettingsMessage::Gpu1VramWarn(v) => settings.gpu1.vram_warn = v,
             SettingsMessage::Gpu1VramDanger(v) => settings.gpu1.vram_danger = v,
 
+            SettingsMessage::SelectRenderMode(mode) => {
+                settings.render_mode = mode;
+                let _ = settings.save();
+                restart_for_renderer();
+            }
+            SettingsMessage::SelectRenderGpu(id) => {
+                settings.render_gpu = id;
+                let _ = settings.save();
+                restart_for_renderer();
+            }
             SettingsMessage::SelectBarMonitor(s) => {
                 settings.bar_monitor = s.clone();
                 let _ = settings.save();
