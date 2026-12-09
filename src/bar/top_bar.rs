@@ -57,13 +57,12 @@ impl TopBar {
             let sw = crate::bar::tooltip_spawn::get_screen_width_for(
                 crate::bar::tooltip_spawn::bar_output(settings).as_deref(),
             ) as f32;
-            let visible = |id: &String| settings.visible_capsules.get(id).copied().unwrap_or(true);
+            let visible = |id: &String| settings.capsule_enabled(id);
             let rows = [&settings.bar_left, &settings.bar_center, &settings.bar_right];
             let mut total = 0.0_f32;
             for row in rows {
-                let items: Vec<&String> = row.iter().filter(|id| visible(id)).collect();
-                let n = items.len();
-                for (i, id) in items.iter().enumerate() {
+                let n = row.iter().filter(|id| visible(id)).count();
+                for (i, id) in row.iter().filter(|id| visible(id)).enumerate() {
                     // The tray counts at the width it asks for, not the width it
                     // got last frame, or the squeeze would feed back into itself.
                     // Natural widths, not the drawn ones: the shrink below
@@ -86,32 +85,34 @@ impl TopBar {
 
         let mut left_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_left {
-            if settings.visible_capsules.get(id).copied().unwrap_or(true) {
+            if settings.capsule_enabled(id) {
                 let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0);
                 left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left"));
             }
         }
 
         let mut center_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
-        let visible_center: Vec<&String> = settings
-            .bar_center
-            .iter()
-            .filter(|id| settings.visible_capsules.get(*id).copied().unwrap_or(true))
-            .collect();
+        let visible_center = || {
+            settings
+                .bar_center
+                .iter()
+                .filter(|id| settings.capsule_enabled(id))
+        };
+        let center_count = visible_center().count();
 
-        for (i, id) in visible_center.iter().enumerate() {
+        for (i, id) in visible_center().enumerate() {
             let (sl, sr, _) = region_capsule_slants(
                 &settings.slant_mode,
                 BarRegion::Center,
                 i,
-                visible_center.len(),
+                center_count,
             );
             center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center"));
         }
 
         let mut right_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.bar_right {
-            if settings.visible_capsules.get(id).copied().unwrap_or(true) {
+            if settings.capsule_enabled(id) {
                 let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
                 right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right"));
             }
@@ -131,7 +132,7 @@ impl TopBar {
                     .chain(settings.bar_center.iter())
                     .chain(settings.bar_right.iter())
                 {
-                    if settings.visible_capsules.get(id).copied().unwrap_or(true) {
+                    if settings.capsule_enabled(id) {
                         if let Some(w) = super::capsules::lookup_width(id) {
                             total += w;
                             count += 1;

@@ -9,7 +9,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_search_insets, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, framed_input};
+use crate::libraries::style::{flat_btn, framed_input, inset_x};
 
 pub const DICT_SEARCH_ID: &str = "dict_search";
 
@@ -184,12 +184,7 @@ impl DictionaryOverlay {
             .width(Length::Fill)
             .style(framed_input(theme.surface_alt, theme.border, theme.focus, theme.control_border_width, theme.control_border_width, 8.0, theme.muted, theme.text, theme.focus));
 
-        let input_row = container(input).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: search_inward,
-            bottom: 0.0,
-            left: search_inward,
-        });
+        let input_row = container(input).width(Length::Fill).padding(inset_x(search_inward));
 
         // Slanted definition rows
         let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
@@ -219,12 +214,7 @@ impl DictionaryOverlay {
                 ]
                 .spacing(10.0 * theme.scale)
                 .align_y(Alignment::Center)
-                .padding(Padding {
-                    top: 0.0,
-                    right: 20.0,
-                    bottom: 0.0,
-                    left: 20.0,
-                }),
+                .padding(inset_x(20.0)),
             )
             .width(Length::Fill)
             .height(Length::Fill)

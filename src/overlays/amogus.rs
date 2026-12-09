@@ -5,7 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
-use crate::libraries::style::{bordered_box, opt_box, opt_btn, opt_btn_text, TextExt};
+use crate::libraries::style::{TextExt, bordered_box, inset_x, opt_box, opt_btn, opt_btn_text};
 
 #[derive(Debug, Clone)]
 pub struct CrewmateState {
@@ -532,22 +532,12 @@ impl AmogusOverlay {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let grid_container = container(scrollable(grid_col).height(Length::Fill))
             .width(Length::Fill)
             .height(Length::Fill)
-            .padding(Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            });
+            .padding(inset_x(body_inset));
 
         let footer_row = container(
             text("Click sprite to toggle Dead  •  Safe  •  Caught  •  Vented  •  Viper  •  Shapeshift")
@@ -556,7 +546,7 @@ impl AmogusOverlay {
                 .align_x(Alignment::Center)
         )
         .width(Length::Fill)
-        .padding(Padding { top: 0.0, right: footer_inset, bottom: 0.0, left: footer_inset });
+        .padding(inset_x(footer_inset));
 
         angled_hex_card(
             win_w,

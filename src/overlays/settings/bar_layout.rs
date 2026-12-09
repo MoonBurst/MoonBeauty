@@ -574,19 +574,19 @@ impl SettingsOverlay {
 
         sections = sections.push(section_header("LEFT BAR SECTION", theme.success));
         for id in &settings.bar_left {
-            if settings.visible_capsules.get(id).copied().unwrap_or(true) {
+            if settings.capsule_enabled(id) {
                 sections = sections.push(render_row(id, true));
             }
         }
         sections = sections.push(section_header("CENTER BAR SECTION", theme.success));
         for id in &settings.bar_center {
-            if settings.visible_capsules.get(id).copied().unwrap_or(true) {
+            if settings.capsule_enabled(id) {
                 sections = sections.push(render_row(id, true));
             }
         }
         sections = sections.push(section_header("RIGHT BAR SECTION", theme.success));
         for id in &settings.bar_right {
-            if settings.visible_capsules.get(id).copied().unwrap_or(true) {
+            if settings.capsule_enabled(id) {
                 sections = sections.push(render_row(id, true));
             }
         }
@@ -597,7 +597,7 @@ impl SettingsOverlay {
             .chain(settings.custom_modules.iter().map(|m| m.id.as_str()))
         {
             let id = id_str.to_string();
-            let is_vis = settings.visible_capsules.get(&id).copied().unwrap_or(true);
+            let is_vis = settings.capsule_enabled(&id);
             let in_left = settings.bar_left.contains(&id);
             let in_center = settings.bar_center.contains(&id);
             let in_right = settings.bar_right.contains(&id);

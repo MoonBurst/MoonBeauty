@@ -8,7 +8,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets, ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, hover_btn_text, opt_btn};
+use crate::libraries::style::{flat_btn, hover_btn_text, inset_x, opt_btn};
 
 // ── History row geometry (single source of truth) ─────────────────
 // Used by both render_history() and scroll_offset_for_selected() so
@@ -592,12 +592,7 @@ pub fn render_history<'a>(
         .align_y(iced::alignment::Vertical::Center),
     )
     .width(Length::Fill)
-    .padding(Padding {
-        top: 0.0,
-        right: header_inset,
-        bottom: 0.0,
-        left: header_inset,
-    });
+    .padding(inset_x(header_inset));
 
     let list_container = container(
         scrollable(list_col)
@@ -606,12 +601,7 @@ pub fn render_history<'a>(
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .padding(Padding {
-        top: 0.0,
-        right: body_inset,
-        bottom: 0.0,
-        left: body_inset,
-    });
+    .padding(inset_x(body_inset));
 
     let footer_row = container(
         text("↑/↓ Navigate  •  Enter to jump  •  Delete to remove  •  ESC to dismiss")
@@ -620,12 +610,7 @@ pub fn render_history<'a>(
             .align_x(Alignment::Center),
     )
     .width(Length::Fill)
-    .padding(Padding {
-        top: 0.0,
-        right: footer_inset,
-        bottom: 0.0,
-        left: footer_inset,
-    });
+    .padding(inset_x(footer_inset));
 
     angled_hex_card(
         win_w,

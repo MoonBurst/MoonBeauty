@@ -8,7 +8,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{bordered_box, flat_btn, solid_btn};
+use crate::libraries::style::{bordered_box, flat_btn, inset_x, solid_btn};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 
@@ -478,23 +478,13 @@ impl RemindersOverlay {
                 .color(theme.text),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let when_row = row![when_input, sched_btn].align_y(iced::alignment::Vertical::Center);
 
         let input_area = container(column![task_input, when_row])
             .width(Length::Fill)
-            .padding(Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            });
+            .padding(inset_x(body_inset));
 
         let list_container = container(
             scrollable(list_col)
@@ -503,12 +493,7 @@ impl RemindersOverlay {
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: body_inset,
-            bottom: 0.0,
-            left: body_inset,
-        });
+        .padding(inset_x(body_inset));
 
         let footer = container(
             text("Tab: Next field  •  ↑↓/Home/End: Select  •  Enter/Ctrl+S: Toggle sound  •  Del: Delete  •  Esc: Clear/Dismiss")

@@ -8,7 +8,7 @@ use super::dictionary::{DictionaryOverlay, MeaningEntry};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::{flat_btn, framed_input, opt_btn, opt_btn_text, shell_font, slider_style, TextExt};
+use crate::libraries::style::{TextExt, flat_btn, framed_input, inset_x, opt_btn, opt_btn_text, shell_font, slider_style};
 use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::backend::music::MusicSources;
 
@@ -674,12 +674,12 @@ impl AppLauncher {
                 theme.focus,
             ));
 
-        let input_row = container(input).width(Length::Fill).padding(Padding { top: 0.0, right: search_inward, bottom: 0.0, left: search_inward });
+        let input_row = container(input).width(Length::Fill).padding(inset_x(search_inward));
 
         let bottom_footer = container(
             text("↑↓ Select  •  Tab Focus  •  Enter Activate  •  ESC Dismiss")
                 .size(us * 11.0).shell().color(theme.muted).align_x(Alignment::Center),
-        ).width(Length::Fill).padding(Padding { top: 0.0, right: footer_inward, bottom: 0.0, left: footer_inward });
+        ).width(Length::Fill).padding(inset_x(footer_inward));
 
         if self.search_query.trim().to_lowercase() == "music" {
             let music_ui: Element<'_, LauncherMessage> = if let Some(m) = &self.music_state {
@@ -905,7 +905,7 @@ impl AppLauncher {
         }
 
         let list_container = container(scrollable(content_col).id(iced::widget::Id::new("launcher_scroll")).height(Length::Fill).width(Length::Fill))
-            .width(Length::Fill).height(Length::Fill).padding(Padding { top: 0.0, right: list_side_inset, bottom: 0.0, left: list_side_inset });
+            .width(Length::Fill).height(Length::Fill).padding(inset_x(list_side_inset));
 
         angled_hex_card(
             win_w,

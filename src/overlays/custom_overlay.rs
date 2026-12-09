@@ -1,10 +1,10 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Length, Padding};
+use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
-use crate::libraries::style::{bordered_box, flat_btn, solid_btn, TextExt};
+use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_x, inset_y, solid_btn};
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
 
@@ -248,12 +248,7 @@ impl CustomModuleOverlay {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let mut body_col = column![].spacing(12.0 * theme.scale).width(Length::Fill).height(Length::Fill);
 
@@ -373,12 +368,7 @@ impl CustomModuleOverlay {
         let body_container = container(body_col)
             .width(Length::Fill)
             .height(Length::Fill)
-            .padding(Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            });
+            .padding(inset_x(body_inset));
 
         let footer_row = container(
             text("ESC to dismiss")
@@ -387,12 +377,7 @@ impl CustomModuleOverlay {
                 .align_x(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: footer_inset,
-            bottom: 0.0,
-            left: footer_inset,
-        });
+        .padding(inset_x(footer_inset));
 
         angled_hex_card(
             win_w,
@@ -404,12 +389,7 @@ impl CustomModuleOverlay {
             theme.border_width,
             column![header_row, body_container, footer_row]
                 .spacing(12.0 * theme.scale)
-                .padding(Padding {
-                    top: 20.0,
-                    right: 0.0,
-                    bottom: 20.0,
-                    left: 0.0,
-                }),
+                .padding(inset_y(20.0)),
         )
     }
 }

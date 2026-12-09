@@ -8,7 +8,7 @@ use crate::libraries::config::settings::{
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
-use crate::libraries::style::{bordered_box, flat_btn, solid_btn, TextExt};
+use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_x, solid_btn};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
 
@@ -440,12 +440,7 @@ impl UnifiedEditorOverlay {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let mut list_col = column![].spacing(8.0 * theme.scale).width(Length::Fill);
         if settings.unified_items.is_empty() {
@@ -859,12 +854,7 @@ impl UnifiedEditorOverlay {
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: body_inset,
-            bottom: 0.0,
-            left: body_inset,
-        });
+        .padding(inset_x(body_inset));
 
         let footer_row = container(
             text("Use On|Off in Label + Else / If ○ for branched buttons  •  Blank Cmd = Reload  •  Enter saves")
@@ -873,12 +863,7 @@ impl UnifiedEditorOverlay {
                 .align_x(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: footer_inset,
-            bottom: 0.0,
-            left: footer_inset,
-        });
+        .padding(inset_x(footer_inset));
 
         angled_hex_card(
             win_w,

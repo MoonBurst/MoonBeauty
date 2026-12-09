@@ -9,7 +9,7 @@ mod custom;
 use buttons::*;
 
 use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
-use iced::{Alignment, Color, Element, Length, Padding, Task};
+use iced::{Alignment, Color, Element, Length, Task};
 use std::time::Instant;
 
 use crate::libraries::backend::unified::checks::UnifiedItemStatus;
@@ -20,6 +20,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::inset_y;
 
 use crate::overlays::tooltip_common::{InBarTooltipConfig, SlantedRowSpec};
 
@@ -576,12 +577,7 @@ impl App {
         }
 
         container(col)
-            .padding(Padding {
-                top: vpad,
-                right: 0.0,
-                bottom: vpad,
-                left: 0.0,
-            })
+            .padding(inset_y(vpad))
             .width(Length::Fixed(self.shell.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)

@@ -9,6 +9,7 @@ use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::solid_btn;
+use crate::libraries::style::inset_x;
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
 
@@ -132,12 +133,7 @@ impl AskpassApp {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let prompt_txt = text(&self.prompt)
             .size(fs_sm)
@@ -177,12 +173,7 @@ impl AskpassApp {
             .spacing(12.0 * theme.scale),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: body_inset,
-            bottom: 0.0,
-            left: body_inset,
-        });
+        .padding(inset_x(body_inset));
 
         let footer = container(
             text("Enter to submit  •  ESC to cancel")
@@ -191,12 +182,7 @@ impl AskpassApp {
                 .align_x(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: footer_inset,
-            bottom: 0.0,
-            left: footer_inset,
-        });
+        .padding(inset_x(footer_inset));
 
         angled_hex_card(
             win_w,

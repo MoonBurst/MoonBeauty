@@ -4,7 +4,7 @@ use iced::{Alignment, Element, Length, Padding};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::{bare_input, flat_btn};
+use crate::libraries::style::{bare_input, flat_btn, inset_x, inset_y};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ClipItem {
@@ -690,12 +690,7 @@ impl ClipboardOverlay {
         top_row = top_row.push(ocr_bar);
         top_row = top_row.push(wipe_bar);
 
-        let input_row = container(top_row).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: search_inward,
-            bottom: 0.0,
-            left: search_inward,
-        });
+        let input_row = container(top_row).width(Length::Fill).padding(inset_x(search_inward));
 
         // Bottom Row
         let mk_tab = |label: &'static str, filter: ClipFilter| -> Element<'a, ClipboardMessage> {
@@ -860,12 +855,7 @@ impl ClipboardOverlay {
             item_row = item_row.push(text_container);
 
             let btn_content = container(item_row)
-                .padding(Padding {
-                    top: 0.0,
-                    right: pad_x,
-                    bottom: 0.0,
-                    left: pad_x,
-                })
+                .padding(inset_x(pad_x))
                 .width(Length::Fill)
                 .height(Length::Fixed(item_h))
                 .align_y(Alignment::Center);
@@ -977,20 +967,10 @@ impl ClipboardOverlay {
             container(row![left_pane, right_pane].spacing(gap))
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .padding(Padding {
-                    top: 0.0,
-                    right: margin,
-                    bottom: 0.0,
-                    left: margin,
-                })
+                .padding(inset_x(margin))
         ]
         .spacing(gap)
-        .padding(Padding {
-            top: pad_y,
-            right: 0.0,
-            bottom: pad_y,
-            left: 0.0,
-        })
+        .padding(inset_y(pad_y))
         .width(Length::Fixed(win_w))
         .height(Length::Fixed(win_h));
 

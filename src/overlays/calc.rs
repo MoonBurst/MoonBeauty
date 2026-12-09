@@ -1,10 +1,11 @@
 use iced::widget::{column, container, text, text_input};
-use iced::{Alignment, Element, Length, Padding};
+use iced::{Alignment, Element, Length};
 use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
+use crate::libraries::style::inset_x;
 
 #[derive(Debug, Clone)]
 pub enum CalcMessage {
@@ -211,12 +212,7 @@ impl CalculatorOverlay {
         .padding(14.0 * theme.scale)
         .size((theme.font_size_overlay) as f32);
 
-        let input_row = container(input).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        let input_row = container(input).width(Length::Fill).padding(inset_x(header_inset));
 
         let result_display = text(&self.result_text)
             .size((theme.font_size_overlay + 16) as f32)
@@ -228,12 +224,7 @@ impl CalculatorOverlay {
                 .color(theme.text),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let footer_row = container(
             text("Press [Enter] to copy result  •  [ESC] to dismiss")
@@ -242,12 +233,7 @@ impl CalculatorOverlay {
                 .align_x(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: footer_inset,
-            bottom: 0.0,
-            left: footer_inset,
-        });
+        .padding(inset_x(footer_inset));
 
         angled_hex_card(
             win_w,

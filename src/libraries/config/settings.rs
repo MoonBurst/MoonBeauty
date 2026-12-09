@@ -960,8 +960,13 @@ impl ShellSettings {
         self.custom_modules.iter().find(|m| m.id == id)
     }
 
-    pub fn is_capsule_active(&self, id: &str) -> bool {
+    /// Whether a capsule is enabled, ignoring whether it is placed in a row.
+    pub fn capsule_enabled(&self, id: &str) -> bool {
         self.visible_capsules.get(id).copied().unwrap_or(true)
+    }
+
+    pub fn is_capsule_active(&self, id: &str) -> bool {
+        self.capsule_enabled(id)
             && (self.bar_left.iter().any(|x| x == id)
                 || self.bar_center.iter().any(|x| x == id)
                 || self.bar_right.iter().any(|x| x == id))

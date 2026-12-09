@@ -5,7 +5,7 @@ use walkdir::WalkDir;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{flat_btn, framed_input};
+use crate::libraries::style::{flat_btn, framed_input, inset_x};
 use crate::libraries::style::shape_box::{angled_hex_card, hex_search_insets, ShapeBox, ShapeType, SlantSide};
 
 pub const PASS_SEARCH_ID: &str = "pass_search";
@@ -133,12 +133,7 @@ impl PassOverlay {
             .width(Length::Fill)
             .style(framed_input(theme.surface_alt, theme.border, theme.focus, theme.control_border_width, theme.control_border_width, 8.0, theme.muted, theme.text, theme.focus));
 
-        let input_row = container(input).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: search_inward,
-            bottom: 0.0,
-            left: search_inward,
-        });
+        let input_row = container(input).width(Length::Fill).padding(inset_x(search_inward));
 
         // Slanted list of pass entries
         let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
@@ -164,12 +159,7 @@ impl PassOverlay {
                 ]
                 .spacing(12.0 * theme.scale)
                 .align_y(Alignment::Center)
-                .padding(Padding {
-                    top: 0.0,
-                    right: 24.0,
-                    bottom: 0.0,
-                    left: 24.0,
-                }),
+                .padding(inset_x(24.0)),
             )
             .width(Length::Fill)
             .height(Length::Fill)

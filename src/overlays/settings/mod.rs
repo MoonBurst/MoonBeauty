@@ -54,7 +54,7 @@ fn mbs_dbg(msg: &str) {
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{angled_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{bordered_box, flat_btn, hover_btn, opt_btn, solid_btn};
+use crate::libraries::style::{bordered_box, flat_btn, hover_btn, inset_x, opt_btn, solid_btn};
 
 mod notifications;
 mod colors_styles;
@@ -648,7 +648,7 @@ impl SettingsOverlay {
             SettingsMessage::GpuVramDanger(v) => settings.gpu0.vram_danger = v,
 
             SettingsMessage::ToggleCapsuleVisible(id) => {
-                let cur = settings.visible_capsules.get(&id).copied().unwrap_or(true);
+                let cur = settings.capsule_enabled(&id);
                 settings.visible_capsules.insert(id, !cur);
             }
             SettingsMessage::MoveCapsuleTo(id, target) => {
@@ -1143,19 +1143,9 @@ impl SettingsOverlay {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
-        let tab_container = container(tab_row.wrap()).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: tab_inset,
-            bottom: 0.0,
-            left: tab_inset,
-        });
+        let tab_container = container(tab_row.wrap()).width(Length::Fill).padding(inset_x(tab_inset));
 
         let footer_container = container(
             text("ESC or [✕] to dismiss  •  Changes update and save live in real time")
@@ -1164,12 +1154,7 @@ impl SettingsOverlay {
                 .align_x(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: footer_inset,
-            bottom: 0.0,
-            left: footer_inset,
-        });
+        .padding(inset_x(footer_inset));
 
         angled_hex_card(
             card_w,

@@ -1,6 +1,6 @@
 use crate::libraries::style::TextExt;
 use iced::widget::{button, column, container, row, text, Stack};
-use iced::{Alignment, Color, Element, Length, Padding, Task, Theme};
+use iced::{Alignment, Color, Element, Length, Task, Theme};
 use std::time::Instant;
 
 use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
@@ -13,6 +13,7 @@ use crate::overlays::tooltip_common::{
 };
 use crate::overlays::tooltip_engine::TooltipShell;
 use crate::libraries::style::flat_btn;
+use crate::libraries::style::inset_y;
 
 const AUTO_MS: u128 = 10_000;
 
@@ -824,12 +825,7 @@ impl App {
         }
 
         container(col)
-            .padding(Padding {
-                top: vpad,
-                right: 0.0,
-                bottom: vpad,
-                left: 0.0,
-            })
+            .padding(inset_y(vpad))
             .width(Length::Fixed(self.shell.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)

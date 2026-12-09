@@ -94,7 +94,7 @@ pub fn region_capsule_slants(
 
 /// Resolve `(slant_left, slant_right, is_keystone)` for capsule `id` given `settings`.
 pub fn capsule_slants_for(settings: &ShellSettings, id: &str) -> (SlantSide, SlantSide, bool) {
-    let visible = |x: &String| settings.visible_capsules.get(x).copied().unwrap_or(true);
+    let visible = |x: &String| settings.capsule_enabled(x);
     let visible_center: Vec<&String> = settings.bar_center.iter().filter(|x| visible(x)).collect();
     if let Some(i) = visible_center.iter().position(|x| x.as_str() == id) {
         return region_capsule_slants(
@@ -160,7 +160,7 @@ pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
     let sp = s.capsule_spacing as f32;
     let pad = BAR_PADDING_X;
 
-    let visible = |id: &String| s.visible_capsules.get(id).copied().unwrap_or(true);
+    let visible = |id: &String| s.capsule_enabled(id);
     let left_items: Vec<&String> = s.bar_left.iter().filter(|id| visible(id)).collect();
     let center_items: Vec<&String> = s.bar_center.iter().filter(|id| visible(id)).collect();
     let right_items: Vec<&String> = s.bar_right.iter().filter(|id| visible(id)).collect();

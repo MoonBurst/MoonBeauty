@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, opt_box};
+use crate::libraries::style::{flat_btn, inset_x, opt_box};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -663,19 +663,9 @@ impl TodoOverlay {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
-        let input_row = container(input).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: body_inset,
-            bottom: 0.0,
-            left: body_inset,
-        });
+        let input_row = container(input).width(Length::Fill).padding(inset_x(body_inset));
 
         let list_container = container(
             scrollable(list_col)
@@ -684,19 +674,9 @@ impl TodoOverlay {
         )
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: body_inset,
-            bottom: 0.0,
-            left: body_inset,
-        });
+        .padding(inset_x(body_inset));
 
-        let filter_container = container(filter_row).width(Length::Fill).padding(Padding {
-            top: 0.0,
-            right: footer_inset,
-            bottom: 0.0,
-            left: footer_inset,
-        });
+        let filter_container = container(filter_row).width(Length::Fill).padding(inset_x(footer_inset));
 
         angled_hex_card(
             win_w,

@@ -1,11 +1,12 @@
 use iced::widget::{column, container, row, text};
-use iced::{Alignment, Color, Element, Length, Padding, Task};
+use iced::{Alignment, Color, Element, Length, Task};
 
 use crate::bar::weather::client::{WeatherAlert, WeatherData};
 use crate::bar::weather::WeatherBackend;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::TextExt;
+use crate::libraries::style::inset_y;
 
 pub use crate::overlays::tooltip_common::SlantedRowSpec;
 use crate::overlays::tooltip_common::InBarTooltipConfig;
@@ -158,12 +159,7 @@ impl App {
         }
 
         container(col)
-            .padding(Padding {
-                top: vpad,
-                right: 0.0,
-                bottom: vpad,
-                left: 0.0,
-            })
+            .padding(inset_y(vpad))
             .width(Length::Fixed(self.shell.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)

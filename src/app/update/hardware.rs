@@ -45,7 +45,7 @@ impl MoonBeautyApp {
             .position(|g| g.card_id == self.settings.gpu_selected_id)
             .unwrap_or(0);
         let is_cap_visible = |target: &str| -> bool {
-            self.settings.visible_capsules.get(target).copied().unwrap_or(true)
+            self.settings.capsule_enabled(target)
                 && (self.settings.bar_left.iter().any(|x| x == target)
                     || self.settings.bar_center.iter().any(|x| x == target)
                     || self.settings.bar_right.iter().any(|x| x == target))

@@ -6,7 +6,7 @@ use std::sync::mpsc;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
-use crate::libraries::style::{fill_box, TextExt};
+use crate::libraries::style::{TextExt, fill_box, inset_x};
 
 #[derive(Debug, Clone)]
 pub enum LockMessage {
@@ -281,12 +281,7 @@ impl LockscreenOverlay {
         .height(Length::Fixed(field_h))
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
-        .padding(Padding {
-            top: 0.0,
-            right: cut_u16 as f32 + 4.0,
-            bottom: 0.0,
-            left: cut_u16 as f32 + 4.0,
-        });
+        .padding(inset_x(cut_u16 as f32 + 4.0));
 
         let field_stack = iced::widget::Stack::new()
             .push(field_bg.view())

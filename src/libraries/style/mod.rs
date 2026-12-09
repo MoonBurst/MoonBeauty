@@ -6,6 +6,27 @@ pub use shape_box::{
 };
 pub use slant::{draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners};
 
+/// No vertical padding, the same inset left and right. Overlay cards inset
+/// their header, body and footer rows this way.
+pub fn inset_x(inset: f32) -> iced::Padding {
+    iced::Padding {
+        top: 0.0,
+        right: inset,
+        bottom: 0.0,
+        left: inset,
+    }
+}
+
+/// No horizontal padding, the same inset top and bottom.
+pub fn inset_y(inset: f32) -> iced::Padding {
+    iced::Padding {
+        top: inset,
+        right: 0.0,
+        bottom: inset,
+        left: 0.0,
+    }
+}
+
 /// Shell font family. Matches `fontFamily` in the QML build (Shapes.qml / Theme.qml).
 pub const SHELL_FAMILY: &str = "Fira Code";
 

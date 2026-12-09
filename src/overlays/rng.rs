@@ -8,7 +8,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{bordered_box, flat_btn, opt_btn_text, solid_btn};
+use crate::libraries::style::{bordered_box, flat_btn, inset_x, opt_btn_text, solid_btn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepMode {
@@ -522,21 +522,11 @@ impl RngOverlay {
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: header_inset,
-            bottom: 0.0,
-            left: header_inset,
-        });
+        .padding(inset_x(header_inset));
 
         let main_body: Element<'a, RngMessage> = if self.show_history {
             container(history_ui)
-                .padding(Padding {
-                    top: 0.0,
-                    right: body_inset,
-                    bottom: 0.0,
-                    left: body_inset,
-                })
+                .padding(inset_x(body_inset))
                 .into()
         } else {
             container(
@@ -553,12 +543,7 @@ impl RngOverlay {
                 .spacing(16.0 * theme.scale)
                 .width(Length::Fill),
             )
-            .padding(Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            })
+            .padding(inset_x(body_inset))
             .into()
         };
 
