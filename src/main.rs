@@ -4,6 +4,7 @@ use moonbeauty::libraries::config::ShellSettings;
 use moonbeauty::libraries::ipc::OverlayTarget;
 
 mod app;
+mod cli;
 pub mod debug;
 
 use app::render_env::apply_renderer_env;
@@ -65,44 +66,19 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         eprintln!("[main] MBS_DEBUG=1 enabled via --debug flag");
     }
 
-    // Last frame of the bar strip, shown while the bar restarts for a
-    // renderer change (Settings → Hardware). Runs its own surface and exits.
-    if moonbeauty::bar::cover::run_cli(&args) {
-        return Ok(());
-    }
-
-    moonbeauty::overlays::clipboard::cli::run(&args);
-
-    // Install restrictive ImageMagick policy via MAGICK_CONFIGURE_PATH for child processes.
+    // Install restrictive ImageMagick policy via MAGICK_CONFIGURE_PATH for
+    // child processes. One-shot commands can spawn `magick` too (screenshots),
+    // so this runs before dispatch rather than only for the GUI.
     if let Some(dir) = moonbeauty::libraries::process::ensure_imagemagick_policy() {
         std::env::set_var("MAGICK_CONFIGURE_PATH", &dir);
     }
 
-    debug::lock_auth::run(&args);
-
-    debug::email::run(&args);
-
-    moonbeauty::overlays::lockscreen::cli::run(&args);
-
-    moonbeauty::overlays::notifications::cli::run(&args);
-
-    moonbeauty::libraries::backend::music::cli::run(&args);
-
-    // Restart bar (used by Settings when changing monitor)
-    app::restart::run(&args);
-    moonbeauty::libraries::ipc::cli::run(&args);
-
-    // ── Screenshot CLI ────────────────────────────────────────────────
-    // --screenshot [--annotate] [--watermark "name"]
-    // MUST be above the notif-surface spawn block, or the flag falls
-    // through and boots the full bar.
-    moonbeauty::overlays::screenshot::cli::run_fragment(&args);
-
-    moonbeauty::overlays::screenshot::cli::run_orchestrator(&args);
-
-    moonbeauty::bar::tray::cli::run(&args);
-
-    moonbeauty::overlays::askpass::run_cli(&args);
+    // One-shot commands (bar cover, IPC, screenshots, tray menus, askpass, …).
+    // A command that claims the argument list ends this process; see cli.rs.
+    if let Some(command) = cli::dispatch(&args) {
+        moonbeauty::dbg_log!("[main] handled by {} ({})", command.name, command.flags);
+        return Ok(());
+    }
 
     let is_notif_surface = detect_notif_surface(&args);
     let settings = ShellSettings::load();
