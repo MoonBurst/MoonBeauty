@@ -268,18 +268,35 @@ impl Capsule {
         });
         let (configured_w, _) = settings.tooltip_size(&self.id);
         let boosted = ((configured_w as f32) * TOOLTIP_WIDTH_BOOST) as u32;
+        // Every other info dropdown measures its own rows the same way; the
+        // configured size only ever caps it.
+        let info = (self.tooltip_program() == TooltipProgram::Info && calendar.is_none())
+            .then(|| {
+                crate::overlays::info_tooltip::size::tip_size(
+                    &self.id, settings, telemetry, boosted,
+                )
+            })
+            .flatten();
+        if let Some(i) = &info {
+            crate::dbg_log!(
+                "[tip-size] id={} content={}x{} (configured cap {})",
+                self.id, i.w, i.h, boosted
+            );
+        }
         let (min_w, min_h) = self.tooltip_floor();
-        let width = match &calendar {
-            Some(c) => c.w.max(cap_w as u32),
-            None => boosted
-                .max(cap_w as u32)
-                .max(min_w)
-                .min(sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32)),
+        let max_w = sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32);
+        let width = match (&calendar, &info) {
+            (Some(c), _) => c.w.max(cap_w as u32),
+            (None, Some(i)) => i.w.max(cap_w as u32).min(max_w),
+            _ => boosted.max(cap_w as u32).max(min_w).min(max_w),
         };
-        let height = match &calendar {
-            Some(c) => c.h,
-            None => crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
-                .max(min_h),
+        let height = match (&calendar, &info) {
+            (Some(c), _) => c.h,
+            (None, Some(i)) => i.h,
+            _ => {
+                crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
+                    .max(min_h)
+            }
         };
         let (slant_l, slant_r, keystone_slot) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
         // Only the slant module shape draws a keystone (the trapezoid angled on

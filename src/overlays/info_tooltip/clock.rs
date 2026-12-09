@@ -89,7 +89,9 @@ impl App {
             grid_row = grid_row.push(col_widget);
         }
 
-        let grid_h = 5.0 * 48.0;
+        // The panel is sized to the fullest zone column, so the grid takes the
+        // room under the header instead of a fixed five rows.
+        let grid_h = (spec.total_h - 14.0 * 2.0 - header_h - gap).max(120.0);
         col = col.push(spec.row(grid_row.into(), y + grid_h * 0.5, grid_h));
         *y_ref = y;
         col
