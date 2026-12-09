@@ -59,7 +59,10 @@ impl MoonBeautyApp {
                                 Ok(cmd) => {
                                     eprintln!("[ipc] accepted: {:?}", cmd);
                                     if ipc_tx.send(cmd).is_err() {
-                                        eprintln!("[ipc] channel closed");
+                                        // Nothing will drain the channel again, so stop
+                                        // advertising a socket nobody answers.
+                                        eprintln!("[ipc] channel closed; removing socket");
+                                        let _ = std::fs::remove_file(&path);
                                         break;
                                     }
                                 }
