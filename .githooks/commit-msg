@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Reject commit messages that credit an AI assistant.
+#
+# A `Co-Authored-By:` trailer naming an assistant adds that identity to the
+# repository's contributor list, which this repo deliberately keeps to real
+# people. See AGENTS.md.
+set -euo pipefail
+
+msg_file="${1:?commit-msg hook needs the message file}"
+assistants='codebuff|claude|anthropic|openai|chatgpt|copilot|github-copilot|cursor|gemini|codeium|tabnine|aider|devin|windsurf|replit'
+
+if grep -Eqi "co-authored-by:.*($assistants)" "$msg_file"; then
+    echo "commit-msg: refusing an AI co-author trailer." >&2
+    echo "  A Co-Authored-By line naming an assistant credits it as a contributor." >&2
+    echo "  Drop the line; the message should end with your description." >&2
+    exit 1
+fi
+
+if grep -Eqi "generated with[^[:alnum:]]*($assistants)" "$msg_file"; then
+    echo "commit-msg: refusing a 'Generated with <assistant>' line." >&2
+    echo "  Attribution footers are not used in this repo (see AGENTS.md)." >&2
+    exit 1
+fi
+
+exit 0
