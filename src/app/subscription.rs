@@ -178,7 +178,7 @@ impl MoonBeautyApp {
                 Some(OverlayTarget::Launcher) => {
                     subs.push(iced::event::listen_with(handle_launcher_keypress));
                     if self.launcher.music_state.is_some()
-                        && self.launcher.search_query.trim().to_lowercase() == "music"
+                        && self.launcher.search_query.trim().eq_ignore_ascii_case("music")
                     {
                         subs.push(every_ms(1000, |_| Message::Launcher(LauncherMessage::MusicTick)));
                     }

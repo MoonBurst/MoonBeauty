@@ -30,6 +30,23 @@ fn envelope_tombstone_key(folder: &str, id: &str) -> String {
     format!("{}|{}", folder, id)
 }
 
+/// Case-insensitive substring test that avoids allocating a lowercased copy
+/// for ASCII text — the common case for subjects, senders and addresses.
+/// `needle` must already be lowercase.
+fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle.is_ascii() {
+        haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|w| w.eq_ignore_ascii_case(needle.as_bytes()))
+    } else {
+        haystack.to_lowercase().contains(needle)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum EmailMessage {
     SelectFolder(String),
@@ -290,16 +307,16 @@ impl EmailOverlay {
                 if q.is_empty() {
                     return true;
                 }
-                if m.subject.to_lowercase().contains(&q)
-                    || m.sender.to_lowercase().contains(&q)
-                    || m.sender_email.to_lowercase().contains(&q)
+                if contains_ignore_case(&m.subject, &q)
+                    || contains_ignore_case(&m.sender, &q)
+                    || contains_ignore_case(&m.sender_email, &q)
                 {
                     return true;
                 }
                 let cache_key = format!("{}|{}", self.active_folder, m.id);
                 self.parsed_cache
                     .get(&cache_key)
-                    .is_some_and(|p| p.text.to_lowercase().contains(&q))
+                    .is_some_and(|p| contains_ignore_case(&p.text, &q))
             })
             .collect()
     }
@@ -1765,8 +1782,17 @@ impl EmailOverlay {
 
 #[cfg(test)]
 mod search_delete_tests {
-    use super::{EmailMessage, EmailOverlay};
+    use super::{contains_ignore_case, EmailMessage, EmailOverlay};
     use crate::libraries::backend::email::client::NativeEnvelope;
+
+    #[test]
+    fn case_insensitive_match_covers_ascii_unicode_and_edge_cases() {
+        assert!(contains_ignore_case("Steam Receipt", "steam"));
+        assert!(contains_ignore_case("Ärger im Büro", "ärger"));
+        assert!(!contains_ignore_case("Steam", "stema"));
+        assert!(!contains_ignore_case("abc", "abcd"));
+        assert!(contains_ignore_case("anything", ""));
+    }
 
     fn env(id: &str, subject: &str) -> NativeEnvelope {
         NativeEnvelope {
