@@ -83,7 +83,9 @@ impl SettingsOverlay {
                         } else {
                             Color::from_rgb8(200, 200, 200)
                         })
-                        .wrapping(iced::widget::text::Wrapping::None),
+                        // Names are single words more often than not, so allow
+                        // breaking inside a glyph instead of clipping the tail.
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 )
                 .width(Length::Fill)
                 .clip(true),

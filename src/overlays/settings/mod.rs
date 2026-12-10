@@ -111,6 +111,12 @@ pub(super) fn tab_scroll<'a>(
     settings: &ShellSettings,
 ) -> Element<'a, SettingsMessage> {
     let cut = (settings.overlay.overlay_cut as f32) + 16.0;
+    // The scrollbar overlays the content's right edge, so keep right-aligned
+    // values clear of it instead of letting it cover their last glyph.
+    let col = col.padding(Padding {
+        right: 26.0,
+        ..Padding::default()
+    });
     container(scrollable(col).height(Length::Fill).width(Length::Fill))
         .padding(Padding {
             top: 0.0,

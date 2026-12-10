@@ -202,26 +202,6 @@ impl SettingsOverlay {
             }).width(Length::Fill),
         ));
 
-        let body: Element<'a, SettingsMessage> = container(
-            scrollable(container(gpu_col).padding(iced::Padding {
-                top: 0.0,
-                right: 24.0,
-                bottom: 0.0,
-                left: 0.0,
-            }))
-            .height(Length::Fill)
-            .width(Length::Fill),
-        )
-        .padding(iced::Padding {
-            top: 0.0,
-            right: (settings.overlay.overlay_cut as f32) + 16.0,
-            bottom: (settings.overlay.overlay_cut as f32) + 16.0,
-            left: (settings.overlay.overlay_cut as f32) + 16.0,
-        })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .clip(true)
-        .into();
-        body
+        tab_scroll(gpu_col, settings)
     }
 }

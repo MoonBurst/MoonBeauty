@@ -616,37 +616,24 @@ impl SettingsOverlay {
         .padding([6.0 * theme.scale, 14.0 * theme.scale])
         .style(solid_btn(theme.background, theme.success, 1.5, 4.0));
 
-        container(
-            scrollable(
-                column![
-                    text("BAR GEOMETRY, CAPSULE SHAPES & LAYOUT")
-                        .size((scale_sz(1.0)) as f32)
-                        .bold()
-                        .color(theme.success),
-                    new_custom_btn,
-                    mon_row.wrap(),
-                    bg_bar_row,
-                    module_slants_row,
-                    module_shape_row,
-                    top_sliders,
-                    anim_sliders,
-                    sections,
-                ]
-                .spacing(16.0 * theme.scale)
-                .width(Length::Fill),
-            )
-            .height(Length::Fill)
+        tab_scroll(
+            column![
+                text("BAR GEOMETRY, CAPSULE SHAPES & LAYOUT")
+                    .size((scale_sz(1.0)) as f32)
+                    .bold()
+                    .color(theme.success),
+                new_custom_btn,
+                mon_row.wrap(),
+                bg_bar_row,
+                module_slants_row,
+                module_shape_row,
+                top_sliders,
+                anim_sliders,
+                sections,
+            ]
+            .spacing(16.0 * theme.scale)
             .width(Length::Fill),
+            settings,
         )
-        .padding(iced::Padding {
-            top: 0.0,
-            right: (settings.overlay.overlay_cut as f32) + 16.0,
-            bottom: (settings.overlay.overlay_cut as f32) + 16.0,
-            left: (settings.overlay.overlay_cut as f32) + 16.0,
-        })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .clip(true)
-        .into()
     }
 }
