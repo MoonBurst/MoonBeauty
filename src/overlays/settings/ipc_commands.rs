@@ -136,7 +136,7 @@ impl SettingsOverlay {
 
         col = col.push(
             container(
-                text("Click 📋 to copy a command. Paste into a sway keybind, shell alias, or terminal.")
+                text("Click COPY to copy a command. Paste into a sway keybind, shell alias, or terminal.")
                     .size(fs_desc)
                     .color(theme.text),
             )
@@ -161,7 +161,7 @@ impl SettingsOverlay {
                     .wrapping(iced::widget::text::Wrapping::None);
 
                 let copy_btn = button(
-                    container(text("📋").size(14.0 * theme.scale))
+                    container(text("COPY").size(10.0 * theme.scale).bold())
                         .width(Length::Fill)
                         .height(Length::Fill)
                         .center_x(Length::Fill)

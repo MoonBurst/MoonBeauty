@@ -1353,7 +1353,13 @@ impl EmailOverlay {
             let col = if is_sel { theme.background } else { theme.text };
             let f_clone = f.clone();
 
-            let f_btn = button(text(f).size(fs_main).bold().color(col))
+            let f_btn = button(
+                text(f)
+                    .size(fs_main)
+                    .bold()
+                    .color(col)
+                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+            )
                 .on_press(EmailMessage::SelectFolder(f_clone))
                 .padding([8.0 * theme.scale, 12.0 * theme.scale])
                 .width(Length::Fill)
@@ -1380,7 +1386,7 @@ impl EmailOverlay {
                 .padding(8.0 * theme.scale)
                 .width(Length::FillPortion(1));
 
-            let copy_filter_btn = button(text("📋").size(fs_main).color(theme.background))
+            let copy_filter_btn = button(text("COPY").size(us * 12.0).bold().color(theme.background))
                 .on_press(EmailMessage::CopyGmailFilter)
                 .style(solid_btn(theme.text, Color::TRANSPARENT, 0.0, 0.0))
                 .padding(8.0 * theme.scale)
@@ -1398,11 +1404,11 @@ impl EmailOverlay {
             .shape(ShapeType::Hexagon { cut: 16 })
             .background(theme.surface_alt)
             .border(folder_border, theme.control_border_width)
-            .size(Length::Fixed(180.0 * theme.scale), Length::Fill);
+            .size(Length::Fixed(260.0 * theme.scale), Length::Fill);
 
         let folder_pane = Stack::new().push(folder_bg.view()).push(
             container(folder_col)
-                .width(Length::Fixed(180.0 * theme.scale))
+                .width(Length::Fixed(260.0 * theme.scale))
                 .padding(20.0 * theme.scale),
         );
 
@@ -1462,11 +1468,11 @@ impl EmailOverlay {
                                 .size(fs_main)
                                 .bold()
                                 .color(text_color)
-                                .wrapping(iced::widget::text::Wrapping::None),
+                                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                             text(&mail.subject)
                                 .size(fs_sub)
                                 .color(theme.muted)
-                                .wrapping(iced::widget::text::Wrapping::None),
+                                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                         ]
                         .spacing(2.0 * theme.scale)
                         .width(Length::Fill)
@@ -2006,7 +2012,7 @@ impl EmailOverlay {
                 .color(theme.muted)
         ).width(Length::Fill).align_x(iced::alignment::Horizontal::Center);
 
-        let header_container = container(header_row)
+        let header_container = container(header_row.wrap())
             .width(Length::Fill)
             .padding(iced::Padding {
                 top: 0.0,
