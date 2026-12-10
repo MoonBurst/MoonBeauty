@@ -20,6 +20,19 @@ pub struct AppEntry {
     pub icon_path: Option<String>,
 }
 
+/// One parsed `.desktop` file. The app list and the browser list are both
+/// derived from the same records, so the application directories are only
+/// read once per cache window.
+#[derive(Debug, Clone)]
+struct DesktopRecord {
+    id: String,
+    name: String,
+    exec: String,
+    icon_path: Option<String>,
+    categories: String,
+    mimes: String,
+}
+
 #[derive(Debug, Clone)]
 pub enum LauncherMessage {
     SearchChanged(String),
@@ -144,23 +157,164 @@ impl AppLauncher {
         }
     }
 
-    pub fn scan_desktop_files_cached() -> Vec<AppEntry> {
-        type DesktopCache =
-            std::sync::Mutex<Option<(std::time::Instant, Vec<AppEntry>)>>;
-        static CACHE: std::sync::OnceLock<DesktopCache> = std::sync::OnceLock::new();
+    /// Every `.desktop` file in XDG precedence order, parsed once and shared
+    /// by the app list and the browser list. Cached for two minutes like the
+    /// launcher itself, so a freshly installed app shows up without a rescan
+    /// on every keystroke.
+    fn desktop_records() -> Vec<DesktopRecord> {
+        type RecordCache =
+            std::sync::Mutex<Option<(std::time::Instant, Vec<DesktopRecord>)>>;
+        static CACHE: std::sync::OnceLock<RecordCache> = std::sync::OnceLock::new();
         let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
         if let Ok(g) = cache.lock() {
-            if let Some((t, apps)) = &*g {
+            if let Some((t, records)) = &*g {
                 if t.elapsed().as_secs() < 120 {
-                    return apps.clone();
+                    let started = std::time::Instant::now();
+                    let cached = records.clone();
+                    Self::log_timing("desktop cache hit", cached.len(), started);
+                    return cached;
                 }
             }
         }
-        let apps = Self::scan_desktop_files();
-        if let Ok(mut g) = cache.lock() {
-            *g = Some((std::time::Instant::now(), apps.clone()));
+        let started = std::time::Instant::now();
+        let mut records = Vec::new();
+        for dir in Self::desktop_dirs() {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
+                    continue;
+                }
+                let Some(id) = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.to_lowercase())
+                else {
+                    continue;
+                };
+                let Ok(content) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                if let Some(record) = Self::parse_desktop_entry(&id, &content) {
+                    records.push(record);
+                }
+            }
         }
+        Self::log_timing("desktop scan", records.len(), started);
+        if let Ok(mut g) = cache.lock() {
+            *g = Some((std::time::Instant::now(), records.clone()));
+        }
+        records
+    }
+
+    /// One `[Desktop Entry]` group. Hidden entries are dropped here because
+    /// both the app list and the browser list skip them.
+    fn parse_desktop_entry(id: &str, content: &str) -> Option<DesktopRecord> {
+        let mut name: Option<String> = None;
+        let mut exec: Option<String> = None;
+        let mut icon_name: Option<String> = None;
+        let mut categories = String::new();
+        let mut mimes = String::new();
+        let mut hidden = false;
+        let mut in_main_section = false;
+
+        for line in content.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                in_main_section = line.eq_ignore_ascii_case("[Desktop Entry]");
+                continue;
+            }
+            if !in_main_section {
+                continue;
+            }
+            if let Some(v) = line.strip_prefix("Name=") {
+                if name.is_none() {
+                    name = Some(v.trim().chars().take(256).collect());
+                }
+            } else if let Some(v) = line.strip_prefix("Exec=") {
+                if exec.is_none() {
+                    exec = Some(
+                        Self::strip_field_codes(v.trim())
+                            .trim()
+                            .chars()
+                            .take(4096)
+                            .collect(),
+                    );
+                }
+            } else if let Some(v) = line.strip_prefix("Icon=") {
+                if icon_name.is_none() {
+                    icon_name = Some(v.trim().chars().take(128).collect());
+                }
+            } else if let Some(v) = line.strip_prefix("Categories=") {
+                categories = v.trim().chars().take(1024).collect();
+            } else if let Some(v) = line.strip_prefix("MimeType=") {
+                mimes = v.trim().chars().take(4096).collect();
+            } else if line.eq_ignore_ascii_case("NoDisplay=true")
+                || line.eq_ignore_ascii_case("Hidden=true")
+            {
+                hidden = true;
+            }
+        }
+
+        if hidden {
+            return None;
+        }
+        let (name, exec) = (name?, exec?);
+        if exec.is_empty() {
+            return None;
+        }
+        Some(DesktopRecord {
+            id: id.to_string(),
+            icon_path: icon_name.as_deref().and_then(Self::resolve_icon),
+            name,
+            exec,
+            categories,
+            mimes,
+        })
+    }
+
+    pub fn scan_desktop_files_cached() -> Vec<AppEntry> {
+        let started = std::time::Instant::now();
+        let mut apps = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for record in Self::desktop_records() {
+            let key = format!(
+                "{}|{}",
+                record.name.to_lowercase(),
+                record.exec.to_lowercase()
+            );
+            if seen.insert(key) {
+                apps.push(AppEntry {
+                    name: record.name,
+                    exec: record.exec,
+                    icon: "🚀".to_string(),
+                    icon_path: record.icon_path,
+                });
+            }
+        }
+        apps.sort_by_key(|a| a.name.to_lowercase());
+        Self::log_timing("app list", apps.len(), started);
         apps
+    }
+
+    /// `MBS_TIMING=1` prints the cost of the scans that run when the launcher
+    /// opens, so a regression can be measured without a profiler.
+    fn log_timing(what: &str, items: usize, started: std::time::Instant) {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let enabled = *ENABLED.get_or_init(|| {
+            std::env::var_os("MBS_TIMING").is_some_and(|value| value != "0")
+        });
+        if !enabled {
+            return;
+        }
+        eprintln!(
+            "[timing] {}: {} items in {:.2} ms",
+            what,
+            items,
+            started.elapsed().as_secs_f64() * 1000.0
+        );
     }
 
     /// Application directories in XDG precedence order (earlier wins).
@@ -190,60 +344,6 @@ impl AppLauncher {
         dirs
     }
 
-    pub fn scan_desktop_files() -> Vec<AppEntry> {
-        let mut apps = Vec::new();
-        let dirs = Self::desktop_dirs();
-
-        let mut seen = std::collections::HashSet::new();
-        for dir in &dirs {
-            if !dir.exists() { continue; }
-            let entries = match fs::read_dir(dir) { Ok(e) => e, Err(_) => continue };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("desktop") { continue; }
-                let Ok(content) = fs::read_to_string(&path) else { continue; };
-                let mut name: Option<String> = None;
-                let mut exec: Option<String> = None;
-                let mut icon_name: Option<String> = None;
-                let mut nodisplay = false;
-                let mut hidden_flag = false;
-                let mut in_main_section = false;
-
-                for line in content.lines() {
-                    let line = line.trim();
-                    if line.starts_with('[') {
-                        in_main_section = line.eq_ignore_ascii_case("[Desktop Entry]");
-                        continue;
-                    }
-                    if !in_main_section { continue; }
-                    if let Some(v) = line.strip_prefix("Name=") {
-                        if name.is_none() { name = Some(v.trim().chars().take(256).collect::<String>()); }
-                    } else if let Some(v) = line.strip_prefix("Exec=") {
-                        if exec.is_none() { exec = Some(Self::strip_field_codes(v.trim()).trim().chars().take(4096).collect::<String>()); }
-                    } else if let Some(v) = line.strip_prefix("Icon=") {
-                        if icon_name.is_none() { icon_name = Some(v.trim().chars().take(128).collect::<String>()); }
-                    } else if line.eq_ignore_ascii_case("NoDisplay=true") {
-                        nodisplay = true;
-                    } else if line.eq_ignore_ascii_case("Hidden=true") {
-                        hidden_flag = true;
-                    }
-                }
-
-                if nodisplay || hidden_flag { continue; }
-                if let (Some(n), Some(e)) = (name.clone(), exec.clone()) {
-                    if e.is_empty() { continue; }
-                    let key = format!("{}|{}", n.to_lowercase(), e.to_lowercase());
-                    if !seen.contains(&key) {
-                        seen.insert(key);
-                        let icon_path = icon_name.as_deref().and_then(Self::resolve_icon);
-                        apps.push(AppEntry { name: n, exec: e, icon: "🚀".to_string(), icon_path });
-                    }
-                }
-            }
-        }
-        apps.sort_by_key(|a| a.name.to_lowercase());
-        apps
-    }
 
     fn resolve_icon(name: &str) -> Option<String> {
         crate::libraries::process::resolve_icon_path(name).map(|p| p.to_string_lossy().into_owned())
@@ -433,93 +533,30 @@ impl AppLauncher {
     }
 
     fn scan_browsers() -> Vec<AppEntry> {
+        let started = std::time::Instant::now();
         let default_id = Self::default_browser_id();
+        let mut seen_ids = std::collections::HashSet::new();
         let mut found: Vec<(String, AppEntry)> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
 
-        for dir in Self::desktop_dirs() {
-            let Ok(entries) = fs::read_dir(&dir) else {
+        for record in Self::desktop_records() {
+            // Earlier directories shadow later ones.
+            if !seen_ids.insert(record.id.clone()) {
                 continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
-                    continue;
-                }
-                let Some(id) = path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(|n| n.to_lowercase())
-                else {
-                    continue;
-                };
-                // Earlier directories shadow later ones.
-                if !seen.insert(id.clone()) {
-                    continue;
-                }
-                let Ok(content) = fs::read_to_string(&path) else {
-                    continue;
-                };
-                let mut name: Option<String> = None;
-                let mut exec: Option<String> = None;
-                let mut icon_name: Option<String> = None;
-                let mut categories = String::new();
-                let mut mimes = String::new();
-                let mut hidden = false;
-                let mut in_main_section = false;
-
-                for line in content.lines() {
-                    let line = line.trim();
-                    if line.starts_with('[') {
-                        in_main_section = line.eq_ignore_ascii_case("[Desktop Entry]");
-                        continue;
-                    }
-                    if !in_main_section {
-                        continue;
-                    }
-                    if let Some(v) = line.strip_prefix("Name=") {
-                        if name.is_none() {
-                            name = Some(v.trim().chars().take(256).collect());
-                        }
-                    } else if let Some(v) = line.strip_prefix("Exec=") {
-                        if exec.is_none() {
-                            exec = Some(Self::strip_field_codes(v.trim()).trim().to_string());
-                        }
-                    } else if let Some(v) = line.strip_prefix("Icon=") {
-                        if icon_name.is_none() {
-                            icon_name = Some(v.trim().to_string());
-                        }
-                    } else if let Some(v) = line.strip_prefix("Categories=") {
-                        categories = v.trim().to_string();
-                    } else if let Some(v) = line.strip_prefix("MimeType=") {
-                        mimes = v.trim().to_string();
-                    } else if line.eq_ignore_ascii_case("NoDisplay=true")
-                        || line.eq_ignore_ascii_case("Hidden=true")
-                    {
-                        hidden = true;
-                    }
-                }
-
-                if hidden || !Self::desktop_is_browser(&categories, &mimes) {
-                    continue;
-                }
-                let (Some(name), Some(exec)) = (name, exec) else {
-                    continue;
-                };
-                if exec.is_empty() || found.iter().any(|(_, e)| e.exec == exec) {
-                    continue;
-                }
-                let icon_path = icon_name.as_deref().and_then(Self::resolve_icon);
-                found.push((
-                    id,
-                    AppEntry {
-                        name,
-                        exec,
-                        icon: "🌐".into(),
-                        icon_path,
-                    },
-                ));
             }
+            if !Self::desktop_is_browser(&record.categories, &record.mimes)
+                || found.iter().any(|(_, entry)| entry.exec == record.exec)
+            {
+                continue;
+            }
+            found.push((
+                record.id,
+                AppEntry {
+                    name: record.name,
+                    exec: record.exec,
+                    icon: "🌐".into(),
+                    icon_path: record.icon_path,
+                },
+            ));
         }
 
         found.sort_by_key(|(id, entry)| {
@@ -528,6 +565,7 @@ impl AppLauncher {
                 entry.name.to_lowercase(),
             )
         });
+        Self::log_timing("browser list", found.len(), started);
         found.into_iter().map(|(_, entry)| entry).collect()
     }
 
@@ -1491,6 +1529,23 @@ mod parse_exec_tests {
             .expect("search entry")
             .exec
             .starts_with("search:"));
+    }
+
+    #[test]
+    fn desktop_entry_parses_browser_fields_and_drops_hidden() {
+        let text = "[Desktop Entry]\nName=Test Browser\nExec=test %U\nIcon=test\nCategories=WebBrowser;\nMimeType=x-scheme-handler/https;\n";
+        let record = AppLauncher::parse_desktop_entry("test.desktop", text).expect("record");
+        assert_eq!(record.name, "Test Browser");
+        assert_eq!(record.exec, "test");
+        assert!(AppLauncher::desktop_is_browser(
+            &record.categories,
+            &record.mimes
+        ));
+        assert!(AppLauncher::parse_desktop_entry(
+            "hidden.desktop",
+            "[Desktop Entry]\nName=Hidden\nExec=hidden\nHidden=true\n"
+        )
+        .is_none());
     }
 
     #[test]
