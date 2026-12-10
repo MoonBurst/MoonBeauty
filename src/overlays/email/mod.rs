@@ -129,7 +129,7 @@ pub enum EmailMessage {
     CopyGmailFilter,
     MarkSpam,
     MarkNotSpam,
-    /// Enter on a loaded email, or the ⛶ button, enters fullscreen
+    /// Enter on a loaded email, or the Full View button, enters fullscreen
     /// read. Enter again or Escape exits.
     ToggleFullscreen,
     /// Back button in fullscreen header. Same effect as Escape.
@@ -1904,9 +1904,18 @@ impl EmailOverlay {
             let fullscreen_header = container(
                 row![
                     back_btn,
-                    iced::widget::space::horizontal(),
-                    text(cur_subject).size(fs_head).bold().color(theme.text),
-                    iced::widget::space::horizontal(),
+                    // Subject takes the free middle and wraps inside it, so a
+                    // long subject cannot push the sender and Reply off-card.
+                    container(
+                        text(cur_subject)
+                            .size(fs_head)
+                            .bold()
+                            .color(theme.text)
+                            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                            .align_x(iced::Alignment::Center),
+                    )
+                    .width(Length::Fill)
+                    .clip(true),
                     text(cur_sender).size(fs_sub).color(theme.muted),
                     text("· Enter to reply ·").size(fs_sub).color(theme.muted),
                     button(text("↩ Reply").size(fs_sub).color(theme.text),)

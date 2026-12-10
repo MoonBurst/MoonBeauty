@@ -1086,12 +1086,12 @@ impl SettingsOverlay {
             (SettingsTab::Notifications, "Notifications"),
             (SettingsTab::ColorsStyles, "Colors & Styles"),
             (SettingsTab::Hardware, "Hardware"),
-            (SettingsTab::BarLayout, "Bar Layout & Slants"),
+            (SettingsTab::BarLayout, "Bar Layout"),
             (SettingsTab::OverlaysWindows, "Overlays & Windows"),
-            (SettingsTab::IpcCommands, "Commands & Keybinds"),
+            (SettingsTab::IpcCommands, "Commands & Keys"),
         ];
 
-        let mut tab_row = row![].spacing(6.0 * theme.scale).align_y(Alignment::Center);
+        let mut tab_row = row![].spacing(4.0 * theme.scale).align_y(Alignment::Center);
         for (tab, label) in tabs {
             let is_sel = self.active_tab == tab;
             let col = if is_sel { theme.background } else { theme.text };
@@ -1103,13 +1103,13 @@ impl SettingsOverlay {
 
             let btn_item = button(
                 text(label)
-                    .size((scale_sz(0.82)) as f32)
+                    .size((scale_sz(0.78)) as f32)
                     .bold()
                     .color(col)
                     .align_x(Alignment::Center),
             )
             .on_press(SettingsMessage::SelectTab(tab))
-            .padding([8.0 * theme.scale, 14.0 * theme.scale])
+            .padding([8.0 * theme.scale, 10.0 * theme.scale])
             .style(solid_btn(bg_col, theme.text, 1.5, 4.0));
 
             tab_row = tab_row.push(btn_item);
