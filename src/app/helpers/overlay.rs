@@ -249,7 +249,12 @@ impl MoonBeautyApp {
                 layer: Layer::Overlay,
                 margin: None,
                 keyboard_interactivity: KeyboardInteractivity::Exclusive,
-                output_option: OutputOption::None,
+                // Bind to the focused monitor explicitly. `OutputOption::None`
+                // leaves placement to the compositor, which picked a different
+                // output from one open to the next.
+                output_option: focused_output_name()
+                    .map(OutputOption::TargetScreen)
+                    .unwrap_or(OutputOption::None),
                 events_transparent: false,
                 namespace: Some(format!("mbs-overlay-{}", target.as_arg())),
             };

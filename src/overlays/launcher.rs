@@ -163,8 +163,8 @@ impl AppLauncher {
         apps
     }
 
-    pub fn scan_desktop_files() -> Vec<AppEntry> {
-        let mut apps = Vec::new();
+    /// Application directories in XDG precedence order (earlier wins).
+    fn desktop_dirs() -> Vec<PathBuf> {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
         let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
 
@@ -186,6 +186,13 @@ impl AppLauncher {
                 if !d.is_empty() { dirs.push(PathBuf::from(d).join("applications")); }
             }
         }
+
+        dirs
+    }
+
+    pub fn scan_desktop_files() -> Vec<AppEntry> {
+        let mut apps = Vec::new();
+        let dirs = Self::desktop_dirs();
 
         let mut seen = std::collections::HashSet::new();
         for dir in &dirs {
@@ -320,6 +327,208 @@ impl AppLauncher {
             "{}...",
             t.chars().take(max.saturating_sub(3)).collect::<String>()
         )
+    }
+
+    /// `mimeapps.list` files in priority order, most specific first.
+    fn mimeapps_files() -> Vec<PathBuf> {
+        let config = dirs::config_dir().unwrap_or_else(|| PathBuf::from("/etc/xdg"));
+        let data = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/usr/share"));
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+            .ok()
+            .and_then(|d| d.split(':').next().map(|s| s.to_lowercase()))
+            .unwrap_or_default();
+
+        let mut candidates = vec![
+            config.join("mimeapps.list"),
+            config.join("applications/mimeapps.list"),
+            data.join("applications/mimeapps.list"),
+        ];
+        if !desktop.is_empty() {
+            candidates.insert(0, config.join(format!("{}-mimeapps.list", desktop)));
+            candidates.push(
+                data.join("applications")
+                    .join(format!("{}-mimeapps.list", desktop)),
+            );
+        }
+        candidates.extend([
+            PathBuf::from("/etc/xdg/mimeapps.list"),
+            PathBuf::from("/usr/share/applications/mimeapps.list"),
+            PathBuf::from("/var/lib/flatpak/exports/share/applications/mimeapps.list"),
+        ]);
+        candidates.retain(|path| path.is_file());
+        candidates
+    }
+
+    /// Desktop id (`firefox.desktop`) the MIME database names for web links.
+    fn default_browser_id() -> Option<String> {
+        Self::mimeapps_files()
+            .iter()
+            .filter_map(|file| fs::read_to_string(file).ok())
+            .find_map(|text| Self::parse_default_handler(&text))
+    }
+
+    fn parse_default_handler(text: &str) -> Option<String> {
+        const KEYS: &[&str] = &[
+            "x-scheme-handler/https",
+            "x-scheme-handler/http",
+            "text/html",
+        ];
+        let mut section = String::new();
+        let mut best: Option<(usize, String)> = None;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                section = line.to_string();
+                continue;
+            }
+            if !section.eq_ignore_ascii_case("[Default Applications]") {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let Some(rank) = KEYS.iter().position(|k| *k == key.trim()) else {
+                continue;
+            };
+            let id = value.split(';').next().unwrap_or("").trim();
+            if id.is_empty() {
+                continue;
+            }
+            if best.as_ref().is_none_or(|(r, _)| rank < *r) {
+                best = Some((rank, id.to_lowercase()));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    fn desktop_is_browser(categories: &str, mimes: &str) -> bool {
+        categories
+            .split(';')
+            .any(|c| c.eq_ignore_ascii_case("WebBrowser"))
+            || mimes.split(';').any(|m| {
+                m.eq_ignore_ascii_case("x-scheme-handler/http")
+                    || m.eq_ignore_ascii_case("x-scheme-handler/https")
+            })
+    }
+
+    /// Installed browsers for the `browser` query, MIME default first.
+    /// Cached for a couple of minutes like the app scan.
+    fn browser_entries() -> Vec<AppEntry> {
+        static CACHE: std::sync::OnceLock<
+            std::sync::Mutex<Option<(std::time::Instant, Vec<AppEntry>)>>,
+        > = std::sync::OnceLock::new();
+        let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
+        if let Ok(g) = cache.lock() {
+            if let Some((t, entries)) = &*g {
+                if t.elapsed().as_secs() < 120 {
+                    return entries.clone();
+                }
+            }
+        }
+        let entries = Self::scan_browsers();
+        if let Ok(mut g) = cache.lock() {
+            *g = Some((std::time::Instant::now(), entries.clone()));
+        }
+        entries
+    }
+
+    fn scan_browsers() -> Vec<AppEntry> {
+        let default_id = Self::default_browser_id();
+        let mut found: Vec<(String, AppEntry)> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        for dir in Self::desktop_dirs() {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("desktop") {
+                    continue;
+                }
+                let Some(id) = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.to_lowercase())
+                else {
+                    continue;
+                };
+                // Earlier directories shadow later ones.
+                if !seen.insert(id.clone()) {
+                    continue;
+                }
+                let Ok(content) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                let mut name: Option<String> = None;
+                let mut exec: Option<String> = None;
+                let mut icon_name: Option<String> = None;
+                let mut categories = String::new();
+                let mut mimes = String::new();
+                let mut hidden = false;
+                let mut in_main_section = false;
+
+                for line in content.lines() {
+                    let line = line.trim();
+                    if line.starts_with('[') {
+                        in_main_section = line.eq_ignore_ascii_case("[Desktop Entry]");
+                        continue;
+                    }
+                    if !in_main_section {
+                        continue;
+                    }
+                    if let Some(v) = line.strip_prefix("Name=") {
+                        if name.is_none() {
+                            name = Some(v.trim().chars().take(256).collect());
+                        }
+                    } else if let Some(v) = line.strip_prefix("Exec=") {
+                        if exec.is_none() {
+                            exec = Some(Self::strip_field_codes(v.trim()).trim().to_string());
+                        }
+                    } else if let Some(v) = line.strip_prefix("Icon=") {
+                        if icon_name.is_none() {
+                            icon_name = Some(v.trim().to_string());
+                        }
+                    } else if let Some(v) = line.strip_prefix("Categories=") {
+                        categories = v.trim().to_string();
+                    } else if let Some(v) = line.strip_prefix("MimeType=") {
+                        mimes = v.trim().to_string();
+                    } else if line.eq_ignore_ascii_case("NoDisplay=true")
+                        || line.eq_ignore_ascii_case("Hidden=true")
+                    {
+                        hidden = true;
+                    }
+                }
+
+                if hidden || !Self::desktop_is_browser(&categories, &mimes) {
+                    continue;
+                }
+                let (Some(name), Some(exec)) = (name, exec) else {
+                    continue;
+                };
+                if exec.is_empty() || found.iter().any(|(_, e)| e.exec == exec) {
+                    continue;
+                }
+                let icon_path = icon_name.as_deref().and_then(Self::resolve_icon);
+                found.push((
+                    id,
+                    AppEntry {
+                        name,
+                        exec,
+                        icon: "🌐".into(),
+                        icon_path,
+                    },
+                ));
+            }
+        }
+
+        found.sort_by_key(|(id, entry)| {
+            (
+                Some(id.as_str()) != default_id.as_deref(),
+                entry.name.to_lowercase(),
+            )
+        });
+        found.into_iter().map(|(_, entry)| entry).collect()
     }
 
     /// Chromium-family bookmarks, cached by file mtime: the JSON is only
@@ -658,6 +867,7 @@ impl AppLauncher {
                 // above them too when nothing close matched, and otherwise
                 // falls below as a fallback.
                 let typed_url = Self::url_candidate(&q);
+                let browser_query = matches!(lower.as_str(), "browser" | "browsers" | "web browser");
                 let mut head: Vec<AppEntry> = Vec::new();
                 if let Some(url) = &typed_url {
                     head.push(AppEntry {
@@ -666,6 +876,9 @@ impl AppLauncher {
                         icon: ">".into(),
                         icon_path: None,
                     });
+                } else if browser_query {
+                    // The MIME default browser first, then every other installed one.
+                    head.extend(Self::browser_entries());
                 } else {
                     head.extend(Self::bookmark_matches(&q, 3));
                 }
@@ -686,6 +899,12 @@ impl AppLauncher {
                             head.push(search);
                         }
                     }
+                }
+                if !head.is_empty() {
+                    // A browser listed on top must not repeat in the app
+                    // matches below it.
+                    let taken: Vec<String> = head.iter().map(|e| e.exec.clone()).collect();
+                    filtered.retain(|a| !taken.contains(&a.exec));
                 }
                 filtered.splice(0..0, head);
 
@@ -1180,6 +1399,26 @@ mod parse_exec_tests {
     fn backslash_escape() { let (prog, args) = AppLauncher::parse_exec_for_test(r"foo\\bar").unwrap(); assert_eq!(prog, "foo\\bar"); assert!(args.is_empty()); }
     #[test]
     fn percent_codes_stripped() { assert_eq!(AppLauncher::strip_field_codes_for_test("firefox %u"), "firefox "); assert_eq!(AppLauncher::strip_field_codes_for_test("app %f --flag"), "app  --flag"); assert_eq!(AppLauncher::strip_field_codes_for_test("echo 100%%"), "echo 100%"); }
+
+    #[test]
+    fn mimeapps_default_browser_is_read() {
+        let text = "[Default Applications]\nx-scheme-handler/http=firefox.desktop\nx-scheme-handler/https=chromium.desktop;firefox.desktop\n[Added Associations]\nx-scheme-handler/https=firefox.desktop\n";
+        assert_eq!(
+            AppLauncher::parse_default_handler(text),
+            Some("chromium.desktop".into())
+        );
+        assert_eq!(AppLauncher::parse_default_handler("[Added Associations]\n"), None);
+    }
+
+    #[test]
+    fn browser_desktop_entries_are_recognised() {
+        assert!(AppLauncher::desktop_is_browser("Network;WebBrowser;", ""));
+        assert!(AppLauncher::desktop_is_browser(
+            "",
+            "text/html;x-scheme-handler/https;"
+        ));
+        assert!(!AppLauncher::desktop_is_browser("Utility;TextEditor;", "text/plain;"));
+    }
 
     #[test]
     fn dot_routes_to_unicode_without_breaking_decimals() {

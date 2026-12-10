@@ -38,6 +38,20 @@ fn after_layout(cmd: Command<Message>, late: Message) -> Command<Message> {
     ])
 }
 
+/// Output that has the keyboard focus right now, falling back to the primary.
+///
+/// Transient overlays are created at open time, so this is resolved fresh
+/// rather than from the bar's minute-old cache: a stale answer is what made
+/// the launcher land on the bar's monitor on some opens and the focused one
+/// on others.
+pub(crate) fn focused_output_name() -> Option<String> {
+    let outs = moonbeauty::libraries::compositor::list_outputs();
+    outs.iter()
+        .find(|o| o.focused)
+        .or_else(|| outs.iter().find(|o| o.primary))
+        .map(|o| o.name.clone())
+}
+
 /// Fixed layer-surface size for an overlay target.
 ///
 /// Shared by in-process overlays and standalone `--overlay` children so a

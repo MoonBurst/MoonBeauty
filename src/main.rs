@@ -241,7 +241,9 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Overlay,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             events_transparent: false,
-            start_mode: start_mode(None),
+            // Honour the inherited target instead of `Active`, which let the
+            // compositor pick a different output from one open to the next.
+            start_mode: start_mode(bound_output_name.clone()),
             ..Default::default()
         }
     } else {

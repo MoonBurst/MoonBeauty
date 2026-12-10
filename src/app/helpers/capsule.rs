@@ -227,6 +227,11 @@ impl MoonBeautyApp {
             cmd.arg("--overlay");
             cmd.arg(tag.as_ref());
         }
+        // The bar's MBS_OUTPUT is the monitor it started on; a fresh overlay
+        // child should open where the user is looking instead.
+        if let Some(name) = focused_output_name() {
+            cmd.env("MBS_OUTPUT", name);
+        }
         if let Some(sf) = stderr_file {
             cmd.stderr(sf);
         }

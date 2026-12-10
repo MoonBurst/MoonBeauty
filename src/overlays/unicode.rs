@@ -222,6 +222,16 @@ impl UnicodeOverlay {
         ]
     }
 
+    /// First word of a glyph name, shortened to what a cell can show.
+    fn fit_label(name: &str, max_chars: usize) -> String {
+        let word = name.split_whitespace().next().unwrap_or("");
+        if word.chars().count() <= max_chars {
+            return word.to_string();
+        }
+        let keep = max_chars.saturating_sub(1);
+        format!("{}…", word.chars().take(keep).collect::<String>())
+    }
+
     fn filtered(&self) -> Vec<&UnicodeEntry> {
         let q = self.search_query.trim().to_lowercase();
         self.catalog
@@ -331,8 +341,18 @@ impl UnicodeOverlay {
         let per_row = 5;
         let grid_usable = win_w - body_inset * 2.0;
         let item_w = (grid_usable - (per_row as f32 - 1.0) * item_gap) / per_row as f32;
-        let sym_size = (theme.font_size_overlay as f32) * 1.6;
-        let label_size = (theme.font_size_overlay as f32) * 0.65;
+        let sym_size = (theme.font_size_overlay as f32) * 1.25;
+        let label_size = (theme.font_size_overlay as f32) * 0.6;
+        let pad_x = 6.0 * theme.scale;
+        let pad_y = 8.0 * theme.scale;
+        // The cell must hold both text lines plus padding. A fixed 66px box
+        // with a 1.6x glyph and a label under it meant the content spilled out
+        // of the border, so the height is derived from the type instead.
+        let item_h = sym_size * 1.2 + label_size * 1.2 + 2.0 * theme.scale + pad_y * 2.0;
+        // Names like "multiplication" are wider than a cell; keep the first
+        // word but cut it to what the cell can actually show.
+        let max_label_chars =
+            (((item_w - pad_x * 2.0) / (label_size * 0.55)).floor() as usize).max(3);
 
         let mut grid_col = column![].spacing(item_gap);
 
@@ -359,28 +379,31 @@ impl UnicodeOverlay {
                     text(entry.symbol)
                         .size(sym_size)
                         .color(theme.text)
-                        .align_x(Alignment::Center),
-                    text(entry.name.split_whitespace().next().unwrap_or(""))
+                        .align_x(Alignment::Center)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                    text(Self::fit_label(entry.name, max_label_chars))
                         .size(label_size)
                         .color(theme.text)
-                        .align_x(Alignment::Center),
+                        .align_x(Alignment::Center)
+                        .wrapping(iced::widget::text::Wrapping::None),
                 ]
                 .align_x(Alignment::Center)
                 .spacing(2.0 * theme.scale);
 
                 let item_btn = button(
                     container(item_content)
-                        .padding([10.0 * theme.scale, 4.0 * theme.scale])
+                        .padding([pad_y, pad_x])
                         .width(Length::Fill)
                         .height(Length::Fill)
                         .center_x(Length::Fill)
                         .center_y(Length::Fill)
+                        .clip(true)
                         .style(opt_box(bg, border_col, border_w, 4.0)),
                 )
                 .on_press(UnicodeMessage::CopySymbol(sym))
                 .padding(0.0 * theme.scale)
                 .width(Length::Fixed(item_w))
-                .height(Length::Fixed(66.0 * theme.scale))
+                .height(Length::Fixed(item_h))
                 .style(flat_btn);
 
                 grid_row = grid_row.push(item_btn);
@@ -390,7 +413,7 @@ impl UnicodeOverlay {
                 grid_row = grid_row.push(
                     container(text(""))
                         .width(Length::Fixed(item_w))
-                        .height(Length::Fixed(66.0 * theme.scale)),
+                        .height(Length::Fixed(item_h)),
                 );
             }
             grid_col = grid_col.push(grid_row);
@@ -436,6 +459,13 @@ impl UnicodeOverlay {
 #[cfg(test)]
 mod tests {
     use super::{UnicodeMessage, UnicodeOverlay};
+
+    #[test]
+    fn long_glyph_names_are_cut_to_the_cell() {
+        assert_eq!(UnicodeOverlay::fit_label("check mark tick", 12), "check");
+        assert_eq!(UnicodeOverlay::fit_label("multiplication x", 8), "multipl…");
+        assert_eq!(UnicodeOverlay::fit_label("", 8), "");
+    }
 
     #[test]
     fn row_navigation_starts_at_zero_and_works_during_search() {
