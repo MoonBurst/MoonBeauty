@@ -198,21 +198,6 @@ impl MoonBeautyApp {
         Command::none()
     }
 
-    pub(crate) fn handle_web(&mut self, msg: WebSearchMessage) -> Command<Message> {
-        match msg {
-            WebSearchMessage::Dismiss => return self.close_or_exit(),
-            WebSearchMessage::ExecuteSearch => {
-                if let Some(url) = WebSearchOverlay::build_url(&self.web.query) {
-                    return self.run_and_close_or_exit(async move {
-                        WebSearchOverlay::launch_browser(&url).await;
-                    });
-                }
-            }
-            _ => self.web.update(msg),
-        }
-        Command::none()
-    }
-
     pub(crate) fn handle_power(&mut self, msg: PowerMessage) -> Command<Message> {
         match msg {
             PowerMessage::Dismiss => {

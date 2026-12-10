@@ -28,7 +28,6 @@ pub mod tooltip_common;
 pub mod tooltip_engine;
 pub mod unicode;
 pub mod unified_editor;
-pub mod websearch;
 
 pub use amogus::{AmogusMessage, AmogusOverlay};
 pub use calc::{CalcMessage, CalculatorOverlay};
@@ -51,6 +50,5 @@ pub use settings::{SettingsMessage, SettingsOverlay};
 pub use todo::{TodoMessage, TodoOverlay};
 pub use unicode::{UnicodeMessage, UnicodeOverlay};
 pub use unified_editor::{UnifiedEditorMessage, UnifiedEditorOverlay};
-pub use websearch::{WebSearchMessage, WebSearchOverlay};
 
 pub use screenshot::watermark::{add_plate_watermark, reveal};

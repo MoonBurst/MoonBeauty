@@ -51,7 +51,6 @@ impl SettingsOverlay {
                     ("Tasks & todos", "moonbeauty --todo"),
                     ("Reminders & alarms", "moonbeauty --reminders"),
                     ("Dice & RNG", "moonbeauty --rng"),
-                    ("Web search", "moonbeauty --web"),
                     ("Email client", "moonbeauty --email"),
                     ("Among Us tracker", "moonbeauty --amogus"),
                     (

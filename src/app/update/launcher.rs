@@ -71,6 +71,18 @@ impl MoonBeautyApp {
                     return self.close_or_exit();
                 }
 
+                // Web entries from the launcher: either a typed URL or a
+                // prepared search URL, both opened with the default browser.
+                if let Some(url) = cmd
+                    .strip_prefix("url:")
+                    .or_else(|| cmd.strip_prefix("search:"))
+                {
+                    let url = url.to_string();
+                    return self.run_and_close_or_exit(async move {
+                        AppLauncher::open_url(&url).await;
+                    });
+                }
+
                 if let Some(target_str) = cmd.strip_prefix("internal:") {
                     if let Some(target) = OverlayTarget::from_str(target_str) {
                         if self.is_standalone {

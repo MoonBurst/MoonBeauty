@@ -112,7 +112,6 @@ impl AppLauncher {
             AppEntry { name: "Reminders & Alarms".into(), exec: "internal:reminders".into(), icon: "⏰".into(), icon_path: None },
             AppEntry { name: "Calendar & Events".into(), exec: "internal:calendar".into(), icon: "📅".into(), icon_path: None },
             AppEntry { name: "Unicode Glyphs".into(), exec: "internal:unicode".into(), icon: "🔣".into(), icon_path: None },
-            AppEntry { name: "Web Search".into(), exec: "internal:web".into(), icon: "🌐".into(), icon_path: None },
             AppEntry { name: "Screenshot".into(), exec: "moonbeauty --screenshot".into(), icon: "📷".into(), icon_path: None },
         ];
         for cm in ShellSettings::load().modules.custom_modules {
@@ -241,6 +240,90 @@ impl AppLauncher {
 
     fn resolve_icon(name: &str) -> Option<String> {
         crate::libraries::process::resolve_icon_path(name).map(|p| p.to_string_lossy().into_owned())
+    }
+
+    /// A typed URL, normalised with `https://` when the scheme is missing.
+    /// Only obvious hosts qualify, so a word like `notes` stays a search while
+    /// `example.com` opens the browser.
+    fn url_candidate(raw: &str) -> Option<String> {
+        let q = raw.trim();
+        if q.is_empty() || q.chars().any(char::is_whitespace) {
+            return None;
+        }
+        let lower = q.to_lowercase();
+        if lower.starts_with("http://") || lower.starts_with("https://") {
+            return Some(q.to_string());
+        }
+        let host = q.split(['/', '?', '#']).next().unwrap_or("");
+        let hostname = host.split_once(':').map_or(host, |(h, _)| h);
+        let is_local = hostname == "localhost" || hostname.parse::<std::net::Ipv4Addr>().is_ok();
+        let tld_ok = hostname.rsplit_once('.').is_some_and(|(_, tld)| {
+            (2..=24).contains(&tld.len()) && tld.chars().all(|c| c.is_ascii_alphabetic())
+        });
+        if is_local || tld_ok {
+            return Some(format!("https://{}", q));
+        }
+        None
+    }
+
+    /// Search URL for a free-text query. `!g`, `!d`/`!ddg`, `!w`/`!wiki`,
+    /// `!gh` and `!nix` pick a different engine; everything else uses
+    /// Startpage.
+    fn build_url(raw: &str) -> Option<String> {
+        let q = raw.trim();
+        if q.is_empty() {
+            return None;
+        }
+
+        let (base, clean_q) = if let Some(stripped) = q.strip_prefix("!g ") {
+            ("https://www.google.com/search?q=", stripped)
+        } else if let Some(stripped) = q.strip_prefix("!d ").or_else(|| q.strip_prefix("!ddg ")) {
+            ("https://duckduckgo.com/?q=", stripped)
+        } else if let Some(stripped) = q.strip_prefix("!w ").or_else(|| q.strip_prefix("!wiki ")) {
+            (
+                "https://en.wikipedia.org/wiki/Special:Search?search=",
+                stripped,
+            )
+        } else if let Some(stripped) = q.strip_prefix("!gh ") {
+            ("https://github.com/search?q=", stripped)
+        } else if let Some(stripped) = q.strip_prefix("!nix ") {
+            (
+                "https://search.nixos.org/packages?channel=unstable&query=",
+                stripped,
+            )
+        } else {
+            ("https://www.startpage.com/sp/search?query=", q)
+        };
+
+        // RFC 3986 percent-encoding over UTF-8 bytes: encoding code points
+        // would mangle non-ASCII input and emit 3+ hex digits for `é` or `中`.
+        let encoded: String = clean_q
+            .bytes()
+            .map(|b| match b {
+                b' ' => "+".into(),
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{:02X}", b),
+            })
+            .collect();
+
+        Some(format!("{}{}", base, encoded))
+    }
+
+    fn shorten(raw: &str, max: usize) -> String {
+        let t = raw.trim();
+        if t.chars().count() <= max {
+            return t.to_string();
+        }
+        format!(
+            "{}...",
+            t.chars().take(max.saturating_sub(3)).collect::<String>()
+        )
+    }
+
+    pub async fn open_url(url: &str) {
+        let _ = Command::new("xdg-open").arg(url).spawn();
     }
 
     pub fn update(&mut self, message: LauncherMessage) -> iced::Task<LauncherMessage> {
@@ -454,6 +537,28 @@ impl AppLauncher {
                     filtered = math_entries;
                 }
 
+                // One surface for apps and the web: a recognised URL opens in
+                // the browser, and any other query is offered as a web search
+                // after the app hits.
+                if let Some(url) = Self::url_candidate(&q) {
+                    filtered.insert(
+                        0,
+                        AppEntry {
+                            name: format!("Open {}", url),
+                            exec: format!("url:{}", url),
+                            icon: ">".into(),
+                            icon_path: None,
+                        },
+                    );
+                } else if let Some(url) = Self::build_url(&q) {
+                    filtered.push(AppEntry {
+                        name: format!("Search the web for \"{}\"", Self::shorten(&q, 48)),
+                        exec: format!("search:{}", url),
+                        icon: ">".into(),
+                        icon_path: None,
+                    });
+                }
+
                 self.filtered_apps = filtered;
                 return iced::Task::none();
             }
@@ -572,7 +677,6 @@ impl AppLauncher {
             "." | "unicode" | "glyph" | "glyphs" | "symbol" | "symbols" | "emoji" | "emojis" | "unicode glyphs" => ("Unicode", "internal:unicode"),
             "email" | "mail" | "em" | "mail client" | "inbox" => ("Email", "internal:email"),
             "rng" | "dice" | "roll" | "random" | "rand" | "d20" => ("RNG / Dice", "internal:rng"),
-            "web" | "search" | "web search" | "google" | "ddg" | "duckduckgo" => ("Web Search", "internal:web"),
             "amogus" | "amongus" | "among us" | "sus" => ("Among Us", "internal:amogus"),
             "shot" | "screenshot" | "capture" => ("Screenshot", "moonbeauty --screenshot"),
             _ => return None,
@@ -654,7 +758,10 @@ impl AppLauncher {
             hex.search_list_insets();
         let footer_inward = hex.inset_at(pad_bottom + 8.0, 16.0);
 
-        let input = text_input("Search applications or settings...", &self.search_query)
+        let input = text_input(
+            "Search apps, settings or the web — a URL opens in your browser",
+            &self.search_query,
+        )
             .id(LAUNCHER_SEARCH_ID)
             .font(shell_font(iced::font::Weight::Normal))
             .on_input(LauncherMessage::SearchChanged)
@@ -956,6 +1063,52 @@ mod parse_exec_tests {
 
         let _ = l.update(LauncherMessage::SearchChanged(".5km".into()));
         assert!(l.filtered_apps.iter().any(|a| a.exec.starts_with("math:")));
+    }
+
+    #[test]
+    fn urls_are_recognised_but_words_are_not() {
+        assert_eq!(
+            AppLauncher::url_candidate("example.com"),
+            Some("https://example.com".into())
+        );
+        assert_eq!(
+            AppLauncher::url_candidate("https://x.dev/a?b=1"),
+            Some("https://x.dev/a?b=1".into())
+        );
+        assert_eq!(
+            AppLauncher::url_candidate("localhost:8080"),
+            Some("https://localhost:8080".into())
+        );
+        assert_eq!(AppLauncher::url_candidate("notes"), None);
+        assert_eq!(AppLauncher::url_candidate("hello world"), None);
+        assert_eq!(AppLauncher::url_candidate("example.com two"), None);
+    }
+
+    #[test]
+    fn typed_url_is_the_first_entry() {
+        let mut l = AppLauncher::new_empty();
+        let _ = l.update(LauncherMessage::SearchChanged("example.com".into()));
+        assert_eq!(
+            l.filtered_apps.first().map(|a| a.exec.as_str()),
+            Some("url:https://example.com")
+        );
+    }
+
+    #[test]
+    fn plain_query_offers_a_web_search_last() {
+        let mut l = AppLauncher::new_empty();
+        let _ = l.update(LauncherMessage::SearchChanged("rust tutorial".into()));
+        let last = l.filtered_apps.last().expect("search entry");
+        assert!(last.exec.starts_with("search:https://www.startpage.com/sp/search?query=rust+tutorial"));
+    }
+
+    #[test]
+    fn engine_prefixes_pick_other_searches() {
+        let google = AppLauncher::build_url("!g rust").expect("non-empty");
+        assert!(google.starts_with("https://www.google.com/search?q=rust"));
+        let wiki = AppLauncher::build_url("!w rust").expect("non-empty");
+        assert!(wiki.starts_with("https://en.wikipedia.org/wiki/Special:Search?search=rust"));
+        assert!(AppLauncher::build_url("   ").is_none());
     }
 }
 

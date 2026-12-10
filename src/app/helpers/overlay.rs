@@ -212,10 +212,6 @@ impl MoonBeautyApp {
                 self.power = PowerOverlay::new();
                 Command::none()
             }
-            OverlayTarget::Web => {
-                self.web = WebSearchOverlay::new();
-                Command::none()
-            }
             OverlayTarget::Amogus => {
                 self.amogus = AmogusOverlay::new();
                 Command::none()

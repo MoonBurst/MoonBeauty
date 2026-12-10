@@ -65,7 +65,6 @@ impl MoonBeautyApp {
             Message::Reminders(msg) => return self.handle_reminders(msg),
             Message::Dict(msg) => return self.handle_dict(msg),
             Message::Unicode(msg) => return self.handle_unicode(msg),
-            Message::Web(msg) => return self.handle_web(msg),
             Message::Annotator(msg) => return self.handle_annotator(msg),
 
             Message::Amogus(msg) => return self.handle_amogus(msg),

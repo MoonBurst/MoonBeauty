@@ -126,9 +126,6 @@ impl MoonBeautyApp {
                     .view(overlay_theme, &self.settings)
                     .map(Message::Unicode),
             ),
-            Some(OverlayTarget::Web) => {
-                Some(self.web.view(overlay_theme, &self.settings).map(Message::Web))
-            }
             Some(OverlayTarget::Amogus) => Some(
                 self.amogus
                     .view(overlay_theme, &self.settings)

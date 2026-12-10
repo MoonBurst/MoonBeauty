@@ -260,7 +260,6 @@ impl MoonBeautyApp {
             reminders: RemindersOverlay::empty(),
             dict: DictionaryOverlay::empty(),
             unicode: UnicodeOverlay::new(),
-            web: WebSearchOverlay::new(),
             amogus: AmogusOverlay::new(),
             annotator: {
                 let mut a = AnnotatorOverlay::new();
