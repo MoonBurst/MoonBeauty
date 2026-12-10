@@ -1,12 +1,12 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{row, text};
+use iced::{Alignment, Element};
 use std::path::PathBuf;
 use walkdir::WalkDir;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{flat_btn, framed_input, inset_top_bottom, inset_x};
-use crate::libraries::style::shape_box::{hex_search_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::inset_x;
+use crate::overlays::list_shell::{ListFrame, RowItem, SearchBar};
 
 pub const PASS_SEARCH_ID: &str = "pass_search";
 
@@ -105,109 +105,43 @@ impl PassOverlay {
         theme: &'a ShellTheme,
         settings: &ShellSettings,
     ) -> Element<'a, PassMessage> {
-        let (win_w, win_h) = settings.get_window_size("pass", 820, 600);
+        let frame = ListFrame::new(settings, theme, "pass", 820, 600);
 
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 18.0_f32;
-        let pad_bottom = 16.0_f32;
-        let (search_inward, list_top_inset, list_bottom_inset, list_side_inset) =
-            hex_search_insets(cut_f, angle_deg, win_w, win_h);
-
-        // Themed search input
-        let input = text_input("Search password store...", &self.search_query)
-            .id(PASS_SEARCH_ID)
-            .on_input(PassMessage::SearchChanged)
-            .on_submit(if let Some(first) = self.filtered_keys.first() {
-                PassMessage::CopyKey(first.clone())
-            } else {
-                PassMessage::Dismiss
-            })
-            .padding(Padding {
-                top: 12.0,
-                right: 24.0,
-                bottom: 12.0,
-                left: 24.0,
-            })
-            .size((theme.font_size_overlay) as f32)
-            .width(Length::Fill)
-            .style(framed_input(theme.surface_alt, theme.border, theme.focus, theme.control_border_width, theme.control_border_width, 8.0, theme.muted, theme.text, theme.focus));
-
-        let input_row = container(input).width(Length::Fill).padding(inset_x(search_inward));
-
-        // Slanted list of pass entries
-        let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
-        for key in self.filtered_keys.iter().take(50) {
-            let k_clone = key.clone();
-
-            let item_bg = ShapeBox::new()
-                .shape(ShapeType::Slant {
-                    left: SlantSide::Left,
-                    right: SlantSide::Left,
-                })
-                .background(theme.background)
-                .border(theme.border, theme.control_border_width)
-                .slant_width(8.0)
-                .size(Length::Fill, Length::Fixed(48.0 * theme.scale));
-
-            let item_content = container(
-                row![
+        let rows = self
+            .filtered_keys
+            .iter()
+            .take(50)
+            .map(|key| RowItem {
+                content: row![
                     text(">").size(16.0 * theme.scale).color(theme.success),
                     text(key)
-                        .size((theme.font_size_overlay) as f32)
+                        .size(theme.font_size_overlay as f32)
                         .color(theme.text),
                 ]
                 .spacing(12.0 * theme.scale)
                 .align_y(Alignment::Center)
-                .padding(inset_x(24.0)),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_y(Alignment::Center);
+                .padding(inset_x(24.0))
+                .into(),
+                on_press: PassMessage::CopyKey(key.clone()),
+                height: 48.0 * theme.scale,
+            })
+            .collect();
 
-            let item = button(Stack::new().push(item_bg.view()).push(item_content))
-                .on_press(PassMessage::CopyKey(k_clone))
-                .padding(0.0 * theme.scale)
-                .width(Length::Fill)
-                .height(Length::Fixed(48.0 * theme.scale))
-                .style(flat_btn);
-
-            list_col = list_col.push(item);
-        }
-
-        let list_container = container(
-            scrollable(list_col)
-                .height(Length::Fill)
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(Padding {
-            top: list_top_inset,
-            right: list_side_inset,
-            bottom: list_bottom_inset,
-            left: list_side_inset,
-        });
-
-        let footer = container(
-            text("Enter to copy  •  ESC to dismiss")
-                .size(11.0 * theme.scale)
-                .color(theme.muted)
-                .align_x(Alignment::Center),
-        )
-        .width(Length::Fill);
-
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
+        frame.view(
             theme,
-            column![input_row, list_container, footer]
-                .spacing(12.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom))
-                .width(Length::Fill)
-                .height(Length::Fill),
+            SearchBar {
+                id: PASS_SEARCH_ID,
+                placeholder: "Search password store...",
+                value: &self.search_query,
+                on_submit: if let Some(first) = self.filtered_keys.first() {
+                    PassMessage::CopyKey(first.clone())
+                } else {
+                    PassMessage::Dismiss
+                },
+            },
+            PassMessage::SearchChanged,
+            rows,
+            "Enter to copy  •  ESC to dismiss",
         )
     }
 }

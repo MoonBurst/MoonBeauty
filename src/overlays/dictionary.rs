@@ -1,5 +1,5 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{row, text};
+use iced::{Alignment, Element, Length};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -7,9 +7,9 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_search_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::inset_x;
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, framed_input, inset_top_bottom, inset_x};
+use crate::overlays::list_shell::{ListFrame, RowItem, SearchBar};
 
 pub const DICT_SEARCH_ID: &str = "dict_search";
 
@@ -161,108 +161,42 @@ impl DictionaryOverlay {
         theme: &'a ShellTheme,
         settings: &ShellSettings,
     ) -> Element<'a, DictMessage> {
-        let (win_w, win_h) = settings.get_window_size("dictionary", 820, 600);
+        let frame = ListFrame::new(settings, theme, "dictionary", 820, 600);
 
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 18.0_f32;
-        let pad_bottom = 16.0_f32;
-        let (search_inward, list_top_inset, list_bottom_inset, list_side_inset) =
-            hex_search_insets(cut_f, angle_deg, win_w, win_h);
-
-        let input = text_input("Type a word and press Enter...", &self.word_query)
-            .id(DICT_SEARCH_ID)
-            .on_input(DictMessage::InputChanged)
-            .on_submit(DictMessage::SearchWord)
-            .padding(Padding {
-                top: 12.0,
-                right: 24.0,
-                bottom: 12.0,
-                left: 24.0,
-            })
-            .size((theme.font_size_overlay) as f32)
-            .width(Length::Fill)
-            .style(framed_input(theme.surface_alt, theme.border, theme.focus, theme.control_border_width, theme.control_border_width, 8.0, theme.muted, theme.text, theme.focus));
-
-        let input_row = container(input).width(Length::Fill).padding(inset_x(search_inward));
-
-        // Slanted definition rows
-        let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
-        for item in &self.active_definitions {
-            let def_clone = item.definition.clone();
-
-            let item_bg = ShapeBox::new()
-                .shape(ShapeType::Slant {
-                    left: SlantSide::Left,
-                    right: SlantSide::Left,
-                })
-                .background(theme.background)
-                .border(theme.border, theme.control_border_width)
-                .slant_width(8.0)
-                .size(Length::Fill, Length::Fixed(60.0 * theme.scale));
-
-            let item_content = container(
-                row![
+        let rows = self
+            .active_definitions
+            .iter()
+            .map(|item| RowItem {
+                content: row![
                     text(format!("[{}]", item.part_of_speech))
                         .size(12.0 * theme.scale)
                         .color(theme.warning)
                         .bold(),
                     text(&item.definition)
-                        .size((theme.font_size_normal) as f32)
+                        .size(theme.font_size_normal as f32)
                         .color(theme.text)
                         .width(Length::Fill),
                 ]
                 .spacing(10.0 * theme.scale)
                 .align_y(Alignment::Center)
-                .padding(inset_x(20.0)),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_y(Alignment::Center);
+                .padding(inset_x(20.0))
+                .into(),
+                on_press: DictMessage::CopyDefinition(item.definition.clone()),
+                height: 60.0 * theme.scale,
+            })
+            .collect();
 
-            let item_btn = button(Stack::new().push(item_bg.view()).push(item_content))
-                .on_press(DictMessage::CopyDefinition(def_clone))
-                .padding(0.0 * theme.scale)
-                .width(Length::Fill)
-                .height(Length::Fixed(60.0 * theme.scale))
-                .style(flat_btn);
-
-            list_col = list_col.push(item_btn);
-        }
-
-        let list_container = container(
-            scrollable(list_col)
-                .height(Length::Fill)
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(Padding {
-            top: list_top_inset,
-            right: list_side_inset,
-            bottom: list_bottom_inset,
-            left: list_side_inset,
-        });
-
-        let footer = container(
-            text("Enter to search  •  Click definition to copy  •  ESC dismiss")
-                .size(11.0 * theme.scale)
-                .color(theme.muted)
-                .align_x(Alignment::Center),
-        )
-        .width(Length::Fill);
-
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
+        frame.view(
             theme,
-            column![input_row, list_container, footer]
-                .spacing(12.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom))
-                .width(Length::Fill)
-                .height(Length::Fill),
+            SearchBar {
+                id: DICT_SEARCH_ID,
+                placeholder: "Type a word and press Enter...",
+                value: &self.word_query,
+                on_submit: DictMessage::SearchWord,
+            },
+            DictMessage::InputChanged,
+            rows,
+            "Enter to search  •  Click definition to copy  •  ESC dismiss",
         )
     }
 }

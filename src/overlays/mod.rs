@@ -11,6 +11,7 @@ pub mod email;
 pub mod info_tooltip;
 pub mod launcher;
 pub mod launcher_conversions;
+pub mod list_shell;
 pub mod lockscreen;
 pub mod notes;
 pub mod notifications;
