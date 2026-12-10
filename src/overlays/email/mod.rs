@@ -1608,7 +1608,7 @@ impl EmailOverlay {
             } else if self.editing_draft_id.is_some() {
                 "📝 EDIT DRAFT"
             } else {
-                "✉ NEW MESSAGE"
+                "NEW MESSAGE"
             };
             let mut compose_col = column![
                 text(compose_heading).size(fs_main).color(theme.success),
@@ -1937,7 +1937,7 @@ impl EmailOverlay {
         };
 
         let mut header_row = row![
-            text("✉ EMAIL CLIENT")
+            text("EMAIL CLIENT")
                 .size(fs_head)
                 .bold()
                 .color(theme.text),
@@ -1992,7 +1992,7 @@ impl EmailOverlay {
 
         if self.parsed_email.is_some() && !self.is_composing && !self.fullscreen_read {
             header_row = header_row.push(
-                button(text("⛶ Full View (Enter)").size(fs_sub).color(theme.text))
+                button(text("Full View (Enter)").size(fs_sub).color(theme.text))
                     .on_press(EmailMessage::ToggleFullscreen)
                     .padding([4.0 * theme.scale, 8.0 * theme.scale])
                     .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0)),
@@ -2000,7 +2000,7 @@ impl EmailOverlay {
         }
 
         header_row = header_row.push(
-            button(text("✏ Compose").size(fs_main).bold().color(theme.success))
+            button(text("Compose").size(fs_main).bold().color(theme.success))
                 .on_press(EmailMessage::OpenComposer)
                 .padding([6.0 * theme.scale, 12.0 * theme.scale])
                 .style(opt_btn(Some(theme.surface_alt), theme.success, 1.0, 4.0)),
