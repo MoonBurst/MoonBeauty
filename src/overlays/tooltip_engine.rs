@@ -2,8 +2,9 @@ use iced::widget::canvas::{self, Frame, Geometry};
 use iced::{alignment::Horizontal, Color, Element, Length, Padding, Rectangle, Theme};
 use std::sync::OnceLock;
 
-use crate::libraries::style::shape_box::SlantSide;
+use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::slant::{draw_capsule_item, slant_corners, CapsuleItem};
+use crate::overlays::tooltip_common::TooltipShape;
 
 /// Animation state of an open dropdown: how far the body has dropped, how far
 /// it has widened toward the screen middle, and how visible it is.
@@ -403,10 +404,9 @@ pub struct TooltipShell {
     pub surface_w: f32,
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
-    /// A keystone module's dropdown: centred under the capsule and chamfered
-    /// on all four corners, because a keystone has no side of the bar to grow
-    /// toward.
-    pub keystone: bool,
+    /// Outline the body draws: the module's own shape, so a rounded capsule
+    /// gets a rounded bubble rather than a slanted parallelogram.
+    pub shape: TooltipShape,
     /// Id of the capsule this dropdown hangs from. Its outline colour is read
     /// back from the bar each frame, so both halves of the item share one
     /// accent even when the module's status changes while it is open.
@@ -442,7 +442,7 @@ impl TooltipShell {
             surface_w: cfg.surface_w,
             slant_l: cfg.slant_l,
             slant_r: cfg.slant_r,
-            keystone: cfg.is_keystone,
+            shape: cfg.shape,
             id: cfg.id.clone(),
             closing_at: None,
             anim_frame: 0,
@@ -467,7 +467,7 @@ impl TooltipShell {
         self.surface_w = cfg.surface_w;
         self.slant_l = cfg.slant_l;
         self.slant_r = cfg.slant_r;
-        self.keystone = cfg.is_keystone;
+        self.shape = cfg.shape;
         self.bar_hits = cfg.bar_hits.clone();
     }
 
@@ -497,7 +497,7 @@ impl TooltipShell {
     }
 
     fn origin(&self) -> f32 {
-        if self.keystone {
+        if self.shape.centered() {
             // The panel is centred on the capsule, so the capsule is centred
             // in the surface.
             return (self.surface_w - self.cap_w) * 0.5;
@@ -522,7 +522,7 @@ impl TooltipShell {
             body_h,
             lean: self.lean(),
             border_width: self.border(),
-            keystone: self.keystone,
+            keystone: matches!(self.shape, TooltipShape::Keystone),
             corner_cut: self.corner_cut(),
         }
     }
@@ -530,7 +530,7 @@ impl TooltipShell {
     /// The chamfer on a keystone panel's corners: the capsule's own edge run
     /// across its box, so the panel's cuts are parallel to the module's edges.
     fn corner_cut(&self) -> (f32, f32) {
-        if !self.keystone {
+        if !matches!(self.shape, TooltipShape::Keystone) {
             return (0.0, 0.0);
         }
         let run = self.runs().0.abs();
@@ -547,8 +547,8 @@ impl TooltipShell {
     /// same run per pixel of height the capsule is drawn at, so the body is a
     /// scaled-up copy of the module's parallelogram.
     fn lean(&self) -> f32 {
-        if self.keystone {
-            // Upright: the panel grows evenly both ways, so it has no lean.
+        if self.shape.centered() {
+            // Upright: the panel hangs squarely under the capsule.
             return 0.0;
         }
         let slope = crate::libraries::style::SlantAngle::for_capsules(
@@ -564,24 +564,46 @@ impl TooltipShell {
     }
 
     /// How much wider than the capsule's bottom edge the body gets: the whole
-    /// remaining panel width, so the widest frame is a plain rectangle.
+    /// remaining panel width, so the widest frame is a plain rectangle. A
+    /// centred panel starts at its full width instead of widening.
     pub fn ext_end(&self) -> f32 {
+        if self.shape.centered() {
+            return 0.0;
+        }
         let base = self.item(0.0, 0.0).panel_w();
         (self.w as f32 - base).max(0.0)
     }
 
+    /// How far a row has to pull in at the top and bottom of the body.
+    fn body_corner_cut(&self) -> (f32, f32) {
+        match self.shape {
+            TooltipShape::Keystone => self.corner_cut(),
+            TooltipShape::Rounded { radius } => (radius as f32, radius as f32),
+            TooltipShape::Hexagon { cut } => (cut as f32, cut as f32),
+            TooltipShape::Slant | TooltipShape::Flat => (0.0, 0.0),
+        }
+    }
+
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
-        let item = self.item(self.h as f32, self.ext_end());
+        let body_h = self.h as f32;
+        let (w_f, body_left, shear) = if self.shape.is_slant() {
+            let item = self.item(body_h, self.ext_end());
+            (item.panel_w(), item.panel_left(), self.lean() * body_h)
+        } else {
+            // A centred panel spans the whole surface, so rows sit at the
+            // surface's own insets.
+            (self.surface_w, 0.0, 0.0)
+        };
         crate::overlays::tooltip_common::SlantedRowSpec {
-            total_h: self.h as f32,
-            slant_h: (self.lean() * self.h as f32).abs(),
+            total_h: body_h,
+            slant_h: shear.abs(),
             slant_right: self.grow_right,
-            shear: self.lean() * self.h as f32,
+            shear,
             safe,
-            w_f: item.panel_w(),
+            w_f,
             surface_w: self.surface_w,
-            body_left: item.panel_left(),
-            corner_cut: self.corner_cut(),
+            body_left,
+            corner_cut: self.body_corner_cut(),
         }
     }
 
@@ -748,24 +770,54 @@ impl TooltipShell {
         // under the capsule, and a click mid-close fades back in from there.
         let fade = (body_h / 16.0).clamp(0.0, 1.0);
         let accent = crate::bar::capsules::lookup_accent(&self.id).unwrap_or(self.theme.text);
-        let bg_view: Element<'a, M> = ItemBg {
-            surface_w: self.surface_w,
-            surface_h: shell_h,
-            item,
-            background: Color {
-                a: self.theme.background.a * fade,
-                ..self.theme.background
-            },
-            border_color: Color {
-                a: accent.a * fade,
-                ..accent
-            },
-            border_width: self.border(),
-            frame,
-        }
-        .view();
+        let bg_color = Color {
+            a: self.theme.background.a * fade,
+            ..self.theme.background
+        };
+        let border_color = Color {
+            a: accent.a * fade,
+            ..accent
+        };
+        // A slanted body is drawn as one item with the capsule, because its
+        // own sides are a continuation of the capsule's edges. Every other
+        // module shape hangs a centred panel below the capsule instead, drawn
+        // with the same shape the bar gives the capsule.
+        let bg_view: Element<'a, M> = if self.shape.is_slant() {
+            ItemBg {
+                surface_w: self.surface_w,
+                surface_h: shell_h,
+                item,
+                background: bg_color,
+                border_color,
+                border_width: self.border(),
+                frame,
+            }
+            .view()
+        } else {
+            let shape_type = match self.shape {
+                TooltipShape::Rounded { radius } => ShapeType::Rounded(radius),
+                TooltipShape::Hexagon { cut } => ShapeType::Hexagon { cut },
+                _ => ShapeType::Flat,
+            };
+            let panel = ShapeBox::new()
+                .shape(shape_type)
+                .background(bg_color)
+                .border(border_color, self.border())
+                .size(Length::Fixed(self.surface_w), Length::Fixed(body_h))
+                .view();
+            iced::widget::container(panel)
+                .width(Length::Fixed(self.surface_w))
+                .height(Length::Fixed(shell_h))
+                .padding(Padding {
+                    top: self.cap_h,
+                    left: 0.0,
+                    right: 0.0,
+                    bottom: 0.0,
+                })
+                .into()
+        };
 
-        let align = if self.keystone {
+        let align = if self.shape.centered() {
             Horizontal::Center
         } else if self.grow_right {
             Horizontal::Left

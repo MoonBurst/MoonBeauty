@@ -241,6 +241,39 @@ pub struct BarHit {
     pub id: String,
 }
 
+/// Outline a dropdown body draws under its capsule.
+///
+/// The bar can draw a capsule as a slant, a hexagon, a rounded pill or a flat
+/// box. A body that always drew the slanted parallelogram read as a different
+/// control whenever the capsule was not slanted, so the dropdown follows the
+/// module's own shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TooltipShape {
+    /// Leaning body that continues a slanted capsule's own edge.
+    Slant,
+    /// Centred, upright panel with chamfered corners (a slant keystone).
+    Keystone,
+    /// Centred rounded-rectangle bubble under a rounded capsule.
+    Rounded { radius: u16 },
+    /// Centred rectangle under a flat capsule.
+    Flat,
+    /// Centred hexagon panel under a hexagon capsule.
+    Hexagon { cut: u16 },
+}
+
+impl TooltipShape {
+    /// Whether the panel hangs centred under the capsule rather than growing
+    /// out of one of its edges.
+    pub fn centered(self) -> bool {
+        !matches!(self, TooltipShape::Slant)
+    }
+
+    /// Whether the body is drawn as a continuation of the capsule's outline.
+    pub fn is_slant(self) -> bool {
+        matches!(self, TooltipShape::Slant | TooltipShape::Keystone)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct InBarTooltipConfig {
     pub id: String,
@@ -252,7 +285,7 @@ pub struct InBarTooltipConfig {
     pub grow_right: bool,
     pub slant_l: crate::libraries::style::shape_box::SlantSide,
     pub slant_r: crate::libraries::style::shape_box::SlantSide,
-    pub is_keystone: bool,
+    pub shape: TooltipShape,
     pub drop_ms: f32,
     pub expand_ms: f32,
     /// Hold between the drop and the widening phase (settings).
@@ -277,20 +310,19 @@ pub fn layer_anchor_and_margin_for(
     sw: i32,
     grow_right: bool,
     surface_w: f32,
-    keystone: bool,
+    centered: bool,
 ) -> (iced_layershell::reexport::Anchor, (i32, i32, i32, i32)) {
     use iced_layershell::reexport::Anchor;
 
     let margin_top = crate::bar::geometry::capsule_box_top().max(0.0) as i32;
     let cap_left = cx - (cap_w / 2.0) as i32;
 
-    if keystone {
-        // A keystone's panel is centred on the capsule, so the surface is too:
-        // the capsule lands in the middle of it whatever the panel's width.
-        (
-            Anchor::Top | Anchor::Left,
-            (margin_top, 0, 0, (cx - (surface_w / 2.0) as i32).max(0)),
-        )
+    if centered {
+        // A centred panel is drawn under the capsule whatever its width. Clamp
+        // the surface to the output so a dropdown on the last module does not
+        // hang off the screen edge.
+        let left = (cx - (surface_w / 2.0) as i32).clamp(0, (sw - surface_w as i32).max(0));
+        (Anchor::Top | Anchor::Left, (margin_top, 0, 0, left))
     } else if grow_right {
         (
             Anchor::Top | Anchor::Left,

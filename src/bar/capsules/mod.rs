@@ -7,6 +7,7 @@ use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
+use crate::overlays::tooltip_common::TooltipShape;
 use crate::libraries::style::shell_font;
 use crate::libraries::style::flat_btn;
 
@@ -170,7 +171,8 @@ pub struct TooltipSpec {
     pub grow_right: bool,
     pub slant_l: SlantSide,
     pub slant_r: SlantSide,
-    pub is_keystone: bool,
+    /// Outline the dropdown body draws under the capsule: the module shape.
+    pub shape: TooltipShape,
 }
 
 /// A bar capsule: its id, how it draws in the bar, which tooltip program serves
@@ -291,13 +293,32 @@ impl Capsule {
             }
         };
         let (slant_l, slant_r, keystone_slot) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
-        // Only the slant module shape draws a keystone (the trapezoid angled on
-        // both edges); under any other shape the module is not one.
-        let is_keystone = keystone_slot && settings.bar.module_shape == "slant";
         let bar_h = settings.bar.bar_height.max(1) as f32;
         // The dropdown is drawn as the capsule's box plus a body under it, so
         // it needs the capsule's real box height and its own edge runs.
         let cap_h = crate::bar::geometry::capsule_box_height(bar_h);
+        // Only the slant module shape draws a keystone (the trapezoid angled on
+        // both edges); under any other shape the module is not one.
+        let is_keystone = keystone_slot && settings.bar.module_shape == "slant";
+        // The body follows the shape the bar draws this capsule with. A rounded
+        // pill gets a rounded bubble, a hexagon its chamfered panel, and a flat
+        // module a plain box, instead of every one of them hanging a slanted
+        // parallelogram under itself.
+        let shape = match settings.bar.module_shape.as_str() {
+            "rounded" => TooltipShape::Rounded {
+                radius: ((theme.slant_width * 1.5) as u16)
+                    .max(4)
+                    .min((cap_h * 0.5) as u16),
+            },
+            "hexagon" => TooltipShape::Hexagon {
+                cut: ((theme.slant_width * 1.5) as u16)
+                    .max(4)
+                    .min((cap_h * 0.45) as u16),
+            },
+            "flat" => TooltipShape::Flat,
+            _ if is_keystone => TooltipShape::Keystone,
+            _ => TooltipShape::Slant,
+        };
         let angle = crate::libraries::style::SlantAngle::for_capsules(theme.slant_width, bar_h);
         let run = angle.run((cap_h - theme.control_border_width).max(1.0));
         let run_of = |side: crate::libraries::style::shape_box::SlantSide| {
@@ -310,10 +331,10 @@ impl Capsule {
         // The body leans at the bar module's own angle, toward the screen
         // middle: the same run per pixel of height the capsule is drawn with.
         let lean = angle.slope() * if grow_right { 1.0 } else { -1.0 };
-        let surface_w = if is_keystone {
-            // A keystone's panel is centred on the module and never leans, so
-            // the surface is exactly the panel's width.
-            width as f32
+        let surface_w = if shape.centered() {
+            // A centred panel hangs squarely under the module and never leans,
+            // so the surface is exactly the panel's width.
+            width.max(cap_w as u32) as f32
         } else {
             crate::overlays::tooltip_engine::capsule_item_surface_w(
                 cap_w,
@@ -341,7 +362,7 @@ impl Capsule {
             grow_right,
             slant_l,
             slant_r,
-            is_keystone,
+            shape,
         }
     }
 }

@@ -48,7 +48,7 @@ impl MoonBeautyApp {
             grow_right: spec.grow_right,
             slant_l: spec.slant_l,
             slant_r: spec.slant_r,
-            is_keystone: spec.is_keystone,
+            shape: spec.shape,
             drop_ms: self.settings.tooltip.tooltip_drop_ms as f32,
             expand_ms: self.settings.tooltip.tooltip_expand_ms as f32,
             pause_ms: self.settings.tooltip.tooltip_pause_ms as f32,
@@ -70,15 +70,20 @@ impl MoonBeautyApp {
         spec: &moonbeauty::bar::capsules::TooltipSpec,
     ) -> Vec<moonbeauty::overlays::tooltip_common::BarHit> {
         let surface_w = spec.surface_w as f32;
-        let origin = if spec.is_keystone {
-            (surface_w - spec.cap_w) * 0.5
-        } else if spec.grow_right {
-            0.0
+        // Bar coordinates of the surface's left edge. A centred panel is
+        // clamped to the output exactly like its layer margin, so a dropdown
+        // on the last module still lines its hit boxes up with the bar.
+        let surface_left = if spec.shape.centered() {
+            (spec.cx as f32 - surface_w * 0.5)
+                .clamp(0.0, (spec.sw as f32 - surface_w).max(0.0))
         } else {
-            surface_w - spec.cap_w
+            let origin = if spec.grow_right {
+                0.0
+            } else {
+                surface_w - spec.cap_w
+            };
+            spec.cx as f32 - spec.cap_w * 0.5 - origin
         };
-        // Bar coordinates of the surface's left edge.
-        let surface_left = spec.cx as f32 - spec.cap_w * 0.5 - origin;
         let sw = moonbeauty::bar::tooltip_spawn::get_screen_width_for(spec.output.as_deref());
         let mut hits = Vec::new();
         for row in [
@@ -167,7 +172,7 @@ impl MoonBeautyApp {
             spec.sw as i32,
             spec.grow_right,
             spec.surface_w as f32,
-            spec.is_keystone,
+            spec.shape.centered(),
         );
         // Only the width follows the module; the height stays as it opened.
         let size = (spec.surface_w, place.size.1);
@@ -248,7 +253,7 @@ impl MoonBeautyApp {
             spec.sw as i32,
             spec.grow_right,
             spec.surface_w as f32,
-            spec.is_keystone,
+            spec.shape.centered(),
         );
         let (tip_state, init_cmd) = match spec.program {
             moonbeauty::bar::capsules::TooltipProgram::Weather => {
