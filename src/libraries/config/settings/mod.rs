@@ -384,9 +384,6 @@ fn default_launcher_icon_size() -> u32 {
     100
 }
 
-fn default_clipboard_thumbnail_size() -> u32 {
-    64
-}
 fn default_poll_interval() -> u64 {
     2000
 }
@@ -449,9 +446,6 @@ fn default_excluded() -> String {
 }
 fn default_alarm_sound_duration() -> u32 {
     5
-}
-fn default_email_auto_sort_threshold() -> usize {
-    10
 }
 
 fn default_alarm_sound_volume() -> u32 {

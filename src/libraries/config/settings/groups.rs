@@ -49,11 +49,6 @@ pub struct BarSettings {
     pub tray_icon_size: u32,
     #[serde(default = "super::default_launcher_icon_size", alias = "launcherIconSize")]
     pub launcher_icon_size: u32,
-    #[serde(
-        default = "super::default_clipboard_thumbnail_size",
-        alias = "clipboardThumbnailSize"
-    )]
-    pub clipboard_thumbnail_size: u32,
 }
 
 impl Default for BarSettings {
@@ -76,7 +71,6 @@ impl Default for BarSettings {
             tray_timeout_sec: super::default_tray_timeout(),
             tray_icon_size: super::default_tray_icon_size(),
             launcher_icon_size: super::default_launcher_icon_size(),
-            clipboard_thumbnail_size: super::default_clipboard_thumbnail_size(),
         }
     }
 }
@@ -223,6 +217,30 @@ pub struct NotificationSettings {
     pub tts_command: Option<String>,
 }
 
+impl NotificationSettings {
+    /// App or desktop-entry names listed in `notif_excluded` (comma separated).
+    /// Empty entries are skipped, so trailing commas are harmless.
+    fn excluded_apps(&self) -> impl Iterator<Item = &str> {
+        self.notif_excluded
+            .split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+    }
+
+    /// Whether a notification from `app_name` / `desktop_entry` should be
+    /// dropped. Matching is a case-insensitive exact name comparison.
+    pub fn is_app_excluded(&self, app_name: &str, desktop_entry: Option<&str>) -> bool {
+        let excluded = |name: &str| {
+            let name = name.trim();
+            !name.is_empty()
+                && self
+                    .excluded_apps()
+                    .any(|entry| entry.eq_ignore_ascii_case(name))
+        };
+        excluded(app_name) || desktop_entry.is_some_and(excluded)
+    }
+}
+
 impl Default for NotificationSettings {
     fn default() -> Self {
         Self {
@@ -351,13 +369,6 @@ impl Default for OverlaySettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EmailSettings {
     // ── Email and media ───────────────────────────────────────────────────
-    /// Emails from a single sender that trigger automatic folder creation.
-    /// 0 disables auto-sort entirely.
-    #[serde(
-        default = "super::default_email_auto_sort_threshold",
-        alias = "emailAutoSortThreshold"
-    )]
-    pub email_auto_sort_threshold: usize,
     #[serde(
         default = "crate::libraries::util::default_true",
         alias = "emailHideLabeledFromInbox"
@@ -375,7 +386,6 @@ pub struct EmailSettings {
 impl Default for EmailSettings {
     fn default() -> Self {
         Self {
-            email_auto_sort_threshold: super::default_email_auto_sort_threshold(),
             email_hide_labeled_from_inbox: true,
             email_inbox_exclude_folders: Vec::new(),
             attachment_download_dir: String::new(),

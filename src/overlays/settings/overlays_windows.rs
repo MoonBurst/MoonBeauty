@@ -236,21 +236,6 @@ impl SettingsOverlay {
                     ]
                     .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center),
-                    row![
-                        text("Clipboard Thumb:").size(scale_sz(0.85) as f32).bold().color(theme.text),
-                        slider(
-                            32..=160,
-                            settings.bar.clipboard_thumbnail_size,
-                            SettingsMessage::ClipboardThumbnailSize
-                        )
-                        .width(Length::Fill),
-                        text(format!("{}px", settings.bar.clipboard_thumbnail_size))
-                            .size(scale_sz(0.85) as f32)
-                            .color(theme.text)
-                            .width(Length::Fixed(62.0 * theme.scale)),
-                    ]
-                    .spacing(8.0 * theme.scale)
-                    .align_y(Alignment::Center),
                 ]
                 .spacing(8.0 * theme.scale),
             theme.border,

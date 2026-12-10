@@ -501,6 +501,14 @@ impl MoonBeautyApp {
         if !self.is_notif_surface && self.notif_window_id.is_none() {
             return Command::none();
         }
+        if self
+            .settings
+            .notifications
+            .is_app_excluded(&n.app_name, n.desktop_entry.as_deref())
+        {
+            eprintln!("[notif] dropped excluded app={:?}", n.app_name);
+            return Command::none();
+        }
         let is_test = n.app_name == "Diagnostics";
         self.notifs.push_notification_with_meta(
             n.id,

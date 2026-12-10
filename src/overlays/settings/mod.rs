@@ -174,7 +174,6 @@ pub enum SettingsMessage {
     TrayWidth(u32),
     TrayIconSize(u32),
     LauncherIconSize(u32),
-    ClipboardThumbnailSize(u32),
     TrayTimeout(u32),
     HardwarePollInterval(u64),
 
@@ -374,7 +373,6 @@ impl SettingsOverlay {
                 | SettingsMessage::SelectGpuId(_)
                 | SettingsMessage::TrayIconSize(_)
                 | SettingsMessage::LauncherIconSize(_)
-                | SettingsMessage::ClipboardThumbnailSize(_)
                 | SettingsMessage::ScreenshotSaveFormat(_)
                 | SettingsMessage::SizeCommit { .. }
                 | SettingsMessage::AlarmSoundImported(_)
@@ -388,9 +386,6 @@ impl SettingsOverlay {
         match message {
             SettingsMessage::TrayIconSize(v) => settings.bar.tray_icon_size = v.clamp(12, 48),
             SettingsMessage::LauncherIconSize(v) => settings.bar.launcher_icon_size = v.clamp(48, 160),
-            SettingsMessage::ClipboardThumbnailSize(v) => {
-                settings.bar.clipboard_thumbnail_size = v.clamp(32, 160)
-            }
             SettingsMessage::SelectGpuId(id) => {
                 settings.hardware.gpu_selected_id = id;
             }

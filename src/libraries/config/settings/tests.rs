@@ -38,6 +38,26 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
     }
 
     #[test]
+    fn notification_excluded_list_matches_app_and_desktop_entry() {
+        let settings = parsed(r#"{"notif_excluded": "greenclip, copyq, org.gnome.Nautilus"}"#);
+        let notifications = &settings.notifications;
+        assert!(notifications.is_app_excluded("greenclip", None));
+        assert!(notifications.is_app_excluded("CopyQ", None));
+        assert!(notifications.is_app_excluded("Some App", Some("ORG.GNOME.NAUTILUS")));
+        assert!(!notifications.is_app_excluded("firefox", None));
+        assert!(!notifications.is_app_excluded("", None));
+    }
+
+    #[test]
+    fn an_empty_excluded_list_does_not_filter_anything() {
+        let settings = parsed(r#"{"notif_excluded": " , "}"#);
+        assert!(!settings.notifications.is_app_excluded("greenclip", None));
+        assert!(defaults()
+            .notifications
+            .is_app_excluded("copyq", None));
+    }
+
+    #[test]
     fn unknown_keys_are_ignored() {
         assert_eq!(
             value(&parsed(r#"{"a_field_from_the_future": 3}"#)),
