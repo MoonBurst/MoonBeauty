@@ -136,6 +136,56 @@ pub enum EmailMessage {
     ExitFullscreen,
 }
 
+/// External work an `EmailMessage` asks for after the overlay has applied it to
+/// its own state. The app layer executes these; the message itself is matched
+/// only once, inside `EmailOverlay::update`.
+#[derive(Debug, Clone)]
+pub enum EmailEffect {
+    None,
+    Batch(Vec<EmailEffect>),
+    CloseOrExit,
+    LoadFolder(String),
+    LoadMail {
+        folder: String,
+        id: String,
+    },
+    FetchNetwork {
+        folder: String,
+        cache_empty: bool,
+    },
+    /// Scroll the mail list so row `pos` (visible-list position) is in view.
+    ScrollList(usize),
+    FocusSearch,
+    FocusCompose,
+    OpenLink(String),
+    OpenInBrowser,
+    SaveAttachment(String),
+    ToggleStar {
+        id: String,
+        source: String,
+        star: bool,
+    },
+    DeleteSelected {
+        vis_pos: usize,
+    },
+    MarkSpam {
+        vis_pos: usize,
+    },
+    MarkNotSpam {
+        vis_pos: usize,
+    },
+    SendMail {
+        to: String,
+        subject: String,
+        body: String,
+        attachments: Vec<std::path::PathBuf>,
+    },
+    AddAttachment,
+    SaveContact,
+    CopyGmailFilter,
+    SaveLogin,
+}
+
 pub struct EmailOverlay {
     pub folders: Vec<String>,
     pub active_folder: String,
@@ -420,64 +470,225 @@ impl EmailOverlay {
             .collect()
     }
 
-    pub fn update(&mut self, message: EmailMessage) {
-        match message {
-            EmailMessage::SelectFolder(f) => {
-                if let Some(idx) = self.folders.iter().position(|x| x == &f) {
-                    self.active_folder_idx = idx;
-                }
-                self.active_folder = f;
-                self.selected_index = 0;
-                self.active_mail_id = None;
-                self.parsed_email = None;
-                self.parsed_cache.clear();
-                self.editing_draft_id = None;
-                self.status_notice = None;
-            }
-            EmailMessage::SelectMail(id) => {
-                // Switching mails exits fullscreen.
-                self.fullscreen_read = false;
-                self.status_notice = None;
-                
-                // Sync the selected_index so keyboard navigation follows mouse clicks
-                if let Some(idx) = self.envelopes.iter().position(|m| m.id == id) {
-                    self.selected_index = idx;
-                }
+    fn select_folder(&mut self, f: String) -> EmailEffect {
+        if let Some(idx) = self.folders.iter().position(|x| x == &f) {
+            self.active_folder_idx = idx;
+        }
+        self.active_folder = f.clone();
+        self.selected_index = 0;
+        self.active_mail_id = None;
+        self.parsed_email = None;
+        self.envelopes.clear();
+        self.parsed_cache.clear();
+        self.editing_draft_id = None;
+        self.status_notice = None;
 
-                let same_and_loaded = self.active_mail_id.as_deref() == Some(id.as_str())
-                    && self.parsed_email.is_some();
-                if !same_and_loaded {
-                    self.active_mail_id = Some(id.clone());
-                    self.parsed_email = None; // Force clear the old preview
-                    // Cache key must include folder because UIDs are not globally unique
-                    let cache_key = format!("{}|{}", self.active_folder, id);
-                    if let Some(cached) = self.parsed_cache.get(&cache_key).cloned() {
-                        self.parsed_email = Some(cached);
-                    }
-                }
+        if f == "Drafts" {
+            self.is_loading = false;
+            self.envelopes = crate::libraries::backend::email::client::load_drafts();
+            return self.draft_mail_effect().unwrap_or(EmailEffect::None);
+        }
+        self.is_loading = true;
+        EmailEffect::LoadFolder(f)
+    }
+
+    fn close_search(&mut self) -> EmailEffect {
+        self.is_searching = false;
+        self.search_query.clear();
+        let mut effects = Vec::new();
+        if self.active_mail_id.is_none() {
+            if let Some(effect) = self.select_mail_effect() {
+                effects.push(effect);
             }
+        }
+        effects.push(EmailEffect::ScrollList(self.selected_index));
+        EmailEffect::Batch(effects)
+    }
+
+    /// Applies the same state transition as `SelectMail` and asks the app to
+    /// fetch the body.
+    fn select_mail(&mut self, id: String) -> EmailEffect {
+        self.fullscreen_read = false;
+        self.status_notice = None;
+        if let Some(idx) = self.envelopes.iter().position(|m| m.id == id) {
+            self.selected_index = idx;
+        }
+        let same_and_loaded = self.active_mail_id.as_deref() == Some(id.as_str())
+            && self.parsed_email.is_some();
+        if same_and_loaded {
+            return EmailEffect::None;
+        }
+        self.active_mail_id = Some(id.clone());
+        self.parsed_email = None;
+        let cache_key = format!("{}|{}", self.active_folder, id);
+        if let Some(cached) = self.parsed_cache.get(&cache_key).cloned() {
+            self.parsed_email = Some(cached);
+        }
+        EmailEffect::LoadMail {
+            folder: self.active_folder.clone(),
+            id,
+        }
+    }
+
+    fn select_mail_effect(&mut self) -> Option<EmailEffect> {
+        let id = self
+            .envelopes
+            .get(self.selected_index)
+            .map(|m| m.id.clone())?;
+        Some(self.select_mail(id))
+    }
+
+    fn draft_mail_effect(&mut self) -> Option<EmailEffect> {
+        if self.active_mail_id.is_some() || self.is_composing || self.is_logging_in {
+            return None;
+        }
+        self.select_mail_effect()
+    }
+
+    fn visible_pos(&self) -> Option<usize> {
+        self.visible_envelopes()
+            .iter()
+            .position(|(i, _)| *i == self.selected_index)
+    }
+
+    fn cancel_compose(&mut self) {
+        if let Some(draft_id) = self.editing_draft_id.take() {
+            if let Err(e) = crate::libraries::backend::email::client::delete_draft(&draft_id) {
+                eprintln!("[draft] delete failed for {}: {e}", draft_id);
+                self.imap_error = Some(format!("Draft delete failed: {e}"));
+            }
+        }
+        self.save_current_draft();
+        let was_reply = self.reply_from_fullview;
+        self.is_composing = false;
+        self.compose_body = iced::widget::text_editor::Content::new();
+        self.active_compose_field = 0;
+        self.compose_to.clear();
+        self.compose_subject.clear();
+        self.compose_attachments.clear();
+        self.reply_from_fullview = false;
+        if self.active_folder == "Drafts" {
+            self.envelopes = crate::libraries::backend::email::client::load_drafts();
+            self.selected_index = 0;
+            self.active_mail_id = None;
+            self.parsed_email = None;
+            self.parsed_cache.clear();
+        } else if was_reply && self.parsed_email.is_some() {
+            self.fullscreen_read = true;
+        }
+    }
+
+    fn edit_draft(&mut self, id: String) -> EmailEffect {
+        if let Some(mail) = self.envelopes.iter().find(|e| e.id == id).cloned() {
+            let body = if self.active_mail_id.as_deref() == Some(id.as_str()) {
+                self.parsed_email.as_ref().map(|p| p.text.clone())
+            } else {
+                None
+            }
+            .or_else(|| crate::libraries::backend::email::client::read_draft(&id).map(|p| p.text))
+            .unwrap_or_default();
+
+            let to = if !mail.sender_email.trim().is_empty() {
+                mail.sender_email
+            } else {
+                mail.sender
+            };
+            self.fullscreen_read = false;
+            self.is_composing = true;
+            self.reply_from_fullview = false;
+            self.editing_draft_id = Some(id);
+            self.compose_to = to;
+            self.compose_subject = mail.subject;
+            self.compose_body = iced::widget::text_editor::Content::with_text(&body);
+            self.compose_attachments.clear();
+            self.selected_autocomplete_idx = None;
+        }
+        EmailEffect::FocusCompose
+    }
+
+    fn reply_selected(&mut self) -> EmailEffect {
+        if let Some(mail) = self
+            .envelopes
+            .iter()
+            .find(|e| Some(&e.id) == self.active_mail_id.as_ref())
+            .or_else(|| self.envelopes.get(self.selected_index))
+            .cloned()
+        {
+            let to = if !mail.sender_email.trim().is_empty() {
+                mail.sender_email
+            } else {
+                mail.sender
+            };
+            let subj = if mail
+                .subject
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with("re:")
+            {
+                mail.subject
+            } else {
+                format!("Re: {}", mail.subject)
+            };
+            self.fullscreen_read = false;
+            self.is_composing = true;
+            self.reply_from_fullview = true;
+            self.compose_to = to;
+            self.compose_subject = subj;
+            self.compose_body = iced::widget::text_editor::Content::new();
+            self.compose_attachments.clear();
+            self.selected_autocomplete_idx = None;
+        }
+        EmailEffect::FocusCompose
+    }
+
+    /// Applies the message to the overlay's own state and returns the external
+    /// work (network, clipboard, file dialogs) the app layer must run.
+    pub fn update(&mut self, message: EmailMessage) -> EmailEffect {
+        match message {
+            EmailMessage::SelectFolder(f) => self.select_folder(f),
+            EmailMessage::SelectMail(id) => self.select_mail(id),
             EmailMessage::EnvelopesLoaded(folder, envs) => {
+                if folder == "Drafts" {
+                    // NEVER accept IMAP updates for Drafts.
+                    if self.active_folder == "Drafts" {
+                        return self.draft_mail_effect().unwrap_or(EmailEffect::None);
+                    }
+                    return EmailEffect::None;
+                }
+                // Stale load for a folder the user has already left.
+                if folder != self.active_folder {
+                    return EmailEffect::None;
+                }
+                let cache_empty = envs.is_empty();
                 self.apply_envelopes(&folder, envs, false);
+                if cache_empty {
+                    // No cache for this folder: hold the spinner until the
+                    // network list lands instead of flashing "No messages".
+                    self.is_loading = true;
+                }
+                let mut effects = Vec::new();
+                if let Some(effect) = self.draft_mail_effect() {
+                    effects.push(effect);
+                }
+                effects.push(EmailEffect::FetchNetwork {
+                    folder,
+                    cache_empty,
+                });
+                EmailEffect::Batch(effects)
             }
             EmailMessage::NetworkEnvelopesLoaded(folder, envs) => {
-                self.apply_envelopes(&folder, envs, true);
-            }
-            EmailMessage::DeleteFailed {
-                folder,
-                source,
-                id,
-                error,
-            } => {
-                self.pending_deletes
-                    .remove(&envelope_tombstone_key(&folder, &id));
-                if source != folder {
-                    self.pending_deletes
-                        .remove(&envelope_tombstone_key(&source, &id));
+                if folder == "Drafts" || folder != self.active_folder {
+                    return EmailEffect::None;
                 }
-                self.imap_error = Some(error);
-                self.is_loading = false;
+                self.apply_envelopes(&folder, envs, true);
+                if folder != "Unread" {
+                    crate::libraries::backend::email::client::save_index(
+                        &folder,
+                        &self.envelopes,
+                    );
+                }
+                self.draft_mail_effect().unwrap_or(EmailEffect::None)
             }
-            EmailMessage::SyncDone => {}
             EmailMessage::FoldersLoaded(raw) => {
                 let aliases = crate::libraries::backend::email::client::DEFAULT_FOLDERS;
                 let mut merged: Vec<String> = aliases.iter().map(|s| s.to_string()).collect();
@@ -501,6 +712,7 @@ impl EmailOverlay {
                 }
                 crate::libraries::backend::email::client::save_folders_cache(&user_folders);
                 self.folders = merged;
+                EmailEffect::None
             }
             EmailMessage::MessageLoadedFor(folder, id, b) => {
                 let cache_key = format!("{}|{}", folder, id);
@@ -518,6 +730,7 @@ impl EmailOverlay {
                 {
                     self.parsed_email = Some(b);
                 }
+                EmailEffect::None
             }
             EmailMessage::MessageLoaded(b) => {
                 let trimmed = b.text.trim_start();
@@ -526,7 +739,9 @@ impl EmailOverlay {
                 if !is_synthetic && total_att_bytes <= 1024 * 1024 {
                     if let Some(id) = self.active_mail_id.clone() {
                         let cache_key = format!("{}|{}", self.active_folder, id);
-                        if self.parsed_cache.len() >= 5 && !self.parsed_cache.contains_key(&cache_key) {
+                        if self.parsed_cache.len() >= 5
+                            && !self.parsed_cache.contains_key(&cache_key)
+                        {
                             if let Some(oldest) = self.parsed_cache.keys().next().cloned() {
                                 self.parsed_cache.remove(&oldest);
                             }
@@ -535,43 +750,75 @@ impl EmailOverlay {
                     }
                 }
                 self.parsed_email = Some(b);
+                EmailEffect::None
             }
             EmailMessage::Error(e) => {
                 self.imap_error = Some(e);
                 self.is_loading = false;
+                EmailEffect::None
             }
+            EmailMessage::DeleteFailed {
+                folder,
+                source,
+                id,
+                error,
+            } => {
+                self.pending_deletes
+                    .remove(&envelope_tombstone_key(&folder, &id));
+                if source != folder {
+                    self.pending_deletes
+                        .remove(&envelope_tombstone_key(&source, &id));
+                }
+                self.imap_error = Some(error);
+                self.is_loading = false;
+                EmailEffect::None
+            }
+            EmailMessage::SyncDone => EmailEffect::None,
             EmailMessage::SetLoading => {
                 self.is_loading = true;
                 self.imap_error = None;
                 self.envelopes.clear();
                 self.parsed_email = None;
+                EmailEffect::None
             }
             EmailMessage::OpenComposer => {
+                self.fullscreen_read = false;
+                self.reply_from_fullview = false;
                 self.is_composing = true;
                 self.active_mail_id = None;
                 self.editing_draft_id = None;
                 self.compose_attachments.clear();
+                EmailEffect::FocusCompose
             }
             EmailMessage::ToChanged(t) => {
                 self.compose_to = t;
                 self.selected_autocomplete_idx = Some(0);
+                EmailEffect::None
             }
-            EmailMessage::SubjectChanged(s) => self.compose_subject = s,
+            EmailMessage::SubjectChanged(s) => {
+                self.compose_subject = s;
+                EmailEffect::None
+            }
             EmailMessage::BodyChanged(b) => {
                 self.compose_body.perform(b);
+                EmailEffect::None
             }
-            EmailMessage::AddAttachment => {}
-            EmailMessage::ManualAttachChanged(v) => self.compose_manual_attach = v,
+            EmailMessage::ManualAttachChanged(v) => {
+                self.compose_manual_attach = v;
+                EmailEffect::None
+            }
             EmailMessage::SubmitManualAttach => {
                 let path = std::path::PathBuf::from(self.compose_manual_attach.trim());
                 if path.exists() {
                     self.compose_attachments.push(path);
                     self.compose_manual_attach.clear();
                 }
+                EmailEffect::None
             }
             EmailMessage::SelectContact(c) => {
                 self.compose_to = c;
                 self.selected_autocomplete_idx = None;
+                EmailEffect::None
             }
             EmailMessage::SelectAutocompleteNext => {
                 let matches = self.get_autocomplete_matches();
@@ -579,6 +826,7 @@ impl EmailOverlay {
                     let idx = self.selected_autocomplete_idx.unwrap_or(0);
                     self.selected_autocomplete_idx = Some((idx + 1) % matches.len());
                 }
+                EmailEffect::None
             }
             EmailMessage::SelectAutocompletePrev => {
                 let matches = self.get_autocomplete_matches();
@@ -587,6 +835,7 @@ impl EmailOverlay {
                     self.selected_autocomplete_idx =
                         Some(if idx == 0 { matches.len() - 1 } else { idx - 1 });
                 }
+                EmailEffect::None
             }
             EmailMessage::ConfirmAutocomplete => {
                 let matches = self.get_autocomplete_matches();
@@ -596,17 +845,29 @@ impl EmailOverlay {
                         self.selected_autocomplete_idx = None;
                     }
                 }
+                EmailEffect::None
             }
             EmailMessage::AttachmentsPicked(paths) => {
                 for p in paths {
                     self.compose_attachments.push(p);
                 }
+                EmailEffect::None
             }
-            EmailMessage::AttachmentPicked(p) => self.compose_attachments.push(p),
+            EmailMessage::AttachmentPicked(p) => {
+                self.compose_attachments.push(p);
+                EmailEffect::None
+            }
             EmailMessage::RemoveAttachment(i) => {
                 self.compose_attachments.remove(i);
+                EmailEffect::None
             }
             EmailMessage::SendMail => {
+                let effect = EmailEffect::SendMail {
+                    to: self.compose_to.clone(),
+                    subject: self.compose_subject.clone(),
+                    body: self.compose_body.text().to_string(),
+                    attachments: self.compose_attachments.clone(),
+                };
                 if let Some(draft_id) = self.editing_draft_id.take() {
                     if let Err(e) =
                         crate::libraries::backend::email::client::delete_draft(&draft_id)
@@ -631,34 +892,11 @@ impl EmailOverlay {
                 self.compose_subject.clear();
                 self.compose_attachments.clear();
                 self.reply_from_fullview = false;
+                effect
             }
             EmailMessage::CancelCompose => {
-                if let Some(draft_id) = self.editing_draft_id.take() {
-                    if let Err(e) =
-                        crate::libraries::backend::email::client::delete_draft(&draft_id)
-                    {
-                        eprintln!("[draft] delete failed for {}: {e}", draft_id);
-                        self.imap_error = Some(format!("Draft delete failed: {e}"));
-                    }
-                }
-                self.save_current_draft();
-                let was_reply = self.reply_from_fullview;
-                self.is_composing = false;
-                self.compose_body = iced::widget::text_editor::Content::new();
-                self.active_compose_field = 0;
-                self.compose_to.clear();
-                self.compose_subject.clear();
-                self.compose_attachments.clear();
-                self.reply_from_fullview = false;
-                if self.active_folder == "Drafts" {
-                    self.envelopes = crate::libraries::backend::email::client::load_drafts();
-                    self.selected_index = 0;
-                    self.active_mail_id = None;
-                    self.parsed_email = None;
-                    self.parsed_cache.clear();
-                } else if was_reply && self.parsed_email.is_some() {
-                    self.fullscreen_read = true;
-                }
+                self.cancel_compose();
+                EmailEffect::None
             }
             EmailMessage::OpenLogin => {
                 let cfg = crate::libraries::backend::email::client::load_config();
@@ -668,9 +906,11 @@ impl EmailOverlay {
                 self.login_smtp = cfg.smtp_host;
                 self.login_sops_key = cfg.sops_key.unwrap_or_default();
                 self.is_logging_in = true;
+                EmailEffect::None
             }
             EmailMessage::DismissLogin => {
                 self.is_logging_in = false;
+                EmailEffect::None
             }
             EmailMessage::LoginEmailChanged(v) => {
                 self.login_email = v;
@@ -684,36 +924,69 @@ impl EmailOverlay {
                     self.login_imap = "imap.gmail.com".into();
                     self.login_smtp = "smtp.gmail.com".into();
                 }
+                EmailEffect::None
             }
-            EmailMessage::LoginPasswordChanged(v) => self.login_password = v,
-            EmailMessage::LoginImapChanged(v) => self.login_imap = v,
-            EmailMessage::LoginSmtpChanged(v) => self.login_smtp = v,
-            EmailMessage::ToggleSops(v) => self.use_sops = v,
-            EmailMessage::LoginSopsKeyChanged(v) => self.login_sops_key = v,
-            EmailMessage::SaveLogin => {}
+            EmailMessage::LoginPasswordChanged(v) => {
+                self.login_password = v;
+                EmailEffect::None
+            }
+            EmailMessage::LoginImapChanged(v) => {
+                self.login_imap = v;
+                EmailEffect::None
+            }
+            EmailMessage::LoginSmtpChanged(v) => {
+                self.login_smtp = v;
+                EmailEffect::None
+            }
+            EmailMessage::ToggleSops(v) => {
+                self.use_sops = v;
+                EmailEffect::None
+            }
+            EmailMessage::LoginSopsKeyChanged(v) => {
+                self.login_sops_key = v;
+                EmailEffect::None
+            }
             EmailMessage::Dismiss => {
-                if self.is_composing {
-                    self.save_current_draft();
+                if self.is_searching {
+                    return self.close_search();
                 }
-                self.is_composing = false;
+                if self.fullscreen_read {
+                    self.fullscreen_read = false;
+                    return EmailEffect::None;
+                }
+                if self.is_composing {
+                    self.cancel_compose();
+                    if self.active_folder == "Drafts" {
+                        return self.select_mail_effect().unwrap_or(EmailEffect::None);
+                    }
+                    return EmailEffect::None;
+                }
+                EmailEffect::CloseOrExit
             }
             EmailMessage::ToggleFullscreen => {
                 if self.parsed_email.is_some() {
                     self.fullscreen_read = !self.fullscreen_read;
                 }
+                EmailEffect::None
             }
             EmailMessage::ExitFullscreen => {
                 self.fullscreen_read = false;
+                EmailEffect::None
             }
-            EmailMessage::GetAppPassword => {}
+            EmailMessage::GetAppPassword => EmailEffect::None,
             EmailMessage::ToggleAdvancedServers => {
-                self.show_advanced_servers = !self.show_advanced_servers
+                self.show_advanced_servers = !self.show_advanced_servers;
+                EmailEffect::None
             }
             EmailMessage::StartAddFolder => {
                 self.is_adding_folder = true;
                 self.new_folder_name.clear();
+                EmailEffect::None
             }
-            EmailMessage::AddFolderChanged(v) => self.new_folder_name = v,
+            EmailMessage::AddFolderChanged(v) => {
+                self.new_folder_name = v;
+                EmailEffect::None
+            }
             EmailMessage::SubmitAddFolder => {
                 let name = self.new_folder_name.trim().to_string();
                 if !name.is_empty() && !self.folders.contains(&name) {
@@ -728,6 +1001,7 @@ impl EmailOverlay {
                     crate::libraries::backend::email::client::save_folders_cache(&user_folders);
                 }
                 self.is_adding_folder = false;
+                EmailEffect::None
             }
             EmailMessage::RemoveFolder(f) => {
                 if !crate::libraries::backend::email::client::DEFAULT_FOLDERS.contains(&f.as_str())
@@ -739,149 +1013,180 @@ impl EmailOverlay {
                         self.selected_index = 0;
                     }
                 }
+                EmailEffect::None
             }
             EmailMessage::FocusNextPane => {
                 self.focus_pane = (self.focus_pane + 1).min(2);
+                EmailEffect::None
             }
             EmailMessage::FocusPrevPane => {
                 self.focus_pane = self.focus_pane.saturating_sub(1);
+                EmailEffect::None
             }
-            EmailMessage::OpenInBrowser | EmailMessage::SaveAttachment(_) => {
-                /* handled in app/update/email.rs */
-            }
+            EmailMessage::OpenInBrowser => EmailEffect::OpenInBrowser,
+            EmailMessage::SaveAttachment(name) => EmailEffect::SaveAttachment(name),
+            EmailMessage::OpenLink(url) => EmailEffect::OpenLink(url),
+            EmailMessage::CopyGmailFilter => EmailEffect::CopyGmailFilter,
+            EmailMessage::SaveLogin => EmailEffect::SaveLogin,
+            EmailMessage::AddAttachment => EmailEffect::AddAttachment,
             EmailMessage::OpenSearch => {
-                if !self.is_composing && !self.is_logging_in && !self.is_adding_folder {
-                    self.is_searching = true;
+                if self.is_composing || self.is_logging_in || self.is_adding_folder {
+                    return EmailEffect::None;
                 }
+                self.is_searching = true;
+                EmailEffect::FocusSearch
             }
             EmailMessage::SearchChanged(q) => {
                 self.search_query = q;
+                let visible: Vec<usize> = self
+                    .visible_envelopes()
+                    .into_iter()
+                    .map(|(i, _)| i)
+                    .collect();
+                let Some(&first_idx) = visible.first() else {
+                    self.active_mail_id = None;
+                    self.parsed_email = None;
+                    return EmailEffect::None;
+                };
+                let mut effects = Vec::new();
+                if !visible.contains(&self.selected_index) {
+                    self.selected_index = first_idx;
+                    if let Some(effect) = self.select_mail_effect() {
+                        effects.push(effect);
+                    }
+                }
+                let vis_pos = visible
+                    .iter()
+                    .position(|&i| i == self.selected_index)
+                    .unwrap_or(0);
+                effects.push(EmailEffect::ScrollList(vis_pos));
+                EmailEffect::Batch(effects)
             }
-            EmailMessage::CloseSearch => {
-                self.is_searching = false;
-                self.search_query.clear();
-            }
-            EmailMessage::OpenLink(_) => {}
-            EmailMessage::SelectMailNext => {
-                let vis: Vec<usize> = self.visible_envelopes().into_iter().map(|(i, _)| i).collect();
-                if let Some(first) = vis.first().copied() {
-                    self.selected_index = match vis.iter().position(|&i| i == self.selected_index) {
-                        Some(pos) => vis[(pos + 1).min(vis.len() - 1)],
+            EmailMessage::CloseSearch => self.close_search(),
+            EmailMessage::SelectMailNext | EmailMessage::SelectMailPrev => {
+                if self.is_composing || self.is_logging_in || self.is_adding_folder {
+                    return EmailEffect::None;
+                }
+                let visible: Vec<usize> = self
+                    .visible_envelopes()
+                    .into_iter()
+                    .map(|(i, _)| i)
+                    .collect();
+                if let Some(first) = visible.first().copied() {
+                    self.selected_index = match visible.iter().position(|&i| i == self.selected_index) {
+                        Some(pos) if matches!(message, EmailMessage::SelectMailNext) => {
+                            visible[(pos + 1).min(visible.len() - 1)]
+                        }
+                        Some(pos) => visible[pos.saturating_sub(1)],
                         None => first,
                     };
                 }
-            }
-            EmailMessage::SelectMailPrev => {
-                let vis: Vec<usize> = self.visible_envelopes().into_iter().map(|(i, _)| i).collect();
-                if let Some(first) = vis.first().copied() {
-                    self.selected_index = match vis.iter().position(|&i| i == self.selected_index) {
-                        Some(pos) => vis[pos.saturating_sub(1)],
-                        None => first,
-                    };
+                let mut effects = Vec::new();
+                if let Some(effect) = self.select_mail_effect() {
+                    effects.push(effect);
                 }
+                let vis_pos = visible
+                    .iter()
+                    .position(|&i| i == self.selected_index)
+                    .unwrap_or(0);
+                effects.push(EmailEffect::ScrollList(vis_pos));
+                EmailEffect::Batch(effects)
             }
-            EmailMessage::SelectFolderNext => {
-                if !self.folders.is_empty() {
-                    self.active_folder_idx = (self.active_folder_idx + 1) % self.folders.len();
-                    self.active_folder = self.folders[self.active_folder_idx].clone();
-                    self.selected_index = 0;
-                    self.active_mail_id = None;
-                    self.parsed_email = None;
-                    self.parsed_cache.clear();
+            EmailMessage::SelectFolderNext | EmailMessage::SelectFolderPrev => {
+                if self.is_composing
+                    || self.is_logging_in
+                    || self.is_adding_folder
+                    || self.folders.is_empty()
+                {
+                    return EmailEffect::None;
                 }
-            }
-            EmailMessage::SelectFolderPrev => {
-                if !self.folders.is_empty() {
-                    self.active_folder_idx = if self.active_folder_idx == 0 {
-                        self.folders.len() - 1
-                    } else {
-                        self.active_folder_idx - 1
-                    };
-                    self.active_folder = self.folders[self.active_folder_idx].clone();
-                    self.selected_index = 0;
-                    self.active_mail_id = None;
-                    self.parsed_email = None;
-                    self.parsed_cache.clear();
-                }
+                let next_idx = if matches!(message, EmailMessage::SelectFolderNext) {
+                    (self.active_folder_idx + 1) % self.folders.len()
+                } else if self.active_folder_idx == 0 {
+                    self.folders.len() - 1
+                } else {
+                    self.active_folder_idx - 1
+                };
+                let folder = self.folders[next_idx].clone();
+                self.select_folder(folder)
             }
             EmailMessage::OpenSelected => {
-                if let Some(mail) = self.envelopes.get(self.selected_index) {
-                    self.active_mail_id = Some(mail.id.clone());
-                    self.parsed_email = None;
+                if self.is_composing || self.is_logging_in || self.is_adding_folder {
+                    return EmailEffect::None;
                 }
-            }
-            EmailMessage::EditDraft(id) => {
-                if let Some(mail) = self
-                    .envelopes
-                    .iter()
-                    .find(|e| e.id == id)
-                    .cloned()
-                {
-                    let body = if self.active_mail_id.as_deref() == Some(id.as_str()) {
-                        self.parsed_email.as_ref().map(|p| p.text.clone())
-                    } else {
-                        None
+                if self.visible_pos().is_none() {
+                    return EmailEffect::None;
+                }
+                if self.fullscreen_read {
+                    return self.reply_selected();
+                }
+                if let Some(mail) = self.envelopes.get(self.selected_index).cloned() {
+                    if mail.id.starts_with("draft_") || self.active_folder == "Drafts" {
+                        return self.edit_draft(mail.id);
                     }
-                    .or_else(|| {
-                        crate::libraries::backend::email::client::read_draft(&id).map(|p| p.text)
-                    })
-                    .unwrap_or_default();
-
-                    let to = if !mail.sender_email.trim().is_empty() {
-                        mail.sender_email
-                    } else {
-                        mail.sender
-                    };
-                    self.fullscreen_read = false;
-                    self.is_composing = true;
-                    self.reply_from_fullview = false;
-                    self.editing_draft_id = Some(id);
-                    self.compose_to = to;
-                    self.compose_subject = mail.subject;
-                    self.compose_body = iced::widget::text_editor::Content::with_text(&body);
-                    self.compose_attachments.clear();
-                    self.selected_autocomplete_idx = None;
+                    let already_loaded = self.active_mail_id.as_deref() == Some(mail.id.as_str())
+                        && self.parsed_email.is_some();
+                    if already_loaded {
+                        self.fullscreen_read = true;
+                        return EmailEffect::None;
+                    }
+                    return self.select_mail(mail.id);
                 }
+                EmailEffect::None
             }
-            EmailMessage::ReplySelected => {
-                if let Some(mail) = self
-                    .envelopes
-                    .iter()
-                    .find(|e| Some(&e.id) == self.active_mail_id.as_ref())
-                    .or_else(|| self.envelopes.get(self.selected_index))
-                    .cloned()
-                {
-                    let to = if !mail.sender_email.trim().is_empty() {
-                        mail.sender_email
-                    } else {
-                        mail.sender
-                    };
-                    let subj = if mail
-                        .subject
-                        .trim_start()
-                        .to_ascii_lowercase()
-                        .starts_with("re:")
-                    {
-                        mail.subject
-                    } else {
-                        format!("Re: {}", mail.subject)
-                    };
-                    self.fullscreen_read = false;
-                    self.is_composing = true;
-                    self.reply_from_fullview = true;
-                    self.compose_to = to;
-                    self.compose_subject = subj;
-                    self.compose_body = iced::widget::text_editor::Content::new();
-                    self.compose_attachments.clear();
-                    self.selected_autocomplete_idx = None;
-                }
-            }
+            EmailMessage::ReplySelected => self.reply_selected(),
+            EmailMessage::EditDraft(id) => self.edit_draft(id),
             EmailMessage::ToggleStar => {
-                if let Some(mail) = self.envelopes.get_mut(self.selected_index) {
-                    mail.is_starred = !mail.is_starred;
+                if self.visible_pos().is_none() {
+                    return EmailEffect::None;
                 }
+                if let Some(mail) = self.envelopes.get_mut(self.selected_index) {
+                    let id = mail.id.clone();
+                    let star = !mail.is_starred;
+                    mail.is_starred = star;
+                    let folder = self.active_folder.clone();
+                    let source =
+                        crate::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
+                            .unwrap_or_else(|| folder.clone());
+                    return EmailEffect::ToggleStar { id, source, star };
+                }
+                EmailEffect::None
             }
-            EmailMessage::DeleteSelected | EmailMessage::SaveContact => {}
+            EmailMessage::DeleteSelected => {
+                if self.is_composing || self.is_logging_in || self.is_adding_folder {
+                    return EmailEffect::None;
+                }
+                let Some(vis_pos) = self.visible_pos() else {
+                    return EmailEffect::None;
+                };
+                let Some(mail) = self.envelopes.get(self.selected_index) else {
+                    return EmailEffect::None;
+                };
+                if mail.is_starred {
+                    self.imap_error =
+                        Some("Cannot delete a starred email. Unstar it first.".into());
+                    return EmailEffect::None;
+                }
+                EmailEffect::DeleteSelected { vis_pos }
+            }
+            EmailMessage::SaveContact => {
+                if let Some(mail) = self.envelopes.get(self.selected_index) {
+                    let email = mail.sender_email.clone();
+                    if !email.is_empty() {
+                        if self
+                            .contacts
+                            .iter()
+                            .any(|c| c.eq_ignore_ascii_case(&email))
+                        {
+                            self.status_notice =
+                                Some(format!("✓ Contact already saved: {}", email));
+                            return EmailEffect::None;
+                        }
+                        return EmailEffect::SaveContact;
+                    }
+                }
+                EmailEffect::None
+            }
             EmailMessage::ContactSaved(email) => {
                 if !email.is_empty()
                     && !self
@@ -892,12 +1197,20 @@ impl EmailOverlay {
                     self.contacts.push(email.clone());
                 }
                 self.status_notice = Some(format!("✓ Saved contact: {}", email));
+                EmailEffect::None
             }
-            EmailMessage::CopyGmailFilter => { /* handled in app/update.rs for clipboard access */ }
-            EmailMessage::MarkSpam | EmailMessage::MarkNotSpam => { /* handled in app/update.rs */ }
+            EmailMessage::MarkSpam => match self.visible_pos() {
+                Some(vis_pos) => EmailEffect::MarkSpam { vis_pos },
+                None => EmailEffect::None,
+            },
+            EmailMessage::MarkNotSpam => match self.visible_pos() {
+                Some(vis_pos) => EmailEffect::MarkNotSpam { vis_pos },
+                None => EmailEffect::None,
+            },
             EmailMessage::DraftSaved => {
                 self.status_notice =
                     Some("✓ Draft saved to ~/.local/share/moonbeauty/drafts.txt".into());
+                EmailEffect::None
             }
         }
     }
@@ -1983,5 +2296,84 @@ mod contact_attach_tests {
                 .count(),
             1
         );
+    }
+}
+
+#[cfg(test)]
+mod effect_tests {
+    use super::{EmailEffect, EmailMessage, EmailOverlay};
+    use crate::libraries::backend::email::client::NativeEnvelope;
+
+    fn env(id: &str, subject: &str) -> NativeEnvelope {
+        NativeEnvelope {
+            id: id.into(),
+            subject: subject.into(),
+            sender: "Sender".into(),
+            sender_email: "s@example.com".into(),
+            is_starred: false,
+            is_read: true,
+            dedup_key: String::new(),
+        }
+    }
+
+    #[test]
+    fn dismiss_idle_closes_and_folder_switch_requests_a_load() {
+        let mut ov = EmailOverlay::empty();
+        assert!(matches!(
+            ov.update(EmailMessage::Dismiss),
+            EmailEffect::CloseOrExit
+        ));
+
+        ov.envelopes = vec![env("1", "one")];
+        match ov.update(EmailMessage::SelectFolder("INBOX".into())) {
+            EmailEffect::LoadFolder(f) => assert_eq!(f, "INBOX"),
+            other => panic!("expected LoadFolder, got {other:?}"),
+        }
+        assert!(ov.envelopes.is_empty());
+        assert!(ov.is_loading);
+    }
+
+    #[test]
+    fn toggle_star_reports_pre_toggle_state_and_updates_overlay() {
+        let mut ov = EmailOverlay::empty();
+        ov.active_folder = "INBOX".into();
+        ov.envelopes = vec![env("1", "one")];
+        ov.selected_index = 0;
+        match ov.update(EmailMessage::ToggleStar) {
+            EmailEffect::ToggleStar { id, star, .. } => {
+                assert_eq!(id, "1");
+                assert!(star);
+            }
+            other => panic!("expected ToggleStar, got {other:?}"),
+        }
+        assert!(ov.envelopes[0].is_starred);
+
+        // Starred rows are refused before any IMAP request goes out.
+        assert!(matches!(
+            ov.update(EmailMessage::DeleteSelected),
+            EmailEffect::None
+        ));
+        assert!(ov.imap_error.as_deref().unwrap().contains("starred"));
+    }
+
+    #[test]
+    fn search_selects_first_match_and_scrolls() {
+        let mut ov = EmailOverlay::empty();
+        ov.active_folder = "INBOX".into();
+        ov.envelopes = vec![env("1", "alpha"), env("2", "beta")];
+        ov.selected_index = 1;
+        match ov.update(EmailMessage::SearchChanged("alpha".into())) {
+            EmailEffect::Batch(effects) => {
+                assert!(effects
+                    .iter()
+                    .any(|e| matches!(e, EmailEffect::LoadMail { id, .. } if id == "1")));
+                assert!(effects
+                    .iter()
+                    .any(|e| matches!(e, EmailEffect::ScrollList(0))));
+            }
+            other => panic!("expected Batch, got {other:?}"),
+        }
+        assert_eq!(ov.selected_index, 0);
+        assert_eq!(ov.active_mail_id.as_deref(), Some("1"));
     }
 }

@@ -6,7 +6,7 @@
 
 use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
-use moonbeauty::overlays::email::EmailMessage;
+use moonbeauty::overlays::email::{EmailEffect, EmailMessage};
 
 impl MoonBeautyApp {
     fn email_post_remove_commands(&mut self, next_id: Option<String>) -> Vec<Command<Message>> {
@@ -49,163 +49,93 @@ impl MoonBeautyApp {
     }
 
     pub(crate) fn handle_email(&mut self, msg: EmailMessage) -> Command<Message> {
-        match msg {
-            EmailMessage::Dismiss => {
-                if self.email.is_searching {
-                    return self.handle_email(EmailMessage::CloseSearch);
-                }
-                if self.email.fullscreen_read {
-                    self.email.fullscreen_read = false;
-                    return Command::none();
-                }
-                if self.email.is_composing {
-                    self.email.update(EmailMessage::CancelCompose);
-                    if self.email.active_folder == "Drafts" {
-                        if let Some(id) = self
-                            .email
-                            .envelopes
-                            .get(self.email.selected_index)
-                            .map(|m| m.id.clone())
-                        {
-                            return self.handle_email(EmailMessage::SelectMail(id));
-                        }
-                    }
-                    return Command::none();
+        let effect = self.email.update(msg);
+        self.run_email_effect(effect)
+    }
+
+    fn run_email_effect(&mut self, effect: EmailEffect) -> Command<Message> {
+        match effect {
+            EmailEffect::None => Command::none(),
+            EmailEffect::Batch(effects) => Command::batch(
+                effects
+                    .into_iter()
+                    .map(|effect| self.run_email_effect(effect))
+                    .collect::<Vec<_>>(),
+            ),
+            EmailEffect::CloseOrExit => self.close_or_exit(),
+            EmailEffect::FocusSearch => iced::widget::operation::focus(
+                moonbeauty::overlays::email::EMAIL_SEARCH_ID,
+            )
+            .map(Message::Email),
+            EmailEffect::FocusCompose => {
+                let target_id = if self.email.compose_to.is_empty() {
+                    moonbeauty::overlays::email::COMPOSE_TO_ID
                 } else {
-                    return self.close_or_exit();
-                }
+                    moonbeauty::overlays::email::COMPOSE_BODY_ID
+                };
+                iced::widget::operation::focus(target_id).map(Message::Email)
             }
-            EmailMessage::SelectFolder(f) => {
-                println!("[email] SelectFolder: {:?}", f);
-                self.email.update(EmailMessage::SelectFolder(f.clone()));
-                self.email.envelopes.clear();
-                self.email.selected_index = 0;
-                self.email.active_mail_id = None;
-                self.email.parsed_email = None;
-
-                if f == "Drafts" {
-                    self.email.is_loading = false;
-                    let envs = moonbeauty::libraries::backend::email::client::load_drafts();
-                    self.email.envelopes = envs.clone();
-                    return Command::done(Message::Email(EmailMessage::EnvelopesLoaded(f, envs)));
-                }
-
-                self.email.is_loading = true;
-                let f_fetch = f.clone();
-                let f_resp = f;
-                // Show the cached list right away; the response handler below
-                // runs the single network refresh. Going through
-                // `fetch_envelopes` here would sync twice on a cold folder
-                // (network fetch, then another one from the response).
-                return Command::perform(
+            EmailEffect::LoadFolder(folder) => {
+                let f_fetch = folder.clone();
+                Command::perform(
                     async move {
                         moonbeauty::libraries::backend::email::client::load_envelopes_cached(
                             &f_fetch,
                         )
                     },
-                    move |envs| Message::Email(EmailMessage::EnvelopesLoaded(f_resp, envs)),
-                );
+                    move |envs| Message::Email(EmailMessage::EnvelopesLoaded(folder, envs)),
+                )
             }
-            EmailMessage::SelectMail(id) => {
-                let folder = self.email.active_folder.clone();
-                let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder).unwrap_or_else(|| folder.clone());
-                self.email.update(EmailMessage::SelectMail(id.clone()));
-
-                if self.email.active_mail_id.as_deref() == Some(&id) && self.email.parsed_email.is_some() {
-                    return Command::none();
-                }
+            EmailEffect::LoadMail { folder, id } => {
+                let source =
+                    moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
+                        .unwrap_or_else(|| folder.clone());
                 let id_resp = id.clone();
-                return Command::perform(
-                    async move { moonbeauty::libraries::backend::email::client::read_message(&id, &source).await },
-                    move |body| Message::Email(EmailMessage::MessageLoadedFor(folder, id_resp, body)),
-                );
+                Command::perform(
+                    async move {
+                        moonbeauty::libraries::backend::email::client::read_message(&id, &source)
+                            .await
+                    },
+                    move |body| {
+                        Message::Email(EmailMessage::MessageLoadedFor(folder, id_resp, body))
+                    },
+                )
             }
-            EmailMessage::SelectFolderNext | EmailMessage::SelectFolderPrev => {
-                if self.email.is_composing || self.email.is_logging_in || self.email.is_adding_folder {
-                    return Command::none();
-                }
-                if self.email.folders.is_empty() {
-                    return Command::none();
-                }
-                let next_idx = if matches!(msg, EmailMessage::SelectFolderNext) {
-                    (self.email.active_folder_idx + 1) % self.email.folders.len()
-                } else if self.email.active_folder_idx == 0 {
-                    self.email.folders.len() - 1
-                } else {
-                    self.email.active_folder_idx - 1
-                };
-                let folder = self.email.folders[next_idx].clone();
-                return self.handle_email(EmailMessage::SelectFolder(folder));
-            }
-            EmailMessage::OpenSearch => {
-                if self.email.is_composing || self.email.is_logging_in || self.email.is_adding_folder {
-                    return Command::none();
-                }
-                self.email.update(EmailMessage::OpenSearch);
-                return iced::widget::operation::focus(moonbeauty::overlays::email::EMAIL_SEARCH_ID)
-                    .map(Message::Email);
-            }
-            EmailMessage::SearchChanged(_) => {
-                self.email.update(msg);
-                let vis_indices: Vec<usize> = self
-                    .email
-                    .visible_envelopes()
-                    .into_iter()
-                    .map(|(i, _)| i)
-                    .collect();
-                let mut cmds = Vec::new();
-                if let Some(&first_idx) = vis_indices.first() {
-                    if !vis_indices.contains(&self.email.selected_index) {
-                        self.email.selected_index = first_idx;
-                        if let Some(id) = self.email.envelopes.get(first_idx).map(|m| m.id.clone()) {
-                            cmds.push(self.handle_email(EmailMessage::SelectMail(id)));
+            EmailEffect::FetchNetwork { folder, cache_empty } => {
+                let folder_for_fetch = folder.clone();
+                Command::perform(
+                    async move {
+                        moonbeauty::libraries::backend::email::client::fetch_from_network(
+                            &folder_for_fetch,
+                        )
+                        .await
+                    },
+                    move |res| match res {
+                        Ok(envs) => {
+                            Message::Email(EmailMessage::NetworkEnvelopesLoaded(folder, envs))
                         }
-                    }
-                    let vis_pos = vis_indices
-                        .iter()
-                        .position(|&i| i == self.email.selected_index)
-                        .unwrap_or(0);
-                    let scroll_y = (vis_pos as f32 * 64.0 - 180.0).max(0.0);
-                    cmds.push(iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("email_mail_list"),
-                        iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: scroll_y },
-                    ));
-                } else {
-                    self.email.active_mail_id = None;
-                    self.email.parsed_email = None;
-                }
-                return Command::batch(cmds);
+                        Err(e) if cache_empty => Message::Email(EmailMessage::Error(e)),
+                        Err(_) => Message::Email(EmailMessage::SyncDone),
+                    },
+                )
             }
-            EmailMessage::CloseSearch => {
-                self.email.update(EmailMessage::CloseSearch);
-                let mut cmds = Vec::new();
-                if self.email.active_mail_id.is_none() {
-                    if let Some(id) = self
-                        .email
-                        .envelopes
-                        .get(self.email.selected_index)
-                        .map(|m| m.id.clone())
-                    {
-                        cmds.push(self.handle_email(EmailMessage::SelectMail(id)));
-                    }
-                }
-                let scroll_y = (self.email.selected_index as f32 * 64.0 - 180.0).max(0.0);
-                cmds.push(iced::widget::operation::scroll_to(
+            EmailEffect::ScrollList(pos) => {
+                let scroll_y = (pos as f32 * 64.0 - 180.0).max(0.0);
+                iced::widget::operation::scroll_to(
                     iced::widget::Id::new("email_mail_list"),
                     iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: scroll_y },
-                ));
-                return Command::batch(cmds);
+                )
             }
-            EmailMessage::OpenLink(url) => {
+            EmailEffect::OpenLink(url) => {
                 let lower = url.trim().to_ascii_lowercase();
                 if lower.starts_with("https://") || lower.starts_with("http://") {
                     let _ = moonbeauty::libraries::process::spawn_and_reap(
                         std::process::Command::new("xdg-open").arg(url.trim()),
                     );
                 }
-                return Command::none();
+                Command::none()
             }
-            EmailMessage::OpenInBrowser => {
+            EmailEffect::OpenInBrowser => {
                 if let Some(id) = &self.email.active_mail_id {
                     let cache_file = dirs::data_dir()
                         .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
@@ -223,9 +153,9 @@ impl MoonBeautyApp {
                         );
                     }
                 }
-                return Command::none();
+                Command::none()
             }
-            EmailMessage::SaveAttachment(name) => {
+            EmailEffect::SaveAttachment(name) => {
                 if let Some(email) = &self.email.parsed_email {
                     if let Some((_, data)) = email.attachments.iter().find(|(n, _)| n == &name) {
                         // Sanitize: keep only the basename, strip leading dots.
@@ -316,332 +246,93 @@ impl MoonBeautyApp {
                         );
                     }
                 }
-                return Command::none();
+                Command::none()
             }
-            EmailMessage::SelectMailNext | EmailMessage::SelectMailPrev => {
-                if self.email.is_composing || self.email.is_logging_in || self.email.is_adding_folder {
-                    return Command::none();
-                }
-                self.email.update(msg);
-                let mut cmds = Vec::new();
-                if let Some(id) = self
-                    .email
-                    .envelopes
-                    .get(self.email.selected_index)
-                    .map(|m| m.id.clone())
-                {
-                    cmds.push(self.handle_email(EmailMessage::SelectMail(id)));
-                }
-                let vis_pos = self
-                    .email
-                    .visible_envelopes()
-                    .iter()
-                    .position(|(i, _)| *i == self.email.selected_index)
-                    .unwrap_or(0);
-                let scroll_y = (vis_pos as f32 * 64.0 - 180.0).max(0.0);
-                cmds.push(iced::widget::operation::scroll_to(
-                    iced::widget::Id::new("email_mail_list"),
-                    iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: scroll_y },
-                ));
-                return Command::batch(cmds);
-            }
-            EmailMessage::OpenSelected => {
-                if self.email.is_composing || self.email.is_logging_in || self.email.is_adding_folder {
-                    return Command::none();
-                }
-                if !self
-                    .email
-                    .visible_envelopes()
-                    .iter()
-                    .any(|(i, _)| *i == self.email.selected_index)
-                {
-                    return Command::none();
-                }
-                if self.email.fullscreen_read {
-                    return self.handle_email(EmailMessage::ReplySelected);
-                }
-                if let Some(mail) = self.email.envelopes.get(self.email.selected_index).cloned() {
-                    if mail.id.starts_with("draft_") || self.email.active_folder == "Drafts" {
-                        return self.handle_email(EmailMessage::EditDraft(mail.id));
-                    }
-                    let already_loaded = self.email.active_mail_id.as_deref() == Some(mail.id.as_str())
-                        && self.email.parsed_email.is_some();
-                    if already_loaded {
-                        self.email.fullscreen_read = true;
-                    } else {
-                        return self.handle_email(EmailMessage::SelectMail(mail.id));
-                    }
-                }
-            }
-            EmailMessage::EditDraft(_) => {
-                self.email.update(msg);
-                let target_id = if self.email.compose_to.is_empty() {
-                    moonbeauty::overlays::email::COMPOSE_TO_ID
-                } else {
-                    moonbeauty::overlays::email::COMPOSE_BODY_ID
-                };
-                return iced::widget::operation::focus(target_id).map(Message::Email);
-            }
-            EmailMessage::ReplySelected => {
-                self.email.update(EmailMessage::ReplySelected);
-                let target_id = if self.email.compose_to.is_empty() {
-                    moonbeauty::overlays::email::COMPOSE_TO_ID
-                } else {
-                    moonbeauty::overlays::email::COMPOSE_BODY_ID
-                };
-                return iced::widget::operation::focus(target_id).map(Message::Email);
-            }
-            EmailMessage::SendMail => {
-                let to = self.email.compose_to.clone();
-                let sub = self.email.compose_subject.clone();
-                let body = self.email.compose_body.text().to_string();
-
-                let mut attachments = Vec::new();
-                for path in &self.email.compose_attachments {
-                    eprintln!("[attach] reading {:?}", path);
-                    if let (Some(name), Ok(data)) = (path.file_name(), std::fs::read(path)) {
-                        eprintln!(
-                            "[attach] attached {} ({} bytes)",
-                            name.to_string_lossy(),
-                            data.len()
-                        );
-                        attachments.push((name.to_string_lossy().to_string(), data));
-                    } else {
-                        eprintln!("[attach] FAILED to read {:?}", path);
-                    }
-                }
-
-                eprintln!(
-                    "[send] sending to={:?} subject={:?} attachments={}",
-                    to,
-                    sub,
-                    attachments.len()
-                );
-                self.email.update(EmailMessage::SendMail);
-                return Command::perform(
-                    async move {
-                        moonbeauty::libraries::backend::email::client::send_message(
-                            &to,
-                            &sub,
-                            &body,
-                            attachments,
-                        )
+            EmailEffect::ToggleStar { id, source, star } => Command::perform(
+                async move {
+                    moonbeauty::libraries::backend::email::client::toggle_star(&id, &source, star)
                         .await
-                    },
-                    |res| match res {
-                        Ok(_) => Message::Email(EmailMessage::MessageLoaded(
-                            moonbeauty::libraries::backend::email::client::ParsedEmail {
-                                text: "✓ Message sent.".into(),
-                                images: Vec::new(),
-                                attachments: Vec::new(),
-                                links: Vec::new(),
-                            },
-                        )),
-                        Err(e) => Message::Email(EmailMessage::MessageLoaded(
-                            moonbeauty::libraries::backend::email::client::ParsedEmail {
-                                text: format!("✗ Send failed: {}", e),
-                                images: Vec::new(),
-                                attachments: Vec::new(),
-                                links: Vec::new(),
-                            },
-                        )),
-                    },
-                );
-            }
-            EmailMessage::EnvelopesLoaded(folder, envs) => {
-                println!("[email] EnvelopesLoaded for {:?} ({} emails)", folder, envs.len());
-                if folder == "Drafts" {
-                    if self.email.active_folder == "Drafts"
-                        && self.email.active_mail_id.is_none()
-                        && !self.email.is_composing
-                        && !self.email.is_logging_in
-                    {
-                        if let Some(id) = self.email.envelopes.get(self.email.selected_index).map(|m| m.id.clone()) {
-                            return self.handle_email(EmailMessage::SelectMail(id));
-                        }
-                    }
-                    return Command::none(); // NEVER accept IMAP updates for Drafts
-                }
-                let cache_empty = envs.is_empty();
-                let is_active = folder == self.email.active_folder;
-                let mut cmds = Vec::new();
-                if is_active {
-                    self.email.update(EmailMessage::EnvelopesLoaded(folder.clone(), envs));
-                    if cache_empty {
-                        // No cache for this folder: hold the spinner until the
-                        // network list lands instead of flashing "No messages".
-                        self.email.is_loading = true;
-                    }
-                    if self.email.active_mail_id.is_none()
-                        && !self.email.is_composing
-                        && !self.email.is_logging_in
-                    {
-                        if let Some(id) = self.email.envelopes.get(self.email.selected_index).map(|m| m.id.clone()) {
-                            cmds.push(self.handle_email(EmailMessage::SelectMail(id)));
-                        }
-                    }
-                } else {
-                    // Stale load for a folder the user has already left.
-                    return Command::batch(cmds);
-                }
-                let folder_for_fetch = folder.clone();
-                let folder_for_resp = folder;
-                cmds.push(Command::perform(
-                    async move {
-                        moonbeauty::libraries::backend::email::client::fetch_from_network(
-                            &folder_for_fetch,
-                        )
-                        .await
-                    },
-                    move |res| match res {
-                        Ok(envs) => Message::Email(EmailMessage::NetworkEnvelopesLoaded(
-                            folder_for_resp,
-                            envs,
-                        )),
-                        Err(e) if cache_empty => Message::Email(EmailMessage::Error(e)),
-                        Err(_) => Message::Email(EmailMessage::SyncDone),
-                    },
-                ));
-                return Command::batch(cmds);
-            }
-            EmailMessage::NetworkEnvelopesLoaded(folder, envs) => {
-                if folder == "Drafts" || folder != self.email.active_folder {
-                    return Command::none();
-                }
-                let save_folder = if folder != "Unread" { Some(folder.clone()) } else { None };
-                self.email.update(EmailMessage::NetworkEnvelopesLoaded(folder, envs));
-                if let Some(ref sf) = save_folder {
-                    moonbeauty::libraries::backend::email::client::save_index(sf, &self.email.envelopes);
-                }
-                if self.email.active_mail_id.is_none()
-                    && !self.email.is_composing
-                    && !self.email.is_logging_in
-                {
-                    if let Some(id) = self.email.envelopes.get(self.email.selected_index).map(|m| m.id.clone()) {
-                        return self.handle_email(EmailMessage::SelectMail(id));
-                    }
-                }
-            }
-            EmailMessage::ToggleStar => {
-                if !self
-                    .email
-                    .visible_envelopes()
-                    .iter()
-                    .any(|(i, _)| *i == self.email.selected_index)
-                {
-                    return Command::none();
-                }
+                },
+                |res| match res {
+                    Ok(_) => Message::Email(EmailMessage::SyncDone),
+                    Err(e) => Message::Email(EmailMessage::Error(e)),
+                },
+            ),
+            EmailEffect::DeleteSelected { vis_pos } => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
+                    let mail_clone = mail.clone();
                     let folder = self.email.active_folder.clone();
                     let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
                         .unwrap_or_else(|| folder.clone());
-                    let star = !mail.is_starred;
-                    self.email.update(EmailMessage::ToggleStar);
-                    return Command::perform(
-                        async move {
-                            moonbeauty::libraries::backend::email::client::toggle_star(
-                                &id, &source, star,
-                            )
-                            .await
-                        },
-                        |res| match res {
-                            Ok(_) => Message::Email(EmailMessage::SyncDone),
-                            Err(e) => Message::Email(EmailMessage::Error(e)),
-                        },
-                    );
-                }
-            }
-            EmailMessage::DeleteSelected => {
-                if self.email.is_composing || self.email.is_logging_in || self.email.is_adding_folder {
-                    return Command::none();
-                }
-                let vis_pos = self
-                    .email
-                    .visible_envelopes()
-                    .iter()
-                    .position(|(i, _)| *i == self.email.selected_index);
-                if vis_pos.is_none() {
-                    return Command::none();
-                }
-                if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
-                    if mail.is_starred {
-                        self.email.imap_error =
-                            Some("Cannot delete a starred email. Unstar it first.".into());
-                    } else {
-                        let id = mail.id.clone();
-                        let mail_clone = mail.clone();
-                        let folder = self.email.active_folder.clone();
-                        let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
-                            .unwrap_or_else(|| folder.clone());
 
-                        if folder == "Drafts" {
-                            if let Err(e) = moonbeauty::libraries::backend::email::client::delete_draft(&id) {
-                                self.email.imap_error = Some(e);
-                                return Command::none();
-                            }
-                            self.email.envelopes = moonbeauty::libraries::backend::email::client::load_drafts();
-                            self.email.parsed_cache.clear();
-                            let next_id = self.email.select_after_removal(vis_pos);
-                            let cmds = self.email_post_remove_commands(next_id);
-                            return Command::batch(cmds);
+                    if folder == "Drafts" {
+                        if let Err(e) = moonbeauty::libraries::backend::email::client::delete_draft(&id) {
+                            self.email.imap_error = Some(e);
+                            return Command::none();
                         }
-
-                        // Tombstone before the request goes out: a poll that
-                        // started earlier must not put the row back.
-                        self.email.optimistic_delete(&folder, &id);
-                        if source != folder {
-                            self.email.optimistic_delete(&source, &id);
-                        }
-                        let next_id = self.email.select_after_removal(vis_pos);
-                        let mut cmds = self.email_post_remove_commands(next_id);
-
-                        self.remove_from_email_indexes(&id, &folder, &source);
-
-                        let is_trash = folder == "Trash" || source == "Trash";
-
-                        if !is_trash {
-                            let mut trash_envs =
-                                moonbeauty::libraries::backend::email::client::load_index("Trash");
-                            trash_envs.insert(0, mail_clone);
-                            moonbeauty::libraries::backend::email::client::save_index(
-                                "Trash",
-                                &trash_envs,
-                            );
-                        }
-
-                        let key_folder = folder.clone();
-                        let key_source = source.clone();
-                        let key_id = id.clone();
-                        cmds.push(Command::perform(
-                            async move {
-                                if is_trash {
-                                    moonbeauty::libraries::backend::email::client::delete_message(
-                                        &id, &source,
-                                    )
-                                    .await
-                                } else {
-                                    moonbeauty::libraries::backend::email::client::move_to_trash(
-                                        &id, &source,
-                                    )
-                                    .await
-                                }
-                            },
-                            move |res| match res {
-                                Ok(_) => Message::Email(EmailMessage::SyncDone),
-                                Err(e) => Message::Email(EmailMessage::DeleteFailed {
-                                    folder: key_folder,
-                                    source: key_source,
-                                    id: key_id,
-                                    error: e,
-                                }),
-                            },
-                        ));
+                        self.email.envelopes = moonbeauty::libraries::backend::email::client::load_drafts();
+                        self.email.parsed_cache.clear();
+                        let next_id = self.email.select_after_removal(Some(vis_pos));
+                        let cmds = self.email_post_remove_commands(next_id);
                         return Command::batch(cmds);
                     }
+
+                    // Tombstone before the request goes out: a poll that
+                    // started earlier must not put the row back.
+                    self.email.optimistic_delete(&folder, &id);
+                    if source != folder {
+                        self.email.optimistic_delete(&source, &id);
+                    }
+                    let next_id = self.email.select_after_removal(Some(vis_pos));
+                    let mut cmds = self.email_post_remove_commands(next_id);
+
+                    self.remove_from_email_indexes(&id, &folder, &source);
+
+                    let is_trash = folder == "Trash" || source == "Trash";
+
+                    if !is_trash {
+                        let mut trash_envs =
+                            moonbeauty::libraries::backend::email::client::load_index("Trash");
+                        trash_envs.insert(0, mail_clone);
+                        moonbeauty::libraries::backend::email::client::save_index(
+                            "Trash",
+                            &trash_envs,
+                        );
+                    }
+
+                    let key_folder = folder.clone();
+                    let key_source = source.clone();
+                    let key_id = id.clone();
+                    cmds.push(Command::perform(
+                        async move {
+                            if is_trash {
+                                moonbeauty::libraries::backend::email::client::delete_message(
+                                    &id, &source,
+                                )
+                                .await
+                            } else {
+                                moonbeauty::libraries::backend::email::client::move_to_trash(
+                                    &id, &source,
+                                )
+                                .await
+                            }
+                        },
+                        move |res| match res {
+                            Ok(_) => Message::Email(EmailMessage::SyncDone),
+                            Err(e) => Message::Email(EmailMessage::DeleteFailed {
+                                folder: key_folder,
+                                source: key_source,
+                                id: key_id,
+                                error: e,
+                            }),
+                        },
+                    ));
+                    return Command::batch(cmds);
                 }
+                Command::none()
             }
-            EmailMessage::CopyGmailFilter => {
+            EmailEffect::CopyGmailFilter => {
                 let folder = self.email.active_folder.clone();
                 if let Some(filter_text) =
                     moonbeauty::libraries::backend::email::local_sort::gmail_filter_text_for(
@@ -681,16 +372,9 @@ impl MoonBeautyApp {
                         ])
                         .spawn();
                 }
+                Command::none()
             }
-            EmailMessage::MarkSpam => {
-                let vis_pos = self
-                    .email
-                    .visible_envelopes()
-                    .iter()
-                    .position(|(i, _)| *i == self.email.selected_index);
-                if vis_pos.is_none() {
-                    return Command::none();
-                }
+            EmailEffect::MarkSpam { vis_pos } => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
                     let folder = self.email.active_folder.clone();
@@ -700,7 +384,7 @@ impl MoonBeautyApp {
                     if source != folder {
                         self.email.optimistic_delete(&source, &id);
                     }
-                    let next_id = self.email.select_after_removal(vis_pos);
+                    let next_id = self.email.select_after_removal(Some(vis_pos));
                     let mut cmds = self.email_post_remove_commands(next_id);
                     self.remove_from_email_indexes(&id, &folder, &source);
                     let key_folder = folder.clone();
@@ -725,21 +409,14 @@ impl MoonBeautyApp {
                     ));
                     return Command::batch(cmds);
                 }
+                Command::none()
             }
-            EmailMessage::MarkNotSpam => {
-                let vis_pos = self
-                    .email
-                    .visible_envelopes()
-                    .iter()
-                    .position(|(i, _)| *i == self.email.selected_index);
-                if vis_pos.is_none() {
-                    return Command::none();
-                }
+            EmailEffect::MarkNotSpam { vis_pos } => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
                     let folder = self.email.active_folder.clone();
                     self.email.optimistic_delete(&folder, &id);
-                    let next_id = self.email.select_after_removal(vis_pos);
+                    let next_id = self.email.select_after_removal(Some(vis_pos));
                     let mut cmds = self.email_post_remove_commands(next_id);
                     moonbeauty::libraries::backend::email::client::save_index(
                         "Spam",
@@ -763,21 +440,87 @@ impl MoonBeautyApp {
                     ));
                     return Command::batch(cmds);
                 }
+                Command::none()
             }
-            EmailMessage::SaveContact => {
+            EmailEffect::SendMail {
+                to,
+                subject,
+                body,
+                attachments,
+            } => {
+                let mut attachment_data = Vec::new();
+                for path in &attachments {
+                    eprintln!("[attach] reading {:?}", path);
+                    if let (Some(name), Ok(data)) = (path.file_name(), std::fs::read(path)) {
+                        eprintln!(
+                            "[attach] attached {} ({} bytes)",
+                            name.to_string_lossy(),
+                            data.len()
+                        );
+                        attachment_data.push((name.to_string_lossy().to_string(), data));
+                    } else {
+                        eprintln!("[attach] FAILED to read {:?}", path);
+                    }
+                }
+
+                eprintln!(
+                    "[send] sending to={:?} subject={:?} attachments={}",
+                    to,
+                    subject,
+                    attachment_data.len()
+                );
+                Command::perform(
+                    async move {
+                        moonbeauty::libraries::backend::email::client::send_message(
+                            &to,
+                            &subject,
+                            &body,
+                            attachment_data,
+                        )
+                        .await
+                    },
+                    |res| match res {
+                        Ok(_) => Message::Email(EmailMessage::MessageLoaded(
+                            moonbeauty::libraries::backend::email::client::ParsedEmail {
+                                text: "✓ Message sent.".into(),
+                                images: Vec::new(),
+                                attachments: Vec::new(),
+                                links: Vec::new(),
+                            },
+                        )),
+                        Err(e) => Message::Email(EmailMessage::MessageLoaded(
+                            moonbeauty::libraries::backend::email::client::ParsedEmail {
+                                text: format!("✗ Send failed: {}", e),
+                                images: Vec::new(),
+                                attachments: Vec::new(),
+                                links: Vec::new(),
+                            },
+                        )),
+                    },
+                )
+            }
+            EmailEffect::AddAttachment => Command::perform(
+                async {
+                    let files = rfd::AsyncFileDialog::new()
+                        .add_filter("All Files", &["*"])
+                        .pick_files()
+                        .await;
+                    let paths = files
+                        .map(|f| {
+                            f.into_iter()
+                                .map(|file| file.path().to_path_buf())
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    eprintln!("[attach] rfd picked: {:?}", paths);
+                    paths
+                },
+                |paths| Message::Email(EmailMessage::AttachmentsPicked(paths)),
+            ),
+            EmailEffect::SaveContact => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let email = mail.sender_email.clone();
                     if !email.is_empty() {
-                        if self
-                            .email
-                            .contacts
-                            .iter()
-                            .any(|c| c.eq_ignore_ascii_case(&email))
-                        {
-                            self.email.status_notice =
-                                Some(format!("✓ Contact already saved: {}", email));
-                            return Command::none();
-                        }
                         let email_resp = email.clone();
                         return Command::perform(
                             async move {
@@ -791,50 +534,9 @@ impl MoonBeautyApp {
                         );
                     }
                 }
+                Command::none()
             }
-            EmailMessage::GetAppPassword
-            | EmailMessage::SelectContact(_)
-            | EmailMessage::SelectAutocompleteNext
-            | EmailMessage::SelectAutocompletePrev
-            | EmailMessage::ConfirmAutocomplete
-            | EmailMessage::StartAddFolder
-            | EmailMessage::AddFolderChanged(_)
-            | EmailMessage::SubmitAddFolder
-            | EmailMessage::RemoveFolder(_)
-            | EmailMessage::AttachmentsPicked(_)
-            | EmailMessage::RemoveAttachment(_)
-            | EmailMessage::ManualAttachChanged(_)
-            | EmailMessage::SubmitManualAttach => {
-                self.email.update(msg);
-            }
-            EmailMessage::AddAttachment => {
-                return Command::perform(
-                    async {
-                        let files = rfd::AsyncFileDialog::new()
-                            .add_filter("All Files", &["*"])
-                            .pick_files()
-                            .await;
-                        let paths = files
-                            .map(|f| {
-                                f.into_iter()
-                                    .map(|file| file.path().to_path_buf())
-                                    .collect::<Vec<_>>()
-                            })
-                            .unwrap_or_default();
-                        eprintln!("[attach] rfd picked: {:?}", paths);
-                        paths
-                    },
-                    |paths| Message::Email(EmailMessage::AttachmentsPicked(paths)),
-                );
-            }
-            EmailMessage::OpenComposer => {
-                self.email.fullscreen_read = false;
-                self.email.reply_from_fullview = false;
-                self.email.update(msg);
-                return iced::widget::operation::focus(moonbeauty::overlays::email::COMPOSE_TO_ID)
-                    .map(Message::Email);
-            }
-            EmailMessage::SaveLogin => {
+            EmailEffect::SaveLogin => {
                 let cfg = moonbeauty::libraries::backend::email::client::EmailConfig {
                     email: self.email.login_email.clone(),
                     password: Some(self.email.login_password.clone()),
@@ -856,7 +558,7 @@ impl MoonBeautyApp {
                         self.email.login_error = None;
                         // Paint the cached INBOX immediately; EnvelopesLoaded
                         // runs the one network refresh.
-                        return Command::batch(vec![Command::perform(
+                        Command::batch(vec![Command::perform(
                             async {
                                 moonbeauty::libraries::backend::email::client::load_envelopes_cached(
                                     "INBOX",
@@ -868,16 +570,15 @@ impl MoonBeautyApp {
                                     envs,
                                 ))
                             },
-                        )]);
+                        )])
                     }
                     Err(e) => {
                         self.email.login_error = Some(e);
+                        Command::none()
                     }
                 }
             }
-            _ => self.email.update(msg),
         }
-        Command::none()
     }
 
     pub(crate) fn handle_compose_tab_pressed(&mut self, shift: bool) -> Command<Message> {
