@@ -107,10 +107,19 @@ impl WebSearchOverlay {
             .background(theme.background)
             .border(theme.border, theme.border_width);
 
-        let search_label = if self.query.trim().is_empty() {
+        // The card keeps the width from settings (740 px by default) and the
+        // label does not wrap, so a long query is shortened instead of running
+        // past the edge.
+        let query = self.query.trim();
+        let search_label = if query.is_empty() {
             "Search with Startpage".to_string()
         } else {
-            format!("Search for \"{}\"", self.query.trim())
+            let shown = if query.chars().count() > 30 {
+                format!("{}...", query.chars().take(27).collect::<String>())
+            } else {
+                query.to_string()
+            };
+            format!("Search for \"{}\"", shown)
         };
 
         let card_content = container(

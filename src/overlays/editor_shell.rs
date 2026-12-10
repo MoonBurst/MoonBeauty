@@ -8,7 +8,9 @@ use iced::{Alignment, Color, Element, Length};
 use crate::libraries::config::settings::{ShellSettings, UnifiedButton};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_top_bottom, inset_x, solid_btn};
+use crate::libraries::style::{
+    TextExt, bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn,
+};
 
 /// Button draft shared by both editors.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -170,10 +172,12 @@ pub fn header<'a, M: Clone + 'a>(
             text(title.into()).size(l.fs * 1.1).bold().color(l.text),
             iced::widget::space::horizontal(),
             chip("+ New Module", new_msg, l.success, l.success, l),
-            button(text("✕").size(l.fs).bold().color(l.danger))
-                .on_press(dismiss_msg)
-                .padding([4.0 * scale, 10.0 * scale])
-                .style(flat_btn),
+            close_button(
+                dismiss_msg,
+                l.fs,
+                [4.0 * scale, 10.0 * scale],
+                l.danger,
+            ),
         ]
         .spacing(8.0 * scale)
         .align_y(Alignment::Center),
@@ -232,10 +236,12 @@ pub fn draft_list<'a, M: Clone + 'a>(
                         .on_press(r.down)
                         .padding([2.0 * scale, 6.0 * scale])
                         .style(flat_btn),
-                    button(text("✕").size(l.fs_sm).bold().color(l.danger))
-                        .on_press(r.delete)
-                        .padding([2.0 * scale, 6.0 * scale])
-                        .style(flat_btn),
+                    close_button(
+                        r.delete,
+                        l.fs_sm,
+                        [2.0 * scale, 6.0 * scale],
+                        l.danger,
+                    ),
                 ]
                 .spacing(4.0 * scale)
                 .align_y(Alignment::Center)

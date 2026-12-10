@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, opt_box, opt_btn_text};
+use crate::libraries::style::{
+    close_button, flat_btn, inset_top_bottom, inset_x, opt_box, opt_btn_text,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoteItem {
@@ -270,14 +272,12 @@ impl NotesOverlay {
                 ]
                 .width(Length::Fill)
                 .spacing(4.0 * theme.scale),
-                button(
-                    text("✕")
-                        .size(theme.font_size_overlay as f32)
-                        .color(theme.danger)
-                )
-                .on_press(NotesMessage::DeleteNote(id))
-                .padding(6.0 * theme.scale)
-                .style(flat_btn),
+                close_button(
+                    NotesMessage::DeleteNote(id),
+                    theme.font_size_overlay as f32,
+                    [6.0 * theme.scale, 6.0 * theme.scale],
+                    theme.danger,
+                ),
             ]
             .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center);
@@ -323,10 +323,15 @@ impl NotesOverlay {
 
         let header_row = container(
             row![
-                text("📝 QUICK NOTES")
-                    .size(theme.font_size_overlay as f32)
-                    .color(theme.text),
-                iced::widget::space::horizontal(),
+                // Fill + clip keeps the sort button on the card even when the
+                // overlay font is large.
+                container(
+                    text("📝 QUICK NOTES")
+                        .size(theme.font_size_overlay as f32)
+                        .color(theme.text),
+                )
+                .width(Length::Fill)
+                .clip(true),
                 sort_btn,
             ]
             .align_y(Alignment::Center),

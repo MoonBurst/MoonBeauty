@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card, ShapeBox, ShapeType};
-use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, opt_btn, solid_btn, TextExt};
+use crate::libraries::style::{
+    bordered_box, close_button, flat_btn, inset_top_bottom, opt_btn, solid_btn, TextExt,
+};
 
 pub const COMPOSE_TO_ID: &str = "compose_to";
 pub const COMPOSE_SUBJ_ID: &str = "compose_subj";
@@ -1576,7 +1578,7 @@ impl EmailOverlay {
                 if let Some(name) = p.file_name() {
                     attach_row = attach_row.push(
                         button(
-                            text(format!("📎 {} ✕", name.to_string_lossy()))
+                            text(format!("{} ✕", name.to_string_lossy()))
                                 .size(us * 11.0)
                                 .color(theme.background),
                         )
@@ -1606,7 +1608,7 @@ impl EmailOverlay {
             let compose_heading = if self.reply_from_fullview {
                 "↩ REPLY"
             } else if self.editing_draft_id.is_some() {
-                "📝 EDIT DRAFT"
+                "EDIT DRAFT"
             } else {
                 "NEW MESSAGE"
             };
@@ -1634,7 +1636,7 @@ impl EmailOverlay {
                         .on_press(EmailMessage::SendMail)
                         .style(solid_btn(theme.success, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(8.0 * theme.scale),
-                    button(text("📎 Attach").color(theme.background))
+                    button(text("Attach").color(theme.background))
                         .on_press(EmailMessage::AddAttachment)
                         .style(solid_btn(theme.warning, Color::TRANSPARENT, 0.0, 0.0))
                         .padding(8.0 * theme.scale),
@@ -1714,7 +1716,7 @@ impl EmailOverlay {
                         let first_url = email.links[0].1.clone();
                         Element::from(
                             button(
-                                text("🔗 Open Link")
+                                text("Open Link")
                                     .size((theme.font_size_normal) as f32)
                                     .color(theme.background),
                             )
@@ -1724,7 +1726,7 @@ impl EmailOverlay {
                         )
                     } else if !email.links.is_empty() {
                         Element::from(
-                            text(format!("🔗 {} links below", email.links.len()))
+                            text(format!("{} links below", email.links.len()))
                                 .size(fs_sub)
                                 .color(theme.success),
                         )
@@ -1807,9 +1809,9 @@ impl EmailOverlay {
                         url.clone()
                     };
                     let btn_label = if label.is_empty() {
-                        format!("🔗 {}", display_url)
+                        display_url
                     } else {
-                        format!("🔗 {} — {}", label, display_url)
+                        format!("{} — {}", label, display_url)
                     };
                     links_col = links_col.push(
                         button(
@@ -1837,7 +1839,7 @@ impl EmailOverlay {
                 let mut att_row = row![].spacing(6.0 * theme.scale);
                 for (name, _data) in &email.attachments {
                     att_row = att_row.push(
-                        button(text(format!("📎 Save {}", name)).color(theme.background))
+                        button(text(format!("Save {}", name)).color(theme.background))
                             .on_press(EmailMessage::SaveAttachment(name.clone()))
                             .style(opt_btn(Some(theme.warning), theme.warning, 0.0, 0.0))
                             .padding(6.0 * theme.scale),
@@ -1963,7 +1965,7 @@ impl EmailOverlay {
             header_row = header_row
                 .push(
                     button(
-                        text("🌐 View in Browser")
+                        text("View in Browser")
                             .size(fs_sub)
                             .color(theme.background),
                     )
@@ -1981,7 +1983,7 @@ impl EmailOverlay {
 
         header_row = header_row
             .push(
-                button(text("🔍 Search").size(fs_main).bold().color(
+                button(text("Search").size(fs_main).bold().color(
                     if self.is_searching { theme.success } else { theme.text }
                 ))
                 .on_press(if self.is_searching {
@@ -1993,7 +1995,7 @@ impl EmailOverlay {
                 .style(opt_btn(Some(theme.surface_alt), if self.is_searching { theme.success } else { theme.text }, 1.0, 4.0)),
             )
             .push(
-                button(text("⚙ Settings").size(fs_main).bold().color(theme.text))
+                button(text("Settings").size(fs_main).bold().color(theme.text))
                     .on_press(EmailMessage::OpenLogin)
                     .padding([6.0 * theme.scale, 12.0 * theme.scale])
                     .style(opt_btn(Some(theme.surface_alt), theme.text, 1.0, 4.0)),
@@ -2060,10 +2062,12 @@ impl EmailOverlay {
                         .padding(8.0 * theme.scale)
                         .size(fs_main)
                         .width(Length::Fill),
-                    button(text("✕").size(fs_main).color(theme.muted))
-                        .on_press(EmailMessage::CloseSearch)
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                        .style(flat_btn),
+                    close_button(
+                        EmailMessage::CloseSearch,
+                        fs_main,
+                        [4.0 * theme.scale, 8.0 * theme.scale],
+                        theme.muted,
+                    ),
                 ]
                 .spacing(8.0 * theme.scale)
                 .align_y(iced::alignment::Vertical::Center),

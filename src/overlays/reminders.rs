@@ -8,7 +8,9 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, inset_x, solid_btn};
+use crate::libraries::style::{
+    bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 
@@ -444,10 +446,12 @@ impl RemindersOverlay {
                 .on_press(ReminderMessage::ToggleSound(id))
                 .padding(4.0 * theme.scale)
                 .style(flat_btn),
-                button(text("✕").size(fs_sm).color(theme.danger))
-                    .on_press(ReminderMessage::DeleteReminder(id))
-                    .padding(4.0 * theme.scale)
-                    .style(flat_btn),
+                close_button(
+                    ReminderMessage::DeleteReminder(id),
+                    fs_sm,
+                    [4.0 * theme.scale, 4.0 * theme.scale],
+                    theme.danger,
+                ),
             ]
             .align_y(Alignment::Center);
 

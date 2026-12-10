@@ -8,7 +8,9 @@ use crate::libraries::backend::clock::{
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_top_bottom, inset_x, solid_btn};
+use crate::libraries::style::{
+    TextExt, bordered_box, close_button, inset_top_bottom, inset_x, solid_btn,
+};
 
 pub const CALENDAR_TITLE_ID: &str = "calendar_title_input";
 
@@ -329,18 +331,25 @@ impl CalendarOverlay {
             .padding([6.0 * theme.scale, 12.0 * theme.scale])
             .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0));
 
-        let close_btn = button(text("✕").size(fs).bold().color(theme.danger))
-            .on_press(CalendarMessage::Dismiss)
-            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-            .style(flat_btn);
+        let close_btn = close_button(
+            CalendarMessage::Dismiss,
+            fs,
+            [4.0 * theme.scale, 10.0 * theme.scale],
+            theme.danger,
+        );
 
         let header_row = container(
             row![
-                text("📅 PERPETUAL CALENDAR & EVENTS")
-                    .size(fs * 1.1)
-                    .bold()
-                    .color(theme.text),
-                iced::widget::space::horizontal(),
+                // Fill + clip: a long title or a large overlay font shortens
+                // the heading instead of pushing the buttons off the card.
+                container(
+                    text("📅 PERPETUAL CALENDAR & EVENTS")
+                        .size(fs * 1.1)
+                        .bold()
+                        .color(theme.text),
+                )
+                .width(Length::Fill)
+                .clip(true),
                 today_btn,
                 close_btn,
             ]
@@ -682,10 +691,12 @@ impl CalendarOverlay {
                         ]
                         .spacing(2.0 * theme.scale)
                         .width(Length::Fill),
-                        button(text("✕").size(fs_sm).bold().color(theme.danger))
-                            .on_press(CalendarMessage::DeleteEvent(ev.id))
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(flat_btn),
+                        close_button(
+                            CalendarMessage::DeleteEvent(ev.id),
+                            fs_sm,
+                            [4.0 * theme.scale, 8.0 * theme.scale],
+                            theme.danger,
+                        ),
                     ]
                     .spacing(10.0 * theme.scale)
                     .align_y(Alignment::Center)

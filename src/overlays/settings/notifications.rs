@@ -1,4 +1,6 @@
-use crate::libraries::style::{bordered_box, fill_box, flat_btn, opt_box, opt_btn, solid_btn};
+use crate::libraries::style::{
+    bordered_box, close_button, fill_box, flat_btn, opt_box, opt_btn, solid_btn,
+};
 use super::*;
 use iced::widget::column;
 
@@ -337,10 +339,12 @@ impl SettingsOverlay {
                             .padding(4.0 * theme.scale)
                             .size((scale_sz(0.68)) as f32)
                             .width(Length::Fill),
-                        button(text("✕").size(10.0 * theme.scale).color(theme.danger))
-                            .on_press(SettingsMessage::DeleteContentRule(sel_idx, r_idx))
-                            .padding([3.0 * theme.scale, 6.0 * theme.scale])
-                            .style(flat_btn),
+                        close_button(
+                            SettingsMessage::DeleteContentRule(sel_idx, r_idx),
+                            10.0 * theme.scale,
+                            [3.0 * theme.scale, 6.0 * theme.scale],
+                            theme.danger,
+                        ),
                     ]
                     .spacing(6.0 * theme.scale)
                     .align_y(Alignment::Center),
@@ -392,10 +396,12 @@ impl SettingsOverlay {
                         .on_press(SettingsMessage::TestProfileSound(sel_idx))
                         .padding([4.0 * theme.scale, 8.0 * theme.scale])
                         .style(opt_btn(Some(Color::from_rgb8(15, 20, 15)), theme.success, 1.0, 4.0)),
-                    button(text("✕").size(10.0 * theme.scale).color(theme.danger))
-                        .on_press(SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()))
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                        .style(flat_btn),
+                    close_button(
+                        SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()),
+                        10.0 * theme.scale,
+                        [4.0 * theme.scale, 8.0 * theme.scale],
+                        theme.danger,
+                    ),
                 ]
                 .align_y(Alignment::Center)
                 .spacing(8.0 * theme.scale),

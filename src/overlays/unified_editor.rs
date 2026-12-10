@@ -7,7 +7,7 @@ use crate::libraries::config::settings::{
     UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{TextExt, bordered_box, flat_btn, solid_btn};
+use crate::libraries::style::{TextExt, bordered_box, close_button, solid_btn};
 use crate::overlays::editor_shell::{self, DraftButton};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
@@ -500,10 +500,12 @@ impl UnifiedEditorOverlay {
                                 .padding(6.0 * scale)
                                 .size(l.fs_xs)
                                 .width(Length::Fill),
-                            button(text("✕").size(l.fs_xs).bold().color(l.danger))
-                                .on_press(Msg::RemoveButton(b_idx))
-                                .padding([4.0 * scale, 8.0 * scale])
-                                .style(flat_btn),
+                            close_button(
+                                Msg::RemoveButton(b_idx),
+                                l.fs_xs,
+                                [4.0 * scale, 8.0 * scale],
+                                l.danger,
+                            ),
                         ]
                         .spacing(8.0 * scale)
                         .align_y(Alignment::Center),
@@ -588,10 +590,12 @@ impl UnifiedEditorOverlay {
                                 .padding([4.0 * scale, 8.0 * scale])
                                 .style(solid_btn(l.surf, sev_col, 1.0, 4.0)),
                             iced::widget::space::horizontal(),
-                            button(text("✕").size(l.fs_xs).bold().color(l.danger))
-                                .on_press(Msg::RemoveEventRule(r_idx))
-                                .padding([4.0 * scale, 8.0 * scale])
-                                .style(flat_btn),
+                            close_button(
+                                Msg::RemoveEventRule(r_idx),
+                                l.fs_xs,
+                                [4.0 * scale, 8.0 * scale],
+                                l.danger,
+                            ),
                         ]
                         .spacing(8.0 * scale)
                         .align_y(Alignment::Center),

@@ -80,6 +80,22 @@ pub fn flat_btn(
     }
 }
 
+/// The small "✕" button that dismisses an overlay or removes a row.
+/// Size, padding and colour stay per-call so headers and dense rows keep
+/// their own rhythm while the glyph and the flat style stay in one place.
+pub fn close_button<'a, M: Clone + 'a>(
+    message: M,
+    size: f32,
+    padding: [f32; 2],
+    color: iced::Color,
+) -> iced::Element<'a, M> {
+    iced::widget::button(iced::widget::text("✕").size(size).bold().color(color))
+        .on_press(message)
+        .padding(padding)
+        .style(flat_btn)
+        .into()
+}
+
 fn btn_style(
     bg: Option<iced::Color>,
     border: iced::Color,

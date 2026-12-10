@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, text, text_input};
+use iced::widget::{column, container, row, text, text_input};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::backend::custom::CustomModuleStatus;
@@ -6,7 +6,7 @@ use crate::libraries::config::settings::{
     CustomExecMode, CustomModuleDef, CustomOpenMode, ReadoutSeverity, ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{TextExt, bordered_box, flat_btn};
+use crate::libraries::style::{TextExt, bordered_box, close_button};
 use crate::overlays::editor_shell::{self, DraftButton};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
@@ -593,10 +593,12 @@ impl CustomEditorOverlay {
                                 .padding(6.0 * scale)
                                 .size(l.fs_xs)
                                 .width(Length::Fill),
-                            button(text("✕").size(l.fs_xs).bold().color(l.danger))
-                                .on_press(Msg::RemoveButton(i))
-                                .padding([4.0 * scale, 8.0 * scale])
-                                .style(flat_btn),
+                            close_button(
+                                Msg::RemoveButton(i),
+                                l.fs_xs,
+                                [4.0 * scale, 8.0 * scale],
+                                l.danger,
+                            ),
                         ]
                         .spacing(8.0 * scale),
                         text_input("Cmd / If OK", &db.command)

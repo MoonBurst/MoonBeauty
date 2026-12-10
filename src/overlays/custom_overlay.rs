@@ -4,7 +4,9 @@ use iced::{Alignment, Element, Length};
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_x, inset_y, solid_btn};
+use crate::libraries::style::{
+    TextExt, bordered_box, close_button, inset_x, inset_y, solid_btn,
+};
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
 
@@ -239,10 +241,12 @@ impl CustomModuleOverlay {
                     .on_press(CustomOverlayMessage::Refresh)
                     .padding([4.0 * theme.scale, 10.0 * theme.scale])
                     .style(solid_btn(surf_col, suc_col, 1.0, 4.0)),
-                button(text("✕").size(fs).bold().color(danger_col))
-                    .on_press(CustomOverlayMessage::Dismiss)
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(flat_btn),
+                close_button(
+                    CustomOverlayMessage::Dismiss,
+                    fs,
+                    [4.0 * theme.scale, 10.0 * theme.scale],
+                    danger_col,
+                ),
             ]
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
