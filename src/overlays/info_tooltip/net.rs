@@ -21,7 +21,7 @@ impl App {
         let a = move |color: Color| Color { a: color.a * alpha, ..color };
         let text_col = a(t.text);
         let muted = a(t.muted);
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let gap = 8.0_f32;
         let success = a(t.success);
 
@@ -49,7 +49,7 @@ impl App {
 
         // Search Bar
         let (search_row, new_y) = crate::overlays::tooltip_common::slanted_search_bar(
-            &self.search_query, Message::SearchChanged, t, settings.control_border_width,
+            &self.search_query, Message::SearchChanged, t, settings.bar.control_border_width,
             alpha, y, spec, fs, tooltip_slope, gap,
             self.shell.opened.elapsed().as_millis() as u64,
         );

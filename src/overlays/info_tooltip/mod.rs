@@ -276,7 +276,7 @@ impl App {
                 self.unified_toggle_error = None;
                 self.unified_active_btn = Some((idx, btn_idx));
                 let s = ShellSettings::load();
-                if let Some(item) = s.unified_items.get(idx).cloned() {
+                if let Some(item) = s.modules.unified_items.get(idx).cloned() {
                     let mode = self.mode.clone();
                     return Task::perform(
                         async move {
@@ -527,13 +527,13 @@ impl App {
         };
         let muted = a(t.muted);
 
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let spec = self.shell.row_spec(16.0);
         let safe = spec.safe;
         let slant_h = spec.slant_h;
         let slant_right = spec.slant_right;
         let w_f = spec.w_f;
-        let half_tt = settings.control_border_width * 0.5;
+        let half_tt = settings.bar.control_border_width * 0.5;
         let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
         let vpad = 14.0;
         let gap = 8.0;
@@ -591,7 +591,7 @@ async fn fetch_data(mode: String) -> InfoData {
         "music" => InfoData::Music(crate::libraries::backend::poll_track().await.0),
         "unified" => {
             let s = ShellSettings::load();
-            let items = crate::libraries::backend::unified::checks::check_unified_items(&s.unified_items).await;
+            let items = crate::libraries::backend::unified::checks::check_unified_items(&s.modules.unified_items).await;
             InfoData::Unified(items)
         }
         "net" => {

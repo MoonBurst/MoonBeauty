@@ -121,7 +121,7 @@ impl MoonBeautyApp {
         }
 
         if is_bar {
-            let poll_ms = self.settings.hardware_poll_interval_ms.clamp(500, 10_000);
+            let poll_ms = self.settings.hardware.hardware_poll_interval_ms.clamp(500, 10_000);
             subs.push(every_ms(poll_ms, |_| Message::IdleTick));
             subs.push(every_ms(900_000, |_| Message::TickWeather));
             subs.push(iced::Subscription::run(ipc_stream));
@@ -148,7 +148,7 @@ impl MoonBeautyApp {
         let tray_animating = (self.tray_anim_width - self.tray_target_width).abs() > 0.01;
         if tray_animating {
             subs.push(every_ms(16, |_| Message::TrayWatchdogTick));
-        } else if self.tray_expanded && self.settings.tray_timeout_sec > 0 {
+        } else if self.tray_expanded && self.settings.bar.tray_timeout_sec > 0 {
             subs.push(every_ms(500, |_| Message::TrayWatchdogTick));
         }
 

@@ -29,6 +29,15 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
     }
 
     #[test]
+    fn flattened_groups_keep_flat_json_keys() {
+        let v = value(&ShellSettings::default());
+        assert!(v.get("bar_height").is_some());
+        assert!(v.get("notif_corner").is_some());
+        assert!(v.get("bar").is_none());
+        assert!(v.get("notifications").is_none());
+    }
+
+    #[test]
     fn unknown_keys_are_ignored() {
         assert_eq!(
             value(&parsed(r#"{"a_field_from_the_future": 3}"#)),
@@ -39,16 +48,16 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
     #[test]
     fn partial_config_keeps_bar_and_second_gpu_defaults() {
         let settings = parsed(r#"{"bar_height": 46}"#);
-        assert_eq!(settings.bar_height, 46);
-        assert_eq!(settings.bar_left, default_bar_left());
-        assert_eq!(settings.bar_center, default_bar_center());
-        assert_eq!(settings.bar_right, default_bar_right());
+        assert_eq!(settings.bar.bar_height, 46);
+        assert_eq!(settings.modules.bar_left, default_bar_left());
+        assert_eq!(settings.modules.bar_center, default_bar_center());
+        assert_eq!(settings.modules.bar_right, default_bar_right());
         // The second GPU's thresholds are deliberately tighter than gpu0's,
         // and a file without a "gpu1" block must still get them.
-        assert_eq!(settings.gpu1.temp_warn, 65);
-        assert_eq!(settings.gpu1.temp_danger, 75);
-        assert_eq!(settings.gpu1.vram_warn, 1);
-        assert_eq!(settings.gpu1.vram_danger, 0);
+        assert_eq!(settings.hardware.gpu1.temp_warn, 65);
+        assert_eq!(settings.hardware.gpu1.temp_danger, 75);
+        assert_eq!(settings.hardware.gpu1.vram_warn, 1);
+        assert_eq!(settings.hardware.gpu1.vram_danger, 0);
         assert!(settings.is_capsule_active("clock"));
     }
 
@@ -57,9 +66,9 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
         let settings = parsed(
             r#"{"barHeight": 46, "globalFontSize": 21, "notifCorner": "bottom-left", "visibleCapsules": {"clock": false}}"#,
         );
-        assert_eq!(settings.bar_height, 46);
-        assert_eq!(settings.global_font_size, 21);
-        assert_eq!(settings.notif_corner, "bottom-left");
+        assert_eq!(settings.bar.bar_height, 46);
+        assert_eq!(settings.bar.global_font_size, 21);
+        assert_eq!(settings.notifications.notif_corner, "bottom-left");
         assert!(!settings.is_capsule_active("clock"));
         assert!(settings.is_capsule_active("cpu"));
     }
@@ -198,7 +207,7 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
             r#"[{"name": "Disk", "default_readout": "a new voice message from {sender}"}]"#,
         );
         let loaded = scratch.load();
-        assert_eq!(loaded.bar_height, 46);
+        assert_eq!(loaded.bar.bar_height, 46);
         assert_eq!(loaded.friend_profiles.len(), 1);
         assert_eq!(loaded.friend_profiles[0].name, "Disk");
         // Loaded through the same path, so the migration must have run.
@@ -233,7 +242,7 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
             r#"[{"name": "Ana", "default_readout": "{summary}: {body}"}]"#,
         );
         let loaded = scratch.load();
-        assert_eq!(loaded.bar_left, default_bar_left());
+        assert_eq!(loaded.modules.bar_left, default_bar_left());
         assert_eq!(
             loaded.friend_profiles[0].default_readout.as_deref(),
             Some("Message from {name}")
@@ -247,8 +256,8 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
         scratch.write(&scratch.settings(), "{ this is not json");
         scratch.write(&scratch.profiles(), r#"[{"name": "Ana"}]"#);
         let loaded = scratch.load();
-        assert_eq!(loaded.bar_height, default_bar_height());
-        assert_eq!(loaded.gpu1.temp_warn, 65);
+        assert_eq!(loaded.bar.bar_height, default_bar_height());
+        assert_eq!(loaded.hardware.gpu1.temp_warn, 65);
         assert_eq!(loaded.friend_profiles.len(), 1);
         assert_eq!(loaded.friend_profiles[0].name, "Ana");
     }
@@ -282,11 +291,11 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
         let scratch = Scratch::new("cache-hit");
         let cache = scratch_cache();
         scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+        assert_eq!(load_cached(&cache, &scratch).bar.bar_height, 44);
 
         overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
         assert_eq!(
-            load_cached(&cache, &scratch).bar_height,
+            load_cached(&cache, &scratch).bar.bar_height,
             44,
             "an unchanged signature must be answered from the cache"
         );
@@ -297,10 +306,10 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
         let scratch = Scratch::new("cache-miss");
         let cache = scratch_cache();
         scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+        assert_eq!(load_cached(&cache, &scratch).bar.bar_height, 44);
 
         scratch.write(&scratch.settings(), r#"{"bar_height": 460}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 460);
+        assert_eq!(load_cached(&cache, &scratch).bar.bar_height, 460);
     }
 
     #[test]
@@ -323,20 +332,20 @@ use super::friends::{default_profile_color, migrate_friend_profiles};
         let scratch = Scratch::new("cache-clear");
         let cache = scratch_cache();
         scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+        assert_eq!(load_cached(&cache, &scratch).bar.bar_height, 44);
 
         overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
         // What `save` does after writing.
         lock_cache(&cache).clear();
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 46);
+        assert_eq!(load_cached(&cache, &scratch).bar.bar_height, 46);
     }
 
     #[test]
     fn cpu_thresholds_warn_below_danger() {
         let settings = ShellSettings::default();
-        assert!(settings.cpu_temp_warn < settings.cpu_temp_danger);
-        assert!(settings.cpu_usage_warn < settings.cpu_usage_danger);
+        assert!(settings.hardware.cpu_temp_warn < settings.hardware.cpu_temp_danger);
+        assert!(settings.hardware.cpu_usage_warn < settings.hardware.cpu_usage_danger);
         // RAM thresholds are both free-GiB floors (danger is the lower bound).
-        assert!(settings.ram_warn_gib > 0 && settings.ram_danger_gib > 0);
-        assert!(settings.bar_height > 0 && settings.global_font_size > 0);
+        assert!(settings.hardware.ram_warn_gib > 0 && settings.hardware.ram_danger_gib > 0);
+        assert!(settings.bar.bar_height > 0 && settings.bar.global_font_size > 0);
     }

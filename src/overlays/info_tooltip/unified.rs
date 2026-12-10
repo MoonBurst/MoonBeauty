@@ -22,7 +22,7 @@ impl App {
         };
         let text_col = a(t.text);
         let muted = a(t.muted);
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let gap = 8.0_f32;
         let danger = a(t.danger);
         let success = a(t.success);

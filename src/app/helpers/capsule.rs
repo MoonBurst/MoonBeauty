@@ -189,17 +189,17 @@ impl MoonBeautyApp {
             CapsuleAction::CycleGpuTarget => {
                 let gpus = &self.detected_gpus;
                 if !gpus.is_empty() {
-                    let current = &self.settings.gpu_selected_id;
+                    let current = &self.settings.hardware.gpu_selected_id;
                     let next_idx = gpus
                         .iter()
                         .position(|g| &g.card_id == current)
                         .map(|i| (i + 1) % gpus.len())
                         .unwrap_or(0);
-                    self.settings.gpu_selected_id = gpus[next_idx].card_id.clone();
+                    self.settings.hardware.gpu_selected_id = gpus[next_idx].card_id.clone();
                     let _ = self.settings.save();
                     eprintln!(
                         "[bar] right-click GPU: switched to {}",
-                        self.settings.gpu_selected_id
+                        self.settings.hardware.gpu_selected_id
                     );
                     return Command::done(Message::TickHardware);
                 }

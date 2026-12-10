@@ -11,12 +11,12 @@ fn blank<'a>() -> Element<'a, Message> {
 
 impl MoonBeautyApp {
     fn build_notifs_view(&self) -> Element<'_, Message> {
-        let is_right_corner = self.settings.notif_corner.contains("right");
-        let is_top_corner = self.settings.notif_corner.contains("top");
-        let pad_top = if is_top_corner { self.settings.notif_baseline_y as f32 } else { 0.0 };
-        let pad_bottom = if !is_top_corner { self.settings.notif_baseline_y as f32 } else { 0.0 };
-        let pad_right = if is_right_corner { self.settings.notif_margin_x.max(16) as f32 } else { 0.0 };
-        let pad_left = if !is_right_corner { self.settings.notif_margin_x.max(16) as f32 } else { 0.0 };
+        let is_right_corner = self.settings.notifications.notif_corner.contains("right");
+        let is_top_corner = self.settings.notifications.notif_corner.contains("top");
+        let pad_top = if is_top_corner { self.settings.notifications.notif_baseline_y as f32 } else { 0.0 };
+        let pad_bottom = if !is_top_corner { self.settings.notifications.notif_baseline_y as f32 } else { 0.0 };
+        let pad_right = if is_right_corner { self.settings.notifications.notif_margin_x.max(16) as f32 } else { 0.0 };
+        let pad_left = if !is_right_corner { self.settings.notifications.notif_margin_x.max(16) as f32 } else { 0.0 };
         container(self.notifs.view_toasts(&self.theme, &self.settings).map(Message::Notif))
             .width(Length::Fill)
             .height(Length::Fill)

@@ -19,7 +19,7 @@ impl App {
         let a = move |color: Color| Color { a: color.a * alpha, ..color };
         let text_col = a(t.text);
         let muted = a(t.muted);
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let fs_sm = fs.saturating_sub(2).max(10);
         let gap = 8.0_f32;
         let slant_side = if slant_right {
@@ -91,7 +91,7 @@ impl App {
         let muted = a(t.muted);
         let danger = a(t.danger);
         let success = a(t.success);
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let fs_sm = fs.saturating_sub(2).max(10);
         let gap = 8.0_f32;
         let slant_side = if slant_right {

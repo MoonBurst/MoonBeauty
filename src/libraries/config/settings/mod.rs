@@ -2,13 +2,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::theme::Base16Palette;
-
 mod cache;
 mod friends;
+mod groups;
 
 use cache::{SettingsCacheHandle, file_sig, invalidate_settings_cache, lock_cache, settings_cache};
 use friends::read_friend_profiles;
+pub use groups::{
+    BarSettings, EmailSettings, HardwareSettings, MediaSettings, ModuleSettings,
+    NotificationSettings, OverlaySettings, TooltipSettings,
+};
 pub use friends::{
     FriendProfile, find_friend_profiles_path, load_friend_profiles, save_friend_profiles,
 };
@@ -276,240 +279,27 @@ pub struct WindowDim {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
-    // ── Bar, typography and spacing ───────────────────────────────────────
-    #[serde(default = "default_bar_height", alias = "barHeight")]
-    pub bar_height: u32,
-    #[serde(default = "default_font_size", alias = "globalFontSize")]
-    pub global_font_size: u16,
-    #[serde(default = "default_overlay_font_size", alias = "overlayFontSize")]
-    pub overlay_font_size: u16,
-    #[serde(default = "default_tooltip_font_size", alias = "tooltipFontSize")]
-    pub tooltip_font_size: u16,
-    #[serde(default = "default_slant_width", alias = "slantWidth")]
-    pub slant_width: f32,
-    #[serde(default = "default_slant_mode", alias = "slantStyleMode")]
-    pub slant_mode: String,
-    #[serde(default = "default_bar_shape", alias = "barShapeStyle")]
-    pub bar_shape: String,
-    #[serde(default = "default_bar_shape", alias = "moduleShapeStyle")]
-    pub module_shape: String,
-    #[serde(default = "default_global_border_width", alias = "globalBorderWidth")]
-    pub global_border_width: f32,
-    #[serde(default = "default_control_border_width", alias = "controlBorderWidth")]
-    pub control_border_width: f32,
-    #[serde(default = "default_global_padding", alias = "globalPadding")]
-    pub global_padding: u16,
-    #[serde(default = "default_capsule_spacing", alias = "capsuleSpacing")]
-    pub capsule_spacing: i32,
-    #[serde(
-        default = "default_capsule_internal_padding",
-        alias = "capsuleInternalPadding"
-    )]
-    pub capsule_internal_padding: u32,
-    #[serde(default = "default_tray_width", alias = "trayWidth")]
-    pub tray_width: u32,
-    #[serde(default = "default_tray_timeout", alias = "trayTimeout")]
-    pub tray_timeout_sec: u32,
-    #[serde(default = "default_tray_icon_size", alias = "trayIconSize")]
-    pub tray_icon_size: u32,
-    #[serde(default = "default_launcher_icon_size", alias = "launcherIconSize")]
-    pub launcher_icon_size: u32,
-    #[serde(
-        default = "default_clipboard_thumbnail_size",
-        alias = "clipboardThumbnailSize"
-    )]
-    pub clipboard_thumbnail_size: u32,
-    #[serde(
-        default = "default_poll_interval",
-        alias = "hardwarePollInterval",
-        alias = "hardware_poll_interval_ms"
-    )]
-    pub hardware_poll_interval_ms: u64,
+    #[serde(flatten)]
+    pub bar: BarSettings,
+    #[serde(flatten)]
+    pub tooltip: TooltipSettings,
+    #[serde(flatten)]
+    pub hardware: HardwareSettings,
+    #[serde(flatten)]
+    pub notifications: NotificationSettings,
+    #[serde(flatten)]
+    pub modules: ModuleSettings,
+    #[serde(flatten)]
+    pub overlay: OverlaySettings,
+    #[serde(flatten)]
+    pub email: EmailSettings,
+    #[serde(flatten)]
+    pub media: MediaSettings,
 
-    // ── Tooltips ──────────────────────────────────────────────────────────
-    #[serde(default = "default_tooltip_drop_ms", alias = "tooltipDropMs")]
-    pub tooltip_drop_ms: u32,
-    #[serde(default = "default_tooltip_expand_ms", alias = "tooltipExpandMs")]
-    pub tooltip_expand_ms: u32,
-    #[serde(default = "default_tooltip_width_px", alias = "tooltipWidthPx")]
-    pub tooltip_width_px: u32,
-    #[serde(default = "default_tooltip_height_px", alias = "tooltipHeightPx")]
-    pub tooltip_height_px: u32,
-    #[serde(default = "default_tooltip_pause_ms", alias = "tooltipPauseMs")]
-    pub tooltip_pause_ms: u32,
-    #[serde(default, alias = "tooltipOffsetLeft")]
-    pub tooltip_offset_left: Option<i32>,
-    #[serde(default, alias = "tooltipOffsetRight")]
-    pub tooltip_offset_right: Option<i32>,
-    #[serde(default, alias = "tooltipSizes")]
-    pub tooltip_sizes: HashMap<String, (u32, u32)>,
-
-    // ── Hardware thresholds and GPUs ──────────────────────────────────────
-    #[serde(default = "default_cpu_temp_warn", alias = "cpuTempWarn")]
-    pub cpu_temp_warn: u32,
-    #[serde(default = "default_cpu_temp_danger", alias = "cpuTempDanger")]
-    pub cpu_temp_danger: u32,
-    #[serde(default = "default_cpu_usage_warn", alias = "cpuUsageWarn")]
-    pub cpu_usage_warn: u32,
-    #[serde(default = "default_cpu_usage_danger", alias = "cpuUsageDanger")]
-    pub cpu_usage_danger: u32,
-    #[serde(default = "default_ram_warn_gib", alias = "ramWarnGib")]
-    pub ram_warn_gib: u32,
-    #[serde(default = "default_ram_danger_gib", alias = "ramDangerGib")]
-    pub ram_danger_gib: u32,
-    #[serde(default, alias = "gpu0")]
-    pub gpu0: GpuThresholds,
-    #[serde(default = "default_gpu1", alias = "gpu1")]
-    pub gpu1: GpuThresholds,
-    #[serde(
-        default = "default_gpu_selected_id",
-        alias = "gpuSelectedId",
-        alias = "gpu_selected"
-    )]
-    pub gpu_selected_id: String,
-
-    // ── Notifications and alarms ──────────────────────────────────────────
-    #[serde(default = "crate::libraries::util::default_true", alias = "notificationsEnabled")]
-    pub notifications_enabled: bool,
-    #[serde(default = "default_notif_hold", alias = "notifHoldDurationSec")]
-    pub notif_hold_duration_sec: u64,
-    #[serde(default = "default_notif_volume", alias = "notifVolume")]
-    pub notif_volume: u32,
-    #[serde(default, alias = "notifTtsReadBody")]
-    pub notif_tts_read_body: bool,
-    #[serde(default = "default_notif_corner", alias = "notifCorner")]
-    pub notif_corner: String,
-    #[serde(default = "default_notif_shape", alias = "notificationShapeStyle")]
-    pub notif_shape: String,
-    #[serde(default = "default_notif_screen", alias = "notifScreenName")]
-    pub notif_screen_name: String,
-    #[serde(default = "default_bar_monitor", alias = "barMonitor")]
-    pub bar_monitor: String,
-    #[serde(default = "default_notif_baseline", alias = "notifBaselineY")]
-    pub notif_baseline_y: i32,
-    #[serde(default = "default_notif_margin_x", alias = "notifMarginX")]
-    pub notif_margin_x: i32,
-    #[serde(default = "default_notif_overlap", alias = "notifStackOverlap")]
-    pub notif_stack_overlap: i32,
-    #[serde(default = "default_notif_card_width", alias = "notifCardWidth")]
-    pub notif_card_width: u32,
-    #[serde(default = "default_notif_card_height", alias = "notifCardHeight")]
-    pub notif_card_height: u32,
-    #[serde(default = "default_slide_in", alias = "notifSlideInDurationMs")]
-    pub notif_slide_in_ms: u32,
-    #[serde(default = "default_drop_pause", alias = "notifDropPauseMs")]
-    pub notif_drop_pause_ms: u32,
-    #[serde(default = "default_drop_distance", alias = "notifDropDistancePx")]
-    pub notif_drop_distance_px: u32,
-    #[serde(default = "default_summary_size", alias = "textSummarySize")]
-    pub notif_summary_size: u16,
-    #[serde(default = "default_body_size", alias = "textBodySize")]
-    pub notif_body_size: u16,
-    #[serde(default = "default_notif_icon_size", alias = "notifIconSize")]
-    pub notif_icon_size: u32,
-    #[serde(default = "default_excluded", alias = "notifExcludedStr")]
-    pub notif_excluded: String,
-    #[serde(default, alias = "alarmSound")]
-    pub alarm_sound: Option<String>,
-    #[serde(
-        default = "default_alarm_sound_duration",
-        alias = "alarmSoundDurationSec"
-    )]
-    pub alarm_sound_duration_sec: u32,
-    #[serde(default = "default_alarm_sound_volume", alias = "alarmSoundVolume")]
-    pub alarm_sound_volume: u32,
-
-    // ── Bar contents, modules and profiles ────────────────────────────────
-    #[serde(
-        default = "default_bar_left",
-        alias = "barLeft",
-        alias = "barLeftModules"
-    )]
-    pub bar_left: Vec<String>,
-    #[serde(
-        default = "default_bar_center",
-        alias = "barCenter",
-        alias = "barCenterModules"
-    )]
-    pub bar_center: Vec<String>,
-    #[serde(
-        default = "default_bar_right",
-        alias = "barRight",
-        alias = "barRightModules"
-    )]
-    pub bar_right: Vec<String>,
-    #[serde(default = "default_visible_capsules", alias = "visibleCapsules")]
-    pub visible_capsules: HashMap<String, bool>,
-    #[serde(default, alias = "unifiedItems")]
-    pub unified_items: Vec<UnifiedItem>,
-    #[serde(default, alias = "customModules")]
-    pub custom_modules: Vec<CustomModuleDef>,
     /// Filled by every load path (`Default` and `load_from_paths`) rather than
     /// by deserialization, so parsing a file never reads the data directory.
     #[serde(default, alias = "friendProfiles")]
     pub friend_profiles: Vec<FriendProfile>,
-    #[serde(default, alias = "standaloneWindows")]
-    pub standalone_windows: HashMap<String, WindowDim>,
-
-    // ── Overlays, rendering and theme ─────────────────────────────────────
-    #[serde(default = "default_overlay_width", alias = "overlayWidth")]
-    pub overlay_width: u32,
-    #[serde(default = "default_overlay_height", alias = "overlayHeight")]
-    pub overlay_height: u32,
-    #[serde(
-        default = "default_overlay_cut",
-        alias = "overlayCut",
-        alias = "overlay_cut",
-        alias = "launcherCut",
-        alias = "launcher_cut"
-    )]
-    pub overlay_cut: u32,
-    #[serde(
-        default = "default_overlay_angle",
-        alias = "overlayAngle",
-        alias = "overlay_angle",
-        alias = "launcherAngle",
-        alias = "launcher_angle"
-    )]
-    pub overlay_angle: u32,
-    #[serde(default, alias = "customColors", alias = "palette")]
-    pub palette: Base16Palette,
-    /// Which renderer the shell starts with: "auto" (wgpu, tiny-skia if it
-    /// cannot start), "wgpu" or "cpu". Read in `main` before iced starts.
-    #[serde(default = "default_render_mode", alias = "renderMode")]
-    pub render_mode: String,
-    /// `vendor:device` of the GPU wgpu should use, e.g. "1002:744c".
-    /// Empty means let the driver choose.
-    #[serde(default, alias = "renderGpu")]
-    pub render_gpu: String,
-    #[serde(default, alias = "screenshotSaveFormat")]
-    pub screenshot_save_format: ScreenshotSaveFormat,
-
-    // ── Email and media ───────────────────────────────────────────────────
-    /// Emails from a single sender that trigger automatic folder creation.
-    /// 0 disables auto-sort entirely.
-    #[serde(
-        default = "default_email_auto_sort_threshold",
-        alias = "emailAutoSortThreshold"
-    )]
-    pub email_auto_sort_threshold: usize,
-    #[serde(
-        default = "crate::libraries::util::default_true",
-        alias = "emailHideLabeledFromInbox"
-    )]
-    pub email_hide_labeled_from_inbox: bool,
-    #[serde(
-        default,
-        alias = "emailInboxExcludeFolders"
-    )]
-    pub email_inbox_exclude_folders: Vec<String>,
-    #[serde(default)]
-    pub attachment_download_dir: String,
-    #[serde(default, alias = "musicDirs", alias = "musicFolders")]
-    pub music_dirs: Vec<String>,
-    #[serde(default, alias = "ttsCommand")]
-    pub tts_command: Option<String>,
-
 }
 
 fn default_bar_height() -> u32 {
@@ -725,87 +515,15 @@ fn default_visible_capsules() -> HashMap<String, bool> {
 impl Default for ShellSettings {
     fn default() -> Self {
         Self {
-            bar_height: default_bar_height(),
-            global_font_size: default_font_size(),
-            overlay_font_size: default_overlay_font_size(),
-            tooltip_font_size: default_tooltip_font_size(),
-            slant_width: default_slant_width(),
-            tooltip_drop_ms: default_tooltip_drop_ms(),
-            tooltip_expand_ms: default_tooltip_expand_ms(),
-            tooltip_width_px: default_tooltip_width_px(),
-            tooltip_height_px: default_tooltip_height_px(),
-            tooltip_pause_ms: default_tooltip_pause_ms(),
-            tooltip_offset_left: None,
-            tooltip_offset_right: None,
-            tooltip_sizes: HashMap::new(),
-            slant_mode: default_slant_mode(),
-            bar_shape: default_bar_shape(),
-            module_shape: "slant".into(),
-            global_border_width: default_global_border_width(),
-            control_border_width: default_control_border_width(),
-            global_padding: default_global_padding(),
-            capsule_spacing: default_capsule_spacing(),
-            capsule_internal_padding: default_capsule_internal_padding(),
-            cpu_temp_warn: default_cpu_temp_warn(),
-            cpu_temp_danger: default_cpu_temp_danger(),
-            cpu_usage_warn: default_cpu_usage_warn(),
-            cpu_usage_danger: default_cpu_usage_danger(),
-            ram_warn_gib: default_ram_warn_gib(),
-            ram_danger_gib: default_ram_danger_gib(),
-            tray_width: default_tray_width(),
-            tray_timeout_sec: default_tray_timeout(),
-            tray_icon_size: default_tray_icon_size(),
-            launcher_icon_size: default_launcher_icon_size(),
-            clipboard_thumbnail_size: default_clipboard_thumbnail_size(),
-            hardware_poll_interval_ms: default_poll_interval(),
-            notifications_enabled: true,
-            notif_hold_duration_sec: default_notif_hold(),
-            notif_volume: default_notif_volume(),
-            notif_tts_read_body: false,
-            notif_corner: default_notif_corner(),
-            notif_shape: default_notif_shape(),
-            notif_screen_name: default_notif_screen(),
-            bar_monitor: default_bar_monitor(),
-            notif_baseline_y: default_notif_baseline(),
-            notif_margin_x: default_notif_margin_x(),
-            notif_stack_overlap: default_notif_overlap(),
-            notif_card_width: default_notif_card_width(),
-            notif_card_height: default_notif_card_height(),
-            notif_slide_in_ms: default_slide_in(),
-            notif_drop_pause_ms: default_drop_pause(),
-            notif_drop_distance_px: default_drop_distance(),
-            notif_summary_size: default_summary_size(),
-            notif_body_size: default_body_size(),
-            notif_icon_size: default_notif_icon_size(),
-            notif_excluded: default_excluded(),
-            alarm_sound: None,
-            alarm_sound_duration_sec: default_alarm_sound_duration(),
-            alarm_sound_volume: default_alarm_sound_volume(),
+            bar: BarSettings::default(),
+            tooltip: TooltipSettings::default(),
+            hardware: HardwareSettings::default(),
+            notifications: NotificationSettings::default(),
+            modules: ModuleSettings::default(),
+            overlay: OverlaySettings::default(),
+            email: EmailSettings::default(),
+            media: MediaSettings::default(),
             friend_profiles: load_friend_profiles(),
-            unified_items: Vec::new(),
-            custom_modules: Vec::new(),
-            bar_left: default_bar_left(),
-            bar_center: default_bar_center(),
-            bar_right: default_bar_right(),
-            visible_capsules: default_visible_capsules(),
-            standalone_windows: HashMap::new(),
-            overlay_width: default_overlay_width(),
-            overlay_height: default_overlay_height(),
-            gpu0: GpuThresholds::default(),
-            gpu1: default_gpu1(),
-            gpu_selected_id: default_gpu_selected_id(),
-            render_mode: default_render_mode(),
-            render_gpu: String::new(),
-            palette: Base16Palette::default(),
-            tts_command: None,
-            attachment_download_dir: String::new(),
-            music_dirs: Vec::new(),
-            screenshot_save_format: ScreenshotSaveFormat::default(),
-            email_auto_sort_threshold: default_email_auto_sort_threshold(),
-            email_hide_labeled_from_inbox: true,
-            email_inbox_exclude_folders: Vec::new(),
-            overlay_cut: default_overlay_cut(),
-            overlay_angle: default_overlay_angle(),
         }
     }
 }
@@ -817,36 +535,36 @@ impl ShellSettings {
     }
 
     pub fn custom_module(&self, id: &str) -> Option<&CustomModuleDef> {
-        self.custom_modules.iter().find(|m| m.id == id)
+        self.modules.custom_modules.iter().find(|m| m.id == id)
     }
 
     /// Whether a capsule is enabled, ignoring whether it is placed in a row.
     pub fn capsule_enabled(&self, id: &str) -> bool {
-        self.visible_capsules.get(id).copied().unwrap_or(true)
+        self.modules.visible_capsules.get(id).copied().unwrap_or(true)
     }
 
     pub fn is_capsule_active(&self, id: &str) -> bool {
         self.capsule_enabled(id)
-            && (self.bar_left.iter().any(|x| x == id)
-                || self.bar_center.iter().any(|x| x == id)
-                || self.bar_right.iter().any(|x| x == id))
+            && (self.modules.bar_left.iter().any(|x| x == id)
+                || self.modules.bar_center.iter().any(|x| x == id)
+                || self.modules.bar_right.iter().any(|x| x == id))
     }
 
     pub fn tooltip_size(&self, id: &str) -> (u32, u32) {
-        self.tooltip_sizes.get(id).copied().unwrap_or(match id {
+        self.tooltip.tooltip_sizes.get(id).copied().unwrap_or(match id {
             "alarm" => (500, 400),
             "clock" => (540, 320),
-            _ => (self.tooltip_width_px, self.tooltip_height_px),
+            _ => (self.tooltip.tooltip_width_px, self.tooltip.tooltip_height_px),
         })
     }
 
     pub fn effective_tooltip_offset_left(&self) -> i32 {
-        self.tooltip_offset_left
-            .unwrap_or_else(|| self.slant_width as i32 + 20)
+        self.tooltip.tooltip_offset_left
+            .unwrap_or_else(|| self.bar.slant_width as i32 + 20)
     }
     pub fn effective_tooltip_offset_right(&self) -> i32 {
-        self.tooltip_offset_right
-            .unwrap_or_else(|| self.slant_width as i32 + 20)
+        self.tooltip.tooltip_offset_right
+            .unwrap_or_else(|| self.bar.slant_width as i32 + 20)
     }
 
     /// Scale overlay UI is drawn at.
@@ -855,15 +573,15 @@ impl ShellSettings {
     /// rendered with the theme scaled by this ratio: resizing the overlay then
     /// scales its controls and type together.
     pub fn overlay_scale(&self) -> f32 {
-        (self.overlay_height as f32 / 1000.0).clamp(0.6, 2.0)
+        (self.overlay.overlay_height as f32 / 1000.0).clamp(0.6, 2.0)
     }
 
     pub fn get_window_size(&self, id: &str, _def_w: u32, _def_h: u32) -> (f32, f32) {
-        if let Some(win) = self.standalone_windows.get(id) {
+        if let Some(win) = self.modules.standalone_windows.get(id) {
             (win.width as f32, win.height as f32)
         } else {
             // Global fallback (the merged slider)
-            (self.overlay_width as f32, self.overlay_height as f32)
+            (self.overlay.overlay_width as f32, self.overlay.overlay_height as f32)
         }
     }
 
@@ -925,7 +643,7 @@ impl ShellSettings {
         if std::env::var_os("MBS_SETTINGS_DEBUG").is_some() {
             eprintln!(
                 "[save] writing tooltip_sizes={:?} bar_monitor={:?}",
-                self.tooltip_sizes, self.bar_monitor
+                self.tooltip.tooltip_sizes, self.notifications.bar_monitor
             );
         }
         let path = Self::config_path();

@@ -911,9 +911,9 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
 
     if folder == "INBOX" || folder == "Unread" {
         let shell_cfg = crate::libraries::config::ShellSettings::load();
-        let mut exclude_folders: Vec<String> = if !shell_cfg.email_inbox_exclude_folders.is_empty() {
-            shell_cfg.email_inbox_exclude_folders
-        } else if shell_cfg.email_hide_labeled_from_inbox {
+        let mut exclude_folders: Vec<String> = if !shell_cfg.email.email_inbox_exclude_folders.is_empty() {
+            shell_cfg.email.email_inbox_exclude_folders
+        } else if shell_cfg.email.email_hide_labeled_from_inbox {
             let cached_folders = load_folders_cache();
             if !cached_folders.is_empty() {
                 cached_folders.into_iter().take(12).collect()

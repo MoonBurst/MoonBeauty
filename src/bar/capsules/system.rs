@@ -130,10 +130,10 @@ fn render_gpu<'a, Message: 'a>(
         )
     } else {
         (
-            settings.gpu1.temp_warn,
-            settings.gpu1.temp_danger,
-            settings.gpu1.vram_warn,
-            settings.gpu1.vram_danger,
+            settings.hardware.gpu1.temp_warn,
+            settings.hardware.gpu1.temp_danger,
+            settings.hardware.gpu1.vram_warn,
+            settings.hardware.gpu1.vram_danger,
         )
     };
     let temp_col = status_col(

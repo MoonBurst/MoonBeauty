@@ -14,47 +14,47 @@ impl SettingsOverlay {
             (
                 "base00",
                 "Primary Background (base00)",
-                &settings.palette.base00,
+                &settings.overlay.palette.base00,
             ),
             (
                 "base01",
                 "Surface Alternate (base01)",
-                &settings.palette.base01,
+                &settings.overlay.palette.base01,
             ),
             (
                 "base02",
                 "Selection / Row Highlight (base02)",
-                &settings.palette.base02,
+                &settings.overlay.palette.base02,
             ),
             (
                 "base03",
                 "Outer Bar & Card Border (base03)",
-                &settings.palette.base03,
+                &settings.overlay.palette.base03,
             ),
             (
                 "base05",
                 "Primary Accent / Text (base05)",
-                &settings.palette.base05,
+                &settings.overlay.palette.base05,
             ),
             (
                 "base08",
                 "Danger / Alert Red (base08)",
-                &settings.palette.base08,
+                &settings.overlay.palette.base08,
             ),
             (
                 "base09",
                 "Warning / Orange (base09)",
-                &settings.palette.base09,
+                &settings.overlay.palette.base09,
             ),
             (
                 "base0c",
                 "Success / Green (base0C)",
-                &settings.palette.base0c,
+                &settings.overlay.palette.base0c,
             ),
             (
                 "base0d",
                 "Focus / Blue Accent (base0D)",
-                &settings.palette.base0d,
+                &settings.overlay.palette.base0d,
             ),
         ];
 
@@ -125,17 +125,17 @@ impl SettingsOverlay {
 
         col = col.push(labeled_slider(
             "Window & Card Border Width",
-            format!("{}px", settings.global_border_width as u32),
+            format!("{}px", settings.bar.global_border_width as u32),
             theme,
             0.8,
-            slider(1..=10, settings.global_border_width as u32, SettingsMessage::BorderWidth).width(Length::Fill),
+            slider(1..=10, settings.bar.global_border_width as u32, SettingsMessage::BorderWidth).width(Length::Fill),
         ));
         col = col.push(labeled_slider(
             "Control / Button Border Width",
-            format!("{}px", settings.control_border_width as u32),
+            format!("{}px", settings.bar.control_border_width as u32),
             theme,
             0.8,
-            slider(1..=8, settings.control_border_width as u32, SettingsMessage::ControlBorderWidth).width(Length::Fill),
+            slider(1..=8, settings.bar.control_border_width as u32, SettingsMessage::ControlBorderWidth).width(Length::Fill),
         ));
 
         tab_scroll(col, settings)

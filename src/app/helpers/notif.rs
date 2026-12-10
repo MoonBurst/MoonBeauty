@@ -3,21 +3,21 @@ use super::*;
 impl MoonBeautyApp {
     pub fn compute_toast_rects(&self) -> Vec<(i32, i32, i32, i32)> {
         let s = &self.settings;
-        let is_right = s.notif_corner.contains("right");
-        let is_top = s.notif_corner.contains("top");
+        let is_right = s.notifications.notif_corner.contains("right");
+        let is_top = s.notifications.notif_corner.contains("top");
 
-        let card_w = s.notif_card_width as i32;
-        let card_h = s.notif_card_height as i32;
-        let margin_x = s.notif_margin_x.max(16);
-        let baseline = s.notif_baseline_y;
-        let surface_w = (s.notif_card_width as i32 + 2 * s.notif_margin_x + 100).max(200);
+        let card_w = s.notifications.notif_card_width as i32;
+        let card_h = s.notifications.notif_card_height as i32;
+        let margin_x = s.notifications.notif_margin_x.max(16);
+        let baseline = s.notifications.notif_baseline_y;
+        let surface_w = (s.notifications.notif_card_width as i32 + 2 * s.notifications.notif_margin_x + 100).max(200);
 
         let pad_top = if is_top { baseline } else { 0 };
         let pad_left = if is_right { 0 } else { margin_x };
         let pad_right = if is_right { margin_x } else { 0 };
 
-        let peek = s.notif_stack_overlap.abs().max(4);
-        let drop_dist = s.notif_drop_distance_px as i32;
+        let peek = s.notifications.notif_stack_overlap.abs().max(4);
+        let drop_dist = s.notifications.notif_drop_distance_px as i32;
         let fixed_base = drop_dist + 4 * peek;
 
         let x_surface = if is_right {
@@ -39,7 +39,7 @@ impl MoonBeautyApp {
         use iced_layershell::reexport::{
             Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
         };
-        let corner = &self.settings.notif_corner;
+        let corner = &self.settings.notifications.notif_corner;
         let is_top = corner.contains("top");
         let is_right = corner.contains("right");
         let anchor = match (is_top, is_right) {
@@ -48,7 +48,7 @@ impl MoonBeautyApp {
             (false, true) => Anchor::Bottom | Anchor::Right,
             (false, false) => Anchor::Bottom | Anchor::Left,
         };
-        let target = self.settings.notif_screen_name.trim();
+        let target = self.settings.notifications.notif_screen_name.trim();
         let output_option =
             if !target.is_empty() && target != "Auto" && target != "Auto (Primary)" {
                 OutputOption::TargetScreen(target.to_string())

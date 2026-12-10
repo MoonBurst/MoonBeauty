@@ -115,7 +115,7 @@ impl AppLauncher {
             AppEntry { name: "Web Search".into(), exec: "internal:web".into(), icon: "🌐".into(), icon_path: None },
             AppEntry { name: "Screenshot".into(), exec: "moonbeauty --screenshot".into(), icon: "📷".into(), icon_path: None },
         ];
-        for cm in ShellSettings::load().custom_modules {
+        for cm in ShellSettings::load().modules.custom_modules {
             if cm.open_mode == crate::libraries::config::settings::CustomOpenMode::Overlay {
                 all_apps.push(AppEntry {
                     name: cm.name,
@@ -853,7 +853,7 @@ impl AppLauncher {
             let gap = 12.0 * us;
             let inner_pad_x = 20.0 * us;
             let inner_pad_y = 10.0 * us;
-            let icon_size = settings.launcher_icon_size as f32 * us;
+            let icon_size = settings.bar.launcher_icon_size as f32 * us;
             let icon_hex_size = icon_size * 1.40;
             let icon_hex_cut: u16 = ((icon_hex_size * 0.10) as u16).max((8.0 * us) as u16);
             let row_h = icon_hex_size + inner_pad_y * 2.0;

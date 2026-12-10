@@ -1,0 +1,392 @@
+//! Nested field groups for [`ShellSettings`].
+//!
+//! Every group is `#[serde(flatten)]`ed into `ShellSettings`, so the JSON keys
+//! stay exactly as they were before the nesting.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+use super::super::theme::Base16Palette;
+use super::{CustomModuleDef, GpuThresholds, ScreenshotSaveFormat, UnifiedItem, WindowDim};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BarSettings {
+    // ── Bar, typography and spacing ───────────────────────────────────────
+    #[serde(default = "super::default_bar_height", alias = "barHeight")]
+    pub bar_height: u32,
+    #[serde(default = "super::default_font_size", alias = "globalFontSize")]
+    pub global_font_size: u16,
+    #[serde(default = "super::default_overlay_font_size", alias = "overlayFontSize")]
+    pub overlay_font_size: u16,
+    #[serde(default = "super::default_tooltip_font_size", alias = "tooltipFontSize")]
+    pub tooltip_font_size: u16,
+    #[serde(default = "super::default_slant_width", alias = "slantWidth")]
+    pub slant_width: f32,
+    #[serde(default = "super::default_slant_mode", alias = "slantStyleMode")]
+    pub slant_mode: String,
+    #[serde(default = "super::default_bar_shape", alias = "barShapeStyle")]
+    pub bar_shape: String,
+    #[serde(default = "super::default_bar_shape", alias = "moduleShapeStyle")]
+    pub module_shape: String,
+    #[serde(default = "super::default_global_border_width", alias = "globalBorderWidth")]
+    pub global_border_width: f32,
+    #[serde(default = "super::default_control_border_width", alias = "controlBorderWidth")]
+    pub control_border_width: f32,
+    #[serde(default = "super::default_global_padding", alias = "globalPadding")]
+    pub global_padding: u16,
+    #[serde(default = "super::default_capsule_spacing", alias = "capsuleSpacing")]
+    pub capsule_spacing: i32,
+    #[serde(
+        default = "super::default_capsule_internal_padding",
+        alias = "capsuleInternalPadding"
+    )]
+    pub capsule_internal_padding: u32,
+    #[serde(default = "super::default_tray_width", alias = "trayWidth")]
+    pub tray_width: u32,
+    #[serde(default = "super::default_tray_timeout", alias = "trayTimeout")]
+    pub tray_timeout_sec: u32,
+    #[serde(default = "super::default_tray_icon_size", alias = "trayIconSize")]
+    pub tray_icon_size: u32,
+    #[serde(default = "super::default_launcher_icon_size", alias = "launcherIconSize")]
+    pub launcher_icon_size: u32,
+    #[serde(
+        default = "super::default_clipboard_thumbnail_size",
+        alias = "clipboardThumbnailSize"
+    )]
+    pub clipboard_thumbnail_size: u32,
+}
+
+impl Default for BarSettings {
+    fn default() -> Self {
+        Self {
+            bar_height: super::default_bar_height(),
+            global_font_size: super::default_font_size(),
+            overlay_font_size: super::default_overlay_font_size(),
+            tooltip_font_size: super::default_tooltip_font_size(),
+            slant_width: super::default_slant_width(),
+            slant_mode: super::default_slant_mode(),
+            bar_shape: super::default_bar_shape(),
+            module_shape: "slant".into(),
+            global_border_width: super::default_global_border_width(),
+            control_border_width: super::default_control_border_width(),
+            global_padding: super::default_global_padding(),
+            capsule_spacing: super::default_capsule_spacing(),
+            capsule_internal_padding: super::default_capsule_internal_padding(),
+            tray_width: super::default_tray_width(),
+            tray_timeout_sec: super::default_tray_timeout(),
+            tray_icon_size: super::default_tray_icon_size(),
+            launcher_icon_size: super::default_launcher_icon_size(),
+            clipboard_thumbnail_size: super::default_clipboard_thumbnail_size(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TooltipSettings {
+    // ── Tooltips ──────────────────────────────────────────────────────────
+    #[serde(default = "super::default_tooltip_drop_ms", alias = "tooltipDropMs")]
+    pub tooltip_drop_ms: u32,
+    #[serde(default = "super::default_tooltip_expand_ms", alias = "tooltipExpandMs")]
+    pub tooltip_expand_ms: u32,
+    #[serde(default = "super::default_tooltip_width_px", alias = "tooltipWidthPx")]
+    pub tooltip_width_px: u32,
+    #[serde(default = "super::default_tooltip_height_px", alias = "tooltipHeightPx")]
+    pub tooltip_height_px: u32,
+    #[serde(default = "super::default_tooltip_pause_ms", alias = "tooltipPauseMs")]
+    pub tooltip_pause_ms: u32,
+    #[serde(default, alias = "tooltipOffsetLeft")]
+    pub tooltip_offset_left: Option<i32>,
+    #[serde(default, alias = "tooltipOffsetRight")]
+    pub tooltip_offset_right: Option<i32>,
+    #[serde(default, alias = "tooltipSizes")]
+    pub tooltip_sizes: HashMap<String, (u32, u32)>,
+}
+
+impl Default for TooltipSettings {
+    fn default() -> Self {
+        Self {
+            tooltip_drop_ms: super::default_tooltip_drop_ms(),
+            tooltip_expand_ms: super::default_tooltip_expand_ms(),
+            tooltip_width_px: super::default_tooltip_width_px(),
+            tooltip_height_px: super::default_tooltip_height_px(),
+            tooltip_pause_ms: super::default_tooltip_pause_ms(),
+            tooltip_offset_left: None,
+            tooltip_offset_right: None,
+            tooltip_sizes: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HardwareSettings {
+    // ── Hardware thresholds and GPUs ──────────────────────────────────────
+    #[serde(default = "super::default_cpu_temp_warn", alias = "cpuTempWarn")]
+    pub cpu_temp_warn: u32,
+    #[serde(default = "super::default_cpu_temp_danger", alias = "cpuTempDanger")]
+    pub cpu_temp_danger: u32,
+    #[serde(default = "super::default_cpu_usage_warn", alias = "cpuUsageWarn")]
+    pub cpu_usage_warn: u32,
+    #[serde(default = "super::default_cpu_usage_danger", alias = "cpuUsageDanger")]
+    pub cpu_usage_danger: u32,
+    #[serde(default = "super::default_ram_warn_gib", alias = "ramWarnGib")]
+    pub ram_warn_gib: u32,
+    #[serde(default = "super::default_ram_danger_gib", alias = "ramDangerGib")]
+    pub ram_danger_gib: u32,
+    #[serde(default, alias = "gpu0")]
+    pub gpu0: GpuThresholds,
+    #[serde(default = "super::default_gpu1", alias = "gpu1")]
+    pub gpu1: GpuThresholds,
+    #[serde(
+        default = "super::default_gpu_selected_id",
+        alias = "gpuSelectedId",
+        alias = "gpu_selected"
+    )]
+    pub gpu_selected_id: String,
+    #[serde(
+        default = "super::default_poll_interval",
+        alias = "hardwarePollInterval",
+        alias = "hardware_poll_interval_ms"
+    )]
+    pub hardware_poll_interval_ms: u64,
+}
+
+impl Default for HardwareSettings {
+    fn default() -> Self {
+        Self {
+            cpu_temp_warn: super::default_cpu_temp_warn(),
+            cpu_temp_danger: super::default_cpu_temp_danger(),
+            cpu_usage_warn: super::default_cpu_usage_warn(),
+            cpu_usage_danger: super::default_cpu_usage_danger(),
+            ram_warn_gib: super::default_ram_warn_gib(),
+            ram_danger_gib: super::default_ram_danger_gib(),
+            gpu0: GpuThresholds::default(),
+            gpu1: super::default_gpu1(),
+            gpu_selected_id: super::default_gpu_selected_id(),
+            hardware_poll_interval_ms: super::default_poll_interval(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotificationSettings {
+    // ── Notifications and alarms ──────────────────────────────────────────
+    #[serde(default = "crate::libraries::util::default_true", alias = "notificationsEnabled")]
+    pub notifications_enabled: bool,
+    #[serde(default = "super::default_notif_hold", alias = "notifHoldDurationSec")]
+    pub notif_hold_duration_sec: u64,
+    #[serde(default = "super::default_notif_volume", alias = "notifVolume")]
+    pub notif_volume: u32,
+    #[serde(default, alias = "notifTtsReadBody")]
+    pub notif_tts_read_body: bool,
+    #[serde(default = "super::default_notif_corner", alias = "notifCorner")]
+    pub notif_corner: String,
+    #[serde(default = "super::default_notif_shape", alias = "notificationShapeStyle")]
+    pub notif_shape: String,
+    #[serde(default = "super::default_notif_screen", alias = "notifScreenName")]
+    pub notif_screen_name: String,
+    #[serde(default = "super::default_bar_monitor", alias = "barMonitor")]
+    pub bar_monitor: String,
+    #[serde(default = "super::default_notif_baseline", alias = "notifBaselineY")]
+    pub notif_baseline_y: i32,
+    #[serde(default = "super::default_notif_margin_x", alias = "notifMarginX")]
+    pub notif_margin_x: i32,
+    #[serde(default = "super::default_notif_overlap", alias = "notifStackOverlap")]
+    pub notif_stack_overlap: i32,
+    #[serde(default = "super::default_notif_card_width", alias = "notifCardWidth")]
+    pub notif_card_width: u32,
+    #[serde(default = "super::default_notif_card_height", alias = "notifCardHeight")]
+    pub notif_card_height: u32,
+    #[serde(default = "super::default_slide_in", alias = "notifSlideInDurationMs")]
+    pub notif_slide_in_ms: u32,
+    #[serde(default = "super::default_drop_pause", alias = "notifDropPauseMs")]
+    pub notif_drop_pause_ms: u32,
+    #[serde(default = "super::default_drop_distance", alias = "notifDropDistancePx")]
+    pub notif_drop_distance_px: u32,
+    #[serde(default = "super::default_summary_size", alias = "textSummarySize")]
+    pub notif_summary_size: u16,
+    #[serde(default = "super::default_body_size", alias = "textBodySize")]
+    pub notif_body_size: u16,
+    #[serde(default = "super::default_notif_icon_size", alias = "notifIconSize")]
+    pub notif_icon_size: u32,
+    #[serde(default = "super::default_excluded", alias = "notifExcludedStr")]
+    pub notif_excluded: String,
+    #[serde(default, alias = "alarmSound")]
+    pub alarm_sound: Option<String>,
+    #[serde(
+        default = "super::default_alarm_sound_duration",
+        alias = "alarmSoundDurationSec"
+    )]
+    pub alarm_sound_duration_sec: u32,
+    #[serde(default = "super::default_alarm_sound_volume", alias = "alarmSoundVolume")]
+    pub alarm_sound_volume: u32,
+    #[serde(default, alias = "ttsCommand")]
+    pub tts_command: Option<String>,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            notifications_enabled: true,
+            notif_hold_duration_sec: super::default_notif_hold(),
+            notif_volume: super::default_notif_volume(),
+            notif_tts_read_body: false,
+            notif_corner: super::default_notif_corner(),
+            notif_shape: super::default_notif_shape(),
+            notif_screen_name: super::default_notif_screen(),
+            bar_monitor: super::default_bar_monitor(),
+            notif_baseline_y: super::default_notif_baseline(),
+            notif_margin_x: super::default_notif_margin_x(),
+            notif_stack_overlap: super::default_notif_overlap(),
+            notif_card_width: super::default_notif_card_width(),
+            notif_card_height: super::default_notif_card_height(),
+            notif_slide_in_ms: super::default_slide_in(),
+            notif_drop_pause_ms: super::default_drop_pause(),
+            notif_drop_distance_px: super::default_drop_distance(),
+            notif_summary_size: super::default_summary_size(),
+            notif_body_size: super::default_body_size(),
+            notif_icon_size: super::default_notif_icon_size(),
+            notif_excluded: super::default_excluded(),
+            alarm_sound: None,
+            alarm_sound_duration_sec: super::default_alarm_sound_duration(),
+            alarm_sound_volume: super::default_alarm_sound_volume(),
+            tts_command: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleSettings {
+    // ── Bar contents, modules and profiles ────────────────────────────────
+    #[serde(
+        default = "super::default_bar_left",
+        alias = "barLeft",
+        alias = "barLeftModules"
+    )]
+    pub bar_left: Vec<String>,
+    #[serde(
+        default = "super::default_bar_center",
+        alias = "barCenter",
+        alias = "barCenterModules"
+    )]
+    pub bar_center: Vec<String>,
+    #[serde(
+        default = "super::default_bar_right",
+        alias = "barRight",
+        alias = "barRightModules"
+    )]
+    pub bar_right: Vec<String>,
+    #[serde(default = "super::default_visible_capsules", alias = "visibleCapsules")]
+    pub visible_capsules: HashMap<String, bool>,
+    #[serde(default, alias = "unifiedItems")]
+    pub unified_items: Vec<UnifiedItem>,
+    #[serde(default, alias = "customModules")]
+    pub custom_modules: Vec<CustomModuleDef>,
+    #[serde(default, alias = "standaloneWindows")]
+    pub standalone_windows: HashMap<String, WindowDim>,
+}
+
+impl Default for ModuleSettings {
+    fn default() -> Self {
+        Self {
+            bar_left: super::default_bar_left(),
+            bar_center: super::default_bar_center(),
+            bar_right: super::default_bar_right(),
+            visible_capsules: super::default_visible_capsules(),
+            unified_items: Vec::new(),
+            custom_modules: Vec::new(),
+            standalone_windows: HashMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OverlaySettings {
+    // ── Overlays, rendering and theme ─────────────────────────────────────
+    #[serde(default = "super::default_overlay_width", alias = "overlayWidth")]
+    pub overlay_width: u32,
+    #[serde(default = "super::default_overlay_height", alias = "overlayHeight")]
+    pub overlay_height: u32,
+    #[serde(
+        default = "super::default_overlay_cut",
+        alias = "overlayCut",
+        alias = "overlay_cut",
+        alias = "launcherCut",
+        alias = "launcher_cut"
+    )]
+    pub overlay_cut: u32,
+    #[serde(
+        default = "super::default_overlay_angle",
+        alias = "overlayAngle",
+        alias = "overlay_angle",
+        alias = "launcherAngle",
+        alias = "launcher_angle"
+    )]
+    pub overlay_angle: u32,
+    #[serde(default, alias = "customColors", alias = "palette")]
+    pub palette: Base16Palette,
+    /// Which renderer the shell starts with: "auto" (wgpu, tiny-skia if it
+    /// cannot start), "wgpu" or "cpu". Read in `main` before iced starts.
+    #[serde(default = "super::default_render_mode", alias = "renderMode")]
+    pub render_mode: String,
+    /// `vendor:device` of the GPU wgpu should use, e.g. "1002:744c".
+    /// Empty means let the driver choose.
+    #[serde(default, alias = "renderGpu")]
+    pub render_gpu: String,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self {
+            overlay_width: super::default_overlay_width(),
+            overlay_height: super::default_overlay_height(),
+            overlay_cut: super::default_overlay_cut(),
+            overlay_angle: super::default_overlay_angle(),
+            palette: Base16Palette::default(),
+            render_mode: super::default_render_mode(),
+            render_gpu: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmailSettings {
+    // ── Email and media ───────────────────────────────────────────────────
+    /// Emails from a single sender that trigger automatic folder creation.
+    /// 0 disables auto-sort entirely.
+    #[serde(
+        default = "super::default_email_auto_sort_threshold",
+        alias = "emailAutoSortThreshold"
+    )]
+    pub email_auto_sort_threshold: usize,
+    #[serde(
+        default = "crate::libraries::util::default_true",
+        alias = "emailHideLabeledFromInbox"
+    )]
+    pub email_hide_labeled_from_inbox: bool,
+    #[serde(
+        default,
+        alias = "emailInboxExcludeFolders"
+    )]
+    pub email_inbox_exclude_folders: Vec<String>,
+    #[serde(default)]
+    pub attachment_download_dir: String,
+}
+
+impl Default for EmailSettings {
+    fn default() -> Self {
+        Self {
+            email_auto_sort_threshold: super::default_email_auto_sort_threshold(),
+            email_hide_labeled_from_inbox: true,
+            email_inbox_exclude_folders: Vec::new(),
+            attachment_download_dir: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MediaSettings {
+    #[serde(default, alias = "musicDirs", alias = "musicFolders")]
+    pub music_dirs: Vec<String>,
+    #[serde(default, alias = "screenshotSaveFormat")]
+    pub screenshot_save_format: ScreenshotSaveFormat,
+}

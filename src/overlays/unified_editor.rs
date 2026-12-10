@@ -83,8 +83,8 @@ impl UnifiedEditorOverlay {
 
     pub fn new(settings: &ShellSettings) -> Self {
         let mut ov = Self::empty();
-        if !settings.unified_items.is_empty() {
-            ov.load_item(0, &settings.unified_items[0]);
+        if !settings.modules.unified_items.is_empty() {
+            ov.load_item(0, &settings.modules.unified_items[0]);
         }
         ov
     }
@@ -212,7 +212,7 @@ impl UnifiedEditorOverlay {
     pub fn update(&mut self, message: UnifiedEditorMessage, settings: &mut ShellSettings) {
         match message {
             UnifiedEditorMessage::SelectItem(idx) => {
-                if let Some(item) = settings.unified_items.get(idx).cloned() {
+                if let Some(item) = settings.modules.unified_items.get(idx).cloned() {
                     self.load_item(idx, &item);
                 }
             }
@@ -310,13 +310,13 @@ impl UnifiedEditorOverlay {
             }
             UnifiedEditorMessage::SaveItem => match self.build_item_from_draft() {
                 Ok(item) => {
-                    if let Some(idx) = self.editing_idx.filter(|&i| i < settings.unified_items.len())
+                    if let Some(idx) = self.editing_idx.filter(|&i| i < settings.modules.unified_items.len())
                     {
-                        settings.unified_items[idx] = item.clone();
+                        settings.modules.unified_items[idx] = item.clone();
                         self.status = Some(format!("Saved \"{}\"", item.name));
                     } else {
-                        settings.unified_items.push(item.clone());
-                        self.editing_idx = Some(settings.unified_items.len() - 1);
+                        settings.modules.unified_items.push(item.clone());
+                        self.editing_idx = Some(settings.modules.unified_items.len() - 1);
                         self.status = Some(format!("Added \"{}\"", item.name));
                     }
                     self.error = None;
@@ -328,8 +328,8 @@ impl UnifiedEditorOverlay {
                 }
             },
             UnifiedEditorMessage::DeleteItem(idx) => {
-                if idx < settings.unified_items.len() {
-                    let removed = settings.unified_items.remove(idx);
+                if idx < settings.modules.unified_items.len() {
+                    let removed = settings.modules.unified_items.remove(idx);
                     let _ = settings.save();
                     if editor_shell::after_remove(&mut self.editing_idx, idx) {
                         self.clear_draft();
@@ -341,7 +341,7 @@ impl UnifiedEditorOverlay {
             }
             UnifiedEditorMessage::MoveUp(idx) => {
                 if editor_shell::move_item(
-                    &mut settings.unified_items,
+                    &mut settings.modules.unified_items,
                     &mut self.editing_idx,
                     idx,
                     true,
@@ -351,7 +351,7 @@ impl UnifiedEditorOverlay {
             }
             UnifiedEditorMessage::MoveDown(idx) => {
                 if editor_shell::move_item(
-                    &mut settings.unified_items,
+                    &mut settings.modules.unified_items,
                     &mut self.editing_idx,
                     idx,
                     false,
@@ -382,7 +382,7 @@ impl UnifiedEditorOverlay {
             editor_shell::header("⚙ UNIFIED READOUT MODULES", Msg::NewItem, Msg::Dismiss, &l);
 
         let rows: Vec<editor_shell::DraftRow<'a, Msg>> = settings
-            .unified_items
+            .modules.unified_items
             .iter()
             .enumerate()
             .map(|(idx, item)| {
@@ -421,7 +421,7 @@ impl UnifiedEditorOverlay {
             })
             .collect();
         let left = editor_shell::draft_list(
-            format!("MODULES ({})", settings.unified_items.len()),
+            format!("MODULES ({})", settings.modules.unified_items.len()),
             "No custom modules yet.\nFill in the boxes on the right and click + Add.",
             rows,
             &l,
@@ -429,7 +429,7 @@ impl UnifiedEditorOverlay {
 
         let mode_label = match self.editing_idx {
             Some(idx) => settings
-                .unified_items
+                .modules.unified_items
                 .get(idx)
                 .map(|it| format!("EDITING: {}", it.name.to_uppercase()))
                 .unwrap_or_else(|| "EDITING MODULE".into()),
@@ -758,10 +758,10 @@ mod tests {
 
         ov.update(UnifiedEditorMessage::SaveItem, &mut settings);
         assert!(ov.error.is_none());
-        assert_eq!(settings.unified_items.len(), 1);
-        assert_eq!(settings.unified_items[0].buttons.len(), 3);
+        assert_eq!(settings.modules.unified_items.len(), 1);
+        assert_eq!(settings.modules.unified_items[0].buttons.len(), 3);
         assert_eq!(
-            settings.unified_items[0].buttons[0].else_command.as_deref(),
+            settings.modules.unified_items[0].buttons[0].else_command.as_deref(),
             Some("sudo borg-mount")
         );
 
@@ -819,14 +819,14 @@ mod tests {
         ov.update(UnifiedEditorMessage::SaveItem, &mut settings);
 
         assert!(ov.error.is_none());
-        assert_eq!(settings.unified_items.len(), 1);
-        assert_eq!(settings.unified_items[0].event_rules.len(), 1);
+        assert_eq!(settings.modules.unified_items.len(), 1);
+        assert_eq!(settings.modules.unified_items[0].event_rules.len(), 1);
         assert_eq!(
-            settings.unified_items[0].event_rules[0].readout,
+            settings.modules.unified_items[0].event_rules[0].readout,
             "Borg: Backing Up"
         );
         assert_eq!(
-            settings.unified_items[0].event_rules[0].severity,
+            settings.modules.unified_items[0].event_rules[0].severity,
             ReadoutSeverity::Warning
         );
 

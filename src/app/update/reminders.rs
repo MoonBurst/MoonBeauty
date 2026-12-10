@@ -240,11 +240,11 @@ impl MoonBeautyApp {
                     ]),
                 );
                 if e.play_sound {
-                    if let Some(sound) = &self.settings.alarm_sound {
+                    if let Some(sound) = &self.settings.notifications.alarm_sound {
                         moonbeauty::libraries::backend::play_alarm_sound(
                             sound,
-                            self.settings.alarm_sound_volume,
-                            self.settings.alarm_sound_duration_sec,
+                            self.settings.notifications.alarm_sound_volume,
+                            self.settings.notifications.alarm_sound_duration_sec,
                         );
                     }
                 }

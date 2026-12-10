@@ -16,10 +16,10 @@ impl MoonBeautyApp {
             moonbeauty::libraries::process::prune_standalone_logs();
         }
         let settings = ShellSettings::load();
-        let tray_width_px = settings.tray_width as f32;
+        let tray_width_px = settings.bar.tray_width as f32;
         eprintln!(
             "[startup] tray_width={} tray_timeout={}s",
-            settings.tray_width, settings.tray_timeout_sec
+            settings.bar.tray_width, settings.bar.tray_timeout_sec
         );
         let theme = ShellTheme::from_settings(&settings);
 
@@ -164,7 +164,7 @@ impl MoonBeautyApp {
             let _ = crate::app::subscription::CUSTOM_STREAM_RX
                 .set(std::sync::Arc::new(tokio::sync::Mutex::new(stream_rx)));
             let active_streams: Vec<_> = settings
-                .custom_modules
+                .modules.custom_modules
                 .iter()
                 .filter(|m| settings.is_capsule_active(&m.id))
                 .cloned()
@@ -178,7 +178,7 @@ impl MoonBeautyApp {
             (false, 0)
         };
 
-        let notif_screen_at_startup = settings.notif_screen_name.clone();
+        let notif_screen_at_startup = settings.notifications.notif_screen_name.clone();
         let mut app = Self {
             settings_ui: SettingsOverlay::empty(),
             unified_editor: UnifiedEditorOverlay::empty(),

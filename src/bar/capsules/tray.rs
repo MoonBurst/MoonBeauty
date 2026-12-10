@@ -32,7 +32,7 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
     display_width: f32,
     on_action: impl Fn(CapsuleAction) -> Message + 'static + Copy,
 ) -> Element<'a, Message> {
-    let icon_size = settings.tray_icon_size.max(16) as f32;
+    let icon_size = settings.bar.tray_icon_size.max(16) as f32;
     let fallback_bg = theme.surface_alt;
     let fallback_border = theme.border;
     let fallback_fg = theme.text;
@@ -46,7 +46,7 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
     // the pill is drawn exactly as wide as the slot it gets: padding it again
     // here pushed the last capsule past the bar's right edge.
     let bounding_w = display_width;
-    let show_icons = display_width > settings.tray_width as f32 + 3.0;
+    let show_icons = display_width > settings.bar.tray_width as f32 + 3.0;
 
     let hover_bg = theme.surface_alt;
     let fg = theme.text;

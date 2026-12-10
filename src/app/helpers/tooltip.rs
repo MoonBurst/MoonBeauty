@@ -49,9 +49,9 @@ impl MoonBeautyApp {
             slant_l: spec.slant_l,
             slant_r: spec.slant_r,
             is_keystone: spec.is_keystone,
-            drop_ms: self.settings.tooltip_drop_ms as f32,
-            expand_ms: self.settings.tooltip_expand_ms as f32,
-            pause_ms: self.settings.tooltip_pause_ms as f32,
+            drop_ms: self.settings.tooltip.tooltip_drop_ms as f32,
+            expand_ms: self.settings.tooltip.tooltip_expand_ms as f32,
+            pause_ms: self.settings.tooltip.tooltip_pause_ms as f32,
             bar_hits: self.bar_hits_in_tooltip(id, spec),
             cap_h: spec.cap_h,
             surface_w: spec.surface_w as f32,
@@ -82,15 +82,15 @@ impl MoonBeautyApp {
         let sw = moonbeauty::bar::tooltip_spawn::get_screen_width_for(spec.output.as_deref());
         let mut hits = Vec::new();
         for row in [
-            &self.settings.bar_left,
-            &self.settings.bar_center,
-            &self.settings.bar_right,
+            &self.settings.modules.bar_left,
+            &self.settings.modules.bar_center,
+            &self.settings.modules.bar_right,
         ] {
             for other in row {
                 if other == id
                     || !self
                         .settings
-                        .visible_capsules
+                        .modules.visible_capsules
                         .get(other)
                         .copied()
                         .unwrap_or(true)

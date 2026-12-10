@@ -115,9 +115,9 @@ impl MoonBeautyApp {
                     &env.sender,
                     &env.subject,
                     Some("New email from {sender}: {body}"),
-                    self.settings.tts_command.clone(),
-                    self.settings.notif_volume,
-                    self.settings.notif_tts_read_body,
+                    self.settings.notifications.tts_command.clone(),
+                    self.settings.notifications.notif_volume,
+                    self.settings.notifications.notif_tts_read_body,
                 );
 
                 notified.insert(env.id.clone());

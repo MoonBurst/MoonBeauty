@@ -87,7 +87,7 @@ impl App {
 
     fn view(&self) -> Element<'_, Message> {
         let theme = &self.theme;
-        let fs = self.settings.tooltip_font_size;
+        let fs = self.settings.bar.tooltip_font_size;
         let surface_alt = theme.surface_alt;
 
         let mut col = column![].spacing(4).padding(16);
@@ -151,7 +151,7 @@ pub fn run(
     height: u32,
 ) -> Result<(), iced_layershell::Error> {
     let s = ShellSettings::load();
-    let bar_h = s.bar_height as i32;
+    let bar_h = s.bar.bar_height as i32;
     let layer = LayerShellSettings {
         size: Some((width, height)),
         exclusive_zone: -1,

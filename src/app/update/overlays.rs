@@ -473,7 +473,7 @@ impl MoonBeautyApp {
             CustomEditorMessage::TestCurrent => {
                 match self
                     .custom_editor
-                    .build_item_from_draft(&self.settings.custom_modules)
+                    .build_item_from_draft(&self.settings.modules.custom_modules)
                 {
                     Ok(def) => {
                         self.custom_editor.error = None;

@@ -140,7 +140,7 @@ pub fn get_music_dirs() -> Vec<PathBuf> {
     let settings = crate::libraries::config::ShellSettings::load();
     let mut dirs_out = Vec::new();
     let mut seen = HashSet::new();
-    for raw in &settings.music_dirs {
+    for raw in &settings.media.music_dirs {
         let t = raw.trim();
         if t.is_empty() {
             continue;

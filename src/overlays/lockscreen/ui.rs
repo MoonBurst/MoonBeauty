@@ -66,7 +66,7 @@ impl LockscreenOverlay {
                 }
             }
         };
-        let cached_global_padding = crate::libraries::config::ShellSettings::load().global_padding;
+        let cached_global_padding = crate::libraries::config::ShellSettings::load().bar.global_padding;
         Self {
             buffer_len: 0,
             auth_failed: false,

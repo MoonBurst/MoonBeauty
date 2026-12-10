@@ -110,7 +110,7 @@ pub(super) fn tab_scroll<'a>(
     col: iced::widget::Column<'a, SettingsMessage>,
     settings: &ShellSettings,
 ) -> Element<'a, SettingsMessage> {
-    let cut = (settings.overlay_cut as f32) + 16.0;
+    let cut = (settings.overlay.overlay_cut as f32) + 16.0;
     container(scrollable(col).height(Length::Fill).width(Length::Fill))
         .padding(Padding {
             top: 0.0,
@@ -386,34 +386,34 @@ impl SettingsOverlay {
                 | SettingsMessage::DeleteCustomModule(_)
         );
         match message {
-            SettingsMessage::TrayIconSize(v) => settings.tray_icon_size = v.clamp(12, 48),
-            SettingsMessage::LauncherIconSize(v) => settings.launcher_icon_size = v.clamp(48, 160),
+            SettingsMessage::TrayIconSize(v) => settings.bar.tray_icon_size = v.clamp(12, 48),
+            SettingsMessage::LauncherIconSize(v) => settings.bar.launcher_icon_size = v.clamp(48, 160),
             SettingsMessage::ClipboardThumbnailSize(v) => {
-                settings.clipboard_thumbnail_size = v.clamp(32, 160)
+                settings.bar.clipboard_thumbnail_size = v.clamp(32, 160)
             }
             SettingsMessage::SelectGpuId(id) => {
-                settings.gpu_selected_id = id;
+                settings.hardware.gpu_selected_id = id;
             }
             SettingsMessage::ScreenshotSaveFormat(fmt) => {
-                settings.screenshot_save_format = fmt;
+                settings.media.screenshot_save_format = fmt;
             }
-            SettingsMessage::Gpu1TempWarn(v) => settings.gpu1.temp_warn = v,
-            SettingsMessage::Gpu1TempDanger(v) => settings.gpu1.temp_danger = v,
-            SettingsMessage::Gpu1VramWarn(v) => settings.gpu1.vram_warn = v,
-            SettingsMessage::Gpu1VramDanger(v) => settings.gpu1.vram_danger = v,
+            SettingsMessage::Gpu1TempWarn(v) => settings.hardware.gpu1.temp_warn = v,
+            SettingsMessage::Gpu1TempDanger(v) => settings.hardware.gpu1.temp_danger = v,
+            SettingsMessage::Gpu1VramWarn(v) => settings.hardware.gpu1.vram_warn = v,
+            SettingsMessage::Gpu1VramDanger(v) => settings.hardware.gpu1.vram_danger = v,
 
             SettingsMessage::SelectRenderMode(mode) => {
-                settings.render_mode = mode;
+                settings.overlay.render_mode = mode;
                 let _ = settings.save();
                 restart_for_renderer(settings);
             }
             SettingsMessage::SelectRenderGpu(id) => {
-                settings.render_gpu = id;
+                settings.overlay.render_gpu = id;
                 let _ = settings.save();
                 restart_for_renderer(settings);
             }
             SettingsMessage::SelectBarMonitor(s) => {
-                settings.bar_monitor = s.clone();
+                settings.notifications.bar_monitor = s.clone();
                 let _ = settings.save();
                 if let Ok(exe) = std::env::current_exe() {
                     let _ = std::process::Command::new(exe).arg("--restart-bar").spawn();
@@ -428,11 +428,11 @@ impl SettingsOverlay {
                 // track has the aspect ratio of (max_w, max_h).
                 let new_w = ((x_norm * max_w as f32).round() as u32).clamp(min_w, max_w);
                 let new_h = ((y_norm * max_h as f32).round() as u32).clamp(min_h, max_h);
-                settings.tooltip_sizes.insert(id, (new_w, new_h));
+                settings.tooltip.tooltip_sizes.insert(id, (new_w, new_h));
             }
             SettingsMessage::SizeCommit { .. } => {}
             SettingsMessage::ResetTooltipSize(id) => {
-                settings.tooltip_sizes.remove(&id);
+                settings.tooltip.tooltip_sizes.remove(&id);
             }
             SettingsMessage::SelectTab(t) => {
                 self.browsing_music_dir = None;
@@ -445,77 +445,77 @@ impl SettingsOverlay {
                 }
             }
 
-            SettingsMessage::BarHeight(v) => settings.bar_height = v.clamp(28, 90),
-            SettingsMessage::GlobalFontSize(v) => settings.global_font_size = v.clamp(8, 32),
-            SettingsMessage::OverlayFontSize(v) => settings.overlay_font_size = v.clamp(10, 36),
-            SettingsMessage::TooltipFontSize(v) => settings.tooltip_font_size = v.clamp(8, 28),
-            SettingsMessage::SlantWidth(v) => settings.slant_width = (v as f32).clamp(0.0, 40.0),
-            SettingsMessage::TooltipDropMs(v) => settings.tooltip_drop_ms = v.clamp(50, 1000),
-            SettingsMessage::TooltipExpandMs(v) => settings.tooltip_expand_ms = v.clamp(50, 1000),
-            SettingsMessage::TooltipPauseMs(v) => settings.tooltip_pause_ms = v.clamp(0, 1000),
+            SettingsMessage::BarHeight(v) => settings.bar.bar_height = v.clamp(28, 90),
+            SettingsMessage::GlobalFontSize(v) => settings.bar.global_font_size = v.clamp(8, 32),
+            SettingsMessage::OverlayFontSize(v) => settings.bar.overlay_font_size = v.clamp(10, 36),
+            SettingsMessage::TooltipFontSize(v) => settings.bar.tooltip_font_size = v.clamp(8, 28),
+            SettingsMessage::SlantWidth(v) => settings.bar.slant_width = (v as f32).clamp(0.0, 40.0),
+            SettingsMessage::TooltipDropMs(v) => settings.tooltip.tooltip_drop_ms = v.clamp(50, 1000),
+            SettingsMessage::TooltipExpandMs(v) => settings.tooltip.tooltip_expand_ms = v.clamp(50, 1000),
+            SettingsMessage::TooltipPauseMs(v) => settings.tooltip.tooltip_pause_ms = v.clamp(0, 1000),
             SettingsMessage::TooltipOffsetLeft(v) => {
-                settings.tooltip_offset_left = Some(v.clamp(-100, 200))
+                settings.tooltip.tooltip_offset_left = Some(v.clamp(-100, 200))
             }
             SettingsMessage::TooltipOffsetRight(v) => {
-                settings.tooltip_offset_right = Some(v.clamp(-100, 200))
+                settings.tooltip.tooltip_offset_right = Some(v.clamp(-100, 200))
             }
-            SettingsMessage::TooltipOffsetLeftReset => settings.tooltip_offset_left = None,
-            SettingsMessage::TooltipOffsetRightReset => settings.tooltip_offset_right = None,
+            SettingsMessage::TooltipOffsetLeftReset => settings.tooltip.tooltip_offset_left = None,
+            SettingsMessage::TooltipOffsetRightReset => settings.tooltip.tooltip_offset_right = None,
             SettingsMessage::BorderWidth(v) => {
-                settings.global_border_width = (v as f32).clamp(1.0, 12.0)
+                settings.bar.global_border_width = (v as f32).clamp(1.0, 12.0)
             }
             SettingsMessage::ControlBorderWidth(v) => {
-                settings.control_border_width = (v as f32).clamp(1.0, 8.0)
+                settings.bar.control_border_width = (v as f32).clamp(1.0, 8.0)
             }
-            SettingsMessage::CapsuleSpacing(v) => settings.capsule_spacing = v.clamp(-50, 40),
+            SettingsMessage::CapsuleSpacing(v) => settings.bar.capsule_spacing = v.clamp(-50, 40),
             SettingsMessage::CapsuleInternalPadding(v) => {
-                settings.capsule_internal_padding = v.clamp(0, 60)
+                settings.bar.capsule_internal_padding = v.clamp(0, 60)
             }
-            SettingsMessage::TrayWidth(v) => settings.tray_width = v.clamp(50, 400),
-            SettingsMessage::TrayTimeout(v) => settings.tray_timeout_sec = v.clamp(0, 30),
+            SettingsMessage::TrayWidth(v) => settings.bar.tray_width = v.clamp(50, 400),
+            SettingsMessage::TrayTimeout(v) => settings.bar.tray_timeout_sec = v.clamp(0, 30),
             SettingsMessage::HardwarePollInterval(v) => {
-                settings.hardware_poll_interval_ms = v.clamp(500, 10000)
+                settings.hardware.hardware_poll_interval_ms = v.clamp(500, 10000)
             }
 
-            SettingsMessage::SelectBarShape(s) => settings.bar_shape = s,
-            SettingsMessage::SelectModuleShape(s) => settings.module_shape = s,
-            SettingsMessage::SelectSlantMode(m) => settings.slant_mode = m,
+            SettingsMessage::SelectBarShape(s) => settings.bar.bar_shape = s,
+            SettingsMessage::SelectModuleShape(s) => settings.bar.module_shape = s,
+            SettingsMessage::SelectSlantMode(m) => settings.bar.slant_mode = m,
 
             SettingsMessage::ToggleNotifications => {
-                settings.notifications_enabled = !settings.notifications_enabled
+                settings.notifications.notifications_enabled = !settings.notifications.notifications_enabled
             }
-            SettingsMessage::SelectNotifCorner(c) => settings.notif_corner = c,
-            SettingsMessage::SelectNotifShape(s) => settings.notif_shape = s,
+            SettingsMessage::SelectNotifCorner(c) => settings.notifications.notif_corner = c,
+            SettingsMessage::SelectNotifShape(s) => settings.notifications.notif_shape = s,
             SettingsMessage::SelectNotifScreen(s) => {
                 self.selected_screen = s.clone();
-                settings.notif_screen_name = s;
+                settings.notifications.notif_screen_name = s;
             }
             SettingsMessage::NotifHoldDuration(v) => {
-                settings.notif_hold_duration_sec = v.clamp(1, 30)
+                settings.notifications.notif_hold_duration_sec = v.clamp(1, 30)
             }
-            SettingsMessage::NotifVolume(v) => settings.notif_volume = v.clamp(0, 100),
-            SettingsMessage::NotifBaselineY(v) => settings.notif_baseline_y = v.clamp(20, 1200),
-            SettingsMessage::NotifMarginX(v) => settings.notif_margin_x = v.clamp(0, 200),
+            SettingsMessage::NotifVolume(v) => settings.notifications.notif_volume = v.clamp(0, 100),
+            SettingsMessage::NotifBaselineY(v) => settings.notifications.notif_baseline_y = v.clamp(20, 1200),
+            SettingsMessage::NotifMarginX(v) => settings.notifications.notif_margin_x = v.clamp(0, 200),
             SettingsMessage::NotifStackOverlap(v) => {
-                settings.notif_stack_overlap = v.clamp(-100, 100)
+                settings.notifications.notif_stack_overlap = v.clamp(-100, 100)
             }
-            SettingsMessage::NotifCardWidth(v) => settings.notif_card_width = v.clamp(250, 800),
-            SettingsMessage::NotifCardHeight(v) => settings.notif_card_height = v.clamp(80, 300),
-            SettingsMessage::NotifSlideIn(v) => settings.notif_slide_in_ms = v.clamp(20, 1000),
-            SettingsMessage::NotifDropPause(v) => settings.notif_drop_pause_ms = v.clamp(0, 500),
+            SettingsMessage::NotifCardWidth(v) => settings.notifications.notif_card_width = v.clamp(250, 800),
+            SettingsMessage::NotifCardHeight(v) => settings.notifications.notif_card_height = v.clamp(80, 300),
+            SettingsMessage::NotifSlideIn(v) => settings.notifications.notif_slide_in_ms = v.clamp(20, 1000),
+            SettingsMessage::NotifDropPause(v) => settings.notifications.notif_drop_pause_ms = v.clamp(0, 500),
             SettingsMessage::NotifDropDistance(v) => {
-                settings.notif_drop_distance_px = v.clamp(10, 500)
+                settings.notifications.notif_drop_distance_px = v.clamp(10, 500)
             }
-            SettingsMessage::NotifSummarySize(v) => settings.notif_summary_size = v.clamp(10, 36),
-            SettingsMessage::NotifBodySize(v) => settings.notif_body_size = v.clamp(8, 32),
-            SettingsMessage::NotifIconSize(v) => settings.notif_icon_size = v.clamp(24, 96),
-            SettingsMessage::NotifExcludedChanged(v) => settings.notif_excluded = v,
-            SettingsMessage::CpuTempWarn(v) => settings.cpu_temp_warn = v,
-            SettingsMessage::CpuTempDanger(v) => settings.cpu_temp_danger = v,
-            SettingsMessage::CpuUsageWarn(v) => settings.cpu_usage_warn = v,
-            SettingsMessage::CpuUsageDanger(v) => settings.cpu_usage_danger = v,
-            SettingsMessage::RamWarnGib(v) => settings.ram_warn_gib = v,
-            SettingsMessage::RamDangerGib(v) => settings.ram_danger_gib = v,
+            SettingsMessage::NotifSummarySize(v) => settings.notifications.notif_summary_size = v.clamp(10, 36),
+            SettingsMessage::NotifBodySize(v) => settings.notifications.notif_body_size = v.clamp(8, 32),
+            SettingsMessage::NotifIconSize(v) => settings.notifications.notif_icon_size = v.clamp(24, 96),
+            SettingsMessage::NotifExcludedChanged(v) => settings.notifications.notif_excluded = v,
+            SettingsMessage::CpuTempWarn(v) => settings.hardware.cpu_temp_warn = v,
+            SettingsMessage::CpuTempDanger(v) => settings.hardware.cpu_temp_danger = v,
+            SettingsMessage::CpuUsageWarn(v) => settings.hardware.cpu_usage_warn = v,
+            SettingsMessage::CpuUsageDanger(v) => settings.hardware.cpu_usage_danger = v,
+            SettingsMessage::RamWarnGib(v) => settings.hardware.ram_warn_gib = v,
+            SettingsMessage::RamDangerGib(v) => settings.hardware.ram_danger_gib = v,
 
             SettingsMessage::SelectProfile(idx) => self.selected_profile = idx,
             SettingsMessage::TestProfileSound(_) | SettingsMessage::TestProfileTts(_) => {}
@@ -630,55 +630,55 @@ impl SettingsOverlay {
             }
 
             SettingsMessage::ColorChanged(slot, hex) => match slot.as_str() {
-                "base00" => settings.palette.base00 = hex,
-                "base01" => settings.palette.base01 = hex,
-                "base02" => settings.palette.base02 = hex,
-                "base03" => settings.palette.base03 = hex,
-                "base05" => settings.palette.base05 = hex,
-                "base08" => settings.palette.base08 = hex,
-                "base09" => settings.palette.base09 = hex,
-                "base0c" => settings.palette.base0c = hex,
-                "base0d" => settings.palette.base0d = hex,
+                "base00" => settings.overlay.palette.base00 = hex,
+                "base01" => settings.overlay.palette.base01 = hex,
+                "base02" => settings.overlay.palette.base02 = hex,
+                "base03" => settings.overlay.palette.base03 = hex,
+                "base05" => settings.overlay.palette.base05 = hex,
+                "base08" => settings.overlay.palette.base08 = hex,
+                "base09" => settings.overlay.palette.base09 = hex,
+                "base0c" => settings.overlay.palette.base0c = hex,
+                "base0d" => settings.overlay.palette.base0d = hex,
                 _ => {}
             },
 
-            SettingsMessage::GpuTempWarn(v) => settings.gpu0.temp_warn = v,
-            SettingsMessage::GpuTempDanger(v) => settings.gpu0.temp_danger = v,
-            SettingsMessage::GpuVramWarn(v) => settings.gpu0.vram_warn = v,
-            SettingsMessage::GpuVramDanger(v) => settings.gpu0.vram_danger = v,
+            SettingsMessage::GpuTempWarn(v) => settings.hardware.gpu0.temp_warn = v,
+            SettingsMessage::GpuTempDanger(v) => settings.hardware.gpu0.temp_danger = v,
+            SettingsMessage::GpuVramWarn(v) => settings.hardware.gpu0.vram_warn = v,
+            SettingsMessage::GpuVramDanger(v) => settings.hardware.gpu0.vram_danger = v,
 
             SettingsMessage::ToggleCapsuleVisible(id) => {
                 let cur = settings.capsule_enabled(&id);
-                settings.visible_capsules.insert(id, !cur);
+                settings.modules.visible_capsules.insert(id, !cur);
             }
             SettingsMessage::MoveCapsuleTo(id, target) => {
-                settings.bar_left.retain(|x| x != &id);
-                settings.bar_center.retain(|x| x != &id);
-                settings.bar_right.retain(|x| x != &id);
+                settings.modules.bar_left.retain(|x| x != &id);
+                settings.modules.bar_center.retain(|x| x != &id);
+                settings.modules.bar_right.retain(|x| x != &id);
                 match target.as_str() {
                     "left" => {
-                        settings.bar_left.push(id.clone());
-                        settings.visible_capsules.insert(id, true);
+                        settings.modules.bar_left.push(id.clone());
+                        settings.modules.visible_capsules.insert(id, true);
                     }
                     "center" => {
-                        settings.bar_center.push(id.clone());
-                        settings.visible_capsules.insert(id, true);
+                        settings.modules.bar_center.push(id.clone());
+                        settings.modules.visible_capsules.insert(id, true);
                     }
                     "right" => {
-                        settings.bar_right.push(id.clone());
-                        settings.visible_capsules.insert(id, true);
+                        settings.modules.bar_right.push(id.clone());
+                        settings.modules.visible_capsules.insert(id, true);
                     }
                     "hidden" => {
-                        settings.visible_capsules.insert(id, false);
+                        settings.modules.visible_capsules.insert(id, false);
                     }
                     _ => {}
                 }
             }
             SettingsMessage::MoveCapsuleUp(id) => {
                 let lists = [
-                    &mut settings.bar_left,
-                    &mut settings.bar_center,
-                    &mut settings.bar_right,
+                    &mut settings.modules.bar_left,
+                    &mut settings.modules.bar_center,
+                    &mut settings.modules.bar_right,
                 ];
                 for list in lists {
                     if let Some(pos) = list.iter().position(|x| x == &id) {
@@ -691,9 +691,9 @@ impl SettingsOverlay {
             }
             SettingsMessage::MoveCapsuleDown(id) => {
                 let lists = [
-                    &mut settings.bar_left,
-                    &mut settings.bar_center,
-                    &mut settings.bar_right,
+                    &mut settings.modules.bar_left,
+                    &mut settings.modules.bar_center,
+                    &mut settings.modules.bar_right,
                 ];
                 for list in lists {
                     if let Some(pos) = list.iter().position(|x| x == &id) {
@@ -705,13 +705,13 @@ impl SettingsOverlay {
                 }
             }
 
-            SettingsMessage::OverlayWidth(v) => settings.overlay_width = v.clamp(500, 3000),
-            SettingsMessage::OverlayHeight(v) => settings.overlay_height = v.clamp(500, 2000),
+            SettingsMessage::OverlayWidth(v) => settings.overlay.overlay_width = v.clamp(500, 3000),
+            SettingsMessage::OverlayHeight(v) => settings.overlay.overlay_height = v.clamp(500, 2000),
             SettingsMessage::AttachmentDownloadDirChanged(v) => {
-                settings.attachment_download_dir = v
+                settings.email.attachment_download_dir = v
             }
             SettingsMessage::AddMusicDir => {
-                settings.music_dirs.push(String::new());
+                settings.media.music_dirs.push(String::new());
             }
             SettingsMessage::RescanMusicLibrary => {}
             SettingsMessage::PickMusicDir => {
@@ -725,8 +725,8 @@ impl SettingsOverlay {
             SettingsMessage::BrowseSelectCurrent => {
                 if let Some(dir) = self.browsing_music_dir.take() {
                     let dir_str = dir.to_string_lossy().into_owned();
-                    if !settings.music_dirs.contains(&dir_str) {
-                        settings.music_dirs.push(dir_str);
+                    if !settings.media.music_dirs.contains(&dir_str) {
+                        settings.media.music_dirs.push(dir_str);
                     }
                 }
                 self.browse_mode = None;
@@ -740,55 +740,55 @@ impl SettingsOverlay {
                 self.browse_files.clear();
             }
             SettingsMessage::MusicDirPicked(Some(dir)) => {
-                if !settings.music_dirs.contains(&dir) {
-                    settings.music_dirs.push(dir);
+                if !settings.media.music_dirs.contains(&dir) {
+                    settings.media.music_dirs.push(dir);
                 }
             }
             SettingsMessage::MusicDirPicked(None) => {}
             SettingsMessage::MusicDirChanged(idx, v) => {
-                if let Some(entry) = settings.music_dirs.get_mut(idx) {
+                if let Some(entry) = settings.media.music_dirs.get_mut(idx) {
                     *entry = v;
                 }
             }
             SettingsMessage::RemoveMusicDir(idx) => {
-                if idx < settings.music_dirs.len() {
-                    settings.music_dirs.remove(idx);
+                if idx < settings.media.music_dirs.len() {
+                    settings.media.music_dirs.remove(idx);
                 }
             }
             SettingsMessage::OverlayCut(v) => {
-                settings.overlay_cut = v.clamp(0, 200);
+                settings.overlay.overlay_cut = v.clamp(0, 200);
             }
             SettingsMessage::OverlayAngle(v) => {
-                settings.overlay_angle = v.clamp(5, 85);
+                settings.overlay.overlay_angle = v.clamp(5, 85);
             }
             SettingsMessage::TestNotification => {
                 settings.friend_profiles =
                     crate::libraries::config::settings::load_friend_profiles();
             }
             SettingsMessage::AlarmSoundChanged(v) => {
-                settings.alarm_sound = if v.trim().is_empty() { None } else { Some(v) };
+                settings.notifications.alarm_sound = if v.trim().is_empty() { None } else { Some(v) };
             }
             SettingsMessage::AlarmSoundDurationChanged(v) => {
-                settings.alarm_sound_duration_sec = v.clamp(1, 60);
+                settings.notifications.alarm_sound_duration_sec = v.clamp(1, 60);
             }
             SettingsMessage::TestAlarmSound => {
-                if let Some(sound) = &settings.alarm_sound {
+                if let Some(sound) = &settings.notifications.alarm_sound {
                     crate::libraries::backend::play_alarm_sound(
                         sound,
-                        settings.alarm_sound_volume,
-                        settings.alarm_sound_duration_sec,
+                        settings.notifications.alarm_sound_volume,
+                        settings.notifications.alarm_sound_duration_sec,
                     );
                 }
             }
             SettingsMessage::AlarmSoundVolumeChanged(v) => {
-                settings.alarm_sound_volume = v.clamp(0, 100);
+                settings.notifications.alarm_sound_volume = v.clamp(0, 100);
             }
 
             SettingsMessage::ImportAlarmSound => {
                 // Handled in app/update/settings.rs via async rfd::AsyncFileDialog.
             }
             SettingsMessage::AlarmSoundImported(Some(filename)) => {
-                settings.alarm_sound = Some(filename);
+                settings.notifications.alarm_sound = Some(filename);
             }
             SettingsMessage::AlarmSoundImported(None) => {}
             // CopyIpc is handled in app/update.rs (returns
@@ -799,12 +799,12 @@ impl SettingsOverlay {
             SettingsMessage::OpenUnifiedEditor => {}
             SettingsMessage::OpenCustomEditor(_) => {}
             SettingsMessage::DeleteCustomModule(id) => {
-                settings.custom_modules.retain(|m| m.id != id);
-                settings.bar_left.retain(|x| x != &id);
-                settings.bar_center.retain(|x| x != &id);
-                settings.bar_right.retain(|x| x != &id);
-                settings.visible_capsules.remove(&id);
-                settings.tooltip_sizes.remove(&id);
+                settings.modules.custom_modules.retain(|m| m.id != id);
+                settings.modules.bar_left.retain(|x| x != &id);
+                settings.modules.bar_center.retain(|x| x != &id);
+                settings.modules.bar_right.retain(|x| x != &id);
+                settings.modules.visible_capsules.remove(&id);
+                settings.tooltip.tooltip_sizes.remove(&id);
             }
             SettingsMessage::Dismiss => {}
         }
@@ -1053,9 +1053,9 @@ impl SettingsOverlay {
             )
             .padding(iced::Padding {
                 top: 0.0,
-                right: (settings.overlay_cut as f32) + 16.0,
-                bottom: (settings.overlay_cut as f32) + 16.0,
-                left: (settings.overlay_cut as f32) + 16.0,
+                right: (settings.overlay.overlay_cut as f32) + 16.0,
+                bottom: (settings.overlay.overlay_cut as f32) + 16.0,
+                left: (settings.overlay.overlay_cut as f32) + 16.0,
             })
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1071,8 +1071,8 @@ impl SettingsOverlay {
     ) -> Element<'a, SettingsMessage> {
         let (card_w, card_h) = settings.get_window_size("settings", 1260, 840);
 
-        let cut_f = settings.overlay_cut as f32;
-        let angle_deg = settings.overlay_angle as f32;
+        let cut_f = settings.overlay.overlay_cut as f32;
+        let angle_deg = settings.overlay.overlay_angle as f32;
         let hex = AngledHexGeometry::new(card_w, card_h, cut_f, angle_deg);
         let header_inset = hex.inset_at(22.0, 18.0);
         let tab_inset = hex.inset_at(55.0, 14.0);
@@ -1230,7 +1230,7 @@ mod tests {
         let mut settings = ShellSettings::default();
         let mut ov = SettingsOverlay::empty();
         ov.update(SettingsMessage::AlarmSoundImported(Some(name)), &mut settings);
-        assert_eq!(settings.alarm_sound.as_deref(), Some("chime.ogg"));
+        assert_eq!(settings.notifications.alarm_sound.as_deref(), Some("chime.ogg"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

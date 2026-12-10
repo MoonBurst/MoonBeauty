@@ -105,7 +105,7 @@ impl MoonBeautyApp {
                     } else {
                         Some(self.annotator.watermark_input.clone())
                     };
-                    let fmt = self.settings.screenshot_save_format;
+                    let fmt = self.settings.media.screenshot_save_format;
                     match source {
                         Some(p) => {
                             self.annotator.saving = true;

@@ -101,7 +101,7 @@ impl CustomEditorOverlay {
 
     pub fn new(settings: &ShellSettings) -> Self {
         let mut ov = Self::empty();
-        if let Some(first) = settings.custom_modules.first() {
+        if let Some(first) = settings.modules.custom_modules.first() {
             ov.load_item(0, first);
         }
         ov
@@ -109,7 +109,7 @@ impl CustomEditorOverlay {
 
     pub fn select_by_id(&mut self, id: &str, settings: &ShellSettings) {
         if let Some((idx, item)) = settings
-            .custom_modules
+            .modules.custom_modules
             .iter()
             .enumerate()
             .find(|(_, m)| m.id == id)
@@ -254,7 +254,7 @@ impl CustomEditorOverlay {
     pub fn update(&mut self, message: CustomEditorMessage, settings: &mut ShellSettings) {
         match message {
             CustomEditorMessage::SelectItem(idx) => {
-                if let Some(item) = settings.custom_modules.get(idx).cloned() {
+                if let Some(item) = settings.modules.custom_modules.get(idx).cloned() {
                     self.load_item(idx, &item);
                 }
             }
@@ -314,26 +314,26 @@ impl CustomEditorOverlay {
                 }
             }
             CustomEditorMessage::SaveItem => {
-                match self.build_item_from_draft(&settings.custom_modules) {
+                match self.build_item_from_draft(&settings.modules.custom_modules) {
                     Ok(item) => {
                         if let Some(idx) = self
                             .editing_idx
-                            .filter(|&i| i < settings.custom_modules.len())
+                            .filter(|&i| i < settings.modules.custom_modules.len())
                         {
-                            settings.custom_modules[idx] = item.clone();
+                            settings.modules.custom_modules[idx] = item.clone();
                             self.status = Some(format!("Saved \"{}\"", item.name));
                         } else {
                             let id = item.id.clone();
-                            settings.custom_modules.push(item.clone());
-                            self.editing_idx = Some(settings.custom_modules.len() - 1);
+                            settings.modules.custom_modules.push(item.clone());
+                            self.editing_idx = Some(settings.modules.custom_modules.len() - 1);
                             self.draft_id = id.clone();
-                            if !settings.bar_left.contains(&id)
-                                && !settings.bar_center.contains(&id)
-                                && !settings.bar_right.contains(&id)
+                            if !settings.modules.bar_left.contains(&id)
+                                && !settings.modules.bar_center.contains(&id)
+                                && !settings.modules.bar_right.contains(&id)
                             {
-                                settings.bar_right.push(id.clone());
+                                settings.modules.bar_right.push(id.clone());
                             }
-                            settings.visible_capsules.insert(id, true);
+                            settings.modules.visible_capsules.insert(id, true);
                             self.status = Some(format!("Added \"{}\" to bar", item.name));
                         }
                         self.error = None;
@@ -346,13 +346,13 @@ impl CustomEditorOverlay {
                 }
             }
             CustomEditorMessage::DeleteItem(idx) => {
-                if idx < settings.custom_modules.len() {
-                    let removed = settings.custom_modules.remove(idx);
-                    settings.bar_left.retain(|x| x != &removed.id);
-                    settings.bar_center.retain(|x| x != &removed.id);
-                    settings.bar_right.retain(|x| x != &removed.id);
-                    settings.visible_capsules.remove(&removed.id);
-                    settings.tooltip_sizes.remove(&removed.id);
+                if idx < settings.modules.custom_modules.len() {
+                    let removed = settings.modules.custom_modules.remove(idx);
+                    settings.modules.bar_left.retain(|x| x != &removed.id);
+                    settings.modules.bar_center.retain(|x| x != &removed.id);
+                    settings.modules.bar_right.retain(|x| x != &removed.id);
+                    settings.modules.visible_capsules.remove(&removed.id);
+                    settings.tooltip.tooltip_sizes.remove(&removed.id);
                     let _ = settings.save();
                     if editor_shell::after_remove(&mut self.editing_idx, idx) {
                         self.clear_draft();
@@ -362,7 +362,7 @@ impl CustomEditorOverlay {
             }
             CustomEditorMessage::MoveUp(idx) => {
                 if editor_shell::move_item(
-                    &mut settings.custom_modules,
+                    &mut settings.modules.custom_modules,
                     &mut self.editing_idx,
                     idx,
                     true,
@@ -372,7 +372,7 @@ impl CustomEditorOverlay {
             }
             CustomEditorMessage::MoveDown(idx) => {
                 if editor_shell::move_item(
-                    &mut settings.custom_modules,
+                    &mut settings.modules.custom_modules,
                     &mut self.editing_idx,
                     idx,
                     false,
@@ -405,7 +405,7 @@ impl CustomEditorOverlay {
         );
 
         let rows: Vec<editor_shell::DraftRow<'a, Msg>> = settings
-            .custom_modules
+            .modules.custom_modules
             .iter()
             .enumerate()
             .map(|(idx, item)| {
@@ -434,7 +434,7 @@ impl CustomEditorOverlay {
             })
             .collect();
         let left = editor_shell::draft_list(
-            format!("CUSTOM MODULES ({})", settings.custom_modules.len()),
+            format!("CUSTOM MODULES ({})", settings.modules.custom_modules.len()),
             "No custom modules yet.\nFill out the form on the right and click + Add.",
             rows,
             &l,

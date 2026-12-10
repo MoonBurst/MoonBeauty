@@ -257,7 +257,7 @@ pub struct MoonBeautyApp {
     pub tray_anim_started_at: std::time::Instant,
     pub tray_anim_duration_ms: u64,
     /// When the tray was last opened. Used by the TrayWatchdogTick
-    /// subscription to close the tray when `settings.tray_timeout_sec`
+    /// subscription to close the tray when `settings.bar.tray_timeout_sec`
     /// expires. Independent from `tray_anim_started_at` because the
     /// latter is reset by TrayItemsLoaded when item count changes.
     pub tray_opened_at: std::time::Instant,

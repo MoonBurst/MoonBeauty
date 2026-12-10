@@ -22,14 +22,14 @@ impl MoonBeautyApp {
     pub(crate) fn handle_tray_watchdog(&mut self) -> Command<Message> {
         // 1) Timeout check
         if self.tray_expanded
-            && self.settings.tray_timeout_sec > 0
-            && self.tray_opened_at.elapsed().as_secs() >= self.settings.tray_timeout_sec as u64
+            && self.settings.bar.tray_timeout_sec > 0
+            && self.tray_opened_at.elapsed().as_secs() >= self.settings.bar.tray_timeout_sec as u64
         {
             eprintln!(
-                "[tray-watchdog] elapsed={}s >= timeout={}s, closing (settings.tray_width={})",
+                "[tray-watchdog] elapsed={}s >= timeout={}s, closing (settings.bar.tray_width={})",
                 self.tray_opened_at.elapsed().as_secs(),
-                self.settings.tray_timeout_sec,
-                self.settings.tray_width
+                self.settings.bar.tray_timeout_sec,
+                self.settings.bar.tray_width
             );
             self.close_tray();
         }

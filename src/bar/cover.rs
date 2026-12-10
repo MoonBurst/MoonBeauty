@@ -151,7 +151,7 @@ pub fn spawn(settings: &ShellSettings) -> Option<std::path::PathBuf> {
     let path = crate::libraries::process::augmented_path();
     let grim = crate::libraries::process::find_bin("grim", &["/run/current-system/sw/bin/grim"])?;
 
-    let height = settings.bar_height.max(1);
+    let height = settings.bar.bar_height.max(1);
     let png = crate::libraries::process::mbs_unique_tmp("mbs-bar-cover", "png");
     let marker = crate::libraries::process::mbs_unique_tmp("mbs-bar-cover", "ready");
     let geometry = format!("{},{} {}x{}", target.x, target.y, target.width, height);

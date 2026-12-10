@@ -197,7 +197,7 @@ impl NotificationOverlay {
         let row_w = win_w - body_inset * 2.0;
         let fs = theme.font_size_overlay as f32;
         let fs_sm = fs * 0.85;
-        let icon_size = settings.launcher_icon_size as f32;
+        let icon_size = settings.bar.launcher_icon_size as f32;
 
         let mut y: f32 = 0.0;
         for toast in self.history.iter().rev() {
@@ -364,7 +364,7 @@ impl NotificationOverlay {
         if let Some(p) = matched_profile {
             if p.sound && !is_test {
                 if let Some(path) = &p.sound_path {
-                    Self::play_sound(path.clone(), settings.notif_volume);
+                    Self::play_sound(path.clone(), settings.notifications.notif_volume);
                 }
             }
         }
@@ -374,15 +374,15 @@ impl NotificationOverlay {
         } else if let Some(p) = matched_profile {
             p.color.clone()
         } else {
-            settings.palette.base05.clone()
+            settings.overlay.palette.base05.clone()
         };
 
         let text_color = if is_urgent {
-            settings.palette.base05.clone()
+            settings.overlay.palette.base05.clone()
         } else if let Some(p) = matched_profile {
             p.color.clone()
         } else {
-            settings.palette.base05.clone()
+            settings.overlay.palette.base05.clone()
         };
         // Icon resolution cache: first toast per (app_name, desktop_entry)
         // pays the stat() cost on NixOS; subsequent toasts are instant.
@@ -468,7 +468,7 @@ impl NotificationOverlay {
                 }
             }
         }
-        let tts_command = settings.tts_command.clone();
+        let tts_command = settings.notifications.tts_command.clone();
         crate::dbg_log!(
             "[tts-defer] app={:?} pending={} summary={:?}",
             app_name, tts_pending, summary,
@@ -626,12 +626,12 @@ impl NotificationOverlay {
     }
 
     pub fn has_animating_toasts(&self, settings: &ShellSettings) -> bool {
-        let slide_ms = if settings.notif_slide_in_ms == 0 {
+        let slide_ms = if settings.notifications.notif_slide_in_ms == 0 {
             250_u128
         } else {
-            settings.notif_slide_in_ms.max(50) as u128
+            settings.notifications.notif_slide_in_ms.max(50) as u128
         };
-        let enter_ms = slide_ms + settings.notif_drop_pause_ms as u128 + 260;
+        let enter_ms = slide_ms + settings.notifications.notif_drop_pause_ms as u128 + 260;
         self.active_toasts.iter().any(|t| {
             t.exit_started_at.is_some()
                 || t.created_at.elapsed().as_millis() < enter_ms

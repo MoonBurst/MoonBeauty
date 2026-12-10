@@ -240,8 +240,8 @@ impl Capsule {
     ) -> TooltipSpec {
         let output = crate::bar::tooltip_spawn::bar_output(settings);
         let sw = crate::bar::tooltip_spawn::get_screen_width_for(output.as_deref());
-        let in_left = settings.bar_left.contains(&self.id);
-        let in_right = settings.bar_right.contains(&self.id);
+        let in_left = settings.modules.bar_left.contains(&self.id);
+        let in_right = settings.modules.bar_right.contains(&self.id);
         let cx = capsule_center_x(settings, sw, &self.id);
         let cap_w = capsule_actual_width(&self.id);
         let grow_right = if in_left {
@@ -293,8 +293,8 @@ impl Capsule {
         let (slant_l, slant_r, keystone_slot) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
         // Only the slant module shape draws a keystone (the trapezoid angled on
         // both edges); under any other shape the module is not one.
-        let is_keystone = keystone_slot && settings.module_shape == "slant";
-        let bar_h = settings.bar_height.max(1) as f32;
+        let is_keystone = keystone_slot && settings.bar.module_shape == "slant";
+        let bar_h = settings.bar.bar_height.max(1) as f32;
         // The dropdown is drawn as the capsule's box plus a body under it, so
         // it needs the capsule's real box height and its own edge runs.
         let cap_h = crate::bar::geometry::capsule_box_height(bar_h);
@@ -354,7 +354,7 @@ pub fn lookup_width(id: &str) -> Option<f32> {
 
 pub fn compute_expanded_visible_width(settings: &ShellSettings, item_count: usize) -> f32 {
     let shown = item_count.min(8);
-    let icon_size = settings.tray_icon_size as f32;
+    let icon_size = settings.bar.tray_icon_size as f32;
     let icon_slot = icon_size + 8.0;
     let close_slot = 24.0;
     let spacing = 4.0;
@@ -433,12 +433,12 @@ impl CapsuleRenderer {
             // The pill is drawn at the width the bar lays out for it:
             // `tray_width`, scaled with every other capsule when the row has
             // to be shrunk to fit the output.
-            settings.tray_width as f32
+            settings.bar.tray_width as f32
         } else if let Some(fw) = settings.custom_module(id).and_then(|m| m.fixed_width_px) {
             fw as f32 + theme.slant_width * 2.0
         } else {
             // Add a 16px buffer so the text never touches the slanted edges
-            text_w + theme.slant_width * 2.0 + settings.capsule_internal_padding as f32 + 16.0
+            text_w + theme.slant_width * 2.0 + settings.bar.capsule_internal_padding as f32 + 16.0
         };
         // A bar whose modules do not fit its output shrinks every capsule by
         // one factor. The width drawn is what the dropdown geometry and the
@@ -483,7 +483,7 @@ impl CapsuleRenderer {
             // The same angle the dropdown under this capsule draws itself at.
             .slant_angle(crate::libraries::style::SlantAngle::for_capsules(
                 theme.slant_width,
-                settings.bar_height.max(1) as f32,
+                settings.bar.bar_height.max(1) as f32,
             ))
             .size(Length::Fixed(bounding_w), Length::Fill);
 

@@ -183,7 +183,7 @@ impl ShellTheme {
     }
 
     pub fn from_settings(settings: &ShellSettings) -> Self {
-        let palette = &settings.palette;
+        let palette = &settings.overlay.palette;
         let background = hex_to_color(&palette.base00);
         let surface = hex_to_color(&palette.base01);
         let surface_alt = hex_to_color(&palette.base02);
@@ -198,7 +198,7 @@ impl ShellTheme {
         let focus = hex_to_color(&palette.base0d);
 
         Self {
-            palette: settings.palette.clone(),
+            palette: settings.overlay.palette.clone(),
             background,
             surface,
             surface_alt,
@@ -211,23 +211,23 @@ impl ShellTheme {
             caution,
             success,
             focus,
-            font_size_normal: settings.global_font_size,
-            font_size_overlay: settings.overlay_font_size,
-            border_width: settings.global_border_width,
-            control_border_width: settings.control_border_width,
-            slant_width: settings.slant_width,
-            cpu_temp_warn: settings.cpu_temp_warn,
-            cpu_temp_danger: settings.cpu_temp_danger,
-            cpu_usage_warn: settings.cpu_usage_warn,
-            cpu_usage_danger: settings.cpu_usage_danger,
-            ram_warn_gib: settings.ram_warn_gib,
-            ram_danger_gib: settings.ram_danger_gib,
-            gpu0_temp_warn: settings.gpu0.temp_warn,
-            gpu0_temp_danger: settings.gpu0.temp_danger,
-            gpu0_vram_warn: settings.gpu0.vram_warn,
-            gpu0_vram_danger: settings.gpu0.vram_danger,
-            overlay_cut: settings.overlay_cut as f32,
-            overlay_angle: settings.overlay_angle as f32,
+            font_size_normal: settings.bar.global_font_size,
+            font_size_overlay: settings.bar.overlay_font_size,
+            border_width: settings.bar.global_border_width,
+            control_border_width: settings.bar.control_border_width,
+            slant_width: settings.bar.slant_width,
+            cpu_temp_warn: settings.hardware.cpu_temp_warn,
+            cpu_temp_danger: settings.hardware.cpu_temp_danger,
+            cpu_usage_warn: settings.hardware.cpu_usage_warn,
+            cpu_usage_danger: settings.hardware.cpu_usage_danger,
+            ram_warn_gib: settings.hardware.ram_warn_gib,
+            ram_danger_gib: settings.hardware.ram_danger_gib,
+            gpu0_temp_warn: settings.hardware.gpu0.temp_warn,
+            gpu0_temp_danger: settings.hardware.gpu0.temp_danger,
+            gpu0_vram_warn: settings.hardware.gpu0.vram_warn,
+            gpu0_vram_danger: settings.hardware.gpu0.vram_danger,
+            overlay_cut: settings.overlay.overlay_cut as f32,
+            overlay_angle: settings.overlay.overlay_angle as f32,
             scale: 1.0,
         }
     }

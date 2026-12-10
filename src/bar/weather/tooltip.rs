@@ -98,7 +98,7 @@ impl App {
         let danger = a(t.danger);
         let warning = a(t.warning);
 
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let spec = self.shell.row_spec(16.0);
         let vpad = 14.0;
         let gap = 8.0;

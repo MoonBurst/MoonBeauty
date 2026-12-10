@@ -13,7 +13,7 @@ use crate::libraries::style::{flat_btn, hover_btn_text, inset_top_bottom, inset_
 // ── History row geometry (single source of truth) ─────────────────
 // Used by both render_history() and scroll_offset_for_selected() so
 // scroll always lands on the correct row regardless of text length.
-// Icon size is dynamic — passed in from settings.launcher_icon_size
+// Icon size is dynamic — passed in from settings.bar.launcher_icon_size
 // so the history icons match the launcher.
 pub(super) const HISTORY_ROW_PAD_X: f32 = 20.0;
 pub(super) const HISTORY_ROW_PAD_Y: f32 = 12.0;
@@ -32,7 +32,7 @@ pub fn history_icon_hex_size(icon_size: f32) -> f32 {
 /// Compute the (shape, outer box size) for the toast icon wrapper.
 /// `notif_shape` is the same field used for the notification card, so
 /// the icon visually follows the card it lives in. `icon_size` is the
-/// user-configured inner icon size (settings.notif_icon_size).
+/// user-configured inner icon size (settings.notifications.notif_icon_size).
 ///
 /// Hex uses at least 1.25× so octagon corner cuts do not clip the icon.
 pub fn notif_icon_box_shape(notif_shape: &str, icon_size: f32) -> (ShapeType, f32) {
@@ -88,10 +88,10 @@ pub fn render_toasts<'a>(
     theme: &'a ShellTheme,
     settings: &'a ShellSettings,
 ) -> Element<'a, NotifMessage> {
-    let card_w = settings.notif_card_width as f32;
-    let card_h = settings.notif_card_height as f32;
+    let card_w = settings.notifications.notif_card_width as f32;
+    let card_h = settings.notifications.notif_card_height as f32;
 
-    let shape = match settings.notif_shape.to_lowercase().as_str() {
+    let shape = match settings.notifications.notif_shape.to_lowercase().as_str() {
         "hex" | "hexagon" => ShapeType::Hexagon { cut: 14 },
         "slant" => ShapeType::Slant {
             left: SlantSide::Right,
@@ -101,14 +101,14 @@ pub fn render_toasts<'a>(
         _ => ShapeType::Rounded(10),
     };
 
-    let from_right = settings.notif_corner.contains("right");
+    let from_right = settings.notifications.notif_corner.contains("right");
 
     let mut deck = Stack::new();
     let ordered: Vec<(usize, &NotificationToast)> = ov.active_toasts.iter().enumerate().collect();
 
     let strip_w =
-        settings.notif_card_width as f32 + 2.0 * settings.notif_margin_x as f32 + 100.0;
-    let strip_margin = settings.notif_margin_x as f32;
+        settings.notifications.notif_card_width as f32 + 2.0 * settings.notifications.notif_margin_x as f32 + 100.0;
+    let strip_margin = settings.notifications.notif_margin_x as f32;
 
     // Iterate in reverse: newest pushed first (bottom z-order, tucked
     // behind/above), oldest pushed last (top z-order, front card in view).
@@ -119,14 +119,14 @@ pub fn render_toasts<'a>(
         let border_c = hex_to_color(&toast.border_color);
 
         let elapsed_ms = toast.created_at.elapsed().as_millis() as f32;
-        let slide_ms: f32 = if settings.notif_slide_in_ms == 0 {
+        let slide_ms: f32 = if settings.notifications.notif_slide_in_ms == 0 {
             250.0
         } else {
-            settings.notif_slide_in_ms.max(50) as f32
+            settings.notifications.notif_slide_in_ms.max(50) as f32
         };
-        let pause_ms = settings.notif_drop_pause_ms as f32;
+        let pause_ms = settings.notifications.notif_drop_pause_ms as f32;
         let drop_ms = 250.0_f32;
-        let drop_dist = settings.notif_drop_distance_px as f32;
+        let drop_dist = settings.notifications.notif_drop_distance_px as f32;
         let exit_ms = 300.0_f32;
 
         // Phase 1: Slide in horizontally from offscreen
@@ -157,7 +157,7 @@ pub fn render_toasts<'a>(
         let drop_ease = 1.0 - (1.0 - drop_progress).powi(3);
         let drop_extra = (1.0 - drop_ease) * (-drop_dist);
 
-        let peek = (settings.notif_stack_overlap as f32).abs().max(4.0);
+        let peek = (settings.notifications.notif_stack_overlap as f32).abs().max(4.0);
 
         let shift_progress = toast
             .slot_shift_start
@@ -177,8 +177,8 @@ pub fn render_toasts<'a>(
 
         let toast_text_color = hex_to_color(&toast.text_color);
         let avatar: Element<'_, NotifMessage> = if let Some(ref path) = toast.avatar_path {
-            let icon_size = (settings.notif_icon_size as f32).clamp(16.0, 128.0);
-            let (box_shape, box_size) = notif_icon_box_shape(&settings.notif_shape, icon_size);
+            let icon_size = (settings.notifications.notif_icon_size as f32).clamp(16.0, 128.0);
+            let (box_shape, box_size) = notif_icon_box_shape(&settings.notifications.notif_shape, icon_size);
             let icon_element: Element<'_, NotifMessage> = if path.ends_with(".svg") {
                 iced::widget::svg(iced::widget::svg::Handle::from_path(path.clone()))
                     .width(Length::Fixed(icon_size))
@@ -230,7 +230,7 @@ pub fn render_toasts<'a>(
                 row![avatar, {
                     let summary_row = if toast.app_name.is_empty() {
                         column![text(&toast.summary)
-                            .size((settings.notif_summary_size) as f32)
+                            .size((settings.notifications.notif_summary_size) as f32)
                             .bold()
                             .color(toast_text_color)
                             .width(Length::Fill)
@@ -238,13 +238,13 @@ pub fn render_toasts<'a>(
                     } else {
                         column![
                             text(&toast.summary)
-                                .size((settings.notif_summary_size) as f32)
+                                .size((settings.notifications.notif_summary_size) as f32)
                                 .bold()
                                 .color(toast_text_color)
                                 .width(Length::Fill)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                             text(format!("via {}", toast.app_name))
-                                .size((settings.notif_summary_size.saturating_sub(2)) as f32)
+                                .size((settings.notifications.notif_summary_size.saturating_sub(2)) as f32)
                                 .color(theme.focus)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                         ]
@@ -252,7 +252,7 @@ pub fn render_toasts<'a>(
                     let text_col = column![
                         summary_row.width(Length::Fill),
                         text(&toast.body)
-                            .size((settings.notif_body_size) as f32)
+                            .size((settings.notifications.notif_body_size) as f32)
                             .color(toast_text_color)
                             .width(Length::Fill)
                             .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
@@ -286,7 +286,7 @@ pub fn render_toasts<'a>(
 
         let left_col: Element<'_, NotifMessage> = if has_custom_actions {
             let mut actions_row = row![].spacing(6).align_y(Alignment::Center);
-            let act_fs = (settings.notif_body_size.saturating_sub(4)).clamp(10, 14) as f32;
+            let act_fs = (settings.notifications.notif_body_size.saturating_sub(4)).clamp(10, 14) as f32;
             for (action_key, action_label) in custom_actions.into_iter().take(4) {
                 let key_owned = action_key.to_string();
                 let label_owned = action_label.to_string();
@@ -425,7 +425,7 @@ pub fn render_history<'a>(
             // Icon size matches the launcher slider setting.
             // Hexagon sized large enough that its cut corners can't
             // clip the icon's corners (see history_icon_hex_size).
-            let icon_size = settings.launcher_icon_size as f32;
+            let icon_size = settings.bar.launcher_icon_size as f32;
             let icon_hex_size = history_icon_hex_size(icon_size);
             let hist_min_cut = ((icon_hex_size - icon_size) as u16).saturating_add(1);
             let icon_hex_cut: u16 = ((icon_hex_size * 0.25) as u16).max(hist_min_cut).max(8);

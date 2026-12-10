@@ -116,7 +116,7 @@ impl MoonBeautyApp {
                     };
 
                     let app_idx = idx - math_count;
-                    let icon_size = self.settings.launcher_icon_size as f32;
+                    let icon_size = self.settings.bar.launcher_icon_size as f32;
                     let row_h = icon_size * 1.4 + 20.0;
                     math_height + (app_idx as f32) * (row_h + 12.0)
                 };

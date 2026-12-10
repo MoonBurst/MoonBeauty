@@ -30,10 +30,10 @@ impl SettingsOverlay {
         col = col.push(settings_card(
             labeled_slider(
                 "Overlay Window Font Size",
-                format!("{}px", settings.overlay_font_size),
+                format!("{}px", settings.bar.overlay_font_size),
                 theme,
                 0.8,
-                slider(11..=32, settings.overlay_font_size as u32, |v| {
+                slider(11..=32, settings.bar.overlay_font_size as u32, |v| {
                     SettingsMessage::OverlayFontSize(v as u16)
                 }).width(Length::Fill),
             ),
@@ -48,9 +48,9 @@ impl SettingsOverlay {
                         .color(theme.success),
                     row![
                         text("Cut:").size(scale_sz(0.85) as f32).bold().color(theme.text),
-                        slider(0..=200, settings.overlay_cut, SettingsMessage::OverlayCut)
+                        slider(0..=200, settings.overlay.overlay_cut, SettingsMessage::OverlayCut)
                             .width(Length::Fill),
-                        text(format!("{}px", settings.overlay_cut))
+                        text(format!("{}px", settings.overlay.overlay_cut))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(56.0 * theme.scale)),
@@ -61,11 +61,11 @@ impl SettingsOverlay {
                         text("Angle:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
                             5..=85,
-                            settings.overlay_angle,
+                            settings.overlay.overlay_angle,
                             SettingsMessage::OverlayAngle
                         )
                         .width(Length::Fill),
-                        text(format!("{}°", settings.overlay_angle))
+                        text(format!("{}°", settings.overlay.overlay_angle))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(42.0 * theme.scale)),
@@ -74,7 +74,7 @@ impl SettingsOverlay {
                     .align_y(Alignment::Center),
                     row![
                         button(text("30°").size(scale_sz(0.85) as f32).bold().color(
-                            if settings.overlay_angle == 30 {
+                            if settings.overlay.overlay_angle == 30 {
                                 theme.success
                             } else {
                                 theme.text
@@ -82,9 +82,9 @@ impl SettingsOverlay {
                         ))
                         .on_press(SettingsMessage::OverlayAngle(30))
                         .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay_angle == 30 { theme.focus } else { theme.border }, 1.0, 4.0)),
+                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay.overlay_angle == 30 { theme.focus } else { theme.border }, 1.0, 4.0)),
                         button(text("45°").size(scale_sz(0.85) as f32).bold().color(
-                            if settings.overlay_angle == 45 {
+                            if settings.overlay.overlay_angle == 45 {
                                 theme.success
                             } else {
                                 theme.text
@@ -92,9 +92,9 @@ impl SettingsOverlay {
                         ))
                         .on_press(SettingsMessage::OverlayAngle(45))
                         .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay_angle == 45 { theme.focus } else { theme.border }, 1.0, 4.0)),
+                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay.overlay_angle == 45 { theme.focus } else { theme.border }, 1.0, 4.0)),
                         button(text("60°").size(scale_sz(0.85) as f32).bold().color(
-                            if settings.overlay_angle == 60 {
+                            if settings.overlay.overlay_angle == 60 {
                                 theme.success
                             } else {
                                 theme.text
@@ -102,7 +102,7 @@ impl SettingsOverlay {
                         ))
                         .on_press(SettingsMessage::OverlayAngle(60))
                         .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay_angle == 60 { theme.focus } else { theme.border }, 1.0, 4.0)),
+                        .style(opt_btn(Some(theme.surface_alt), if settings.overlay.overlay_angle == 60 { theme.focus } else { theme.border }, 1.0, 4.0)),
                     ]
                     .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center)
@@ -121,7 +121,7 @@ impl SettingsOverlay {
                 text("Leave blank for default (~/Downloads).")
                     .size(scale_sz(0.85) as f32)
                     .color(theme.text),
-                text_input("Default (~/Downloads)", &settings.attachment_download_dir)
+                text_input("Default (~/Downloads)", &settings.email.attachment_download_dir)
                     .on_input(SettingsMessage::AttachmentDownloadDirChanged)
                     .padding(8.0 * theme.scale)
                     .size(scale_sz(0.85) as f32)
@@ -159,10 +159,10 @@ impl SettingsOverlay {
         ]
         .spacing(8.0 * theme.scale);
 
-        if settings.music_dirs.is_empty() {
+        if settings.media.music_dirs.is_empty() {
             music_dirs_col = music_dirs_col.push(text("Using default: ~/Music").size(scale_sz(0.85) as f32).color(theme.text));
         } else {
-            for (idx, dir) in settings.music_dirs.iter().enumerate() {
+            for (idx, dir) in settings.media.music_dirs.iter().enumerate() {
                 music_dirs_col = music_dirs_col.push(
                     row![
                         text_input("/path/to/music", dir)
@@ -193,12 +193,12 @@ impl SettingsOverlay {
                         text("Width:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
                             500..=2000,
-                            settings.overlay_width.clamp(500, 2000),
+                            settings.overlay.overlay_width.clamp(500, 2000),
                             SettingsMessage::OverlayWidth
                         )
                         .step(25u32)
                         .width(Length::Fill),
-                        text(format!("{}px", settings.overlay_width))
+                        text(format!("{}px", settings.overlay.overlay_width))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(62.0 * theme.scale)),
@@ -209,12 +209,12 @@ impl SettingsOverlay {
                         text("Height:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
                             500..=1500,
-                            settings.overlay_height.clamp(500, 1500),
+                            settings.overlay.overlay_height.clamp(500, 1500),
                             SettingsMessage::OverlayHeight
                         )
                         .step(25u32)
                         .width(Length::Fill),
-                        text(format!("{}px", settings.overlay_height))
+                        text(format!("{}px", settings.overlay.overlay_height))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(62.0 * theme.scale)),
@@ -225,11 +225,11 @@ impl SettingsOverlay {
                         text("Icon Size:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
                             48..=160,
-                            settings.launcher_icon_size,
+                            settings.bar.launcher_icon_size,
                             SettingsMessage::LauncherIconSize
                         )
                         .width(Length::Fill),
-                        text(format!("{}px", settings.launcher_icon_size))
+                        text(format!("{}px", settings.bar.launcher_icon_size))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(62.0 * theme.scale)),
@@ -240,11 +240,11 @@ impl SettingsOverlay {
                         text("Clipboard Thumb:").size(scale_sz(0.85) as f32).bold().color(theme.text),
                         slider(
                             32..=160,
-                            settings.clipboard_thumbnail_size,
+                            settings.bar.clipboard_thumbnail_size,
                             SettingsMessage::ClipboardThumbnailSize
                         )
                         .width(Length::Fill),
-                        text(format!("{}px", settings.clipboard_thumbnail_size))
+                        text(format!("{}px", settings.bar.clipboard_thumbnail_size))
                             .size(scale_sz(0.85) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(62.0 * theme.scale)),
@@ -260,7 +260,7 @@ impl SettingsOverlay {
         let fmt_btn = |fmt: ScreenshotSaveFormat, label: &'static str| {
             select_pill(
                 label,
-                settings.screenshot_save_format == fmt,
+                settings.media.screenshot_save_format == fmt,
                 scale_sz(0.85) as f32,
                 [3, 8],
                 theme,

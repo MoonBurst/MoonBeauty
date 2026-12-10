@@ -95,19 +95,19 @@ pub fn region_capsule_slants(
 /// Resolve `(slant_left, slant_right, is_keystone)` for capsule `id` given `settings`.
 pub fn capsule_slants_for(settings: &ShellSettings, id: &str) -> (SlantSide, SlantSide, bool) {
     let visible = |x: &String| settings.capsule_enabled(x);
-    let visible_center: Vec<&String> = settings.bar_center.iter().filter(|x| visible(x)).collect();
+    let visible_center: Vec<&String> = settings.modules.bar_center.iter().filter(|x| visible(x)).collect();
     if let Some(i) = visible_center.iter().position(|x| x.as_str() == id) {
         return region_capsule_slants(
-            &settings.slant_mode,
+            &settings.bar.slant_mode,
             BarRegion::Center,
             i,
             visible_center.len(),
         );
     }
-    if settings.bar_right.iter().any(|x| x == id) {
-        return region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
+    if settings.modules.bar_right.iter().any(|x| x == id) {
+        return region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
     }
-    region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0)
+    region_capsule_slants(&settings.bar.slant_mode, BarRegion::Left, 0, 0)
 }
 
 pub fn capsule_min_width(id: &str) -> f32 {
@@ -157,13 +157,13 @@ pub fn row_width(items: &[&String], sp: f32) -> f32 {
 
 pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
     let sw_f = sw as f32;
-    let sp = s.capsule_spacing as f32;
+    let sp = s.bar.capsule_spacing as f32;
     let pad = BAR_PADDING_X;
 
     let visible = |id: &String| s.capsule_enabled(id);
-    let left_items: Vec<&String> = s.bar_left.iter().filter(|id| visible(id)).collect();
-    let center_items: Vec<&String> = s.bar_center.iter().filter(|id| visible(id)).collect();
-    let right_items: Vec<&String> = s.bar_right.iter().filter(|id| visible(id)).collect();
+    let left_items: Vec<&String> = s.modules.bar_left.iter().filter(|id| visible(id)).collect();
+    let center_items: Vec<&String> = s.modules.bar_center.iter().filter(|id| visible(id)).collect();
+    let right_items: Vec<&String> = s.modules.bar_right.iter().filter(|id| visible(id)).collect();
 
     let w_of = capsule_actual_width;
 
@@ -214,10 +214,10 @@ mod tests {
     #[test]
     fn keystone_follows_center_slot_not_clock_id() {
         let mut s = ShellSettings::default();
-        s.slant_mode = "center".into();
-        s.bar_left = vec!["weather".into()];
-        s.bar_center = vec!["audio".into(), "clock".into(), "mic".into()];
-        s.bar_right = vec!["cpu".into()];
+        s.bar.slant_mode = "center".into();
+        s.modules.bar_left = vec!["weather".into()];
+        s.modules.bar_center = vec!["audio".into(), "clock".into(), "mic".into()];
+        s.modules.bar_right = vec!["cpu".into()];
 
         assert_eq!(
             capsule_slants_for(&s, "clock"),
@@ -229,8 +229,8 @@ mod tests {
         );
 
         // Rearrange: move clock to bar_left and weather to center keystone.
-        s.bar_left = vec!["clock".into()];
-        s.bar_center = vec!["audio".into(), "weather".into(), "mic".into()];
+        s.modules.bar_left = vec!["clock".into()];
+        s.modules.bar_center = vec!["audio".into(), "weather".into(), "mic".into()];
 
         assert_eq!(
             capsule_slants_for(&s, "clock"),
@@ -274,13 +274,13 @@ mod tests {
     #[test]
     fn left_or_right_slant_mode_has_no_keystone_hexagon() {
         let mut s = ShellSettings::default();
-        s.bar_center = vec!["audio".into(), "clock".into(), "mic".into()];
-        s.slant_mode = "left".into();
+        s.modules.bar_center = vec!["audio".into(), "clock".into(), "mic".into()];
+        s.bar.slant_mode = "left".into();
         assert_eq!(
             capsule_slants_for(&s, "clock"),
             (SlantSide::Left, SlantSide::Left, false)
         );
-        s.slant_mode = "right".into();
+        s.bar.slant_mode = "right".into();
         assert_eq!(
             capsule_slants_for(&s, "clock"),
             (SlantSide::Right, SlantSide::Right, false)

@@ -299,7 +299,7 @@ impl MoonBeautyApp {
     pub(crate) fn sync_active_custom_streams(&self) {
         let active_streams: Vec<_> = self
             .settings
-            .custom_modules
+            .modules.custom_modules
             .iter()
             .filter(|m| self.settings.is_capsule_active(&m.id))
             .cloned()

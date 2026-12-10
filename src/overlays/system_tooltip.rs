@@ -61,7 +61,7 @@ impl App {
             Vec::new()
         };
         let selected_gpu = if target == "gpu" {
-            select_gpu_index(&gpu_list, &shell.settings.gpu_selected_id)
+            select_gpu_index(&gpu_list, &shell.settings.hardware.gpu_selected_id)
         } else {
             0
         };
@@ -411,7 +411,7 @@ impl App {
             .iter()
             .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
             .count();
-        let fs = self.shell.settings.tooltip_font_size;
+        let fs = self.shell.settings.bar.tooltip_font_size;
         let proc_h = fs as f32 + 10.0;
         let proc_gap = 2.0;
         let vpad = 14.0;
@@ -436,7 +436,7 @@ impl App {
         gap: f32,
     ) -> (Element<'a, Message>, f32) {
         slanted_search_bar(
-            &self.search_query, Message::SearchChanged, t, settings.control_border_width,
+            &self.search_query, Message::SearchChanged, t, settings.bar.control_border_width,
             alpha, y, spec, fs, tooltip_slope, gap,
             self.shell.opened.elapsed().as_millis() as u64,
         )
@@ -525,7 +525,7 @@ impl App {
             .on_scroll(|vp| Message::Scrolled(vp.absolute_offset().y))
             .into();
 
-        let half_tt = self.shell.settings.control_border_width * 0.5;
+        let half_tt = self.shell.settings.bar.control_border_width * 0.5;
         let diag_bar: Element<'a, Message> = iced::widget::canvas::Canvas::new(DiagonalScrollbar {
             y_top: y,
             list_h,
@@ -570,11 +570,11 @@ impl App {
         let text_col = a(t.text);
         let muted = a(t.muted);
 
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let spec = self.shell.row_spec(16.0);
         let total_h = spec.total_h;
         let slant_h = spec.slant_h;
-        let half_tt = settings.control_border_width * 0.5;
+        let half_tt = settings.bar.control_border_width * 0.5;
         // The tooltip's actual edge slope: slant measured over the path height (h - 2 * half_border)
         let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
         // One-time diagnostic

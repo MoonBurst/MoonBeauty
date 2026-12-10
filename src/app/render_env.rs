@@ -21,7 +21,7 @@ pub(crate) fn apply_renderer_env(settings: &ShellSettings) {
     }
 
     if std::env::var_os("ICED_BACKEND").is_none() {
-        match settings.render_mode.as_str() {
+        match settings.overlay.render_mode.as_str() {
             "cpu" => std::env::set_var("ICED_BACKEND", "tiny-skia"),
             "wgpu" => std::env::set_var("ICED_BACKEND", "wgpu"),
             _ => {}
@@ -31,8 +31,8 @@ pub(crate) fn apply_renderer_env(settings: &ShellSettings) {
     // Pin the wgpu adapter by PCI id. The patched compositor in
     // vendor/iced_wgpu matches it against the adapter's ids; the Vulkan
     // loader's own device selection does not reach wgpu's adapter choice.
-    if std::env::var_os("MBS_RENDER_GPU").is_none() && !settings.render_gpu.is_empty() {
-        moonbeauty::dbg_log!("[main] renderer pinned to GPU {}", settings.render_gpu);
-        std::env::set_var("MBS_RENDER_GPU", &settings.render_gpu);
+    if std::env::var_os("MBS_RENDER_GPU").is_none() && !settings.overlay.render_gpu.is_empty() {
+        moonbeauty::dbg_log!("[main] renderer pinned to GPU {}", settings.overlay.render_gpu);
+        std::env::set_var("MBS_RENDER_GPU", &settings.overlay.render_gpu);
     }
 }

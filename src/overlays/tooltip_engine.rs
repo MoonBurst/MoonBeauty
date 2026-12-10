@@ -480,7 +480,7 @@ impl TooltipShell {
     fn runs(&self) -> (f32, f32) {
         let angle = crate::libraries::style::SlantAngle::for_capsules(
             self.theme.slant_width,
-            self.settings.bar_height.max(1) as f32,
+            self.settings.bar.bar_height.max(1) as f32,
         );
         let run = angle.run((self.cap_h - self.border()).max(1.0));
         let l = if self.slant_l == SlantSide::Left {
@@ -536,7 +536,7 @@ impl TooltipShell {
         let run = self.runs().0.abs();
         let slope = crate::libraries::style::SlantAngle::for_capsules(
             self.theme.slant_width,
-            self.settings.bar_height.max(1) as f32,
+            self.settings.bar.bar_height.max(1) as f32,
         )
         .slope();
         let down = if slope > 0.0 { run / slope } else { 0.0 };
@@ -553,7 +553,7 @@ impl TooltipShell {
         }
         let slope = crate::libraries::style::SlantAngle::for_capsules(
             self.theme.slant_width,
-            self.settings.bar_height.max(1) as f32,
+            self.settings.bar.bar_height.max(1) as f32,
         )
         .slope();
         if self.grow_right {

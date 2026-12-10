@@ -34,7 +34,7 @@ pub(crate) fn detect_standalone_overlay(args: &[String]) -> Option<OverlayTarget
 /// The output named in settings, or `None` to let the compositor choose.
 /// "Auto", "Auto (Primary)" and empty all mean "no explicit choice".
 fn configured_output(settings: &ShellSettings) -> Option<&str> {
-    let name = settings.notif_screen_name.as_str();
+    let name = settings.notifications.notif_screen_name.as_str();
     (!name.is_empty() && name != "Auto" && name != "Auto (Primary)").then_some(name)
 }
 
@@ -170,7 +170,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         );
     }
     let layer_settings = if is_notif_surface {
-        let corner = &settings.notif_corner;
+        let corner = &settings.notifications.notif_corner;
         let is_top = corner.contains("top");
         let is_right = corner.contains("right");
         let anchor = match (is_top, is_right) {
@@ -246,13 +246,13 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         }
     } else {
         LayerShellSettings {
-            size: Some((0, settings.bar_height)),
-            exclusive_zone: settings.bar_height as i32,
+            size: Some((0, settings.bar.bar_height)),
+            exclusive_zone: settings.bar.bar_height as i32,
             anchor: Anchor::Top | Anchor::Left | Anchor::Right,
             layer: Layer::Top,
             keyboard_interactivity: KeyboardInteractivity::None,
             events_transparent: false,
-            start_mode: match settings.bar_monitor.as_str() {
+            start_mode: match settings.notifications.bar_monitor.as_str() {
                 "All" | "" => iced_layershell::settings::StartMode::Active,
                 n => iced_layershell::settings::StartMode::TargetScreen(n.to_string()),
             },

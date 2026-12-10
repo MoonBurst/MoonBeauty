@@ -63,15 +63,15 @@ impl MoonBeautyApp {
             IpcCommand::JumpToLatestNotif => return self.jump_to_latest_notif(),
             IpcCommand::ToggleHistory => return self.toggle_history(),
             IpcCommand::ReloadSettings => {
-                let prev_screen = self.settings.notif_screen_name.clone();
-                let prev_corner = self.settings.notif_corner.clone();
+                let prev_screen = self.settings.notifications.notif_screen_name.clone();
+                let prev_corner = self.settings.notifications.notif_corner.clone();
                 self.settings = ShellSettings::load();
                 self.theme = ShellTheme::from_settings(&self.settings);
                 self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
-                if self.settings.notif_screen_name != prev_screen
-                    || self.settings.notif_corner != prev_corner
+                if self.settings.notifications.notif_screen_name != prev_screen
+                    || self.settings.notifications.notif_corner != prev_corner
                 {
-                    self.notif_screen_at_startup = self.settings.notif_screen_name.clone();
+                    self.notif_screen_at_startup = self.settings.notifications.notif_screen_name.clone();
                     return self.recreate_notif_layer();
                 }
             }

@@ -20,7 +20,7 @@ impl App {
         let mut y = *y_ref;
         let a = move |color: Color| Color { a: color.a * alpha, ..color };
         let text_col = a(t.text);
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let gap = 8.0_f32;
         let danger = a(t.danger);
 

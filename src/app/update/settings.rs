@@ -13,7 +13,7 @@ impl MoonBeautyApp {
                 if let Some(path) = &p.sound_path {
                     moonbeauty::overlays::notifications::NotificationOverlay::play_sound(
                         path.clone(),
-                        self.settings.notif_volume,
+                        self.settings.notifications.notif_volume,
                     );
                 }
             }
@@ -27,8 +27,8 @@ impl MoonBeautyApp {
                     &p.summary,
                     "Sample message body",
                     p.default_readout.as_deref(),
-                    self.settings.tts_command.clone(),
-                    self.settings.notif_volume,
+                    self.settings.notifications.tts_command.clone(),
+                    self.settings.notifications.notif_volume,
                     p.read_body,
                 );
             }
@@ -168,8 +168,8 @@ impl MoonBeautyApp {
             let _ = self.settings.save();
             return self.close_or_exit();
         } else {
-            let prev_screen = self.settings.notif_screen_name.clone();
-            let prev_corner = self.settings.notif_corner.clone();
+            let prev_screen = self.settings.notifications.notif_screen_name.clone();
+            let prev_corner = self.settings.notifications.notif_corner.clone();
             let prev_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
             self.settings_ui.update(msg, &mut self.settings);
             self.theme = ShellTheme::from_settings(&self.settings);
@@ -186,10 +186,10 @@ impl MoonBeautyApp {
             }
             let mut cmds = Vec::new();
             if !self.is_standalone
-                && (self.settings.notif_screen_name != prev_screen
-                    || self.settings.notif_corner != prev_corner)
+                && (self.settings.notifications.notif_screen_name != prev_screen
+                    || self.settings.notifications.notif_corner != prev_corner)
             {
-                self.notif_screen_at_startup = self.settings.notif_screen_name.clone();
+                self.notif_screen_at_startup = self.settings.notifications.notif_screen_name.clone();
                 cmds.push(self.recreate_notif_layer());
             }
             if !self.is_standalone {

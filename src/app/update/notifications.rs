@@ -419,19 +419,19 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_tick_toasts(&mut self) -> Command<Message> {
         self.notifs.tick_toasts(
-            self.settings.notif_hold_duration_sec,
-            self.settings.notif_volume,
+            self.settings.notifications.notif_hold_duration_sec,
+            self.settings.notifications.notif_volume,
         );
         self.sync_notif_surface_and_count()
     }
 
     fn sync_notif_surface_and_count(&mut self) -> Command<Message> {
-        let big_w = (self.settings.notif_card_width as i32
-            + 2 * self.settings.notif_margin_x
+        let big_w = (self.settings.notifications.notif_card_width as i32
+            + 2 * self.settings.notifications.notif_margin_x
             + 100)
             .max(200) as u32;
-        let big_h = (3 * self.settings.notif_card_height as i32
-            + 2 * self.settings.notif_margin_x
+        let big_h = (3 * self.settings.notifications.notif_card_height as i32
+            + 2 * self.settings.notifications.notif_margin_x
             + 100)
             .max(300) as u32;
         let want = if self.notifs.active_toasts.is_empty() {
@@ -596,7 +596,7 @@ impl MoonBeautyApp {
     pub(crate) fn toggle_notification_dnd(&mut self) -> Command<Message> {
         let paused = moonbeauty::overlays::notifications::toggle_dnd();
         self.telemetry.notify_paused = paused;
-        self.settings.notifications_enabled = !paused;
+        self.settings.notifications.notifications_enabled = !paused;
         let _ = self.settings.save();
         eprintln!("[dnd] paused={}", paused);
         if !paused && (self.is_notif_surface || self.notif_window_id.is_some()) {

@@ -16,7 +16,7 @@ impl MoonBeautyApp {
         }
         let active_ids: std::collections::HashSet<&str> = self
             .settings
-            .custom_modules
+            .modules.custom_modules
             .iter()
             .map(|cm| cm.id.as_str())
             .collect();
@@ -42,13 +42,13 @@ impl MoonBeautyApp {
         self.telemetry.gpu_selected_idx = self
             .detected_gpus
             .iter()
-            .position(|g| g.card_id == self.settings.gpu_selected_id)
+            .position(|g| g.card_id == self.settings.hardware.gpu_selected_id)
             .unwrap_or(0);
         let is_cap_visible = |target: &str| -> bool {
             self.settings.capsule_enabled(target)
-                && (self.settings.bar_left.iter().any(|x| x == target)
-                    || self.settings.bar_center.iter().any(|x| x == target)
-                    || self.settings.bar_right.iter().any(|x| x == target))
+                && (self.settings.modules.bar_left.iter().any(|x| x == target)
+                    || self.settings.modules.bar_center.iter().any(|x| x == target)
+                    || self.settings.modules.bar_right.iter().any(|x| x == target))
         };
         let need_cpu_ram = is_cap_visible("cpu") || is_cap_visible("ram");
         let need_gpu = is_cap_visible("gpu");
@@ -65,15 +65,15 @@ impl MoonBeautyApp {
             Default::default()
         };
 
-        let gpu_id = self.settings.gpu_selected_id.clone();
+        let gpu_id = self.settings.hardware.gpu_selected_id.clone();
         let unified_cfg = if need_unified {
-            self.settings.unified_items.clone()
+            self.settings.modules.unified_items.clone()
         } else {
             Vec::new()
         };
         let custom_poll_defs: Vec<moonbeauty::libraries::config::settings::CustomModuleDef> = self
             .settings
-            .custom_modules
+            .modules.custom_modules
             .iter()
             .filter(|m| {
                 m.exec_mode == moonbeauty::libraries::config::settings::CustomExecMode::Poll
@@ -242,16 +242,16 @@ impl MoonBeautyApp {
         let mut notif_cmd = Command::none();
         if mtime != self.settings_json_mtime {
             self.settings_json_mtime = mtime;
-            let prev_screen = self.settings.notif_screen_name.clone();
-            let prev_corner = self.settings.notif_corner.clone();
+            let prev_screen = self.settings.notifications.notif_screen_name.clone();
+            let prev_corner = self.settings.notifications.notif_corner.clone();
             self.settings = ShellSettings::load();
             self.theme = ShellTheme::from_settings(&self.settings);
                 self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
             self.sync_active_custom_streams();
-            if self.settings.notif_screen_name != prev_screen
-                || self.settings.notif_corner != prev_corner
+            if self.settings.notifications.notif_screen_name != prev_screen
+                || self.settings.notifications.notif_corner != prev_corner
             {
-                self.notif_screen_at_startup = self.settings.notif_screen_name.clone();
+                self.notif_screen_at_startup = self.settings.notifications.notif_screen_name.clone();
                 notif_cmd = self.recreate_notif_layer();
             }
         }

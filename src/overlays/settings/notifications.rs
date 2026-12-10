@@ -140,7 +140,7 @@ impl SettingsOverlay {
         pings_col = pings_col.push(add_btn);
 
         let active_pill = button(
-            text(if settings.notifications_enabled {
+            text(if settings.notifications.notifications_enabled {
                 "ON"
             } else {
                 "OFF"
@@ -152,12 +152,12 @@ impl SettingsOverlay {
         .on_press(SettingsMessage::ToggleNotifications)
         .padding([4.0 * theme.scale, 14.0 * theme.scale])
         .style(opt_btn(
-            Some(if settings.notifications_enabled {
+            Some(if settings.notifications.notifications_enabled {
                 theme.success
             } else {
                 theme.danger
             }),
-            if settings.notifications_enabled {
+            if settings.notifications.notifications_enabled {
                 theme.success
             } else {
                 theme.danger
@@ -190,7 +190,7 @@ impl SettingsOverlay {
             .spacing(6.0 * theme.scale).align_y(Alignment::Center);
         for (c_id, c_lbl) in [("top-right", "Top-R"), ("top-left", "Top-L"), ("bottom-right", "Bot-R"), ("bottom-left", "Bot-L")] {
             corner_row = corner_row.push(select_pill(
-                c_lbl, settings.notif_corner == c_id, pill_sz, [3, 8], theme,
+                c_lbl, settings.notifications.notif_corner == c_id, pill_sz, [3, 8], theme,
                 SettingsMessage::SelectNotifCorner(c_id.to_string()),
             ));
         }
@@ -199,55 +199,55 @@ impl SettingsOverlay {
             .spacing(6.0 * theme.scale).align_y(Alignment::Center);
         for (s_id, s_lbl) in [("round", "Round"), ("hex", "Hex"), ("slant", "Slant"), ("flat", "Flat")] {
             shape_row = shape_row.push(select_pill(
-                s_lbl, settings.notif_shape == s_id, pill_sz, [3, 8], theme,
+                s_lbl, settings.notifications.notif_shape == s_id, pill_sz, [3, 8], theme,
                 SettingsMessage::SelectNotifShape(s_id.to_string()),
             ));
         }
 
         let col_left_sliders = column![
-            labeled_slider("Hold Duration", format!("{}s", settings.notif_hold_duration_sec), theme, 0.7,
-                slider(1..=20, settings.notif_hold_duration_sec as u32, |v| SettingsMessage::NotifHoldDuration(v as u64)).width(Length::Fill),
+            labeled_slider("Hold Duration", format!("{}s", settings.notifications.notif_hold_duration_sec), theme, 0.7,
+                slider(1..=20, settings.notifications.notif_hold_duration_sec as u32, |v| SettingsMessage::NotifHoldDuration(v as u64)).width(Length::Fill),
             ),
-            labeled_slider("Baseline Y Offset", format!("{}px", settings.notif_baseline_y), theme, 0.7,
-                slider(20..=800, settings.notif_baseline_y, SettingsMessage::NotifBaselineY).width(Length::Fill),
+            labeled_slider("Baseline Y Offset", format!("{}px", settings.notifications.notif_baseline_y), theme, 0.7,
+                slider(20..=800, settings.notifications.notif_baseline_y, SettingsMessage::NotifBaselineY).width(Length::Fill),
             ),
-            labeled_slider("Card Stack Overlap", format!("{}px", settings.notif_stack_overlap), theme, 0.7,
-                slider(-100..=100, settings.notif_stack_overlap, SettingsMessage::NotifStackOverlap).width(Length::Fill),
+            labeled_slider("Card Stack Overlap", format!("{}px", settings.notifications.notif_stack_overlap), theme, 0.7,
+                slider(-100..=100, settings.notifications.notif_stack_overlap, SettingsMessage::NotifStackOverlap).width(Length::Fill),
             ),
-            labeled_slider("Notification Card Height", format!("{}px", settings.notif_card_height), theme, 0.7,
-                slider(90..=240, settings.notif_card_height, SettingsMessage::NotifCardHeight).width(Length::Fill),
+            labeled_slider("Notification Card Height", format!("{}px", settings.notifications.notif_card_height), theme, 0.7,
+                slider(90..=240, settings.notifications.notif_card_height, SettingsMessage::NotifCardHeight).width(Length::Fill),
             ),
-            labeled_slider("Drop Pause", format!("{}ms", settings.notif_drop_pause_ms), theme, 0.7,
-                slider(0..=400, settings.notif_drop_pause_ms, SettingsMessage::NotifDropPause).width(Length::Fill),
+            labeled_slider("Drop Pause", format!("{}ms", settings.notifications.notif_drop_pause_ms), theme, 0.7,
+                slider(0..=400, settings.notifications.notif_drop_pause_ms, SettingsMessage::NotifDropPause).width(Length::Fill),
             ),
-            labeled_slider("Summary Font Size", format!("{}px", settings.notif_summary_size), theme, 0.7,
-                slider(10..=36, settings.notif_summary_size as u32, |v| SettingsMessage::NotifSummarySize(v as u16)).width(Length::Fill),
+            labeled_slider("Summary Font Size", format!("{}px", settings.notifications.notif_summary_size), theme, 0.7,
+                slider(10..=36, settings.notifications.notif_summary_size as u32, |v| SettingsMessage::NotifSummarySize(v as u16)).width(Length::Fill),
             ),
         ]
         .spacing(8.0 * theme.scale)
         .width(Length::FillPortion(1));
 
         let col_right_sliders = column![
-            labeled_slider("Sound Volume", format!("{}%", settings.notif_volume), theme, 0.7,
-                slider(0..=100, settings.notif_volume, SettingsMessage::NotifVolume).width(Length::Fill),
+            labeled_slider("Sound Volume", format!("{}%", settings.notifications.notif_volume), theme, 0.7,
+                slider(0..=100, settings.notifications.notif_volume, SettingsMessage::NotifVolume).width(Length::Fill),
             ),
-            labeled_slider("Margin X Offset", format!("{}px", settings.notif_margin_x), theme, 0.7,
-                slider(0..=150, settings.notif_margin_x, SettingsMessage::NotifMarginX).width(Length::Fill),
+            labeled_slider("Margin X Offset", format!("{}px", settings.notifications.notif_margin_x), theme, 0.7,
+                slider(0..=150, settings.notifications.notif_margin_x, SettingsMessage::NotifMarginX).width(Length::Fill),
             ),
-            labeled_slider("Notification Card Width", format!("{}px", settings.notif_card_width), theme, 0.7,
-                slider(250..=650, settings.notif_card_width, SettingsMessage::NotifCardWidth).width(Length::Fill),
+            labeled_slider("Notification Card Width", format!("{}px", settings.notifications.notif_card_width), theme, 0.7,
+                slider(250..=650, settings.notifications.notif_card_width, SettingsMessage::NotifCardWidth).width(Length::Fill),
             ),
-            labeled_slider("Slide-In Time", format!("{}ms", settings.notif_slide_in_ms), theme, 0.7,
-                slider(50..=600, settings.notif_slide_in_ms, SettingsMessage::NotifSlideIn).width(Length::Fill),
+            labeled_slider("Slide-In Time", format!("{}ms", settings.notifications.notif_slide_in_ms), theme, 0.7,
+                slider(50..=600, settings.notifications.notif_slide_in_ms, SettingsMessage::NotifSlideIn).width(Length::Fill),
             ),
-            labeled_slider("Drop Travel Distance", format!("{}px", settings.notif_drop_distance_px), theme, 0.7,
-                slider(10..=400, settings.notif_drop_distance_px, SettingsMessage::NotifDropDistance).width(Length::Fill),
+            labeled_slider("Drop Travel Distance", format!("{}px", settings.notifications.notif_drop_distance_px), theme, 0.7,
+                slider(10..=400, settings.notifications.notif_drop_distance_px, SettingsMessage::NotifDropDistance).width(Length::Fill),
             ),
-            labeled_slider("Body Font Size", format!("{}px", settings.notif_body_size), theme, 0.7,
-                slider(8..=32, settings.notif_body_size as u32, |v| SettingsMessage::NotifBodySize(v as u16)).width(Length::Fill),
+            labeled_slider("Body Font Size", format!("{}px", settings.notifications.notif_body_size), theme, 0.7,
+                slider(8..=32, settings.notifications.notif_body_size as u32, |v| SettingsMessage::NotifBodySize(v as u16)).width(Length::Fill),
             ),
-            labeled_slider("Notification Icon Size", format!("{}px", settings.notif_icon_size), theme, 0.7,
-                slider(24..=96, settings.notif_icon_size, SettingsMessage::NotifIconSize).width(Length::Fill),
+            labeled_slider("Notification Icon Size", format!("{}px", settings.notifications.notif_icon_size), theme, 0.7,
+                slider(24..=96, settings.notifications.notif_icon_size, SettingsMessage::NotifIconSize).width(Length::Fill),
             ),
         ]
         .spacing(8.0 * theme.scale)
@@ -470,7 +470,7 @@ impl SettingsOverlay {
                     .size((scale_sz(0.72)) as f32)
                     .bold()
                     .color(theme.text),
-                text_input("greenclip, copyq", &settings.notif_excluded)
+                text_input("greenclip, copyq", &settings.notifications.notif_excluded)
                     .on_input(SettingsMessage::NotifExcludedChanged)
                     .padding(6.0 * theme.scale)
                     .size((scale_sz(0.75)) as f32),

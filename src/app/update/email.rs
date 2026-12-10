@@ -167,7 +167,7 @@ impl MoonBeautyApp {
                             .unwrap_or_else(|| "attachment".to_string());
                         let data = data.clone();
                         let configured_dir =
-                            self.settings.attachment_download_dir.trim().to_string();
+                            self.settings.email.attachment_download_dir.trim().to_string();
                         return Command::perform(
                             async move {
                                 tokio::task::spawn_blocking(move || {

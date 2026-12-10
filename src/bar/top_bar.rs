@@ -30,7 +30,7 @@ fn render_capsule_slot<'a>(
     // The tray's slot always holds its collapsed pill; the expanded one is
     // drawn over the bar (see `view`), so it never has to fit in the row.
     CapsuleRenderer::render(
-        id, telemetry, theme, settings, sl, sr, &settings.module_shape, region,
+        id, telemetry, theme, settings, sl, sr, &settings.bar.module_shape, region,
         |a| TopBarMessage::Action(Box::new(a)),
     )
 }
@@ -44,7 +44,7 @@ impl TopBar {
         tray_items: &'a [TrayItem],
         tray_anim_width: f32,
     ) -> Element<'a, TopBarMessage> {
-        let spacing_px = settings.capsule_spacing as f32;
+        let spacing_px = settings.bar.capsule_spacing as f32;
 
         // A bar whose modules are wider than its content row squeezes its last
         // module instead of shifting the others, so the tray gets less than
@@ -58,7 +58,7 @@ impl TopBar {
                 crate::bar::tooltip_spawn::bar_output(settings).as_deref(),
             ) as f32;
             let visible = |id: &String| settings.capsule_enabled(id);
-            let rows = [&settings.bar_left, &settings.bar_center, &settings.bar_right];
+            let rows = [&settings.modules.bar_left, &settings.modules.bar_center, &settings.modules.bar_right];
             let mut total = 0.0_f32;
             for row in rows {
                 let n = row.iter().filter(|id| visible(id)).count();
@@ -68,7 +68,7 @@ impl TopBar {
                     // Natural widths, not the drawn ones: the shrink below
                     // must not feed back into the width it is computed from.
                     let w = if id.as_str() == "tray" {
-                        settings.tray_width as f32
+                        settings.bar.tray_width as f32
                     } else {
                         crate::bar::capsules::natural_width(id)
                     };
@@ -84,9 +84,9 @@ impl TopBar {
         crate::bar::capsules::set_fit_scale(super::geometry::fit_scale(total, avail));
 
         let mut left_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
-        for id in &settings.bar_left {
+        for id in &settings.modules.bar_left {
             if settings.capsule_enabled(id) {
-                let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Left, 0, 0);
+                let (sl, sr, _) = region_capsule_slants(&settings.bar.slant_mode, BarRegion::Left, 0, 0);
                 left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left"));
             }
         }
@@ -94,7 +94,7 @@ impl TopBar {
         let mut center_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         let visible_center = || {
             settings
-                .bar_center
+                .modules.bar_center
                 .iter()
                 .filter(|id| settings.capsule_enabled(id))
         };
@@ -102,7 +102,7 @@ impl TopBar {
 
         for (i, id) in visible_center().enumerate() {
             let (sl, sr, _) = region_capsule_slants(
-                &settings.slant_mode,
+                &settings.bar.slant_mode,
                 BarRegion::Center,
                 i,
                 center_count,
@@ -111,9 +111,9 @@ impl TopBar {
         }
 
         let mut right_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
-        for id in &settings.bar_right {
+        for id in &settings.modules.bar_right {
             if settings.capsule_enabled(id) {
-                let (sl, sr, _) = region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
+                let (sl, sr, _) = region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
                 right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right"));
             }
         }
@@ -127,10 +127,10 @@ impl TopBar {
                 let mut total = 0.0f32;
                 let mut count = 0;
                 for id in settings
-                    .bar_left
+                    .modules.bar_left
                     .iter()
-                    .chain(settings.bar_center.iter())
-                    .chain(settings.bar_right.iter())
+                    .chain(settings.modules.bar_center.iter())
+                    .chain(settings.modules.bar_right.iter())
                 {
                     if settings.capsule_enabled(id) {
                         if let Some(w) = super::capsules::lookup_width(id) {
@@ -146,7 +146,7 @@ impl TopBar {
             }
         }
 
-        let bar_shape = match settings.bar_shape.as_str() {
+        let bar_shape = match settings.bar.bar_shape.as_str() {
             "hexagon" => ShapeType::Hexagon {
                 cut: (theme.slant_width * 1.5) as u16,
             },
@@ -163,7 +163,7 @@ impl TopBar {
             .background(theme.background)
             .border(theme.border, theme.border_width)
             .slant_width(theme.slant_width * 1.5)
-            .size(Length::Fill, Length::Fixed(settings.bar_height as f32));
+            .size(Length::Fill, Length::Fixed(settings.bar.bar_height as f32));
 
         let content = row![
             left_row,
@@ -178,12 +178,12 @@ impl TopBar {
         ])
         .align_y(Alignment::Center)
         .width(Length::Fill)
-        .height(Length::Fixed(settings.bar_height as f32));
+        .height(Length::Fixed(settings.bar.bar_height as f32));
 
         let mut layered = Stack::new().push(
             container(Stack::new().push(bar_background.view()).push(content))
                 .width(Length::Fill)
-                .height(Length::Fixed(settings.bar_height as f32)),
+                .height(Length::Fixed(settings.bar.bar_height as f32)),
         );
 
         // The expanded tray is drawn over the bar, right-aligned, instead of
@@ -191,9 +191,9 @@ impl TopBar {
         // is no room to take: the row squeezed the expansion down to nothing,
         // so the tray could not be opened at all. Growing over its neighbours
         // works whatever the bar's content adds up to.
-        if tray_expanded || tray_anim_width > settings.tray_width as f32 + 0.5 {
+        if tray_expanded || tray_anim_width > settings.bar.tray_width as f32 + 0.5 {
             let (sl, sr, _) =
-                region_capsule_slants(&settings.slant_mode, BarRegion::Right, 0, 0);
+                region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
             let pill = CapsuleRenderer::render_tray_expanded(
                 tray_items,
                 theme,
@@ -207,7 +207,7 @@ impl TopBar {
             layered = layered.push(
                 container(pill)
                     .width(Length::Fill)
-                    .height(Length::Fixed(settings.bar_height as f32))
+                    .height(Length::Fixed(settings.bar.bar_height as f32))
                     .padding([
                         crate::bar::geometry::BAR_PADDING_Y as u16,
                         crate::bar::geometry::BAR_PADDING_X as u16,

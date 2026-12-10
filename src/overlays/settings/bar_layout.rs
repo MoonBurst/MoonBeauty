@@ -37,7 +37,7 @@ impl SettingsOverlay {
         for m in ["All", "DP-1", "DP-2", "HDMI-A-1", "HDMI-A-2"] {
             mon_row = mon_row.push(select_pill(
                 m,
-                settings.bar_monitor == m,
+                settings.notifications.bar_monitor == m,
                 scale_sz(0.65) as f32,
                 [3, 10],
                 theme,
@@ -52,22 +52,22 @@ impl SettingsOverlay {
                 .color(theme.text),
             mk_toggle(
                 "SLANT",
-                settings.bar_shape == "slant",
+                settings.bar.bar_shape == "slant",
                 SettingsMessage::SelectBarShape("slant".into())
             ),
             mk_toggle(
                 "HEXAGON",
-                settings.bar_shape == "hexagon",
+                settings.bar.bar_shape == "hexagon",
                 SettingsMessage::SelectBarShape("hexagon".into())
             ),
             mk_toggle(
                 "ROUNDED",
-                settings.bar_shape == "rounded",
+                settings.bar.bar_shape == "rounded",
                 SettingsMessage::SelectBarShape("rounded".into())
             ),
             mk_toggle(
                 "FLAT",
-                settings.bar_shape == "flat",
+                settings.bar.bar_shape == "flat",
                 SettingsMessage::SelectBarShape("flat".into())
             ),
         ]
@@ -84,19 +84,19 @@ impl SettingsOverlay {
                 .color(theme.text),
             mk_toggle(
                 "LEFT",
-                settings.slant_mode == "left",
+                settings.bar.slant_mode == "left",
                 SettingsMessage::SelectSlantMode("left".into())
             ),
             mk_toggle(
                 "CENTER",
-                settings.slant_mode == "center"
-                    || settings.slant_mode == "symmetric"
-                    || settings.slant_mode == "sym",
+                settings.bar.slant_mode == "center"
+                    || settings.bar.slant_mode == "symmetric"
+                    || settings.bar.slant_mode == "sym",
                 SettingsMessage::SelectSlantMode("center".into())
             ),
             mk_toggle(
                 "RIGHT",
-                settings.slant_mode == "right",
+                settings.bar.slant_mode == "right",
                 SettingsMessage::SelectSlantMode("right".into())
             ),
         ]
@@ -113,22 +113,22 @@ impl SettingsOverlay {
                 .color(theme.text),
             mk_toggle(
                 "SLANT",
-                settings.module_shape == "slant",
+                settings.bar.module_shape == "slant",
                 SettingsMessage::SelectModuleShape("slant".into())
             ),
             mk_toggle(
                 "HEXAGON",
-                settings.module_shape == "hexagon",
+                settings.bar.module_shape == "hexagon",
                 SettingsMessage::SelectModuleShape("hexagon".into())
             ),
             mk_toggle(
                 "ROUNDED",
-                settings.module_shape == "rounded",
+                settings.bar.module_shape == "rounded",
                 SettingsMessage::SelectModuleShape("rounded".into())
             ),
             mk_toggle(
                 "FLAT",
-                settings.module_shape == "flat",
+                settings.bar.module_shape == "flat",
                 SettingsMessage::SelectModuleShape("flat".into())
             ),
         ]
@@ -140,22 +140,22 @@ impl SettingsOverlay {
 
         let top_sliders: Element<'a, SettingsMessage> = column![
             row![
-                labeled_slider("Top Bar Height", format!("{}px", settings.bar_height), theme, 0.8,
-                    slider(28..=90, settings.bar_height, SettingsMessage::BarHeight).width(Length::Fill),
+                labeled_slider("Top Bar Height", format!("{}px", settings.bar.bar_height), theme, 0.8,
+                    slider(28..=90, settings.bar.bar_height, SettingsMessage::BarHeight).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-                labeled_slider("Global Font Size", format!("{}px", settings.global_font_size), theme, 0.8,
-                    slider(8..=32, settings.global_font_size, SettingsMessage::GlobalFontSize).width(Length::Fill),
+                labeled_slider("Global Font Size", format!("{}px", settings.bar.global_font_size), theme, 0.8,
+                    slider(8..=32, settings.bar.global_font_size, SettingsMessage::GlobalFontSize).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
             ].spacing(20.0 * theme.scale).width(Length::Fill),
             row![
-                labeled_slider("Capsule Spacing", format!("{}px", settings.capsule_spacing), theme, 0.8,
-                    slider(-50..=40, settings.capsule_spacing, SettingsMessage::CapsuleSpacing).width(Length::Fill),
+                labeled_slider("Capsule Spacing", format!("{}px", settings.bar.capsule_spacing), theme, 0.8,
+                    slider(-50..=40, settings.bar.capsule_spacing, SettingsMessage::CapsuleSpacing).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-                labeled_slider("Capsule Slant Width", format!("{}px", settings.slant_width as u32), theme, 0.8,
-                    slider(0..=40, settings.slant_width as u32, SettingsMessage::SlantWidth).width(Length::Fill),
+                labeled_slider("Capsule Slant Width", format!("{}px", settings.bar.slant_width as u32), theme, 0.8,
+                    slider(0..=40, settings.bar.slant_width as u32, SettingsMessage::SlantWidth).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-                labeled_slider("Capsule Internal Padding", format!("{}px", settings.capsule_internal_padding), theme, 0.8,
-                    slider(0..=60, settings.capsule_internal_padding, SettingsMessage::CapsuleInternalPadding).width(Length::Fill),
+                labeled_slider("Capsule Internal Padding", format!("{}px", settings.bar.capsule_internal_padding), theme, 0.8,
+                    slider(0..=60, settings.bar.capsule_internal_padding, SettingsMessage::CapsuleInternalPadding).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
             ].spacing(20.0 * theme.scale).width(Length::Fill),
         ]
@@ -166,7 +166,7 @@ impl SettingsOverlay {
         // Per-slot offset columns: slider shows the effective value (auto or override),
         // marks "(auto)" when None, and the reset button clears the override.
         let offset_left_col: Element<'a, SettingsMessage> = {
-            let is_auto = settings.tooltip_offset_left.is_none();
+            let is_auto = settings.tooltip.tooltip_offset_left.is_none();
             let eff = settings.effective_tooltip_offset_left();
             column![
                 row![
@@ -201,7 +201,7 @@ impl SettingsOverlay {
             .into()
         };
         let offset_right_col: Element<'a, SettingsMessage> = {
-            let is_auto = settings.tooltip_offset_right.is_none();
+            let is_auto = settings.tooltip.tooltip_offset_right.is_none();
             let eff = settings.effective_tooltip_offset_right();
             column![
                 row![
@@ -237,19 +237,19 @@ impl SettingsOverlay {
         };
         let anim_sliders: Element<'a, SettingsMessage> = column![
             row![
-                labeled_slider("Tooltip Drop Speed", format!("{}ms", settings.tooltip_drop_ms), theme, 0.8,
-                    slider(5..=100, (settings.tooltip_drop_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipDropMs(v * 10)).width(Length::Fill),
+                labeled_slider("Tooltip Drop Speed", format!("{}ms", settings.tooltip.tooltip_drop_ms), theme, 0.8,
+                    slider(5..=100, (settings.tooltip.tooltip_drop_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipDropMs(v * 10)).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-                labeled_slider("Tooltip Expand Speed", format!("{}ms", settings.tooltip_expand_ms), theme, 0.8,
-                    slider(5..=100, (settings.tooltip_expand_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipExpandMs(v * 10)).width(Length::Fill),
+                labeled_slider("Tooltip Expand Speed", format!("{}ms", settings.tooltip.tooltip_expand_ms), theme, 0.8,
+                    slider(5..=100, (settings.tooltip.tooltip_expand_ms / 10).clamp(5, 100), |v: u32| SettingsMessage::TooltipExpandMs(v * 10)).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
             ].spacing(20.0 * theme.scale).width(Length::Fill),
             row![
-                labeled_slider("Tooltip Pause Time", format!("{}ms", settings.tooltip_pause_ms), theme, 0.8,
-                    slider(0..=100, (settings.tooltip_pause_ms / 10).min(100), |v: u32| SettingsMessage::TooltipPauseMs(v * 10)).width(Length::Fill),
+                labeled_slider("Tooltip Pause Time", format!("{}ms", settings.tooltip.tooltip_pause_ms), theme, 0.8,
+                    slider(0..=100, (settings.tooltip.tooltip_pause_ms / 10).min(100), |v: u32| SettingsMessage::TooltipPauseMs(v * 10)).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
-                labeled_slider("Tooltip Text Size", format!("{}px", settings.tooltip_font_size), theme, 0.8,
-                    slider(8..=28, settings.tooltip_font_size, SettingsMessage::TooltipFontSize).width(Length::Fill),
+                labeled_slider("Tooltip Text Size", format!("{}px", settings.bar.tooltip_font_size), theme, 0.8,
+                    slider(8..=28, settings.bar.tooltip_font_size, SettingsMessage::TooltipFontSize).width(Length::Fill),
                 ).width(Length::FillPortion(1)),
             ].spacing(20.0 * theme.scale).width(Length::Fill),
             row![offset_left_col, offset_right_col].spacing(20.0 * theme.scale).width(Length::Fill),
@@ -262,7 +262,7 @@ impl SettingsOverlay {
             let id = id_str.to_string();
             let (w_val, h_val) = settings.tooltip_size(id_str);
             let id_reset = id_str.to_string();
-            let has_override = settings.tooltip_sizes.contains_key(id_str);
+            let has_override = settings.tooltip.tooltip_sizes.contains_key(id_str);
 
             let up = button(text("▲").size((scale_sz(0.6)) as f32).color(theme.text))
                 .on_press(SettingsMessage::MoveCapsuleUp(id.clone()))
@@ -284,31 +284,31 @@ impl SettingsOverlay {
             let size_controls = if id_str == "tray" {
                 row![
                     text("W:").size((scale_sz(0.6)) as f32).color(theme.text),
-                    slider(30..=400, settings.tray_width, SettingsMessage::TrayWidth)
+                    slider(30..=400, settings.bar.tray_width, SettingsMessage::TrayWidth)
                         .width(Length::Fixed(80.0 * theme.scale)),
-                    text(format!("{}", settings.tray_width))
+                    text(format!("{}", settings.bar.tray_width))
                         .size((scale_sz(0.6)) as f32)
                         .color(theme.text)
                         .width(Length::Fixed(25.0 * theme.scale)),
                     text("I:").size((scale_sz(0.6)) as f32).color(theme.text),
                     slider(
                         12..=48,
-                        settings.tray_icon_size,
+                        settings.bar.tray_icon_size,
                         SettingsMessage::TrayIconSize
                     )
                     .width(Length::Fixed(80.0 * theme.scale)),
-                    text(format!("{}px", settings.tray_icon_size))
+                    text(format!("{}px", settings.bar.tray_icon_size))
                         .size((scale_sz(0.6)) as f32)
                         .color(theme.text)
                         .width(Length::Fixed(25.0 * theme.scale)),
                     text("T:").size((scale_sz(0.6)) as f32).color(theme.text),
                     slider(
                         0..=30,
-                        settings.tray_timeout_sec,
+                        settings.bar.tray_timeout_sec,
                         SettingsMessage::TrayTimeout
                     )
                     .width(Length::Fixed(80.0 * theme.scale)),
-                    text(format!("{}s", settings.tray_timeout_sec))
+                    text(format!("{}s", settings.bar.tray_timeout_sec))
                         .size((scale_sz(0.6)) as f32)
                         .color(theme.text)
                         .width(Length::Fixed(25.0 * theme.scale)),
@@ -424,7 +424,7 @@ impl SettingsOverlay {
                             .width(Length::Fixed(55.0 * theme.scale)),
                         text_input(
                             "filename.mp3",
-                            settings.alarm_sound.as_deref().unwrap_or("")
+                            settings.notifications.alarm_sound.as_deref().unwrap_or("")
                         )
                         .on_input(SettingsMessage::AlarmSoundChanged)
                         .padding(4.0 * theme.scale)
@@ -458,11 +458,11 @@ impl SettingsOverlay {
                             .width(Length::Fixed(55.0 * theme.scale)),
                         slider(
                             1..=60,
-                            settings.alarm_sound_duration_sec,
+                            settings.notifications.alarm_sound_duration_sec,
                             SettingsMessage::AlarmSoundDurationChanged
                         )
                         .width(Length::Fill),
-                        text(format!("{}s", settings.alarm_sound_duration_sec))
+                        text(format!("{}s", settings.notifications.alarm_sound_duration_sec))
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(25.0 * theme.scale)),
@@ -476,11 +476,11 @@ impl SettingsOverlay {
                             .width(Length::Fixed(55.0 * theme.scale)),
                         slider(
                             0..=100,
-                            settings.alarm_sound_volume,
+                            settings.notifications.alarm_sound_volume,
                             SettingsMessage::AlarmSoundVolumeChanged
                         )
                         .width(Length::Fill),
-                        text(format!("{}%", settings.alarm_sound_volume))
+                        text(format!("{}%", settings.notifications.alarm_sound_volume))
                             .size((scale_sz(0.7)) as f32)
                             .color(theme.text)
                             .width(Length::Fixed(25.0 * theme.scale)),
@@ -495,7 +495,7 @@ impl SettingsOverlay {
             }
 
             if id_str == "unified" {
-                let custom_count = settings.unified_items.len();
+                let custom_count = settings.modules.unified_items.len();
                 let bg_col = theme.background;
                 let suc_col = theme.success;
                 let unified_ui = row![
@@ -573,19 +573,19 @@ impl SettingsOverlay {
             iced::widget::Column::new().spacing(16.0 * theme.scale).width(Length::Fill);
 
         sections = sections.push(section_header("LEFT BAR SECTION", theme.success));
-        for id in &settings.bar_left {
+        for id in &settings.modules.bar_left {
             if settings.capsule_enabled(id) {
                 sections = sections.push(render_row(id, true));
             }
         }
         sections = sections.push(section_header("CENTER BAR SECTION", theme.success));
-        for id in &settings.bar_center {
+        for id in &settings.modules.bar_center {
             if settings.capsule_enabled(id) {
                 sections = sections.push(render_row(id, true));
             }
         }
         sections = sections.push(section_header("RIGHT BAR SECTION", theme.success));
-        for id in &settings.bar_right {
+        for id in &settings.modules.bar_right {
             if settings.capsule_enabled(id) {
                 sections = sections.push(render_row(id, true));
             }
@@ -594,13 +594,13 @@ impl SettingsOverlay {
         for id_str in all_capsules
             .iter()
             .copied()
-            .chain(settings.custom_modules.iter().map(|m| m.id.as_str()))
+            .chain(settings.modules.custom_modules.iter().map(|m| m.id.as_str()))
         {
             let id = id_str.to_string();
             let is_vis = settings.capsule_enabled(&id);
-            let in_left = settings.bar_left.contains(&id);
-            let in_center = settings.bar_center.contains(&id);
-            let in_right = settings.bar_right.contains(&id);
+            let in_left = settings.modules.bar_left.contains(&id);
+            let in_center = settings.modules.bar_center.contains(&id);
+            let in_right = settings.modules.bar_right.contains(&id);
             if !is_vis || (!in_left && !in_center && !in_right) {
                 sections = sections.push(render_row(id_str, false));
             }
@@ -640,9 +640,9 @@ impl SettingsOverlay {
         )
         .padding(iced::Padding {
             top: 0.0,
-            right: (settings.overlay_cut as f32) + 16.0,
-            bottom: (settings.overlay_cut as f32) + 16.0,
-            left: (settings.overlay_cut as f32) + 16.0,
+            right: (settings.overlay.overlay_cut as f32) + 16.0,
+            bottom: (settings.overlay.overlay_cut as f32) + 16.0,
+            left: (settings.overlay.overlay_cut as f32) + 16.0,
         })
         .width(Length::Fill)
         .height(Length::Fill)

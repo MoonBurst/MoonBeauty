@@ -13,13 +13,13 @@ use crate::libraries::config::ShellSettings;
 /// `overlays::info_tooltip::size` and never reach here.
 ///
 /// Priority:
-///   1. If `settings.tooltip_sizes` contains an entry for this id, return
+///   1. If `settings.tooltip.tooltip_sizes` contains an entry for this id, return
 ///      its height (produced by dragging the resize box in Settings → Bar Layout).
 ///   2. Otherwise, derive height from current telemetry content size
 ///      (weather forecast line count, CPU/GPU/RAM process count).
 pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTelemetry) -> u32 {
     // User-dragged override wins.
-    if let Some((w, h)) = settings.tooltip_sizes.get(id) {
+    if let Some((w, h)) = settings.tooltip.tooltip_sizes.get(id) {
         crate::dbg_log!(
             "[compute-h] id={} EXPLICIT OVERRIDE {}x{} (from tooltip_sizes)",
             id, w, h
@@ -28,7 +28,7 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
     }
 
     // No override: derive from content.
-    let bar_h = settings.bar_height;
+    let bar_h = settings.bar.bar_height;
     let content_h: u32 = match id {
         "weather" => {
             let lines = telemetry
@@ -109,7 +109,7 @@ pub fn resolve_primary_output() -> Option<String> {
 /// screen: with the two on different monitors the dropdowns used to open on
 /// the wrong one, offset by the difference in screen width.
 pub fn bar_output(settings: &crate::libraries::config::ShellSettings) -> Option<String> {
-    match settings.bar_monitor.trim() {
+    match settings.notifications.bar_monitor.trim() {
         "" | "All" => resolve_primary_output(),
         name => Some(name.to_string()),
     }

@@ -59,7 +59,7 @@ impl Stack {
 
 /// Turn a content width into a panel size: the rows' width plus their insets.
 fn panel(content_w: f32, safe: f32, settings: &ShellSettings, h: f32) -> TipSize {
-    let border = settings.control_border_width;
+    let border = settings.bar.control_border_width;
     let w = (content_w + 2.0 * safe + 2.0 * border + 8.0).ceil().max(0.0) as u32;
     TipSize {
         // The rows decide the width; the clamp only keeps a tiny panel readable.
@@ -107,7 +107,7 @@ pub fn tip_size(
 }
 
 fn music_size(settings: &ShellSettings, track: Option<&MprisTrack>) -> TipSize {
-    let fs = settings.tooltip_font_size as f32;
+    let fs = settings.bar.tooltip_font_size as f32;
     let (title, artist) = match track {
         Some(t) => (t.title.as_str(), t.artist.as_str()),
         None => ("No Track", "No Artist"),
@@ -140,7 +140,7 @@ fn music_size(settings: &ShellSettings, track: Option<&MprisTrack>) -> TipSize {
 }
 
 fn net_size(settings: &ShellSettings) -> TipSize {
-    let fs = settings.tooltip_font_size as f32;
+    let fs = settings.bar.tooltip_font_size as f32;
     // The dropdown samples its own bandwidth over a second once it opens, so
     // bar telemetry rarely has the same process list: size for the full table.
     let procs = 10.0;
@@ -159,7 +159,7 @@ fn unified_size(
     settings: &ShellSettings,
     items: &[crate::libraries::backend::unified::checks::UnifiedItemStatus],
 ) -> TipSize {
-    let fs = settings.tooltip_font_size as f32;
+    let fs = settings.bar.tooltip_font_size as f32;
     let row_h = fs + 12.0;
     let mut stack = Stack::new().row(fs + 16.0);
     let mut content = text_w(8, fs) + 60.0 + 40.0;
@@ -190,7 +190,7 @@ fn unified_size(
 }
 
 fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
-    let fs = settings.tooltip_font_size as f32;
+    let fs = settings.bar.tooltip_font_size as f32;
     // Each zone is its name over its code, with the time beside them, and the
     // zone column spaces every entry by 6 px under the column title.
     let zone_h = (fs - 2.0) + (fs - 3.0) + 2.0 + 8.0;
@@ -227,7 +227,7 @@ fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
 }
 
 fn custom_hub_size(settings: &ShellSettings) -> TipSize {
-    let fs = settings.tooltip_font_size as f32;
+    let fs = settings.bar.tooltip_font_size as f32;
     let h = Stack::new()
         .row(fs + 16.0) // header with "+ Create"
         .row(20.0) // the hint line
@@ -241,7 +241,7 @@ fn custom_module_size(
     def: &CustomModuleDef,
     body: &str,
 ) -> TipSize {
-    let fs = settings.tooltip_font_size as f32;
+    let fs = settings.bar.tooltip_font_size as f32;
     let fs_sm = (fs - 2.0).max(10.0);
     let line_h = fs + 8.0;
     let lines: Vec<&str> = body.lines().take(12).collect();

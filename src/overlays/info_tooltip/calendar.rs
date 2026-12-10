@@ -21,7 +21,7 @@ pub fn body_size(
     theme: &ShellTheme,
     c: &crate::libraries::backend::CalendarViewData,
 ) -> CalendarSize {
-    let fs = settings.tooltip_font_size;
+    let fs = settings.bar.tooltip_font_size;
     let fs_sm = fs.saturating_sub(2).max(10) as f32;
     let vpad = 14.0;
     let gap = 8.0;
@@ -77,7 +77,7 @@ impl App {
         let warning = a(t.warning);
         let success = a(t.success);
         let border = a(t.border);
-        let fs = settings.tooltip_font_size;
+        let fs = settings.bar.tooltip_font_size;
         let fs_sm = fs.saturating_sub(2).max(10) as f32;
         let gap = 8.0_f32;
 
