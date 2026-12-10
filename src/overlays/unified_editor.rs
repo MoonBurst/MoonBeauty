@@ -1,23 +1,16 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, text, text_input};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::backend::unified::checks::{effective_buttons, UnifiedItemStatus};
 use crate::libraries::config::settings::{
-    BarDisplay, ReadoutSeverity, ReadoutTrigger, ShellSettings, UnifiedButton, UnifiedCheck,
-    UnifiedEventRule, UnifiedItem,
+    BarDisplay, ReadoutSeverity, ReadoutTrigger, ShellSettings, UnifiedCheck, UnifiedEventRule,
+    UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_top_bottom, inset_x, solid_btn};
+use crate::libraries::style::{TextExt, bordered_box, flat_btn, solid_btn};
+use crate::overlays::editor_shell::{self, DraftButton};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DraftButton {
-    pub label: String,
-    pub command: String,
-    pub else_command: String,
-}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DraftEventRule {
@@ -123,11 +116,7 @@ impl UnifiedEditorOverlay {
         self.draft_bar_display = item.bar_display;
         self.draft_buttons = effective_buttons(item)
             .into_iter()
-            .map(|b| DraftButton {
-                label: b.label,
-                command: b.command,
-                else_command: b.else_command.unwrap_or_default(),
-            })
+            .map(|b| DraftButton::new(b.label, b.command, b.else_command))
             .collect();
         self.draft_event_rules = item
             .event_rules
@@ -177,17 +166,11 @@ impl UnifiedEditorOverlay {
             },
         };
 
-        let mut buttons = Vec::with_capacity(self.draft_buttons.len());
-        for (i, db) in self.draft_buttons.iter().enumerate() {
-            buttons.push(UnifiedButton::from_draft(
-                i,
-                &db.label,
-                &db.command,
-                &db.else_command,
-                "Cmd / If ●",
-                "Else / If ○",
-            )?);
-        }
+        let buttons = editor_shell::draft_buttons_to_unified(
+            &self.draft_buttons,
+            "Cmd / If ●",
+            "Else / If ○",
+        )?;
 
         let mut event_rules = Vec::with_capacity(self.draft_event_rules.len());
         for (i, dr) in self.draft_event_rules.iter().enumerate() {
@@ -348,10 +331,8 @@ impl UnifiedEditorOverlay {
                 if idx < settings.unified_items.len() {
                     let removed = settings.unified_items.remove(idx);
                     let _ = settings.save();
-                    match self.editing_idx {
-                        Some(cur) if cur == idx => self.clear_draft(),
-                        Some(cur) if cur > idx => self.editing_idx = Some(cur - 1),
-                        _ => {}
+                    if editor_shell::after_remove(&mut self.editing_idx, idx) {
+                        self.clear_draft();
                     }
                     self.status = Some(format!("Removed \"{}\"", removed.name));
                     self.error = None;
@@ -359,24 +340,22 @@ impl UnifiedEditorOverlay {
                 }
             }
             UnifiedEditorMessage::MoveUp(idx) => {
-                if idx > 0 && idx < settings.unified_items.len() {
-                    settings.unified_items.swap(idx, idx - 1);
-                    if self.editing_idx == Some(idx) {
-                        self.editing_idx = Some(idx - 1);
-                    } else if self.editing_idx == Some(idx - 1) {
-                        self.editing_idx = Some(idx);
-                    }
+                if editor_shell::move_item(
+                    &mut settings.unified_items,
+                    &mut self.editing_idx,
+                    idx,
+                    true,
+                ) {
                     let _ = settings.save();
                 }
             }
             UnifiedEditorMessage::MoveDown(idx) => {
-                if idx + 1 < settings.unified_items.len() {
-                    settings.unified_items.swap(idx, idx + 1);
-                    if self.editing_idx == Some(idx) {
-                        self.editing_idx = Some(idx + 1);
-                    } else if self.editing_idx == Some(idx + 1) {
-                        self.editing_idx = Some(idx);
-                    }
+                if editor_shell::move_item(
+                    &mut settings.unified_items,
+                    &mut self.editing_idx,
+                    idx,
+                    false,
+                ) {
                     let _ = settings.save();
                 }
             }
@@ -394,139 +373,59 @@ impl UnifiedEditorOverlay {
         settings: &'a ShellSettings,
         theme: &'a ShellTheme,
     ) -> Element<'a, UnifiedEditorMessage> {
-        let (win_w, win_h) = settings.get_window_size("unified", 1080, 740);
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 20.0_f32;
-        let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        use UnifiedEditorMessage as Msg;
 
-        let fs = theme.font_size_overlay as f32;
-        let fs_sm = (fs * 0.82).max(11.0);
-        let fs_xs = (fs * 0.72).max(10.0);
+        let l = editor_shell::EditorLayout::new(settings, theme, "unified", 1080, 740);
+        let scale = l.scale;
 
-        let surf_col = theme.surface_alt;
-        let bg_col = theme.background;
-        let border_col = theme.border;
-        let text_col = theme.text;
-        let muted_col = theme.muted;
-        let suc_col = theme.success;
-        let danger_col = theme.danger;
-        let warn_col = theme.warning;
-        let focus_col = theme.focus;
+        let header =
+            editor_shell::header("⚙ UNIFIED READOUT MODULES", Msg::NewItem, Msg::Dismiss, &l);
 
-        let new_btn = button(text("+ New Module").size(fs_sm).bold().color(suc_col))
-            .on_press(UnifiedEditorMessage::NewItem)
-            .padding([6.0 * theme.scale, 12.0 * theme.scale])
-            .style(solid_btn(surf_col, suc_col, 1.0, 4.0));
-
-        let close_btn = button(text("✕").size(fs).bold().color(danger_col))
-            .on_press(UnifiedEditorMessage::Dismiss)
-            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-            .style(flat_btn);
-
-        let header_row = container(
-            row![
-                text("⚙ UNIFIED READOUT MODULES")
-                    .size(fs * 1.1)
-                    .bold()
-                    .color(text_col),
-                iced::widget::space::horizontal(),
-                new_btn,
-                close_btn,
-            ]
-            .spacing(10.0 * theme.scale)
-            .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
-
-        let mut list_col = column![].spacing(8.0 * theme.scale).width(Length::Fill);
-        if settings.unified_items.is_empty() {
-            list_col = list_col.push(
-                container(
-                    text("No custom modules yet.\nFill in the boxes on the right and click + Add.")
-                        .size(fs_sm)
-                        .color(muted_col)
-                        .align_x(Alignment::Center),
-                )
-                .padding(20.0 * theme.scale)
-                .width(Length::Fill)
-                .center_x(Length::Fill),
-            );
-        } else {
-            for (idx, item) in settings.unified_items.iter().enumerate() {
-                let is_sel = self.editing_idx == Some(idx);
-                let item_bg = if is_sel { surf_col } else { bg_col };
-                let item_bc = if is_sel { focus_col } else { border_col };
-                let item_bw = if is_sel { 2.0 } else { 1.0 };
-
+        let rows: Vec<editor_shell::DraftRow<'a, Msg>> = settings
+            .unified_items
+            .iter()
+            .enumerate()
+            .map(|(idx, item)| {
                 let check_preview: String = Self::check_to_command(&item.check)
                     .chars()
                     .take(40)
                     .collect();
-                let btns = effective_buttons(item);
-
                 let mut info_col = column![
-                    text(&item.name).size(fs_sm).bold().color(text_col),
+                    text(&item.name).size(l.fs_sm).bold().color(l.text),
                     text(check_preview)
-                        .size(fs_xs)
+                        .size(l.fs_xs)
                         .font(iced::Font::MONOSPACE)
-                        .color(muted_col),
+                        .color(l.muted),
                 ]
-                .spacing(2.0 * theme.scale)
+                .spacing(2.0 * scale)
                 .width(Length::Fill);
+                let btns = effective_buttons(item);
                 if !btns.is_empty() {
-                    let labels: Vec<String> = btns.iter().map(|b| format!("[{}]", b.label)).collect();
+                    let labels: Vec<String> =
+                        btns.iter().map(|b| format!("[{}]", b.label)).collect();
                     info_col = info_col.push(
                         text(labels.join(" "))
-                            .size(fs_xs)
+                            .size(l.fs_xs)
                             .font(iced::Font::MONOSPACE)
-                            .color(suc_col),
+                            .color(l.success),
                     );
                 }
-
-                let up_btn = button(text("▲").size(fs_xs).color(text_col))
-                    .on_press(UnifiedEditorMessage::MoveUp(idx))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(flat_btn);
-                let down_btn = button(text("▼").size(fs_xs).color(text_col))
-                    .on_press(UnifiedEditorMessage::MoveDown(idx))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(flat_btn);
-                let del_btn = button(text("✕").size(fs_sm).bold().color(danger_col))
-                    .on_press(UnifiedEditorMessage::DeleteItem(idx))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(flat_btn);
-
-                let select_btn = button(
-                    row![info_col, up_btn, down_btn, del_btn]
-                        .spacing(4.0 * theme.scale)
-                        .align_y(Alignment::Center)
-                        .width(Length::Fill),
-                )
-                .on_press(UnifiedEditorMessage::SelectItem(idx))
-                .padding([8.0 * theme.scale, 12.0 * theme.scale])
-                .width(Length::Fill)
-                .style(solid_btn(item_bg, item_bc, item_bw, 6.0));
-
-                list_col = list_col.push(select_btn);
-            }
-        }
-
-        let left_pane = container(
-            column![
-                text(format!("MODULES ({})", settings.unified_items.len()))
-                    .size(fs_sm)
-                    .bold()
-                    .color(suc_col),
-                scrollable(list_col).height(Length::Fill).width(Length::Fill),
-            ]
-            .spacing(8.0 * theme.scale),
-        )
-        .width(Length::FillPortion(4))
-        .height(Length::Fill);
+                editor_shell::DraftRow {
+                    info: info_col.into(),
+                    selected: self.editing_idx == Some(idx),
+                    select: Msg::SelectItem(idx),
+                    up: Msg::MoveUp(idx),
+                    down: Msg::MoveDown(idx),
+                    delete: Msg::DeleteItem(idx),
+                }
+            })
+            .collect();
+        let left = editor_shell::draft_list(
+            format!("MODULES ({})", settings.unified_items.len()),
+            "No custom modules yet.\nFill in the boxes on the right and click + Add.",
+            rows,
+            &l,
+        );
 
         let mode_label = match self.editing_idx {
             Some(idx) => settings
@@ -536,69 +435,56 @@ impl UnifiedEditorOverlay {
                 .unwrap_or_else(|| "EDITING MODULE".into()),
             None => "ADD MODULE".to_string(),
         };
-
-        let add_btn_btn = button(text("+ Add Button").size(fs_xs).bold().color(suc_col))
-            .on_press(UnifiedEditorMessage::AddButton)
-            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-            .style(solid_btn(bg_col, suc_col, 1.0, 4.0));
-
-        let add_rule_btn = button(text("+ Add Event Readout").size(fs_xs).bold().color(suc_col))
-            .on_press(UnifiedEditorMessage::AddEventRule)
-            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-            .style(solid_btn(bg_col, suc_col, 1.0, 4.0));
-
         let bar_lbl = match self.draft_bar_display {
             BarDisplay::WhenOk => "Bar: When ●",
             BarDisplay::Always => "Bar: Always",
             BarDisplay::Off => "Bar: Off",
         };
-        let bar_btn = button(text(bar_lbl).size(fs_xs).bold().color(text_col))
-            .on_press(UnifiedEditorMessage::CycleBarDisplay)
-            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-            .style(solid_btn(bg_col, border_col, 1.0, 4.0));
+        let chip = |label, msg, col, border| editor_shell::chip(label, msg, col, border, &l);
+
         let mut form_col = column![
             row![
-                text(mode_label).size(fs_sm).bold().color(suc_col),
+                text(mode_label).size(l.fs_sm).bold().color(l.success),
                 iced::widget::space::horizontal(),
-                bar_btn,
+                chip(bar_lbl, Msg::CycleBarDisplay, l.text, l.border),
             ]
             .align_y(Alignment::Center),
-            text("Name:").size(fs_xs).color(muted_col),
+            text("Name:").size(l.fs_xs).color(l.muted),
             text_input("e.g. Borg Backup", &self.draft_name)
                 .id(UNIFIED_NAME_ID)
-                .on_input(UnifiedEditorMessage::NameChanged)
-                .on_submit(UnifiedEditorMessage::SaveItem)
-                .padding(8.0 * theme.scale)
-                .size(fs_sm),
+                .on_input(Msg::NameChanged)
+                .on_submit(Msg::SaveItem)
+                .padding(8.0 * scale)
+                .size(l.fs_sm),
             text("Check Command (exit 0 = ●, non-zero = ○; stdout = status label):")
-                .size(fs_xs)
-                .color(muted_col),
+                .size(l.fs_xs)
+                .color(l.muted),
             text_input(
                 "mountpoint -q /tmp/borg-mount && echo Mounted || { echo Unmounted; exit 1; }",
                 &self.draft_check_cmd,
             )
-            .on_input(UnifiedEditorMessage::CheckCmdChanged)
-            .on_submit(UnifiedEditorMessage::SaveItem)
+            .on_input(Msg::CheckCmdChanged)
+            .on_submit(Msg::SaveItem)
             .font(iced::Font::MONOSPACE)
-            .padding(8.0 * theme.scale)
-            .size(fs_sm),
+            .padding(8.0 * scale)
+            .size(l.fs_sm),
             row![
                 text(format!("BUTTONS ({})", self.draft_buttons.len()))
-                    .size(fs_xs)
+                    .size(l.fs_xs)
                     .bold()
-                    .color(suc_col),
+                    .color(l.success),
                 iced::widget::space::horizontal(),
-                add_btn_btn,
+                chip("+ Add Button", Msg::AddButton, l.success, l.success),
             ]
             .align_y(Alignment::Center),
         ]
-        .spacing(8.0 * theme.scale);
+        .spacing(8.0 * scale);
 
         if self.draft_buttons.is_empty() {
             form_col = form_col.push(
                 text("No buttons yet — click '+ Add Button' for Mount/Umount, Open Folder, Reload, etc.")
-                    .size(fs_xs)
-                    .color(muted_col),
+                    .size(l.fs_xs)
+                    .color(l.muted),
             );
         } else {
             for (b_idx, db) in self.draft_buttons.iter().enumerate() {
@@ -606,65 +492,45 @@ impl UnifiedEditorOverlay {
                     column![
                         row![
                             text(format!("Button {} Label:", b_idx + 1))
-                                .size(fs_xs)
-                                .color(muted_col),
+                                .size(l.fs_xs)
+                                .color(l.muted),
                             text_input("e.g. Umount|Mount, Open Folder, Reload", &db.label)
-                                .on_input(move |s| {
-                                    UnifiedEditorMessage::ButtonLabelChanged(b_idx, s)
-                                })
-                                .on_submit(UnifiedEditorMessage::SaveItem)
-                                .padding(6.0 * theme.scale)
-                                .size(fs_xs)
+                                .on_input(move |s| Msg::ButtonLabelChanged(b_idx, s))
+                                .on_submit(Msg::SaveItem)
+                                .padding(6.0 * scale)
+                                .size(l.fs_xs)
                                 .width(Length::Fill),
-                            button(text("✕").size(fs_xs).bold().color(danger_col))
-                                .on_press(UnifiedEditorMessage::RemoveButton(b_idx))
-                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            button(text("✕").size(l.fs_xs).bold().color(l.danger))
+                                .on_press(Msg::RemoveButton(b_idx))
+                                .padding([4.0 * scale, 8.0 * scale])
                                 .style(flat_btn),
                         ]
-                        .spacing(8.0 * theme.scale)
+                        .spacing(8.0 * scale)
                         .align_y(Alignment::Center),
-                        row![
-                            text("Cmd / If ●:")
-                                .size(fs_xs)
-                                .color(muted_col)
-                                .width(Length::Fixed(84.0 * theme.scale)),
-                            text_input(
-                                "command or /path (leave blank for Reload)",
-                                &db.command,
-                            )
-                            .on_input(move |s| UnifiedEditorMessage::ButtonCmdChanged(b_idx, s))
-                            .on_submit(UnifiedEditorMessage::SaveItem)
-                            .font(iced::Font::MONOSPACE)
-                            .padding(6.0 * theme.scale)
-                            .size(fs_xs)
-                            .width(Length::Fill),
-                        ]
-                        .spacing(8.0 * theme.scale)
-                        .align_y(Alignment::Center),
-                        row![
-                            text("Else / If ○:")
-                                .size(fs_xs)
-                                .color(muted_col)
-                                .width(Length::Fixed(84.0 * theme.scale)),
-                            text_input(
-                                "optional branch when check fails (blank = always run Cmd)",
-                                &db.else_command,
-                            )
-                            .on_input(move |s| UnifiedEditorMessage::ButtonElseChanged(b_idx, s))
-                            .on_submit(UnifiedEditorMessage::SaveItem)
-                            .font(iced::Font::MONOSPACE)
-                            .padding(6.0 * theme.scale)
-                            .size(fs_xs)
-                            .width(Length::Fill),
-                        ]
-                        .spacing(8.0 * theme.scale)
-                        .align_y(Alignment::Center),
+                        editor_shell::monospace_row(
+                            "Cmd / If ●:",
+                            "command or /path (leave blank for Reload)",
+                            &db.command,
+                            move |s| Msg::ButtonCmdChanged(b_idx, s),
+                            Some(Msg::SaveItem),
+                            84.0,
+                            &l,
+                        ),
+                        editor_shell::monospace_row(
+                            "Else / If ○:",
+                            "optional branch when check fails (blank = always run Cmd)",
+                            &db.else_command,
+                            move |s| Msg::ButtonElseChanged(b_idx, s),
+                            Some(Msg::SaveItem),
+                            84.0,
+                            &l,
+                        ),
                     ]
-                    .spacing(6.0 * theme.scale),
+                    .spacing(6.0 * scale),
                 )
-                .padding(10.0 * theme.scale)
+                .padding(10.0 * scale)
                 .width(Length::Fill)
-                .style(bordered_box(bg_col, border_col, 1.0, 6.0));
+                .style(bordered_box(l.bg, l.border, 1.0, 6.0));
                 form_col = form_col.push(btn_card);
             }
         }
@@ -672,11 +538,11 @@ impl UnifiedEditorOverlay {
         form_col = form_col.push(
             row![
                 text(format!("BAR EVENT READOUTS ({})", self.draft_event_rules.len()))
-                    .size(fs_xs)
+                    .size(l.fs_xs)
                     .bold()
-                    .color(suc_col),
+                    .color(l.success),
                 iced::widget::space::horizontal(),
-                add_rule_btn,
+                chip("+ Add Event Readout", Msg::AddEventRule, l.success, l.success),
             ]
             .align_y(Alignment::Center),
         );
@@ -684,8 +550,8 @@ impl UnifiedEditorOverlay {
         if self.draft_event_rules.is_empty() {
             form_col = form_col.push(
                 text("Optional: add custom bar text for events (e.g. pgrep -x borg -> \"Borg: Backing Up\")")
-                    .size(fs_xs)
-                    .color(muted_col),
+                    .size(l.fs_xs)
+                    .color(l.muted),
             );
         } else {
             for (r_idx, dr) in self.draft_event_rules.iter().enumerate() {
@@ -696,13 +562,15 @@ impl UnifiedEditorOverlay {
                     ReadoutTrigger::OutputContains => "Trigger: Output",
                 };
                 let (sev_lbl, sev_col) = match dr.severity {
-                    ReadoutSeverity::Success => ("Color: Success", suc_col),
-                    ReadoutSeverity::Warning => ("Color: Warning", warn_col),
-                    ReadoutSeverity::Danger => ("Color: Danger", danger_col),
-                    ReadoutSeverity::Normal => ("Color: Normal", text_col),
+                    ReadoutSeverity::Success => ("Color: Success", l.success),
+                    ReadoutSeverity::Warning => ("Color: Warning", l.warning),
+                    ReadoutSeverity::Danger => ("Color: Danger", l.danger),
+                    ReadoutSeverity::Normal => ("Color: Normal", l.text),
                 };
                 let cond_placeholder = match dr.trigger {
-                    ReadoutTrigger::Command => "shell cmd (exit 0 = match, e.g. pgrep -x borg >/dev/null)",
+                    ReadoutTrigger::Command => {
+                        "shell cmd (exit 0 = match, e.g. pgrep -x borg >/dev/null)"
+                    }
                     ReadoutTrigger::OutputContains => "substring to match in check output",
                     ReadoutTrigger::WhenOk | ReadoutTrigger::WhenFail => {
                         "optional output substring filter (leave blank for always)"
@@ -711,51 +579,53 @@ impl UnifiedEditorOverlay {
                 let rule_card = container(
                     column![
                         row![
-                            button(text(trig_lbl).size(fs_xs).bold().color(text_col))
-                                .on_press(UnifiedEditorMessage::CycleRuleTrigger(r_idx))
-                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                                .style(solid_btn(surf_col, border_col, 1.0, 4.0)),
-                            button(text(sev_lbl).size(fs_xs).bold().color(sev_col))
-                                .on_press(UnifiedEditorMessage::CycleRuleSeverity(r_idx))
-                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                                .style(solid_btn(surf_col, sev_col, 1.0, 4.0)),
+                            button(text(trig_lbl).size(l.fs_xs).bold().color(l.text))
+                                .on_press(Msg::CycleRuleTrigger(r_idx))
+                                .padding([4.0 * scale, 8.0 * scale])
+                                .style(solid_btn(l.surf, l.border, 1.0, 4.0)),
+                            button(text(sev_lbl).size(l.fs_xs).bold().color(sev_col))
+                                .on_press(Msg::CycleRuleSeverity(r_idx))
+                                .padding([4.0 * scale, 8.0 * scale])
+                                .style(solid_btn(l.surf, sev_col, 1.0, 4.0)),
                             iced::widget::space::horizontal(),
-                            button(text("✕").size(fs_xs).bold().color(danger_col))
-                                .on_press(UnifiedEditorMessage::RemoveEventRule(r_idx))
-                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            button(text("✕").size(l.fs_xs).bold().color(l.danger))
+                                .on_press(Msg::RemoveEventRule(r_idx))
+                                .padding([4.0 * scale, 8.0 * scale])
                                 .style(flat_btn),
                         ]
-                        .spacing(8.0 * theme.scale)
+                        .spacing(8.0 * scale)
                         .align_y(Alignment::Center),
-                        row![
-                            text("Match:").size(fs_xs).color(muted_col).width(Length::Fixed(64.0 * theme.scale)),
+                        editor_shell::field_row(
+                            "Match:",
                             text_input(cond_placeholder, &dr.condition)
-                                .on_input(move |s| UnifiedEditorMessage::RuleConditionChanged(r_idx, s))
-                                .on_submit(UnifiedEditorMessage::SaveItem)
+                                .on_input(move |s| Msg::RuleConditionChanged(r_idx, s))
+                                .on_submit(Msg::SaveItem)
                                 .font(iced::Font::MONOSPACE)
-                                .padding(6.0 * theme.scale)
-                                .size(fs_xs)
-                                .width(Length::Fill),
-                        ]
-                        .spacing(8.0 * theme.scale)
-                        .align_y(Alignment::Center),
-                        row![
-                            text("Readout:").size(fs_xs).color(muted_col).width(Length::Fixed(64.0 * theme.scale)),
+                                .padding(6.0 * scale)
+                                .size(l.fs_xs)
+                                .width(Length::Fill)
+                                .into(),
+                            64.0,
+                            &l,
+                        ),
+                        editor_shell::field_row(
+                            "Readout:",
                             text_input("e.g. Borg: Running  or  {name}: {output}", &dr.readout)
-                                .on_input(move |s| UnifiedEditorMessage::RuleReadoutChanged(r_idx, s))
-                                .on_submit(UnifiedEditorMessage::SaveItem)
-                                .padding(6.0 * theme.scale)
-                                .size(fs_xs)
-                                .width(Length::Fill),
-                        ]
-                        .spacing(8.0 * theme.scale)
-                        .align_y(Alignment::Center),
+                                .on_input(move |s| Msg::RuleReadoutChanged(r_idx, s))
+                                .on_submit(Msg::SaveItem)
+                                .padding(6.0 * scale)
+                                .size(l.fs_xs)
+                                .width(Length::Fill)
+                                .into(),
+                            64.0,
+                            &l,
+                        ),
                     ]
-                    .spacing(6.0 * theme.scale),
+                    .spacing(6.0 * scale),
                 )
-                .padding(10.0 * theme.scale)
+                .padding(10.0 * scale)
                 .width(Length::Fill)
-                .style(bordered_box(bg_col, border_col, 1.0, 6.0));
+                .style(bordered_box(l.bg, l.border, 1.0, 6.0));
                 form_col = form_col.push(rule_card);
             }
         }
@@ -767,113 +637,69 @@ impl UnifiedEditorOverlay {
                 } else {
                     format!("Passed ({})", res.message)
                 };
-                ("●", suc_col, msg)
+                ("●", l.success, msg)
             } else {
                 let msg = if res.message.is_empty() {
                     "Failed (non-zero exit)".to_string()
                 } else {
                     format!("Failed ({})", res.message)
                 };
-                ("○", danger_col, msg)
+                ("○", l.danger, msg)
             };
             form_col = form_col.push(
                 row![
-                    text(dot).size(fs_sm).color(col),
-                    text(txt).size(fs_xs).color(col),
+                    text(dot).size(l.fs_sm).color(col),
+                    text(txt).size(l.fs_xs).color(col),
                 ]
-                .spacing(6.0 * theme.scale)
+                .spacing(6.0 * scale)
                 .align_y(Alignment::Center),
             );
             if let Some((ref bar_txt, sev)) = res.bar_readout {
                 let bcol = match sev {
-                    ReadoutSeverity::Danger => danger_col,
-                    ReadoutSeverity::Warning => warn_col,
-                    ReadoutSeverity::Success => suc_col,
-                    ReadoutSeverity::Normal => text_col,
+                    ReadoutSeverity::Danger => l.danger,
+                    ReadoutSeverity::Warning => l.warning,
+                    ReadoutSeverity::Success => l.success,
+                    ReadoutSeverity::Normal => l.text,
                 };
                 form_col = form_col.push(
                     text(format!("Bar Readout Preview: {}", bar_txt))
-                        .size(fs_xs)
+                        .size(l.fs_xs)
                         .bold()
                         .color(bcol),
                 );
             }
         }
 
-        if let Some(ref err) = self.error {
-            form_col = form_col.push(text(err).size(fs_xs).color(danger_col));
-        } else if let Some(ref st) = self.status {
-            form_col = form_col.push(text(st).size(fs_xs).color(suc_col));
+        if let Some(line) = editor_shell::status(self.error.as_deref(), self.status.as_deref(), &l) {
+            form_col = form_col.push(line);
         }
 
-        let save_label = if self.editing_idx.is_some() {
-            "✓ Save"
-        } else {
-            "+ Add"
-        };
-
-        let mut btn_row = row![
-            button(text("▶ Test Check").size(fs_sm).bold().color(text_col))
-                .on_press(UnifiedEditorMessage::TestCurrent)
-                .padding([6.0 * theme.scale, 12.0 * theme.scale])
-                .style(solid_btn(bg_col, border_col, 1.0, 4.0)),
-            iced::widget::space::horizontal(),
-        ]
-        .spacing(8.0 * theme.scale)
-        .align_y(Alignment::Center);
-
+        let save_label = if self.editing_idx.is_some() { "✓ Save" } else { "+ Add" };
+        let mut extras: Vec<Element<'a, Msg>> = Vec::new();
         if let Some(idx) = self.editing_idx {
-            btn_row = btn_row.push(
-                button(text("✕ Remove").size(fs_sm).bold().color(danger_col))
-                    .on_press(UnifiedEditorMessage::DeleteItem(idx))
-                    .padding([6.0 * theme.scale, 12.0 * theme.scale])
-                    .style(solid_btn(bg_col, danger_col, 1.0, 4.0)),
+            extras.push(
+                button(text("✕ Remove").size(l.fs_sm).bold().color(l.danger))
+                    .on_press(Msg::DeleteItem(idx))
+                    .padding([6.0 * scale, 12.0 * scale])
+                    .style(solid_btn(l.bg, l.danger, 1.0, 4.0))
+                    .into(),
             );
         }
+        form_col = form_col.push(editor_shell::action_row(
+            "▶ Test Check",
+            Msg::TestCurrent,
+            extras,
+            save_label,
+            Msg::SaveItem,
+            &l,
+        ));
 
-        btn_row = btn_row.push(
-            button(text(save_label).size(fs_sm).bold().color(bg_col))
-                .on_press(UnifiedEditorMessage::SaveItem)
-                .padding([6.0 * theme.scale, 16.0 * theme.scale])
-                .style(solid_btn(suc_col, suc_col, 1.0, 4.0)),
-        );
-
-        form_col = form_col.push(btn_row);
-
-        let right_pane = container(scrollable(form_col).height(Length::Fill).width(Length::Fill))
-            .padding(16.0 * theme.scale)
-            .width(Length::FillPortion(6))
-            .height(Length::Fill)
-            .style(bordered_box(surf_col, border_col, 1.5, 6.0));
-
-        let body_row = container(
-            row![left_pane, right_pane]
-                .spacing(16.0 * theme.scale)
-                .height(Length::Fill)
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(body_inset));
-
-        let footer_row = container(
-            text("Use On|Off in Label + Else / If ○ for branched buttons  •  Blank Cmd = Reload  •  Enter saves")
-                .size(fs_xs)
-                .color(muted_col)
-                .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
-
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header_row, body_row, footer_row]
-                .spacing(12.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
+        editor_shell::card(
+            header,
+            left,
+            editor_shell::form_pane(form_col, &l),
+            "Use On|Off in Label + Else / If ○ for branched buttons  •  Blank Cmd = Reload  •  Enter saves",
+            &l,
         )
     }
 }

@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod custom_editor;
 pub mod custom_overlay;
 pub mod dictionary;
+pub mod editor_shell;
 pub mod email;
 pub mod info_tooltip;
 pub mod launcher;
