@@ -897,7 +897,11 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
     let cache = ICON_CACHE.get_or_init(|| std::sync::Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
     {
         let mut g = cache.lock().unwrap();
-        if g.0.elapsed().as_secs() >= 120 {
+        // Icon themes change far less often than the launcher's 120 s app
+        // rescan, so keep resolved paths across several rescans. Otherwise
+        // every scan that outlives this cache walks every theme directory
+        // again for each app icon.
+        if g.0.elapsed().as_secs() >= 600 {
             g.0 = std::time::Instant::now();
             g.1.clear();
         } else if let Some(hit) = g.1.get(icon_name) {

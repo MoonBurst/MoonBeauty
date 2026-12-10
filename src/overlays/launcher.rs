@@ -28,6 +28,7 @@ struct DesktopRecord {
     id: String,
     name: String,
     exec: String,
+    icon_name: Option<String>,
     icon_path: Option<String>,
     categories: String,
     mimes: String,
@@ -203,6 +204,15 @@ impl AppLauncher {
             }
         }
         Self::log_timing("desktop scan", records.len(), started);
+        // Resolve icons outside the parse loop so the timing shows how much
+        // of a rescan is the icon lookup versus reading the desktop files.
+        let icon_started = std::time::Instant::now();
+        for record in &mut records {
+            if let Some(icon_name) = record.icon_name.take() {
+                record.icon_path = Self::resolve_icon(&icon_name);
+            }
+        }
+        Self::log_timing("icon paths", records.len(), icon_started);
         if let Ok(mut g) = cache.lock() {
             *g = Some((std::time::Instant::now(), records.clone()));
         }
@@ -267,7 +277,8 @@ impl AppLauncher {
         }
         Some(DesktopRecord {
             id: id.to_string(),
-            icon_path: icon_name.as_deref().and_then(Self::resolve_icon),
+            icon_name,
+            icon_path: None,
             name,
             exec,
             categories,
