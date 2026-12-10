@@ -1,0 +1,342 @@
+//! Settings parsing, defaults and cache behaviour.
+
+use super::*;
+use super::cache::{SettingsCache, SettingsCacheHandle};
+use super::friends::{default_profile_color, migrate_friend_profiles};
+
+    /// `ShellSettings::default()` still reads `friend_profiles` from disk, so it
+    /// is cleared before comparing; everything else must be identical to a
+    /// machine with no config file.
+    fn parsed(json: &str) -> ShellSettings {
+        let mut settings: ShellSettings = serde_json::from_str(json).expect("parse settings");
+        settings.friend_profiles.clear();
+        settings
+    }
+
+    fn defaults() -> ShellSettings {
+        let mut settings = ShellSettings::default();
+        settings.friend_profiles.clear();
+        settings
+    }
+
+    fn value(settings: &ShellSettings) -> serde_json::Value {
+        serde_json::to_value(settings).expect("serialize settings")
+    }
+
+    #[test]
+    fn empty_config_behaves_like_a_missing_config() {
+        assert_eq!(value(&parsed("{}")), value(&defaults()));
+    }
+
+    #[test]
+    fn unknown_keys_are_ignored() {
+        assert_eq!(
+            value(&parsed(r#"{"a_field_from_the_future": 3}"#)),
+            value(&defaults())
+        );
+    }
+
+    #[test]
+    fn partial_config_keeps_bar_and_second_gpu_defaults() {
+        let settings = parsed(r#"{"bar_height": 46}"#);
+        assert_eq!(settings.bar_height, 46);
+        assert_eq!(settings.bar_left, default_bar_left());
+        assert_eq!(settings.bar_center, default_bar_center());
+        assert_eq!(settings.bar_right, default_bar_right());
+        // The second GPU's thresholds are deliberately tighter than gpu0's,
+        // and a file without a "gpu1" block must still get them.
+        assert_eq!(settings.gpu1.temp_warn, 65);
+        assert_eq!(settings.gpu1.temp_danger, 75);
+        assert_eq!(settings.gpu1.vram_warn, 1);
+        assert_eq!(settings.gpu1.vram_danger, 0);
+        assert!(settings.is_capsule_active("clock"));
+    }
+
+    #[test]
+    fn legacy_camel_case_keys_still_load() {
+        let settings = parsed(
+            r#"{"barHeight": 46, "globalFontSize": 21, "notifCorner": "bottom-left", "visibleCapsules": {"clock": false}}"#,
+        );
+        assert_eq!(settings.bar_height, 46);
+        assert_eq!(settings.global_font_size, 21);
+        assert_eq!(settings.notif_corner, "bottom-left");
+        assert!(!settings.is_capsule_active("clock"));
+        assert!(settings.is_capsule_active("cpu"));
+    }
+
+    #[test]
+    fn a_saved_file_loads_back_unchanged() {
+        let original = value(&defaults());
+        let reloaded: ShellSettings =
+            serde_json::from_value(original.clone()).expect("reload serialized settings");
+        assert_eq!(value(&reloaded), original);
+    }
+
+    fn profile(readout: Option<&str>, rules: &[&str]) -> FriendProfile {
+        FriendProfile {
+            name: "Ana".into(),
+            summary: "Ana".into(),
+            color: default_profile_color(),
+            sound: false,
+            sound_path: None,
+            tts: false,
+            read_body: false,
+            default_readout: readout.map(str::to_string),
+            content_rules: rules
+                .iter()
+                .map(|pattern| ContentRule {
+                    pattern: (*pattern).into(),
+                    readout: "{name} pinged".into(),
+                    sound_path: None,
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn migration_repairs_leaked_readout_placeholders() {
+        let mut profiles = vec![
+            profile(Some("a new voice message from {sender}"), &[]),
+            profile(Some("{summary}: {body}"), &[]),
+        ];
+        migrate_friend_profiles(&mut profiles);
+        assert_eq!(
+            profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert_eq!(
+            profiles[1].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+    }
+
+    #[test]
+    fn migration_adds_the_logged_in_rule_exactly_once() {
+        let mut profiles = vec![profile(None, &["hello"])];
+        migrate_friend_profiles(&mut profiles);
+        migrate_friend_profiles(&mut profiles);
+        let logged_in: Vec<&ContentRule> = profiles[0]
+            .content_rules
+            .iter()
+            .filter(|rule| rule.pattern.to_lowercase().contains("logged in"))
+            .collect();
+        assert_eq!(logged_in.len(), 1, "the rule must not accumulate on every load");
+        assert_eq!(logged_in[0].readout, "{name} has logged in");
+        assert!(profiles[0]
+            .content_rules
+            .iter()
+            .any(|rule| rule.pattern == "hello"));
+    }
+
+    #[test]
+    fn migration_keeps_a_readout_that_is_already_right() {
+        let mut profiles = vec![profile(Some("Message from {name}"), &["logged in"])];
+        migrate_friend_profiles(&mut profiles);
+        assert_eq!(
+            profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert_eq!(profiles[0].content_rules.len(), 1);
+    }
+
+    /// Scratch directory standing in for the config and data dirs, so the real
+    /// `load_from_paths` file path can be exercised without touching either.
+    struct Scratch {
+        dir: PathBuf,
+    }
+
+    impl Scratch {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "mbs-settings-test-{tag}-{}",
+                crate::libraries::process::random_token()
+            ));
+            std::fs::create_dir_all(&dir).expect("create scratch dir");
+            Self { dir }
+        }
+
+        fn settings(&self) -> PathBuf {
+            self.dir.join("settings.json")
+        }
+
+        fn profiles(&self) -> PathBuf {
+            self.dir.join("friend_profiles.json")
+        }
+
+        fn write(&self, path: &Path, contents: &str) {
+            std::fs::write(path, contents).expect("write scratch file");
+        }
+
+        fn load(&self) -> ShellSettings {
+            ShellSettings::load_from_paths(&self.settings(), &self.profiles())
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn missing_files_load_as_defaults() {
+        let scratch = Scratch::new("missing");
+        let loaded = scratch.load();
+        assert!(loaded.friend_profiles.is_empty());
+        assert_eq!(value(&loaded), value(&defaults()));
+    }
+
+    #[test]
+    fn settings_values_win_and_disk_profiles_replace_embedded_ones() {
+        let scratch = Scratch::new("precedence");
+        scratch.write(
+            &scratch.settings(),
+            r#"{"bar_height": 46, "friend_profiles": [{"name": "Embedded"}]}"#,
+        );
+        scratch.write(
+            &scratch.profiles(),
+            r#"[{"name": "Disk", "default_readout": "a new voice message from {sender}"}]"#,
+        );
+        let loaded = scratch.load();
+        assert_eq!(loaded.bar_height, 46);
+        assert_eq!(loaded.friend_profiles.len(), 1);
+        assert_eq!(loaded.friend_profiles[0].name, "Disk");
+        // Loaded through the same path, so the migration must have run.
+        assert_eq!(
+            loaded.friend_profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert!(loaded.friend_profiles[0]
+            .content_rules
+            .iter()
+            .any(|rule| rule.pattern.contains("logged in")));
+    }
+
+    #[test]
+    fn empty_profiles_file_keeps_the_profiles_embedded_in_settings() {
+        let scratch = Scratch::new("embedded");
+        scratch.write(
+            &scratch.settings(),
+            r#"{"friend_profiles": [{"name": "Embedded"}]}"#,
+        );
+        scratch.write(&scratch.profiles(), "[]");
+        let loaded = scratch.load();
+        assert_eq!(loaded.friend_profiles.len(), 1);
+        assert_eq!(loaded.friend_profiles[0].name, "Embedded");
+    }
+
+    #[test]
+    fn profiles_are_migrated_without_a_settings_file() {
+        let scratch = Scratch::new("no-settings");
+        scratch.write(
+            &scratch.profiles(),
+            r#"[{"name": "Ana", "default_readout": "{summary}: {body}"}]"#,
+        );
+        let loaded = scratch.load();
+        assert_eq!(loaded.bar_left, default_bar_left());
+        assert_eq!(
+            loaded.friend_profiles[0].default_readout.as_deref(),
+            Some("Message from {name}")
+        );
+        assert_eq!(loaded.friend_profiles[0].content_rules.len(), 1);
+    }
+
+    #[test]
+    fn unreadable_settings_file_falls_back_to_defaults() {
+        let scratch = Scratch::new("corrupt");
+        scratch.write(&scratch.settings(), "{ this is not json");
+        scratch.write(&scratch.profiles(), r#"[{"name": "Ana"}]"#);
+        let loaded = scratch.load();
+        assert_eq!(loaded.bar_height, default_bar_height());
+        assert_eq!(loaded.gpu1.temp_warn, 65);
+        assert_eq!(loaded.friend_profiles.len(), 1);
+        assert_eq!(loaded.friend_profiles[0].name, "Ana");
+    }
+
+    fn scratch_cache() -> SettingsCacheHandle {
+        SettingsCacheHandle::new(SettingsCache::default())
+    }
+
+    fn load_cached(cache: &SettingsCacheHandle, scratch: &Scratch) -> ShellSettings {
+        ShellSettings::load_with_cache(cache, &scratch.settings(), &scratch.profiles())
+    }
+
+    /// Replace a file's contents without changing its signature (mtime, inode,
+    /// length), to prove a load came from the cache rather than the disk.
+    fn overwrite_keeping_sig(path: &Path, contents: &str) {
+        let mtime = std::fs::metadata(path)
+            .expect("stat before overwrite")
+            .modified()
+            .expect("mtime before overwrite");
+        std::fs::write(path, contents).expect("overwrite scratch file");
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .expect("reopen scratch file")
+            .set_modified(mtime)
+            .expect("restore mtime");
+    }
+
+    #[test]
+    fn cache_serves_the_previous_load_while_the_signature_is_unchanged() {
+        let scratch = Scratch::new("cache-hit");
+        let cache = scratch_cache();
+        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+
+        overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
+        assert_eq!(
+            load_cached(&cache, &scratch).bar_height,
+            44,
+            "an unchanged signature must be answered from the cache"
+        );
+    }
+
+    #[test]
+    fn cache_rereads_when_the_settings_file_changes() {
+        let scratch = Scratch::new("cache-miss");
+        let cache = scratch_cache();
+        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+
+        scratch.write(&scratch.settings(), r#"{"bar_height": 460}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 460);
+    }
+
+    #[test]
+    fn cache_rereads_when_the_profiles_file_changes() {
+        let scratch = Scratch::new("cache-profiles");
+        let cache = scratch_cache();
+        scratch.write(
+            &scratch.settings(),
+            r#"{"friend_profiles": [{"name": "Embedded"}]}"#,
+        );
+        assert_eq!(load_cached(&cache, &scratch).friend_profiles[0].name, "Embedded");
+
+        // Creating friend_profiles.json alone must invalidate the entry.
+        scratch.write(&scratch.profiles(), r#"[{"name": "Added"}]"#);
+        assert_eq!(load_cached(&cache, &scratch).friend_profiles[0].name, "Added");
+    }
+
+    #[test]
+    fn clearing_the_cache_forces_a_reread() {
+        let scratch = Scratch::new("cache-clear");
+        let cache = scratch_cache();
+        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
+
+        overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
+        // What `save` does after writing.
+        lock_cache(&cache).clear();
+        assert_eq!(load_cached(&cache, &scratch).bar_height, 46);
+    }
+
+    #[test]
+    fn cpu_thresholds_warn_below_danger() {
+        let settings = ShellSettings::default();
+        assert!(settings.cpu_temp_warn < settings.cpu_temp_danger);
+        assert!(settings.cpu_usage_warn < settings.cpu_usage_danger);
+        // RAM thresholds are both free-GiB floors (danger is the lower bound).
+        assert!(settings.ram_warn_gib > 0 && settings.ram_danger_gib > 0);
+        assert!(settings.bar_height > 0 && settings.global_font_size > 0);
+    }

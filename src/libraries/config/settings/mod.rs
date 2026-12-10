@@ -1,9 +1,17 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::theme::Base16Palette;
+
+mod cache;
+mod friends;
+
+use cache::{SettingsCacheHandle, file_sig, invalidate_settings_cache, lock_cache, settings_cache};
+use friends::read_friend_profiles;
+pub use friends::{
+    FriendProfile, find_friend_profiles_path, load_friend_profiles, save_friend_profiles,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ContentRule {
@@ -191,163 +199,6 @@ fn default_custom_poll_ms() -> u64 {
     2000
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FriendProfile {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub summary: String,
-    #[serde(default = "default_profile_color")]
-    pub color: String,
-    #[serde(default)]
-    pub sound: bool,
-    #[serde(default)]
-    pub sound_path: Option<String>,
-    #[serde(default)]
-    pub tts: bool,
-    #[serde(default)]
-    pub read_body: bool,
-    #[serde(default)]
-    pub default_readout: Option<String>,
-    #[serde(default)]
-    pub content_rules: Vec<ContentRule>,
-}
-
-fn default_profile_color() -> String {
-    "#f7f700".to_string()
-}
-
-pub fn find_friend_profiles_path() -> PathBuf {
-    // XDG data only (no cwd-relative fallback).
-    let base = dirs::data_dir().expect(
-        "XDG_DATA_HOME or HOME must be set; refusing to load friend_profiles.json from cwd",
-    );
-    let target = base.join("moonbeauty").join("friend_profiles.json");
-    // One-shot migration: only when target absent AND source parses as
-    // Vec<FriendProfile>. Rejects arbitrary files.
-    if !target.exists() {
-        let legacy = PathBuf::from("resources/friend_profiles.json");
-        if legacy.exists() {
-            if let Ok(content) = fs::read_to_string(&legacy) {
-                if serde_json::from_str::<Vec<FriendProfile>>(&content).is_ok() {
-                    if let Some(parent) = target.parent() {
-                        let _ = fs::create_dir_all(parent);
-                    }
-                    let _ =
-                        crate::libraries::process::private_write_file(&target, content.as_bytes());
-                }
-            }
-        }
-    }
-    target
-}
-
-/// Repair friend profiles written by older builds: templates that leaked the
-/// placeholder text into the spoken line, and profiles that predate the
-/// "logged in" rule.
-///
-/// Applied on every read (it is idempotent) so a machine with
-/// `friend_profiles.json` but no `settings.json` is repaired too.
-fn migrate_friend_profiles(profiles: &mut [FriendProfile]) {
-    for p in profiles {
-        if let Some(ref mut readout) = p.default_readout {
-            if readout.contains("a new")
-                || readout.contains("voice message")
-                || readout.contains("{summary}")
-            {
-                *readout = "Message from {name}".to_string();
-            }
-        }
-        if !p
-            .content_rules
-            .iter()
-            .any(|r| r.pattern.to_lowercase().contains("logged in"))
-        {
-            p.content_rules.push(ContentRule {
-                pattern: "logged in".into(),
-                readout: "{name} has logged in".into(),
-                sound_path: None,
-            });
-        }
-    }
-}
-
-fn read_friend_profiles(path: &Path) -> Vec<FriendProfile> {
-    // 4 MB cap.
-    let mut profiles = crate::libraries::process::read_json_capped::<Vec<FriendProfile>>(
-        path,
-        4 * 1024 * 1024,
-    )
-    .unwrap_or_default();
-    migrate_friend_profiles(&mut profiles);
-    profiles
-}
-
-pub fn load_friend_profiles() -> Vec<FriendProfile> {
-    read_friend_profiles(&find_friend_profiles_path())
-}
-
-pub fn save_friend_profiles(profiles: &[FriendProfile]) -> Result<(), std::io::Error> {
-    if cfg!(test) {
-        return Ok(());
-    }
-    let path = find_friend_profiles_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_string_pretty(profiles)?;
-    crate::libraries::process::private_write_file(&path, json.as_bytes())?;
-    invalidate_settings_cache();
-    Ok(())
-}
-
-type FileSig = Option<(Option<std::time::SystemTime>, u64, u64)>;
-
-fn file_sig(path: &Path) -> FileSig {
-    use std::os::unix::fs::MetadataExt as _;
-    let meta = fs::metadata(path).ok()?;
-    Some((meta.modified().ok(), meta.ino(), meta.len()))
-}
-
-/// One parsed settings file (and its friend-profile file), keyed by the
-/// signatures of both. Any change to either file invalidates the entry.
-#[derive(Default)]
-struct SettingsCache(Option<((FileSig, FileSig), ShellSettings)>);
-
-type SettingsCacheHandle = std::sync::Mutex<SettingsCache>;
-
-impl SettingsCache {
-    fn get(&self, sigs: (FileSig, FileSig)) -> Option<ShellSettings> {
-        match &self.0 {
-            Some((cached_sigs, cached)) if *cached_sigs == sigs => Some(cached.clone()),
-            _ => None,
-        }
-    }
-
-    fn store(&mut self, sigs: (FileSig, FileSig), settings: ShellSettings) {
-        self.0 = Some((sigs, settings));
-    }
-
-    fn clear(&mut self) {
-        self.0 = None;
-    }
-}
-
-fn settings_cache() -> &'static SettingsCacheHandle {
-    static CACHE: std::sync::OnceLock<SettingsCacheHandle> = std::sync::OnceLock::new();
-    CACHE.get_or_init(|| SettingsCacheHandle::new(SettingsCache::default()))
-}
-
-fn invalidate_settings_cache() {
-    lock_cache(settings_cache()).clear();
-}
-
-/// A poisoned lock still holds a usable cache, so recover the guard rather than
-/// silently skipping the cache (and re-reading the files forever).
-fn lock_cache(cache: &SettingsCacheHandle) -> std::sync::MutexGuard<'_, SettingsCache> {
-    cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[derive(Default)]
@@ -425,6 +276,7 @@ pub struct WindowDim {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
+    // ── Bar, typography and spacing ───────────────────────────────────────
     #[serde(default = "default_bar_height", alias = "barHeight")]
     pub bar_height: u32,
     #[serde(default = "default_font_size", alias = "globalFontSize")]
@@ -435,22 +287,6 @@ pub struct ShellSettings {
     pub tooltip_font_size: u16,
     #[serde(default = "default_slant_width", alias = "slantWidth")]
     pub slant_width: f32,
-    #[serde(default = "default_tooltip_drop_ms", alias = "tooltipDropMs")]
-    pub tooltip_drop_ms: u32,
-    #[serde(default = "default_tooltip_expand_ms", alias = "tooltipExpandMs")]
-    pub tooltip_expand_ms: u32,
-    #[serde(default = "default_tooltip_width_px", alias = "tooltipWidthPx")]
-    pub tooltip_width_px: u32,
-    #[serde(default = "default_tooltip_height_px", alias = "tooltipHeightPx")]
-    pub tooltip_height_px: u32,
-    #[serde(default = "default_tooltip_pause_ms", alias = "tooltipPauseMs")]
-    pub tooltip_pause_ms: u32,
-    #[serde(default, alias = "tooltipOffsetLeft")]
-    pub tooltip_offset_left: Option<i32>,
-    #[serde(default, alias = "tooltipOffsetRight")]
-    pub tooltip_offset_right: Option<i32>,
-    #[serde(default, alias = "tooltipSizes")]
-    pub tooltip_sizes: HashMap<String, (u32, u32)>,
     #[serde(default = "default_slant_mode", alias = "slantStyleMode")]
     pub slant_mode: String,
     #[serde(default = "default_bar_shape", alias = "barShapeStyle")]
@@ -470,18 +306,6 @@ pub struct ShellSettings {
         alias = "capsuleInternalPadding"
     )]
     pub capsule_internal_padding: u32,
-    #[serde(default = "default_cpu_temp_warn", alias = "cpuTempWarn")]
-    pub cpu_temp_warn: u32,
-    #[serde(default = "default_cpu_temp_danger", alias = "cpuTempDanger")]
-    pub cpu_temp_danger: u32,
-    #[serde(default = "default_cpu_usage_warn", alias = "cpuUsageWarn")]
-    pub cpu_usage_warn: u32,
-    #[serde(default = "default_cpu_usage_danger", alias = "cpuUsageDanger")]
-    pub cpu_usage_danger: u32,
-    #[serde(default = "default_ram_warn_gib", alias = "ramWarnGib")]
-    pub ram_warn_gib: u32,
-    #[serde(default = "default_ram_danger_gib", alias = "ramDangerGib")]
-    pub ram_danger_gib: u32,
     #[serde(default = "default_tray_width", alias = "trayWidth")]
     pub tray_width: u32,
     #[serde(default = "default_tray_timeout", alias = "trayTimeout")]
@@ -502,6 +326,49 @@ pub struct ShellSettings {
     )]
     pub hardware_poll_interval_ms: u64,
 
+    // ── Tooltips ──────────────────────────────────────────────────────────
+    #[serde(default = "default_tooltip_drop_ms", alias = "tooltipDropMs")]
+    pub tooltip_drop_ms: u32,
+    #[serde(default = "default_tooltip_expand_ms", alias = "tooltipExpandMs")]
+    pub tooltip_expand_ms: u32,
+    #[serde(default = "default_tooltip_width_px", alias = "tooltipWidthPx")]
+    pub tooltip_width_px: u32,
+    #[serde(default = "default_tooltip_height_px", alias = "tooltipHeightPx")]
+    pub tooltip_height_px: u32,
+    #[serde(default = "default_tooltip_pause_ms", alias = "tooltipPauseMs")]
+    pub tooltip_pause_ms: u32,
+    #[serde(default, alias = "tooltipOffsetLeft")]
+    pub tooltip_offset_left: Option<i32>,
+    #[serde(default, alias = "tooltipOffsetRight")]
+    pub tooltip_offset_right: Option<i32>,
+    #[serde(default, alias = "tooltipSizes")]
+    pub tooltip_sizes: HashMap<String, (u32, u32)>,
+
+    // ── Hardware thresholds and GPUs ──────────────────────────────────────
+    #[serde(default = "default_cpu_temp_warn", alias = "cpuTempWarn")]
+    pub cpu_temp_warn: u32,
+    #[serde(default = "default_cpu_temp_danger", alias = "cpuTempDanger")]
+    pub cpu_temp_danger: u32,
+    #[serde(default = "default_cpu_usage_warn", alias = "cpuUsageWarn")]
+    pub cpu_usage_warn: u32,
+    #[serde(default = "default_cpu_usage_danger", alias = "cpuUsageDanger")]
+    pub cpu_usage_danger: u32,
+    #[serde(default = "default_ram_warn_gib", alias = "ramWarnGib")]
+    pub ram_warn_gib: u32,
+    #[serde(default = "default_ram_danger_gib", alias = "ramDangerGib")]
+    pub ram_danger_gib: u32,
+    #[serde(default, alias = "gpu0")]
+    pub gpu0: GpuThresholds,
+    #[serde(default = "default_gpu1", alias = "gpu1")]
+    pub gpu1: GpuThresholds,
+    #[serde(
+        default = "default_gpu_selected_id",
+        alias = "gpuSelectedId",
+        alias = "gpu_selected"
+    )]
+    pub gpu_selected_id: String,
+
+    // ── Notifications and alarms ──────────────────────────────────────────
     #[serde(default = "crate::libraries::util::default_true", alias = "notificationsEnabled")]
     pub notifications_enabled: bool,
     #[serde(default = "default_notif_hold", alias = "notifHoldDurationSec")]
@@ -552,11 +419,7 @@ pub struct ShellSettings {
     #[serde(default = "default_alarm_sound_volume", alias = "alarmSoundVolume")]
     pub alarm_sound_volume: u32,
 
-    /// Filled by every load path (`Default` and `load_from_paths`) rather than
-    /// by deserialization, so parsing a file never reads the data directory.
-    #[serde(default, alias = "friendProfiles")]
-    pub friend_profiles: Vec<FriendProfile>,
-
+    // ── Bar contents, modules and profiles ────────────────────────────────
     #[serde(
         default = "default_bar_left",
         alias = "barLeft",
@@ -575,40 +438,24 @@ pub struct ShellSettings {
         alias = "barRightModules"
     )]
     pub bar_right: Vec<String>,
+    #[serde(default = "default_visible_capsules", alias = "visibleCapsules")]
+    pub visible_capsules: HashMap<String, bool>,
     #[serde(default, alias = "unifiedItems")]
     pub unified_items: Vec<UnifiedItem>,
     #[serde(default, alias = "customModules")]
     pub custom_modules: Vec<CustomModuleDef>,
-    #[serde(default = "default_visible_capsules", alias = "visibleCapsules")]
-    pub visible_capsules: HashMap<String, bool>,
+    /// Filled by every load path (`Default` and `load_from_paths`) rather than
+    /// by deserialization, so parsing a file never reads the data directory.
+    #[serde(default, alias = "friendProfiles")]
+    pub friend_profiles: Vec<FriendProfile>,
     #[serde(default, alias = "standaloneWindows")]
     pub standalone_windows: HashMap<String, WindowDim>,
+
+    // ── Overlays, rendering and theme ─────────────────────────────────────
     #[serde(default = "default_overlay_width", alias = "overlayWidth")]
     pub overlay_width: u32,
     #[serde(default = "default_overlay_height", alias = "overlayHeight")]
     pub overlay_height: u32,
-    #[serde(default, alias = "gpu0")]
-    pub gpu0: GpuThresholds,
-    #[serde(default = "default_gpu1", alias = "gpu1")]
-    pub gpu1: GpuThresholds,
-    #[serde(
-        default = "default_gpu_selected_id",
-        alias = "gpuSelectedId",
-        alias = "gpu_selected"
-    )]
-    pub gpu_selected_id: String,
-    /// Which renderer the shell starts with: "auto" (wgpu, tiny-skia if it
-    /// cannot start), "wgpu" or "cpu". Read in `main` before iced starts.
-    #[serde(default = "default_render_mode", alias = "renderMode")]
-    pub render_mode: String,
-    /// `vendor:device` of the GPU wgpu should use, e.g. "1002:744c".
-    /// Empty means let the driver choose.
-    #[serde(default, alias = "renderGpu")]
-    pub render_gpu: String,
-    #[serde(default, alias = "customColors", alias = "palette")]
-    pub palette: Base16Palette,
-    #[serde(default, alias = "ttsCommand")]
-    pub tts_command: Option<String>,
     #[serde(
         default = "default_overlay_cut",
         alias = "overlayCut",
@@ -625,14 +472,20 @@ pub struct ShellSettings {
         alias = "launcher_angle"
     )]
     pub overlay_angle: u32,
-    #[serde(default)]
-    pub attachment_download_dir: String,
-    #[serde(default, alias = "musicDirs", alias = "musicFolders")]
-    pub music_dirs: Vec<String>,
-
+    #[serde(default, alias = "customColors", alias = "palette")]
+    pub palette: Base16Palette,
+    /// Which renderer the shell starts with: "auto" (wgpu, tiny-skia if it
+    /// cannot start), "wgpu" or "cpu". Read in `main` before iced starts.
+    #[serde(default = "default_render_mode", alias = "renderMode")]
+    pub render_mode: String,
+    /// `vendor:device` of the GPU wgpu should use, e.g. "1002:744c".
+    /// Empty means let the driver choose.
+    #[serde(default, alias = "renderGpu")]
+    pub render_gpu: String,
     #[serde(default, alias = "screenshotSaveFormat")]
     pub screenshot_save_format: ScreenshotSaveFormat,
 
+    // ── Email and media ───────────────────────────────────────────────────
     /// Emails from a single sender that trigger automatic folder creation.
     /// 0 disables auto-sort entirely.
     #[serde(
@@ -650,6 +503,13 @@ pub struct ShellSettings {
         alias = "emailInboxExcludeFolders"
     )]
     pub email_inbox_exclude_folders: Vec<String>,
+    #[serde(default)]
+    pub attachment_download_dir: String,
+    #[serde(default, alias = "musicDirs", alias = "musicFolders")]
+    pub music_dirs: Vec<String>,
+    #[serde(default, alias = "ttsCommand")]
+    pub tts_command: Option<String>,
+
 }
 
 fn default_bar_height() -> u32 {
@@ -1082,343 +942,4 @@ impl ShellSettings {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `ShellSettings::default()` still reads `friend_profiles` from disk, so it
-    /// is cleared before comparing; everything else must be identical to a
-    /// machine with no config file.
-    fn parsed(json: &str) -> ShellSettings {
-        let mut settings: ShellSettings = serde_json::from_str(json).expect("parse settings");
-        settings.friend_profiles.clear();
-        settings
-    }
-
-    fn defaults() -> ShellSettings {
-        let mut settings = ShellSettings::default();
-        settings.friend_profiles.clear();
-        settings
-    }
-
-    fn value(settings: &ShellSettings) -> serde_json::Value {
-        serde_json::to_value(settings).expect("serialize settings")
-    }
-
-    #[test]
-    fn empty_config_behaves_like_a_missing_config() {
-        assert_eq!(value(&parsed("{}")), value(&defaults()));
-    }
-
-    #[test]
-    fn unknown_keys_are_ignored() {
-        assert_eq!(
-            value(&parsed(r#"{"a_field_from_the_future": 3}"#)),
-            value(&defaults())
-        );
-    }
-
-    #[test]
-    fn partial_config_keeps_bar_and_second_gpu_defaults() {
-        let settings = parsed(r#"{"bar_height": 46}"#);
-        assert_eq!(settings.bar_height, 46);
-        assert_eq!(settings.bar_left, default_bar_left());
-        assert_eq!(settings.bar_center, default_bar_center());
-        assert_eq!(settings.bar_right, default_bar_right());
-        // The second GPU's thresholds are deliberately tighter than gpu0's,
-        // and a file without a "gpu1" block must still get them.
-        assert_eq!(settings.gpu1.temp_warn, 65);
-        assert_eq!(settings.gpu1.temp_danger, 75);
-        assert_eq!(settings.gpu1.vram_warn, 1);
-        assert_eq!(settings.gpu1.vram_danger, 0);
-        assert!(settings.is_capsule_active("clock"));
-    }
-
-    #[test]
-    fn legacy_camel_case_keys_still_load() {
-        let settings = parsed(
-            r#"{"barHeight": 46, "globalFontSize": 21, "notifCorner": "bottom-left", "visibleCapsules": {"clock": false}}"#,
-        );
-        assert_eq!(settings.bar_height, 46);
-        assert_eq!(settings.global_font_size, 21);
-        assert_eq!(settings.notif_corner, "bottom-left");
-        assert!(!settings.is_capsule_active("clock"));
-        assert!(settings.is_capsule_active("cpu"));
-    }
-
-    #[test]
-    fn a_saved_file_loads_back_unchanged() {
-        let original = value(&defaults());
-        let reloaded: ShellSettings =
-            serde_json::from_value(original.clone()).expect("reload serialized settings");
-        assert_eq!(value(&reloaded), original);
-    }
-
-    fn profile(readout: Option<&str>, rules: &[&str]) -> FriendProfile {
-        FriendProfile {
-            name: "Ana".into(),
-            summary: "Ana".into(),
-            color: default_profile_color(),
-            sound: false,
-            sound_path: None,
-            tts: false,
-            read_body: false,
-            default_readout: readout.map(str::to_string),
-            content_rules: rules
-                .iter()
-                .map(|pattern| ContentRule {
-                    pattern: (*pattern).into(),
-                    readout: "{name} pinged".into(),
-                    sound_path: None,
-                })
-                .collect(),
-        }
-    }
-
-    #[test]
-    fn migration_repairs_leaked_readout_placeholders() {
-        let mut profiles = vec![
-            profile(Some("a new voice message from {sender}"), &[]),
-            profile(Some("{summary}: {body}"), &[]),
-        ];
-        migrate_friend_profiles(&mut profiles);
-        assert_eq!(
-            profiles[0].default_readout.as_deref(),
-            Some("Message from {name}")
-        );
-        assert_eq!(
-            profiles[1].default_readout.as_deref(),
-            Some("Message from {name}")
-        );
-    }
-
-    #[test]
-    fn migration_adds_the_logged_in_rule_exactly_once() {
-        let mut profiles = vec![profile(None, &["hello"])];
-        migrate_friend_profiles(&mut profiles);
-        migrate_friend_profiles(&mut profiles);
-        let logged_in: Vec<&ContentRule> = profiles[0]
-            .content_rules
-            .iter()
-            .filter(|rule| rule.pattern.to_lowercase().contains("logged in"))
-            .collect();
-        assert_eq!(logged_in.len(), 1, "the rule must not accumulate on every load");
-        assert_eq!(logged_in[0].readout, "{name} has logged in");
-        assert!(profiles[0]
-            .content_rules
-            .iter()
-            .any(|rule| rule.pattern == "hello"));
-    }
-
-    #[test]
-    fn migration_keeps_a_readout_that_is_already_right() {
-        let mut profiles = vec![profile(Some("Message from {name}"), &["logged in"])];
-        migrate_friend_profiles(&mut profiles);
-        assert_eq!(
-            profiles[0].default_readout.as_deref(),
-            Some("Message from {name}")
-        );
-        assert_eq!(profiles[0].content_rules.len(), 1);
-    }
-
-    /// Scratch directory standing in for the config and data dirs, so the real
-    /// `load_from_paths` file path can be exercised without touching either.
-    struct Scratch {
-        dir: PathBuf,
-    }
-
-    impl Scratch {
-        fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!(
-                "mbs-settings-test-{tag}-{}",
-                crate::libraries::process::random_token()
-            ));
-            std::fs::create_dir_all(&dir).expect("create scratch dir");
-            Self { dir }
-        }
-
-        fn settings(&self) -> PathBuf {
-            self.dir.join("settings.json")
-        }
-
-        fn profiles(&self) -> PathBuf {
-            self.dir.join("friend_profiles.json")
-        }
-
-        fn write(&self, path: &Path, contents: &str) {
-            std::fs::write(path, contents).expect("write scratch file");
-        }
-
-        fn load(&self) -> ShellSettings {
-            ShellSettings::load_from_paths(&self.settings(), &self.profiles())
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        }
-    }
-
-    #[test]
-    fn missing_files_load_as_defaults() {
-        let scratch = Scratch::new("missing");
-        let loaded = scratch.load();
-        assert!(loaded.friend_profiles.is_empty());
-        assert_eq!(value(&loaded), value(&defaults()));
-    }
-
-    #[test]
-    fn settings_values_win_and_disk_profiles_replace_embedded_ones() {
-        let scratch = Scratch::new("precedence");
-        scratch.write(
-            &scratch.settings(),
-            r#"{"bar_height": 46, "friend_profiles": [{"name": "Embedded"}]}"#,
-        );
-        scratch.write(
-            &scratch.profiles(),
-            r#"[{"name": "Disk", "default_readout": "a new voice message from {sender}"}]"#,
-        );
-        let loaded = scratch.load();
-        assert_eq!(loaded.bar_height, 46);
-        assert_eq!(loaded.friend_profiles.len(), 1);
-        assert_eq!(loaded.friend_profiles[0].name, "Disk");
-        // Loaded through the same path, so the migration must have run.
-        assert_eq!(
-            loaded.friend_profiles[0].default_readout.as_deref(),
-            Some("Message from {name}")
-        );
-        assert!(loaded.friend_profiles[0]
-            .content_rules
-            .iter()
-            .any(|rule| rule.pattern.contains("logged in")));
-    }
-
-    #[test]
-    fn empty_profiles_file_keeps_the_profiles_embedded_in_settings() {
-        let scratch = Scratch::new("embedded");
-        scratch.write(
-            &scratch.settings(),
-            r#"{"friend_profiles": [{"name": "Embedded"}]}"#,
-        );
-        scratch.write(&scratch.profiles(), "[]");
-        let loaded = scratch.load();
-        assert_eq!(loaded.friend_profiles.len(), 1);
-        assert_eq!(loaded.friend_profiles[0].name, "Embedded");
-    }
-
-    #[test]
-    fn profiles_are_migrated_without_a_settings_file() {
-        let scratch = Scratch::new("no-settings");
-        scratch.write(
-            &scratch.profiles(),
-            r#"[{"name": "Ana", "default_readout": "{summary}: {body}"}]"#,
-        );
-        let loaded = scratch.load();
-        assert_eq!(loaded.bar_left, default_bar_left());
-        assert_eq!(
-            loaded.friend_profiles[0].default_readout.as_deref(),
-            Some("Message from {name}")
-        );
-        assert_eq!(loaded.friend_profiles[0].content_rules.len(), 1);
-    }
-
-    #[test]
-    fn unreadable_settings_file_falls_back_to_defaults() {
-        let scratch = Scratch::new("corrupt");
-        scratch.write(&scratch.settings(), "{ this is not json");
-        scratch.write(&scratch.profiles(), r#"[{"name": "Ana"}]"#);
-        let loaded = scratch.load();
-        assert_eq!(loaded.bar_height, default_bar_height());
-        assert_eq!(loaded.gpu1.temp_warn, 65);
-        assert_eq!(loaded.friend_profiles.len(), 1);
-        assert_eq!(loaded.friend_profiles[0].name, "Ana");
-    }
-
-    fn scratch_cache() -> SettingsCacheHandle {
-        SettingsCacheHandle::new(SettingsCache::default())
-    }
-
-    fn load_cached(cache: &SettingsCacheHandle, scratch: &Scratch) -> ShellSettings {
-        ShellSettings::load_with_cache(cache, &scratch.settings(), &scratch.profiles())
-    }
-
-    /// Replace a file's contents without changing its signature (mtime, inode,
-    /// length), to prove a load came from the cache rather than the disk.
-    fn overwrite_keeping_sig(path: &Path, contents: &str) {
-        let mtime = std::fs::metadata(path)
-            .expect("stat before overwrite")
-            .modified()
-            .expect("mtime before overwrite");
-        std::fs::write(path, contents).expect("overwrite scratch file");
-        std::fs::File::options()
-            .write(true)
-            .open(path)
-            .expect("reopen scratch file")
-            .set_modified(mtime)
-            .expect("restore mtime");
-    }
-
-    #[test]
-    fn cache_serves_the_previous_load_while_the_signature_is_unchanged() {
-        let scratch = Scratch::new("cache-hit");
-        let cache = scratch_cache();
-        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
-
-        overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
-        assert_eq!(
-            load_cached(&cache, &scratch).bar_height,
-            44,
-            "an unchanged signature must be answered from the cache"
-        );
-    }
-
-    #[test]
-    fn cache_rereads_when_the_settings_file_changes() {
-        let scratch = Scratch::new("cache-miss");
-        let cache = scratch_cache();
-        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
-
-        scratch.write(&scratch.settings(), r#"{"bar_height": 460}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 460);
-    }
-
-    #[test]
-    fn cache_rereads_when_the_profiles_file_changes() {
-        let scratch = Scratch::new("cache-profiles");
-        let cache = scratch_cache();
-        scratch.write(
-            &scratch.settings(),
-            r#"{"friend_profiles": [{"name": "Embedded"}]}"#,
-        );
-        assert_eq!(load_cached(&cache, &scratch).friend_profiles[0].name, "Embedded");
-
-        // Creating friend_profiles.json alone must invalidate the entry.
-        scratch.write(&scratch.profiles(), r#"[{"name": "Added"}]"#);
-        assert_eq!(load_cached(&cache, &scratch).friend_profiles[0].name, "Added");
-    }
-
-    #[test]
-    fn clearing_the_cache_forces_a_reread() {
-        let scratch = Scratch::new("cache-clear");
-        let cache = scratch_cache();
-        scratch.write(&scratch.settings(), r#"{"bar_height": 44}"#);
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 44);
-
-        overwrite_keeping_sig(&scratch.settings(), r#"{"bar_height": 46}"#);
-        // What `save` does after writing.
-        lock_cache(&cache).clear();
-        assert_eq!(load_cached(&cache, &scratch).bar_height, 46);
-    }
-
-    #[test]
-    fn cpu_thresholds_warn_below_danger() {
-        let settings = ShellSettings::default();
-        assert!(settings.cpu_temp_warn < settings.cpu_temp_danger);
-        assert!(settings.cpu_usage_warn < settings.cpu_usage_danger);
-        // RAM thresholds are both free-GiB floors (danger is the lower bound).
-        assert!(settings.ram_warn_gib > 0 && settings.ram_danger_gib > 0);
-        assert!(settings.bar_height > 0 && settings.global_font_size > 0);
-    }
-}
+mod tests;
