@@ -7,7 +7,7 @@ use crate::libraries::config::settings::{
     UnifiedEventRule, UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_top_bottom, inset_x, solid_btn};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
@@ -865,14 +865,12 @@ impl UnifiedEditorOverlay {
         .width(Length::Fill)
         .padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            bg_col,
-            border_col,
-            theme.border_width,
+            theme,
             column![header_row, body_row, footer_row]
                 .spacing(12.0 * theme.scale)
                 .padding(inset_top_bottom(pad_top, pad_bottom)),

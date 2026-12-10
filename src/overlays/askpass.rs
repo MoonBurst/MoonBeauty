@@ -6,7 +6,7 @@ use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::solid_btn;
 use crate::libraries::style::inset_top_bottom;
@@ -117,7 +117,6 @@ impl AskpassApp {
         let fs_sm = (fs * 0.85).max(11.0);
         let bg_col = theme.background;
         let surf_col = theme.surface_alt;
-        let border_col = theme.border;
         let text_col = theme.text;
         let muted_col = theme.muted;
         let suc_col = theme.success;
@@ -185,14 +184,12 @@ impl AskpassApp {
         .width(Length::Fill)
         .padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            bg_col,
-            border_col,
-            theme.border_width,
+            theme,
             column![header, body, footer]
                 .spacing(12.0 * theme.scale)
                 .padding(inset_top_bottom(18.0, 16.0)),

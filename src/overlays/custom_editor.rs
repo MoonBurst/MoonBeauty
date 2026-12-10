@@ -6,7 +6,7 @@ use crate::libraries::config::settings::{
     CustomExecMode, CustomModuleDef, CustomOpenMode, ReadoutSeverity, ShellSettings, UnifiedButton,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{angled_hex_card, hex_insets};
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::{TextExt, bordered_box, flat_btn, inset_x, inset_y, solid_btn};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
@@ -803,14 +803,12 @@ impl CustomEditorOverlay {
         .width(Length::Fill)
         .padding(inset_x(footer_inset));
 
-        angled_hex_card(
+        themed_hex_card(
             win_w,
             win_h,
             cut_f,
             angle_deg,
-            bg_col,
-            border_col,
-            theme.border_width,
+            theme,
             column![header_row, body_row, footer_row]
                 .spacing(12.0 * theme.scale)
                 .padding(inset_y(20.0)),
