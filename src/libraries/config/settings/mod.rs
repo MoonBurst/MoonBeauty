@@ -623,6 +623,9 @@ impl ShellSettings {
             if !disk_profiles.is_empty() {
                 settings.friend_profiles = disk_profiles;
             }
+            // The web search overlay was merged into the launcher; drop the
+            // geometry that was saved under its old window id.
+            settings.modules.standalone_windows.remove("web");
             return settings;
         }
         let mut def = Self::default();

@@ -322,6 +322,120 @@ impl AppLauncher {
         )
     }
 
+    /// Chromium-family bookmarks, cached by file mtime: the JSON is only
+    /// re-read when the browser rewrites it.
+    fn bookmarks() -> Vec<(String, String)> {
+        static CACHE: std::sync::OnceLock<std::sync::Mutex<(u64, Vec<(String, String)>)>> =
+            std::sync::OnceLock::new();
+        let Some(path) = Self::bookmarks_path() else {
+            return Vec::new();
+        };
+        let mtime = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        let cache = CACHE.get_or_init(|| std::sync::Mutex::new((u64::MAX, Vec::new())));
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.0 == mtime {
+            return guard.1.clone();
+        }
+        let parsed = std::fs::read_to_string(&path)
+            .ok()
+            .filter(|text| text.len() <= 8 * 1024 * 1024)
+            .map(|text| Self::parse_bookmarks(&text))
+            .unwrap_or_default();
+        *guard = (mtime, parsed);
+        guard.1.clone()
+    }
+
+    fn bookmarks_path() -> Option<PathBuf> {
+        let config = dirs::config_dir()?;
+        const BROWSERS: &[&str] = &[
+            "chromium",
+            "google-chrome",
+            "BraveSoftware/Brave-Browser",
+            "microsoft-edge",
+            "vivaldi",
+        ];
+        BROWSERS
+            .iter()
+            .map(|browser| config.join(browser).join("Default").join("Bookmarks"))
+            .find(|path| path.is_file())
+    }
+
+    fn parse_bookmarks(json: &str) -> Vec<(String, String)> {
+        let Ok(root) = serde_json::from_str::<serde_json::Value>(json) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        if let Some(roots) = root.get("roots") {
+            Self::collect_bookmarks(roots, &mut out);
+        }
+        out
+    }
+
+    fn collect_bookmarks(node: &serde_json::Value, out: &mut Vec<(String, String)>) {
+        const MAX: usize = 1000;
+        if out.len() >= MAX {
+            return;
+        }
+        if node.get("type").and_then(|t| t.as_str()) == Some("url") {
+            let name = node.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let url = node.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if !name.is_empty() && !url.is_empty() {
+                out.push((name.to_string(), url.to_string()));
+            }
+            return;
+        }
+        if let Some(children) = node.get("children").and_then(|v| v.as_array()) {
+            for child in children {
+                Self::collect_bookmarks(child, out);
+            }
+        } else if let Some(map) = node.as_object() {
+            // The `roots` level is an object of folders, not a folder itself.
+            for value in map.values() {
+                Self::collect_bookmarks(value, out);
+            }
+        }
+    }
+
+    fn bookmark_matches(raw: &str, limit: usize) -> Vec<AppEntry> {
+        let q = raw.trim().to_lowercase();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<AppEntry> = Vec::new();
+        for (name, url) in Self::bookmarks() {
+            if out.len() >= limit {
+                break;
+            }
+            if !name.to_lowercase().contains(&q) && !url.to_lowercase().contains(&q) {
+                continue;
+            }
+            let exec = format!("url:{}", url);
+            if out.iter().any(|entry| entry.exec == exec) {
+                continue;
+            }
+            out.push(AppEntry {
+                name,
+                exec,
+                icon: "★".into(),
+                icon_path: None,
+            });
+        }
+        out
+    }
+
+    /// Whether an entry looks like what the query was aiming at, so the web
+    /// search row can stay below it: a name prefix, or a computed result.
+    fn is_close_match(entry: &AppEntry, query_lower: &str) -> bool {
+        entry.name.to_lowercase().starts_with(query_lower)
+            || entry.exec.starts_with("math:")
+            || entry.exec.starts_with("dict:")
+            || entry.exec.starts_with("pass:")
+    }
+
     pub async fn open_url(url: &str) {
         let _ = Command::new("xdg-open").arg(url).spawn();
     }
@@ -500,6 +614,7 @@ impl AppLauncher {
                     return iced::Task::batch(tasks);
                 }
 
+                let mut routed = false;
                 let mut filtered: Vec<AppEntry> = if lower.is_empty() {
                     self.all_apps.clone()
                 } else {
@@ -507,6 +622,7 @@ impl AppLauncher {
                         .filter(|a| a.name.to_lowercase().contains(&lower) || a.exec.to_lowercase().contains(&lower))
                         .cloned().collect();
                     if let Some(alias) = Self::routing_alias(&lower) {
+                        routed = true;
                         if !f.iter().any(|a| a.exec == alias.exec) { f.insert(0, alias); }
                     }
                     f
@@ -537,27 +653,41 @@ impl AppLauncher {
                     filtered = math_entries;
                 }
 
-                // One surface for apps and the web: a recognised URL opens in
-                // the browser, and any other query is offered as a web search
-                // after the app hits.
-                if let Some(url) = Self::url_candidate(&q) {
-                    filtered.insert(
-                        0,
-                        AppEntry {
-                            name: format!("Open {}", url),
-                            exec: format!("url:{}", url),
-                            icon: ">".into(),
-                            icon_path: None,
-                        },
-                    );
-                } else if let Some(url) = Self::build_url(&q) {
-                    filtered.push(AppEntry {
-                        name: format!("Search the web for \"{}\"", Self::shorten(&q, 48)),
-                        exec: format!("search:{}", url),
+                // One surface for apps and the web. A typed URL and bookmark
+                // hits sit above the app matches; the web search row rises
+                // above them too when nothing close matched, and otherwise
+                // falls below as a fallback.
+                let typed_url = Self::url_candidate(&q);
+                let mut head: Vec<AppEntry> = Vec::new();
+                if let Some(url) = &typed_url {
+                    head.push(AppEntry {
+                        name: format!("Open {}", url),
+                        exec: format!("url:{}", url),
                         icon: ">".into(),
                         icon_path: None,
                     });
+                } else {
+                    head.extend(Self::bookmark_matches(&q, 3));
                 }
+                if typed_url.is_none() {
+                    if let Some(url) = Self::build_url(&q) {
+                        let search = AppEntry {
+                            name: format!("Search the web for \"{}\"", Self::shorten(&q, 48)),
+                            exec: format!("search:{}", url),
+                            icon: ">".into(),
+                            icon_path: None,
+                        };
+                        let close = routed
+                            || !head.is_empty()
+                            || filtered.iter().any(|a| Self::is_close_match(a, &lower));
+                        if close {
+                            filtered.push(search);
+                        } else {
+                            head.push(search);
+                        }
+                    }
+                }
+                filtered.splice(0..0, head);
 
                 self.filtered_apps = filtered;
                 return iced::Task::none();
@@ -1095,11 +1225,45 @@ mod parse_exec_tests {
     }
 
     #[test]
-    fn plain_query_offers_a_web_search_last() {
+    fn web_search_leads_when_nothing_matches() {
         let mut l = AppLauncher::new_empty();
         let _ = l.update(LauncherMessage::SearchChanged("rust tutorial".into()));
-        let last = l.filtered_apps.last().expect("search entry");
-        assert!(last.exec.starts_with("search:https://www.startpage.com/sp/search?query=rust+tutorial"));
+        let first = l.filtered_apps.first().expect("search entry");
+        assert!(first.exec.starts_with("search:https://www.startpage.com/sp/search?query=rust+tutorial"));
+    }
+
+    #[test]
+    fn web_search_falls_below_a_name_prefix_match() {
+        let mut l = AppLauncher::new_empty();
+        l.all_apps = vec![super::AppEntry {
+            name: "RustDesk".into(),
+            exec: "rustdesk".into(),
+            icon: ">".into(),
+            icon_path: None,
+        }];
+        let _ = l.update(LauncherMessage::SearchChanged("rust".into()));
+        assert_eq!(
+            l.filtered_apps.first().map(|a| a.name.as_str()),
+            Some("RustDesk")
+        );
+        assert!(l
+            .filtered_apps
+            .last()
+            .expect("search entry")
+            .exec
+            .starts_with("search:"));
+    }
+
+    #[test]
+    fn bookmark_json_is_walked() {
+        let json = r#"{"roots":{"bookmark_bar":{"type":"folder","children":[{"type":"url","name":"Docs","url":"https://docs.rs"},{"type":"folder","name":"nest","children":[{"type":"url","name":"Iced","url":"https://iced.rs"}]}]}}}"#;
+        assert_eq!(
+            AppLauncher::parse_bookmarks(json),
+            vec![
+                ("Docs".to_string(), "https://docs.rs".to_string()),
+                ("Iced".to_string(), "https://iced.rs".to_string()),
+            ]
+        );
     }
 
     #[test]
