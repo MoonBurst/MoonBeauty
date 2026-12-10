@@ -1,0 +1,57 @@
+use super::*;
+
+mod tray;
+mod tooltip;
+mod capsule;
+mod notif;
+mod overlay;
+
+/// Run a standalone-overlay copy to completion, then exit the process.
+/// On runtime creation failure, logs a diagnostic and exits anyway so
+/// the overlay still closes.
+pub(crate) fn run_then_exit<F>(future: F) -> !
+where
+    F: std::future::Future<Output = ()>,
+{
+    match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt.block_on(future),
+        Err(e) => eprintln!(
+            "[standalone-copy] failed to create tokio runtime: {e} \
+             (copy skipped, exiting anyway)"
+        ),
+    }
+    std::process::exit(0)
+}
+
+/// Run `cmd`, then dispatch `late` once the new layer surface has been
+/// mapped (~100 ms). Iced clears focus on map, so a focus request issued
+/// during init would otherwise be lost.
+fn after_layout(cmd: Command<Message>, late: Message) -> Command<Message> {
+    Command::batch([
+        cmd,
+        Command::perform(
+            async {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            },
+            move |_| late.clone(),
+        ),
+    ])
+}
+
+/// Fixed layer-surface size for an overlay target.
+///
+/// Shared by in-process overlays and standalone `--overlay` children so a
+/// target keeps the same size whichever path launched it.
+pub(crate) fn overlay_surface_size_for(
+    target: &OverlayTarget,
+    settings: &ShellSettings,
+) -> (u32, u32) {
+    let (w, h) = match target {
+        // The annotator and the lock screen are separate surfaces with their
+        // own geometry, not launcher overlays.
+        OverlayTarget::Annotator | OverlayTarget::Lockscreen => (1600.0, 1000.0),
+        OverlayTarget::Dictionary => settings.get_window_size("dictionary", 0, 0),
+        _ => settings.get_window_size(target.as_arg().as_ref(), 0, 0),
+    };
+    ((w.round() as u32).max(200), (h.round() as u32).max(200))
+}
