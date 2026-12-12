@@ -38,9 +38,7 @@ impl MoonBeautyApp {
                                     &folder, &new_envs,
                                 );
                             } else if std::env::var_os("MBS_DEBUG").is_some() {
-                                eprintln!(
-                                    "[sync] index changed during fetch; keeping local list"
-                                );
+                                eprintln!("[sync] index changed during fetch; keeping local list");
                             }
                         }
                         if has_new {
@@ -81,9 +79,7 @@ impl MoonBeautyApp {
         }
 
         // Cross-process dedup file: prevent two processes from notifying the same email
-        let dedup_path = dirs::runtime_dir()
-            .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
-            .join("mbs-email-notified.txt");
+        let dedup_path = crate::libraries::process::runtime_dir().join("mbs-email-notified.txt");
         let mut notified: std::collections::HashSet<String> = std::fs::read_to_string(&dedup_path)
             .ok()
             .map(|s| {

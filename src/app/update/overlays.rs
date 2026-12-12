@@ -36,7 +36,10 @@ async fn execute_power_action(action: PowerAction) {
             let _ = TokioCommand::new("systemctl").arg("reboot").status().await;
         }
         PowerAction::Shutdown => {
-            let _ = TokioCommand::new("systemctl").arg("poweroff").status().await;
+            let _ = TokioCommand::new("systemctl")
+                .arg("poweroff")
+                .status()
+                .await;
         }
         PowerAction::Logout => {
             moonbeauty::libraries::compositor::logout();
@@ -218,7 +221,11 @@ impl MoonBeautyApp {
             AmogusMessage::Dismiss => return self.close_or_exit(),
             AmogusMessage::TriggerScan => {
                 self.amogus.update(AmogusMessage::TriggerScan);
-                return Command::perform(AmogusOverlay::run_scan(), |cols| {
+                // The game sits on the focused output, which is also where the
+                // overlay opened; capturing just that monitor keeps other
+                // windows' text out of OCR.
+                let output = crate::app::helpers::focused_output_name();
+                return Command::perform(AmogusOverlay::run_scan(output), |cols| {
                     Message::Amogus(AmogusMessage::ScanFinished(cols))
                 });
             }
@@ -271,10 +278,7 @@ impl MoonBeautyApp {
         Command::none()
     }
 
-    pub(crate) fn handle_unified_editor(
-        &mut self,
-        msg: UnifiedEditorMessage,
-    ) -> Command<Message> {
+    pub(crate) fn handle_unified_editor(&mut self, msg: UnifiedEditorMessage) -> Command<Message> {
         match msg {
             UnifiedEditorMessage::Dismiss => {
                 let _ = self.settings.save();
@@ -286,26 +290,28 @@ impl MoonBeautyApp {
                 )
                 .map(Message::UnifiedEditor);
             }
-            UnifiedEditorMessage::TestCurrent => match self.unified_editor.build_item_from_draft() {
-                Ok(item) => {
-                    self.unified_editor.error = None;
-                    return Command::perform(
-                        async move {
-                            moonbeauty::libraries::backend::unified::checks::check_unified_items(
+            UnifiedEditorMessage::TestCurrent => {
+                match self.unified_editor.build_item_from_draft() {
+                    Ok(item) => {
+                        self.unified_editor.error = None;
+                        return Command::perform(
+                            async move {
+                                moonbeauty::libraries::backend::unified::checks::check_unified_items(
                                 &[item],
                             )
                             .await
                             .into_iter()
                             .next()
-                        },
-                        |res| Message::UnifiedEditor(UnifiedEditorMessage::TestResult(res)),
-                    );
+                            },
+                            |res| Message::UnifiedEditor(UnifiedEditorMessage::TestResult(res)),
+                        );
+                    }
+                    Err(e) => {
+                        self.unified_editor.error = Some(e);
+                        self.unified_editor.test_result = None;
+                    }
                 }
-                Err(e) => {
-                    self.unified_editor.error = Some(e);
-                    self.unified_editor.test_result = None;
-                }
-            },
+            }
             UnifiedEditorMessage::SaveItem
             | UnifiedEditorMessage::DeleteItem(_)
             | UnifiedEditorMessage::MoveUp(_)
@@ -350,7 +356,11 @@ impl MoonBeautyApp {
                     return Command::perform(
                         moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
                         |(body, items, err)| {
-                            Message::CustomOverlay(CustomOverlayMessage::Loaded { body, items, err })
+                            Message::CustomOverlay(CustomOverlayMessage::Loaded {
+                                body,
+                                items,
+                                err,
+                            })
                         },
                     );
                 }

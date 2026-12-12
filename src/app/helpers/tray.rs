@@ -19,6 +19,8 @@ impl MoonBeautyApp {
         if let Some((target, mut child)) = self.standalone_child.take() {
             // For lockscreen, SIGKILL bypasses the coordinator's clean exit,
             // leaving orphan --lockscreen-instance children holding dead sockets.
+            // The pattern is anchored on the binary path and the argv tail so a
+            // stray shell mentioning the flag is not killed.
             if matches!(target, OverlayTarget::Lockscreen) {
                 let _ = std::process::Command::new("pkill")
                     .args([
@@ -33,5 +35,4 @@ impl MoonBeautyApp {
             let _ = child.wait();
         }
     }
-
 }

@@ -8,6 +8,21 @@
 
 use crate::libraries::ipc::OverlayTarget;
 use iced::window::Id;
+use iced_layershell::reexport::KeyboardInteractivity;
+
+/// Keyboard grab for the layer surface an overlay opens in.
+///
+/// Text overlays need `Exclusive`: they are useless if keystrokes go to the
+/// window underneath. The Among Us tracker is pointer-only — every control is
+/// a click — so it asks for `None` instead of holding the seat's keyboard, and
+/// a game keeps receiving keys while the tracker is on screen. It is dismissed
+/// with its ✕ or by toggling it again over IPC, neither of which needs keys.
+pub fn overlay_keyboard_interactivity(target: &OverlayTarget) -> KeyboardInteractivity {
+    match target {
+        OverlayTarget::Amogus => KeyboardInteractivity::None,
+        _ => KeyboardInteractivity::Exclusive,
+    }
+}
 
 /// What the overlay surface is showing, and any window still closing.
 ///
@@ -20,6 +35,7 @@ use iced::window::Id;
 pub struct OverlaySurface {
     target: Option<OverlayTarget>,
     window: Option<Id>,
+    keyboard: Option<KeyboardInteractivity>,
     closing: Option<Id>,
 }
 
@@ -57,15 +73,27 @@ impl OverlaySurface {
         self.target = Some(target);
     }
 
-    /// Adopt the window created for the target set by [`Self::set_target`].
-    pub fn attach(&mut self, id: Id) {
+    /// Adopt the window created for the target set by [`Self::set_target`],
+    /// remembering the keyboard grab it was created with.
+    ///
+    /// Layer shell has no request to change a surface's interactivity once it
+    /// has mapped, so the caller has to know when the open surface no longer
+    /// matches the target it was built for.
+    pub fn attach(&mut self, id: Id, keyboard: KeyboardInteractivity) {
         self.window = Some(id);
+        self.keyboard = Some(keyboard);
+    }
+
+    /// The keyboard grab the attached window was created with.
+    pub fn keyboard(&self) -> Option<KeyboardInteractivity> {
+        self.keyboard
     }
 
     /// Stop showing the overlay. Its window, if any, stays referenced by
     /// `closing` until the compositor reports it gone.
     pub fn begin_close(&mut self) -> Option<Id> {
         self.target = None;
+        self.keyboard = None;
         let closing = self.window.take();
         self.closing = closing;
         closing
@@ -86,6 +114,7 @@ impl OverlaySurface {
         if self.window == Some(id) {
             self.window = None;
             self.target = None;
+            self.keyboard = None;
             return true;
         }
 
@@ -96,6 +125,36 @@ impl OverlaySurface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tracker_never_holds_the_keyboard() {
+        assert_eq!(
+            overlay_keyboard_interactivity(&OverlayTarget::Amogus),
+            KeyboardInteractivity::None
+        );
+        assert_eq!(
+            overlay_keyboard_interactivity(&OverlayTarget::Notes),
+            KeyboardInteractivity::Exclusive
+        );
+    }
+
+    #[test]
+    fn the_attached_surface_remembers_its_keyboard_grab() {
+        let mut surface = OverlaySurface::default();
+        let window = Id::unique();
+
+        surface.set_target(OverlayTarget::Amogus);
+        surface.attach(
+            window,
+            overlay_keyboard_interactivity(&OverlayTarget::Amogus),
+        );
+        assert_eq!(surface.keyboard(), Some(KeyboardInteractivity::None));
+
+        // Closing forgets the grab with the window: there is nothing left to
+        // compare a later target against.
+        surface.begin_close();
+        assert_eq!(surface.keyboard(), None);
+    }
 
     #[test]
     fn open_close_reopen_cycle() {
@@ -109,7 +168,7 @@ mod tests {
         // The target alone is not enough to close: the window must exist.
         assert!(!surface.is_open_as(&OverlayTarget::Calendar));
 
-        surface.attach(window);
+        surface.attach(window, KeyboardInteractivity::Exclusive);
         assert!(surface.is_open_as(&OverlayTarget::Calendar));
         assert!(!surface.is_open_as(&OverlayTarget::Notes));
         assert!(surface.is_window(window));
@@ -144,7 +203,7 @@ mod tests {
         let notif = Id::unique();
 
         surface.set_target(OverlayTarget::Calendar);
-        surface.attach(own);
+        surface.attach(own, KeyboardInteractivity::Exclusive);
 
         assert!(!surface.closed(notif));
         assert!(surface.is_window(own));
@@ -162,12 +221,12 @@ mod tests {
         let new = Id::unique();
 
         surface.set_target(OverlayTarget::Calendar);
-        surface.attach(old);
+        surface.attach(old, KeyboardInteractivity::Exclusive);
         assert_eq!(surface.begin_close(), Some(old));
 
         // Reopened before the compositor reported the first window gone.
         surface.set_target(OverlayTarget::Notes);
-        surface.attach(new);
+        surface.attach(new, KeyboardInteractivity::Exclusive);
 
         assert!(!surface.closed(old));
         assert!(!surface.is_closing(old));

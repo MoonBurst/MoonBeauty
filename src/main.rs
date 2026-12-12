@@ -3,33 +3,13 @@ use iced_layershell::settings::{LayerShellSettings, Settings};
 use moonbeauty::libraries::config::ShellSettings;
 use moonbeauty::libraries::ipc::OverlayTarget;
 
-mod app;
 mod cli;
 pub mod debug;
 
-use app::render_env::apply_renderer_env;
-use app::MoonBeautyApp;
-
-pub(crate) fn detect_notif_surface(args: &[String]) -> bool {
-    args.iter().any(|a| a == "--notif-surface")
-}
-
-pub(crate) fn detect_standalone_overlay(args: &[String]) -> Option<OverlayTarget> {
-    for (i, arg) in args.iter().enumerate() {
-        if arg == "--lockscreen-instance" {
-            return Some(OverlayTarget::Lockscreen);
-        }
-        if arg == "--annotator-session" {
-            return Some(OverlayTarget::Annotator);
-        }
-        if arg == "--overlay" || arg == "--ipc" {
-            if let Some(target_str) = args.get(i + 1) {
-                return OverlayTarget::from_str(target_str);
-            }
-        }
-    }
-    None
-}
+use moonbeauty::app;
+use moonbeauty::app::argv::{detect_notif_surface, detect_standalone_overlay};
+use moonbeauty::app::render_env::apply_renderer_env;
+use moonbeauty::app::MoonBeautyApp;
 
 /// The output named in settings, or `None` to let the compositor choose.
 /// "Auto", "Auto (Primary)" and empty all mean "no explicit choice".
@@ -126,12 +106,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         // SIGKILL, not SIGTERM: the previous notif-surface may never
         // poll was_sigterm_signaled(). SIGKILL is uncatchable.
         let _ = std::process::Command::new("pkill")
-            .args([
-                "-9",
-                "-f",
-                "--",
-                "(^|/)(moonbeauty) --notif-surface$",
-            ])
+            .args(["-9", "-f", "--", "(^|/)(moonbeauty) --notif-surface$"])
             .status();
     }
 
@@ -239,7 +214,8 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             exclusive_zone: -1,
             anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
             layer: Layer::Overlay,
-            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            keyboard_interactivity:
+                moonbeauty::libraries::overlay_surface::overlay_keyboard_interactivity(target),
             events_transparent: false,
             // Honour the inherited target instead of `Active`, which let the
             // compositor pick a different output from one open to the next.

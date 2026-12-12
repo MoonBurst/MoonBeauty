@@ -101,10 +101,8 @@ impl MoonBeautyApp {
             OverlayTarget::Unicode => {
                 self.unicode = UnicodeOverlay::new();
                 after_layout(
-                    iced::widget::operation::focus(
-                        moonbeauty::overlays::unicode::UNICODE_INPUT_ID,
-                    )
-                    .map(Message::Unicode),
+                    iced::widget::operation::focus(moonbeauty::overlays::unicode::UNICODE_INPUT_ID)
+                        .map(Message::Unicode),
                     Message::Unicode(UnicodeMessage::Refocus),
                 )
             }
@@ -144,7 +142,11 @@ impl MoonBeautyApp {
                     cmds.push(Command::perform(
                         moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
                         |(body, items, err)| {
-                            Message::CustomOverlay(CustomOverlayMessage::Loaded { body, items, err })
+                            Message::CustomOverlay(CustomOverlayMessage::Loaded {
+                                body,
+                                items,
+                                err,
+                            })
                         },
                     ));
                 }
@@ -170,10 +172,7 @@ impl MoonBeautyApp {
                             )
                         },
                         |envs| {
-                            Message::Email(EmailMessage::EnvelopesLoaded(
-                                "INBOX".to_string(),
-                                envs,
-                            ))
+                            Message::Email(EmailMessage::EnvelopesLoaded("INBOX".to_string(), envs))
                         },
                     ),
                 ])
@@ -233,22 +232,33 @@ impl MoonBeautyApp {
             self.reset_overlay_state();
         }
         let init_cmd = self.build_overlay_init_cmd(&target);
-        self.overlays.set_target(target.clone());
+        let keyboard =
+            moonbeauty::libraries::overlay_surface::overlay_keyboard_interactivity(&target);
+        // A layer surface keeps the keyboard grab it was created with: layer
+        // shell has no request to change it after mapping. Reusing the open
+        // surface for a target that wants a different grab would leave the
+        // tracker holding the keyboard the launcher asked for, so that switch
+        // gets a fresh surface instead.
+        let regrab = self.overlays.window().is_some() && self.overlays.keyboard() != Some(keyboard);
         let mut cmds = vec![tip_cmd, init_cmd];
+        if regrab {
+            if let Some(old) = self.overlays.begin_close() {
+                cmds.push(Command::done(Message::CloseNotifLayer(old)));
+            }
+        }
+        self.overlays.set_target(target.clone());
         let (surf_w, surf_h) = self.overlay_surface_size(&target);
         if self.overlays.window().is_none() {
-            use iced_layershell::reexport::{
-                Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
-            };
+            use iced_layershell::reexport::{Anchor, Layer, NewLayerShellSettings, OutputOption};
             let wid = iced::window::Id::unique();
-            self.overlays.attach(wid);
+            self.overlays.attach(wid, keyboard);
             let layer_settings = NewLayerShellSettings {
                 size: Some((surf_w, surf_h)),
                 exclusive_zone: Some(-1),
                 anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
                 layer: Layer::Overlay,
                 margin: None,
-                keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                keyboard_interactivity: keyboard,
                 // Bind to the focused monitor explicitly. `OutputOption::None`
                 // leaves placement to the compositor, which picked a different
                 // output from one open to the next.
@@ -260,7 +270,11 @@ impl MoonBeautyApp {
             };
             cmds.push(Command::done(Message::OpenNotifLayer(wid, layer_settings)));
         } else if let Some(wid) = self.overlays.window() {
-            cmds.push(Command::done(Message::ResizeNotifSurface(Some(wid), surf_w, surf_h)));
+            cmds.push(Command::done(Message::ResizeNotifSurface(
+                Some(wid),
+                surf_w,
+                surf_h,
+            )));
         }
         Command::batch(cmds)
     }
@@ -300,7 +314,8 @@ impl MoonBeautyApp {
     pub(crate) fn sync_active_custom_streams(&self) {
         let active_streams: Vec<_> = self
             .settings
-            .modules.custom_modules
+            .modules
+            .custom_modules
             .iter()
             .filter(|m| self.settings.is_capsule_active(&m.id))
             .cloned()

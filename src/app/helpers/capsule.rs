@@ -210,7 +210,7 @@ impl MoonBeautyApp {
 
     pub fn spawn_standalone(&mut self, target: OverlayTarget) {
         self.kill_standalone();
-        moonbeauty::libraries::process::prune_standalone_logs();
+        moonbeauty::libraries::process::prune_mbs_tmp();
         let exe = resolve_exe();
         let tag = target.as_arg();
         let log_path = moonbeauty::libraries::process::mbs_unique_tmp("mbs-standalone", "log");
@@ -252,5 +252,4 @@ impl MoonBeautyApp {
             Err(e) => eprintln!("[ipc] spawn {:?} failed: {e}", target),
         }
     }
-
 }

@@ -23,15 +23,17 @@ impl MoonBeautyApp {
         let scroll_y = (vis_pos as f32 * 64.0 - 180.0).max(0.0);
         cmds.push(iced::widget::operation::scroll_to(
             iced::widget::Id::new("email_mail_list"),
-            iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: scroll_y },
+            iced::widget::scrollable::AbsoluteOffset {
+                x: 0.0,
+                y: scroll_y,
+            },
         ));
         cmds
     }
 
     fn remove_from_email_indexes(&self, id: &str, folder: &str, source: &str) {
         if folder == "Unread" {
-            let mut inbox_envs =
-                moonbeauty::libraries::backend::email::client::load_index("INBOX");
+            let mut inbox_envs = moonbeauty::libraries::backend::email::client::load_index("INBOX");
             inbox_envs.retain(|e| e.id != id);
             moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
         } else {
@@ -41,8 +43,7 @@ impl MoonBeautyApp {
             );
         }
         if source != folder {
-            let mut src_envs =
-                moonbeauty::libraries::backend::email::client::load_index(source);
+            let mut src_envs = moonbeauty::libraries::backend::email::client::load_index(source);
             src_envs.retain(|e| e.id != id);
             moonbeauty::libraries::backend::email::client::save_index(source, &src_envs);
         }
@@ -63,10 +64,10 @@ impl MoonBeautyApp {
                     .collect::<Vec<_>>(),
             ),
             EmailEffect::CloseOrExit => self.close_or_exit(),
-            EmailEffect::FocusSearch => iced::widget::operation::focus(
-                moonbeauty::overlays::email::EMAIL_SEARCH_ID,
-            )
-            .map(Message::Email),
+            EmailEffect::FocusSearch => {
+                iced::widget::operation::focus(moonbeauty::overlays::email::EMAIL_SEARCH_ID)
+                    .map(Message::Email)
+            }
             EmailEffect::FocusCompose => {
                 let target_id = if self.email.compose_to.is_empty() {
                     moonbeauty::overlays::email::COMPOSE_TO_ID
@@ -87,9 +88,10 @@ impl MoonBeautyApp {
                 )
             }
             EmailEffect::LoadMail { folder, id } => {
-                let source =
-                    moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
-                        .unwrap_or_else(|| folder.clone());
+                let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(
+                    &id, &folder,
+                )
+                .unwrap_or_else(|| folder.clone());
                 let id_resp = id.clone();
                 Command::perform(
                     async move {
@@ -101,7 +103,10 @@ impl MoonBeautyApp {
                     },
                 )
             }
-            EmailEffect::FetchNetwork { folder, cache_empty } => {
+            EmailEffect::FetchNetwork {
+                folder,
+                cache_empty,
+            } => {
                 let folder_for_fetch = folder.clone();
                 Command::perform(
                     async move {
@@ -123,7 +128,10 @@ impl MoonBeautyApp {
                 let scroll_y = (pos as f32 * 64.0 - 180.0).max(0.0);
                 iced::widget::operation::scroll_to(
                     iced::widget::Id::new("email_mail_list"),
-                    iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: scroll_y },
+                    iced::widget::scrollable::AbsoluteOffset {
+                        x: 0.0,
+                        y: scroll_y,
+                    },
                 )
             }
             EmailEffect::OpenLink(url) => {
@@ -137,8 +145,7 @@ impl MoonBeautyApp {
             }
             EmailEffect::OpenInBrowser => {
                 if let Some(id) = &self.email.active_mail_id {
-                    let cache_file = dirs::data_dir()
-                        .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
+                    let cache_file = crate::libraries::process::data_dir()
                         .join("moonbeauty/email_cache")
                         .join(&self.email.active_folder)
                         .join(format!("{}.eml", id));
@@ -166,13 +173,16 @@ impl MoonBeautyApp {
                             .filter(|s| !s.is_empty())
                             .unwrap_or_else(|| "attachment".to_string());
                         let data = data.clone();
-                        let configured_dir =
-                            self.settings.email.attachment_download_dir.trim().to_string();
+                        let configured_dir = self
+                            .settings
+                            .email
+                            .attachment_download_dir
+                            .trim()
+                            .to_string();
                         return Command::perform(
                             async move {
                                 tokio::task::spawn_blocking(move || {
-                                    let home = dirs::home_dir()
-                                        .unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
+                                    let home = crate::libraries::process::home_dir();
                                     let download_dir = if !configured_dir.is_empty() {
                                         std::path::PathBuf::from(configured_dir)
                                     } else {
@@ -187,10 +197,11 @@ impl MoonBeautyApp {
                                         }
                                     };
                                     let _ = std::fs::create_dir_all(&download_dir);
-                                    let out_path = moonbeauty::overlays::email::unique_download_path(
-                                        &download_dir,
-                                        &safe_name,
-                                    );
+                                    let out_path =
+                                        moonbeauty::overlays::email::unique_download_path(
+                                            &download_dir,
+                                            &safe_name,
+                                        );
                                     moonbeauty::dbg_log!("[attach] saving to {:?}", out_path);
                                     if moonbeauty::libraries::process::private_write_new(
                                         &out_path, &data,
@@ -263,15 +274,21 @@ impl MoonBeautyApp {
                     let id = mail.id.clone();
                     let mail_clone = mail.clone();
                     let folder = self.email.active_folder.clone();
-                    let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
+                    let source =
+                        moonbeauty::libraries::backend::email::local_sort::source_folder_for(
+                            &id, &folder,
+                        )
                         .unwrap_or_else(|| folder.clone());
 
                     if folder == "Drafts" {
-                        if let Err(e) = moonbeauty::libraries::backend::email::client::delete_draft(&id) {
+                        if let Err(e) =
+                            moonbeauty::libraries::backend::email::client::delete_draft(&id)
+                        {
                             self.email.imap_error = Some(e);
                             return Command::none();
                         }
-                        self.email.envelopes = moonbeauty::libraries::backend::email::client::load_drafts();
+                        self.email.envelopes =
+                            moonbeauty::libraries::backend::email::client::load_drafts();
                         self.email.parsed_cache.clear();
                         let next_id = self.email.select_after_removal(Some(vis_pos));
                         let cmds = self.email_post_remove_commands(next_id);
@@ -378,7 +395,10 @@ impl MoonBeautyApp {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
                     let folder = self.email.active_folder.clone();
-                    let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
+                    let source =
+                        moonbeauty::libraries::backend::email::local_sort::source_folder_for(
+                            &id, &folder,
+                        )
                         .unwrap_or_else(|| folder.clone());
                     self.email.optimistic_delete(&folder, &id);
                     if source != folder {

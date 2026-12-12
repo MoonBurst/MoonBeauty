@@ -47,7 +47,8 @@ impl MoonBeautyApp {
         if matches!(msg, SettingsMessage::OpenUnifiedEditor) {
             if self.is_standalone {
                 tokio::spawn(async {
-                    let _ = send_client_command(IpcCommand::Open(OverlayTarget::Unified, None)).await;
+                    let _ =
+                        send_client_command(IpcCommand::Open(OverlayTarget::Unified, None)).await;
                 });
                 return Command::none();
             } else {
@@ -72,8 +73,7 @@ impl MoonBeautyApp {
                     return Command::perform(
                         async move {
                             let _ = tokio::task::spawn_blocking(move || {
-                                let av_dir = dirs::data_dir()
-                                    .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
+                                let av_dir = crate::libraries::process::data_dir()
                                     .join("moonbeauty")
                                     .join("avatars")
                                     .join(&name_clone);
@@ -173,7 +173,7 @@ impl MoonBeautyApp {
             let prev_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
             self.settings_ui.update(msg, &mut self.settings);
             self.theme = ShellTheme::from_settings(&self.settings);
-                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
+            self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
 
             if refresh_custom_streams && !self.is_standalone && !self.is_notif_surface {
                 self.sync_active_custom_streams();
@@ -189,14 +189,19 @@ impl MoonBeautyApp {
                 && (self.settings.notifications.notif_screen_name != prev_screen
                     || self.settings.notifications.notif_corner != prev_corner)
             {
-                self.notif_screen_at_startup = self.settings.notifications.notif_screen_name.clone();
+                self.notif_screen_at_startup =
+                    self.settings.notifications.notif_screen_name.clone();
                 cmds.push(self.recreate_notif_layer());
             }
             if !self.is_standalone {
                 let new_ov_size = self.overlay_surface_size(&OverlayTarget::Settings);
                 if new_ov_size != prev_ov_size {
                     if let Some(wid) = self.overlays.window() {
-                        cmds.push(Command::done(Message::ResizeNotifSurface(Some(wid), new_ov_size.0, new_ov_size.1)));
+                        cmds.push(Command::done(Message::ResizeNotifSurface(
+                            Some(wid),
+                            new_ov_size.0,
+                            new_ov_size.1,
+                        )));
                     }
                 }
             }

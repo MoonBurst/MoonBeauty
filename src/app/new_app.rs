@@ -13,7 +13,7 @@ impl MoonBeautyApp {
         // already-tightened state, so they skip this per-process I/O.
         if is_bar {
             moonbeauty::libraries::process::tighten_existing_runtime_state();
-            moonbeauty::libraries::process::prune_standalone_logs();
+            moonbeauty::libraries::process::prune_mbs_tmp();
         }
         let settings = ShellSettings::load();
         let tray_width_px = settings.bar.tray_width as f32;
@@ -141,7 +141,11 @@ impl MoonBeautyApp {
         // clipboard entries after bar restarts.
         if standalone_target.is_none() && !is_notif_surface {
             let _ = std::process::Command::new("pkill")
-                .args(["-f", "wl-paste --watch.*(moonbeauty)"])
+                .args([
+                    "-f",
+                    "--",
+                    moonbeauty::libraries::process::CLIPBOARD_WATCHER_PATTERN,
+                ])
                 .status();
             std::thread::sleep(std::time::Duration::from_millis(50));
             let exe = resolve_exe();
@@ -164,7 +168,8 @@ impl MoonBeautyApp {
             let _ = crate::app::subscription::CUSTOM_STREAM_RX
                 .set(std::sync::Arc::new(tokio::sync::Mutex::new(stream_rx)));
             let active_streams: Vec<_> = settings
-                .modules.custom_modules
+                .modules
+                .custom_modules
                 .iter()
                 .filter(|m| settings.is_capsule_active(&m.id))
                 .cloned()
@@ -234,7 +239,11 @@ impl MoonBeautyApp {
                 .ok()
                 .and_then(|m| m.modified().ok()),
             notif_screen_at_startup,
-            notif_surface_size: if is_notif_surface || is_bar { (1, 1) } else { (0, 0) },
+            notif_surface_size: if is_notif_surface || is_bar {
+                (1, 1)
+            } else {
+                (0, 0)
+            },
             tray_expanded: false,
             tray_items: Vec::new(),
             tray_anim_width: tray_width_px,

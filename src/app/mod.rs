@@ -1,7 +1,9 @@
 //! App core: Message enum + MoonBeautyApp struct.
 //!
-//! Bin-only module (submodule of main.rs).
+//! Part of the library rather than the binary, so the message/update layer is
+//! reachable from `cargo test --lib`; `main.rs` only wires it to iced.
 
+pub mod argv;
 pub mod helpers;
 pub mod keys;
 pub mod new_app;
@@ -10,15 +12,14 @@ pub mod subscription;
 pub mod update;
 pub mod view;
 
-// Helper functions from crate root (main.rs). Rust allows child modules
-// to reach parent-module items without them being `pub`.
-use crate::{detect_notif_surface, detect_standalone_overlay};
+// Re-exported so the `use super::*` in the submodules keeps resolving these.
+use crate::app::argv::{detect_notif_surface, detect_standalone_overlay};
 use moonbeauty::libraries::process::resolve_exe;
 
 use iced::widget::{container, Stack};
 use iced::{Element, Length, Padding, Task as Command};
-use moonbeauty::libraries::backend::UnifiedTelemetry;
 use moonbeauty::bar::{CapsuleAction, TopBar, TopBarMessage};
+use moonbeauty::libraries::backend::UnifiedTelemetry;
 use moonbeauty::libraries::backend::*;
 use moonbeauty::libraries::config::{ShellSettings, ShellTheme};
 use moonbeauty::libraries::ipc::{send_client_command, IpcCommand, OverlayTarget};
@@ -36,8 +37,12 @@ pub struct CollectedMetrics {
     pub borg: moonbeauty::libraries::backend::unified::borg::BorgStatus,
     /// `None` on polls that did not refresh the unified checks, so the last
     /// known statuses stay on screen.
-    pub unified_items: Option<Vec<moonbeauty::libraries::backend::unified::checks::UnifiedItemStatus>>,
-    pub custom_modules: std::collections::HashMap<String, moonbeauty::libraries::backend::custom::CustomModuleStatus>,
+    pub unified_items:
+        Option<Vec<moonbeauty::libraries::backend::unified::checks::UnifiedItemStatus>>,
+    pub custom_modules: std::collections::HashMap<
+        String,
+        moonbeauty::libraries::backend::custom::CustomModuleStatus,
+    >,
 }
 
 #[derive(Debug, Clone)]
@@ -61,7 +66,10 @@ pub enum Message {
     PollNotifs,
     IncomingNotif(Box<moonbeauty::overlays::notifications::IncomingNotification>),
     ResizeNotifSurface(Option<iced::window::Id>, u32, u32),
-    OpenNotifLayer(iced::window::Id, iced_layershell::reexport::NewLayerShellSettings),
+    OpenNotifLayer(
+        iced::window::Id,
+        iced_layershell::reexport::NewLayerShellSettings,
+    ),
     CloseNotifLayer(iced::window::Id),
     /// Move an existing layer surface, in `(top, right, bottom, left)` margins.
     MoveNotifLayer(iced::window::Id, (i32, i32, i32, i32)),
@@ -91,7 +99,10 @@ pub enum Message {
     UnifiedEditor(UnifiedEditorMessage),
     CustomOverlay(CustomOverlayMessage),
     CustomEditor(CustomEditorMessage),
-    CustomStreamFrame(String, moonbeauty::libraries::backend::custom::CustomModuleStatus),
+    CustomStreamFrame(
+        String,
+        moonbeauty::libraries::backend::custom::CustomModuleStatus,
+    ),
     Lock(LockMessage),
     DismissActiveOverlay,
     CloseShell,

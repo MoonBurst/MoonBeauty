@@ -4,6 +4,13 @@
 #![allow(clippy::field_reassign_with_default)]
 #![allow(clippy::should_implement_trait)]
 
+// The app layer used to be a submodule of the binary, which put the whole
+// update loop out of reach of `cargo test --lib`. It lives here now, and this
+// alias keeps the `moonbeauty::…` paths it already used resolving to this
+// crate.
+extern crate self as moonbeauty;
+
+pub mod app;
 pub mod bar;
 pub mod libraries;
 pub mod overlays;

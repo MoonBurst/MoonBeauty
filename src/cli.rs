@@ -72,7 +72,8 @@ const COMMANDS: &[Command] = &[
     },
     Command {
         name: "notifications",
-        flags: "--notify <summary> [body], --activate-latest-notif, --dismiss-notif, --notif-history",
+        flags:
+            "--notify <summary> [body], --activate-latest-notif, --dismiss-notif, --notif-history",
         hidden: false,
         run: Run::Terminal(moonbeauty::overlays::notifications::cli::run),
     },
@@ -87,7 +88,7 @@ const COMMANDS: &[Command] = &[
         name: "restart bar",
         flags: "--restart-bar",
         hidden: false,
-        run: Run::Terminal(crate::app::restart::run),
+        run: Run::Terminal(moonbeauty::app::restart::run),
     },
     Command {
         name: "overlays",
@@ -158,7 +159,10 @@ fn help_text() -> String {
 /// <name>` is accepted for the same job. Someone typing either form by hand
 /// gets the list of overlays instead of silently starting a second bar.
 pub fn validate_overlay_target(args: &[String]) {
-    let Some(index) = args.iter().position(|arg| arg == "--overlay" || arg == "--ipc") else {
+    let Some(index) = args
+        .iter()
+        .position(|arg| arg == "--overlay" || arg == "--ipc")
+    else {
         return;
     };
     let target = args.get(index + 1).map(String::as_str).unwrap_or_default();

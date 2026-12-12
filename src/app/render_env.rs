@@ -10,7 +10,7 @@ use moonbeauty::libraries::config::ShellSettings;
 /// Both renderers are compiled in, so "auto" leaves `ICED_BACKEND` unset and
 /// iced's fallback compositor tries wgpu, dropping to tiny-skia if the driver
 /// cannot give it a surface. Explicit env vars from the service still win.
-pub(crate) fn apply_renderer_env(settings: &ShellSettings) {
+pub fn apply_renderer_env(settings: &ShellSettings) {
     // The shell only ever renders through Vulkan on Wayland. Letting wgpu
     // probe every backend pulls Mesa's GL/EGL stack (libgallium and the
     // llvmpipe driver, which JITs with libLLVM) into the process for a path
@@ -32,7 +32,10 @@ pub(crate) fn apply_renderer_env(settings: &ShellSettings) {
     // vendor/iced_wgpu matches it against the adapter's ids; the Vulkan
     // loader's own device selection does not reach wgpu's adapter choice.
     if std::env::var_os("MBS_RENDER_GPU").is_none() && !settings.overlay.render_gpu.is_empty() {
-        moonbeauty::dbg_log!("[main] renderer pinned to GPU {}", settings.overlay.render_gpu);
+        moonbeauty::dbg_log!(
+            "[main] renderer pinned to GPU {}",
+            settings.overlay.render_gpu
+        );
         std::env::set_var("MBS_RENDER_GPU", &settings.overlay.render_gpu);
     }
 }

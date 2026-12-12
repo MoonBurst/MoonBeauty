@@ -64,18 +64,19 @@ pub fn run(args: &[String]) {
         // "--clipboard-ingest", so the anchored shell pkill below misses them
         // and restarts would create duplicate clipboard entries.
         let _ = std::process::Command::new("pkill")
-            .args(["-f", "wl-paste --watch.*moonbeauty"])
+            .args([
+                "-f",
+                "--",
+                moonbeauty::libraries::process::CLIPBOARD_WATCHER_PATTERN,
+            ])
             .status();
         // Anchored patterns require a path-prefix before the binary name
         // and end-of-argv after the flag so unrelated scripts aren't matched.
         let _ = std::process::Command::new("pkill")
-            .args(["-f", "(^|/)(moonbeauty)$"])
+            .args(["-f", "--", "(^|/)(moonbeauty)$"])
             .status();
         let _ = std::process::Command::new("pkill")
-            .args([
-                "-f",
-                "(^|/)(moonbeauty) --notif-surface$",
-            ])
+            .args(["-f", "--", "(^|/)(moonbeauty) --notif-surface$"])
             .status();
         std::thread::sleep(std::time::Duration::from_millis(400));
         let exe = resolve_exe();

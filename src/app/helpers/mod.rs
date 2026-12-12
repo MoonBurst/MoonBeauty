@@ -1,10 +1,10 @@
 use super::*;
 
-mod tray;
-mod tooltip;
 mod capsule;
 mod notif;
 mod overlay;
+mod tooltip;
+mod tray;
 
 /// Run a standalone-overlay copy to completion, then exit the process.
 /// On runtime creation failure, logs a diagnostic and exits anyway so
@@ -56,10 +56,7 @@ pub(crate) fn focused_output_name() -> Option<String> {
 ///
 /// Shared by in-process overlays and standalone `--overlay` children so a
 /// target keeps the same size whichever path launched it.
-pub(crate) fn overlay_surface_size_for(
-    target: &OverlayTarget,
-    settings: &ShellSettings,
-) -> (u32, u32) {
+pub fn overlay_surface_size_for(target: &OverlayTarget, settings: &ShellSettings) -> (u32, u32) {
     let (w, h) = match target {
         // The annotator and the lock screen are separate surfaces with their
         // own geometry, not launcher overlays.
