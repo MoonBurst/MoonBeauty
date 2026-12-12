@@ -1,0 +1,2 @@
+# Keep `cargo fmt` and CI formatting on the same edition as Cargo.toml.
+edition = "2021"

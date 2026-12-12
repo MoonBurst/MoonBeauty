@@ -1,0 +1,96 @@
+# moonbeauty
+
+A Wayland desktop shell written in Rust with Iced: a capsule top bar, a matrix
+of layer-shell overlays (launcher, notes, calendar, mail, clipboard, screenshot
+annotator, lockscreen, …), notifications, and an Among Us tracker.
+
+## Requirements
+
+- A compositor that implements `wlr-layer-shell` (sway, Hyprland, niri, …)
+- NixOS, or a Rust toolchain plus the libraries listed in `flake.nix`
+- The runtime tools in `flake.nix`'s `runtimeTools`: `grim`, `slurp`,
+  `wl-clipboard`, `libnotify`, `imagemagick`, `libjxl`, `tesseract`, `curl`,
+  `pipewire`, `pulseaudio`, `pciutils`, `iproute2`, `procps`, `xdg-utils`,
+  `pass`, `pamtester`, `sops`, `age`. They are wrapped onto the systemd
+  service's `PATH` by the Nix package; a bare `cargo run` needs them on your
+  own `PATH`.
+
+## Build and run
+
+```sh
+direnv allow            # or: nix develop
+cargo build --release   # binary: target/release/moonbeauty
+cargo test --lib
+```
+
+Builds are expected to happen inside the dev shell: `.cargo/config.toml` links
+with `mold`, and the shell supplies the Wayland, PipeWire and ALSA headers.
+
+With a NixOS/home-manager config that imports `nixosModules.default` (or
+`homeManagerModules.default`), the bar runs as `moonbeauty.service`:
+
+```sh
+systemctl --user start moonbeauty.service
+systemctl --user restart moonbeauty.service
+```
+
+The binary is also its own CLI. `moonbeauty --help` prints the commands and
+overlay names; the common ones:
+
+```sh
+moonbeauty                 # run the bar
+moonbeauty --toggle notes  # open/close an overlay in the running bar
+moonbeauty --screenshot    # freeze the screen into the annotator
+moonbeauty --restart-bar   # restart via systemd when the unit is active
+```
+
+## Configuration and data
+
+- Settings: `$XDG_CONFIG_HOME/moonbeauty/settings.json` (2 MB cap), written
+  atomically at mode `0600` by the Settings overlay.
+- Friend profiles: `friend_profiles.json` next to it; it wins over the copy
+  embedded in `settings.json` when it has entries.
+- A `settings.json` that exists but cannot be parsed is moved to
+  `settings.json.corrupt` before defaults load, so a typo does not silently
+  discard your layout.
+- User data (notes, todos, email cache, drafts, avatars) lives under
+  `$XDG_DATA_HOME/moonbeauty/`.
+- Per-session scratch state lives under `$XDG_RUNTIME_DIR/mbs-tmp/` (0700).
+  Files older than an hour are pruned on bar start-up.
+
+## Environment variables
+
+| Variable | Value | Meaning |
+| --- | --- | --- |
+| `MBS_DEBUG` | any | Start-up and hot-path diagnostics on stderr; `--debug` sets it. |
+| `MBS_SETTINGS_DEBUG` | any | Settings load/save tracing and the settings debug log. |
+| `MBS_OUTPUT` | output name | Binds this surface to one output. The bar resolves it and children inherit it. |
+| `MBS_RENDER_GPU` | PCI id | Pins the wgpu adapter; set from Settings → Hardware. |
+| `MBS_TIMING` | `1` | Prints launcher scan timings. |
+| `MBS_TICK_DIAG` | any | Tooltip animation tick diagnostics. |
+| `MBS_TICK_MS` | `1`–`100` | Overrides the tooltip animation tick. |
+| `MBS_LOCK_OUTPUT` | output name | Output a lockscreen child covers. |
+| `MBS_LOCK_PRIMARY` | `1` | Marks the one lockscreen child allowed to take the keyboard. |
+| `MBS_LOCK_SOCKET` | path | Lockscreen coordinator IPC socket. |
+| `MBS_LOCK_DEBUG` | any | Verbose lockscreen diagnostics. |
+| `MBS_LOCK_DEBUG_PASS` | password | PAM bypass for lock debugging; only compiled in with `--features lock-debug-bypass`. |
+| `MBS_ASKPASS_EXE` | path | Program the askpass helper reports as its own executable. |
+| `MBS_ANNOTATOR_PATH` | path under `mbs-tmp` | Opens the annotator on an existing screenshot. |
+| `MBS_CALC_EXPR` | expression | Pre-fills the calculator. |
+| `MBS_CALENDAR_DATE` | `YYYY:M` or `YYYY:M:D` | Pins the calendar's visible month. |
+| `MBS_INPUT` | text | Selection passed to a custom module's `$1`/`$MBS_INPUT`. |
+
+Variables other than `MBS_DEBUG`, `MBS_SETTINGS_DEBUG`, `MBS_OUTPUT`,
+`MBS_RENDER_GPU` and `MBS_TIMING` are set by the shell when it spawns helpers;
+they are documented here because they are useful when reproducing a bug by
+hand.
+
+## Layout
+
+```
+src/bar/         top bar, capsules, tray, weather
+src/overlays/    every overlay and the lockscreen
+src/libraries/   config, IPC, process/file helpers, backends (sys, audio, mail, music)
+src/app/         Message enum, update loop, view, subscriptions
+src/main.rs      iced entry point and command dispatch
+```

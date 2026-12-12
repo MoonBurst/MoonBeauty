@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      # Everything runs inside the flake's dev shell: `.cargo/config.toml`
+      # links with mold and the shell carries the Wayland/PipeWire headers.
+      - name: Format
+        run: nix develop --command cargo fmt --all -- --check
+
+      # `-D warnings` is the gate: a warning here fails CI rather than scrolling
+      # past. Keep the tree at zero warnings; fix them instead of allowing them.
+      - name: Clippy
+        run: nix develop --command cargo clippy --all-targets -- -D warnings
+
+      - name: Unit tests
+        run: nix develop --command cargo test --lib
