@@ -2142,10 +2142,10 @@ impl EmailOverlay {
         let sub = &self.compose_subject;
         let body = self.compose_body.text();
         if to.is_empty() && sub.is_empty() && body.trim().is_empty() {
-            println!("[draft] compose is empty, skipping save");
+            crate::dbg_log!("[draft] compose is empty, skipping save");
             return;
         }
-        println!(
+        crate::dbg_log!(
             "[draft] saving from overlay: to={:?}, subj={:?}, body_len={}",
             to,
             sub,

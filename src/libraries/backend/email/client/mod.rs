@@ -465,7 +465,7 @@ pub fn save_draft_sync(to: &str, subject: &str, body: &str) -> Result<(), String
         format!("To: {}\nSubject: {}\n{}\n---\n", to, subject, body).as_bytes(),
     )
     .map_err(|e| e.to_string())?;
-    println!("[draft] saved successfully");
+    crate::dbg_log!("[draft] saved successfully");
     Ok(())
 }
 
@@ -696,7 +696,7 @@ pub fn delete_draft(id: &str) -> Result<(), String> {
     };
     let new_content = delete_draft_from_str(&content, id)?;
     secure_write(&path, new_content.as_bytes()).map_err(|e| e.to_string())?;
-    println!("[draft] successfully deleted {}", id);
+    crate::dbg_log!("[draft] successfully deleted {}", id);
     Ok(())
 }
 
