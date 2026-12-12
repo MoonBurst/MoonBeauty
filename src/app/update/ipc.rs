@@ -71,7 +71,8 @@ impl MoonBeautyApp {
                 if self.settings.notifications.notif_screen_name != prev_screen
                     || self.settings.notifications.notif_corner != prev_corner
                 {
-                    self.notif_screen_at_startup = self.settings.notifications.notif_screen_name.clone();
+                    self.notif_screen_at_startup =
+                        self.settings.notifications.notif_screen_name.clone();
                     return self.recreate_notif_layer();
                 }
             }

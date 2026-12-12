@@ -8,7 +8,9 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, inset_x, opt_btn_text, solid_btn};
+use crate::libraries::style::{
+    bordered_box, flat_btn, inset_top_bottom, inset_x, opt_btn_text, solid_btn,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepMode {
@@ -257,8 +259,7 @@ impl RngOverlay {
         let angle_deg = theme.overlay_angle;
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let fs_sm = fs * 0.85;
@@ -408,7 +409,13 @@ impl RngOverlay {
         .on_press(RngMessage::ExecuteRoll)
         .padding(12.0 * theme.scale)
         .width(Length::Fill)
-        .style(opt_btn_text(Some(theme.background), theme.success, 2.0, 6.0, theme.success));
+        .style(opt_btn_text(
+            Some(theme.background),
+            theme.success,
+            2.0,
+            6.0,
+            theme.success,
+        ));
 
         // Results view
         let results_ui: Element<'a, RngMessage> = if self.last_rolls.is_empty() {
@@ -484,12 +491,18 @@ impl RngOverlay {
                     ])
                     .padding([8.0 * theme.scale, 12.0 * theme.scale])
                     .width(Length::Fill)
-                    .style(bordered_box(theme.background, theme.border, 1.0, 4.0)),
+                    .style(bordered_box(
+                        theme.background,
+                        theme.border,
+                        1.0,
+                        4.0,
+                    )),
                 );
             }
             if self.history.is_empty() {
                 h_col = h_col.push(
-                    container(text("No history yet").size(fs).color(theme.muted)).padding(20.0 * theme.scale),
+                    container(text("No history yet").size(fs).color(theme.muted))
+                        .padding(20.0 * theme.scale),
                 );
             }
             container(scrollable(h_col).height(Length::Fill))
@@ -525,9 +538,7 @@ impl RngOverlay {
         .padding(inset_x(header_inset));
 
         let main_body: Element<'a, RngMessage> = if self.show_history {
-            container(history_ui)
-                .padding(inset_x(body_inset))
-                .into()
+            container(history_ui).padding(inset_x(body_inset)).into()
         } else {
             container(
                 column![

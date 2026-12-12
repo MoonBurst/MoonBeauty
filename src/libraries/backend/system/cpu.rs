@@ -81,70 +81,74 @@ impl SystemCollector {
                 procs_ram_raw.clear();
 
                 if include_procs {
-                if let Ok(entries) = std::fs::read_dir("/proc") {
-                    for entry in entries.flatten() {
-                        if let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() {
-                            if let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) {
-                                if let (Some(open), Some(close)) = (stat.find('('), stat.rfind(')'))
+                    if let Ok(entries) = std::fs::read_dir("/proc") {
+                        for entry in entries.flatten() {
+                            if let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() {
+                                if let Ok(stat) = std::fs::read_to_string(entry.path().join("stat"))
                                 {
-                                    let name = &stat[open + 1..close];
-                                    let rest = &stat[close + 2..];
-                                    let fields: Vec<&str> = rest.split_whitespace().collect();
+                                    if let (Some(open), Some(close)) =
+                                        (stat.find('('), stat.rfind(')'))
+                                    {
+                                        let name = &stat[open + 1..close];
+                                        let rest = &stat[close + 2..];
+                                        let fields: Vec<&str> = rest.split_whitespace().collect();
 
-                                    // CPU
-                                    if fields.len() > 12 {
-                                        if let (Ok(utime), Ok(stime)) =
-                                            (fields[11].parse::<u64>(), fields[12].parse::<u64>())
-                                        {
-                                            let proc_ticks = utime + stime;
-                                            next_procs.insert(pid, proc_ticks);
+                                        // CPU
+                                        if fields.len() > 12 {
+                                            if let (Ok(utime), Ok(stime)) = (
+                                                fields[11].parse::<u64>(),
+                                                fields[12].parse::<u64>(),
+                                            ) {
+                                                let proc_ticks = utime + stime;
+                                                next_procs.insert(pid, proc_ticks);
 
-                                            let g_procs = PREV_PROCS.lock().unwrap();
-                                            if let Some(prev_map) = g_procs.as_ref() {
-                                                if let Some(&prev_ticks) = prev_map.get(&pid) {
-                                                    let delta_proc =
-                                                        proc_ticks.saturating_sub(prev_ticks);
-                                                    let cpu_pct = if delta_total > 0 {
-                                                        (delta_proc as f64 / delta_total as f64)
-                                                            * 100.0
-                                                    } else {
-                                                        0.0
-                                                    };
-                                                    procs_cpu.push((
-                                                        pid,
-                                                        name.to_string(),
-                                                        cpu_pct as f32,
-                                                    ));
+                                                let g_procs = PREV_PROCS.lock().unwrap();
+                                                if let Some(prev_map) = g_procs.as_ref() {
+                                                    if let Some(&prev_ticks) = prev_map.get(&pid) {
+                                                        let delta_proc =
+                                                            proc_ticks.saturating_sub(prev_ticks);
+                                                        let cpu_pct = if delta_total > 0 {
+                                                            (delta_proc as f64 / delta_total as f64)
+                                                                * 100.0
+                                                        } else {
+                                                            0.0
+                                                        };
+                                                        procs_cpu.push((
+                                                            pid,
+                                                            name.to_string(),
+                                                            cpu_pct as f32,
+                                                        ));
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
 
-                                    // RAM (read statm on the final loop)
-                                    if i == loops - 1 {
-                                        if let Some(rss_bytes) =
-                                            read_proc_ram_bytes(&entry.path(), use_pss)
-                                        {
-                                            // Only dedupe browser-style renderer subprocesses (" #N");
-                                            // keep distinct multi-process entries like moonbeauty.
-                                            if !name.contains(" #") {
-                                                procs_ram_raw.push((
-                                                    pid,
-                                                    name.to_string(),
-                                                    rss_bytes,
-                                                ));
-                                            } else {
-                                                let base_name = name
-                                                    .split(" #")
-                                                    .next()
-                                                    .unwrap_or("")
-                                                    .to_string();
-                                                if seen_ram.insert(base_name) {
+                                        // RAM (read statm on the final loop)
+                                        if i == loops - 1 {
+                                            if let Some(rss_bytes) =
+                                                read_proc_ram_bytes(&entry.path(), use_pss)
+                                            {
+                                                // Only dedupe browser-style renderer subprocesses (" #N");
+                                                // keep distinct multi-process entries like moonbeauty.
+                                                if !name.contains(" #") {
                                                     procs_ram_raw.push((
                                                         pid,
                                                         name.to_string(),
                                                         rss_bytes,
                                                     ));
+                                                } else {
+                                                    let base_name = name
+                                                        .split(" #")
+                                                        .next()
+                                                        .unwrap_or("")
+                                                        .to_string();
+                                                    if seen_ram.insert(base_name) {
+                                                        procs_ram_raw.push((
+                                                            pid,
+                                                            name.to_string(),
+                                                            rss_bytes,
+                                                        ));
+                                                    }
                                                 }
                                             }
                                         }
@@ -153,8 +157,7 @@ impl SystemCollector {
                             }
                         }
                     }
-                }
-                *PREV_PROCS.lock().unwrap() = Some(next_procs);
+                    *PREV_PROCS.lock().unwrap() = Some(next_procs);
                 }
 
                 if include_procs && i == loops - 1 {
@@ -250,5 +253,4 @@ impl SystemCollector {
         .await
         .unwrap_or_default()
     }
-
 }

@@ -198,7 +198,9 @@ pub fn save_held_notifs(toasts: &[NotificationToast]) {
 }
 
 pub fn take_held_notifs() -> Vec<NotificationToast> {
-    mutate_state_at(&state_path(), |state| std::mem::take(&mut state.held_notifs))
+    mutate_state_at(&state_path(), |state| {
+        std::mem::take(&mut state.held_notifs)
+    })
 }
 
 pub fn write_active_count(count: usize) {

@@ -146,7 +146,7 @@ impl MoonBeautyApp {
                     self.annotator.status = format!("Reveal failed: {e}");
                     self.annotator.reveal_mode = false;
                 }
-            }
+            },
             AnnotatorMessage::SaveDone(res) => {
                 self.annotator.saving = false;
                 match res {

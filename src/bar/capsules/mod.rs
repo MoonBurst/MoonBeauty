@@ -6,10 +6,10 @@ use crate::bar::geometry::{capsule_actual_width, capsule_center_x};
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
-use crate::overlays::tooltip_common::TooltipShape;
-use crate::libraries::style::shell_font;
 use crate::libraries::style::flat_btn;
+use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shell_font;
+use crate::overlays::tooltip_common::TooltipShape;
 
 mod alarm;
 mod audio;
@@ -45,7 +45,7 @@ fn bar_fit_scale() -> f32 {
 
 fn est_text_width(txt: &str, size: u16) -> f32 {
     let em = size as f32;
-    // Fira Code is monospaced: every character (including spaces) 
+    // Fira Code is monospaced: every character (including spaces)
     // takes exactly the same width. We use 0.65em to provide a safe margin.
     txt.chars().count() as f32 * (em * 0.65)
 }
@@ -272,10 +272,7 @@ impl Capsule {
             .then(|| crate::overlays::info_tooltip::size::tip_size(&self.id, settings, telemetry))
             .flatten();
         if let Some(i) = &info {
-            crate::dbg_log!(
-                "[tip-size] id={} content={}x{}",
-                self.id, i.w, i.h
-            );
+            crate::dbg_log!("[tip-size] id={} content={}x{}", self.id, i.w, i.h);
         }
         let (min_w, min_h) = self.tooltip_floor();
         let max_w = sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32);
@@ -288,11 +285,11 @@ impl Capsule {
             (Some(c), _) => c.h,
             (None, Some(i)) => i.h,
             _ => {
-                crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
-                    .max(min_h)
+                crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry).max(min_h)
             }
         };
-        let (slant_l, slant_r, keystone_slot) = crate::bar::geometry::capsule_slants_for(settings, &self.id);
+        let (slant_l, slant_r, keystone_slot) =
+            crate::bar::geometry::capsule_slants_for(settings, &self.id);
         let bar_h = settings.bar.bar_height.max(1) as f32;
         // The dropdown is drawn as the capsule's box plus a body under it, so
         // it needs the capsule's real box height and its own edge runs.
@@ -419,35 +416,34 @@ impl CapsuleRenderer {
         on_action: impl Fn(CapsuleAction) -> Message + 'static + Copy,
     ) -> Element<'a, Message> {
         LABEL_W.with(|w| w.set(0.0));
-        let (content, action, border_color): (Element<'a, Message>, CapsuleAction, Color) = match id
-        {
-            "calendar" => calendar::render::<Message>(theme),
-            "music" => music::render::<Message>(telemetry, theme),
-            "alarm" => alarm::render::<Message>(telemetry, theme),
-            "weather" => weather::render::<Message>(telemetry, theme),
-            "unified" => unified::render::<Message>(telemetry, theme),
-            "notify" | "notifications" => notify::render::<Message>(telemetry, theme),
-            "clock" => clock::render::<Message>(telemetry, theme),
-            "audio" => audio::render::<Message>(telemetry, theme),
-            "mic" => audio::render_mic::<Message>(telemetry, theme),
-            "net" => net::render::<Message>(telemetry, theme),
-            "cpu" | "gpu" | "ram" => {
-                system::render::<Message>(id, telemetry, theme, settings).expect("system capsule")
-            }
-            "battery" => battery::render::<Message>(telemetry, theme),
-            "custom" => custom::render::<Message>(theme),
-            "tray" => tray::render::<Message>(theme, region),
-            _ => {
-                if let Some(def) = settings.custom_module(id) {
-                    custom::render_user::<Message>(def, telemetry, theme)
-                } else {
-                    custom::fallback::<Message>(id, theme)
+        let (content, action, border_color): (Element<'a, Message>, CapsuleAction, Color) =
+            match id {
+                "calendar" => calendar::render::<Message>(theme),
+                "music" => music::render::<Message>(telemetry, theme),
+                "alarm" => alarm::render::<Message>(telemetry, theme),
+                "weather" => weather::render::<Message>(telemetry, theme),
+                "unified" => unified::render::<Message>(telemetry, theme),
+                "notify" | "notifications" => notify::render::<Message>(telemetry, theme),
+                "clock" => clock::render::<Message>(telemetry, theme),
+                "audio" => audio::render::<Message>(telemetry, theme),
+                "mic" => audio::render_mic::<Message>(telemetry, theme),
+                "net" => net::render::<Message>(telemetry, theme),
+                "cpu" | "gpu" | "ram" => system::render::<Message>(id, telemetry, theme, settings)
+                    .expect("system capsule"),
+                "battery" => battery::render::<Message>(telemetry, theme),
+                "custom" => custom::render::<Message>(theme),
+                "tray" => tray::render::<Message>(theme, region),
+                _ => {
+                    if let Some(def) = settings.custom_module(id) {
+                        custom::render_user::<Message>(def, telemetry, theme)
+                    } else {
+                        custom::fallback::<Message>(id, theme)
+                    }
                 }
-            }
-        };
+            };
 
         let text_w = LABEL_W.with(|w| w.get());
-        
+
         // Let all capsules dynamically size to their text content.
         // Fira Code (monospace) ensures numbers don't cause jitter.
         let natural_w = if id == "tray" {

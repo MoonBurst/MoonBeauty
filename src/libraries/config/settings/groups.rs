@@ -16,9 +16,15 @@ pub struct BarSettings {
     pub bar_height: u32,
     #[serde(default = "super::default_font_size", alias = "globalFontSize")]
     pub global_font_size: u16,
-    #[serde(default = "super::default_overlay_font_size", alias = "overlayFontSize")]
+    #[serde(
+        default = "super::default_overlay_font_size",
+        alias = "overlayFontSize"
+    )]
     pub overlay_font_size: u16,
-    #[serde(default = "super::default_tooltip_font_size", alias = "tooltipFontSize")]
+    #[serde(
+        default = "super::default_tooltip_font_size",
+        alias = "tooltipFontSize"
+    )]
     pub tooltip_font_size: u16,
     #[serde(default = "super::default_slant_width", alias = "slantWidth")]
     pub slant_width: f32,
@@ -28,9 +34,15 @@ pub struct BarSettings {
     pub bar_shape: String,
     #[serde(default = "super::default_bar_shape", alias = "moduleShapeStyle")]
     pub module_shape: String,
-    #[serde(default = "super::default_global_border_width", alias = "globalBorderWidth")]
+    #[serde(
+        default = "super::default_global_border_width",
+        alias = "globalBorderWidth"
+    )]
     pub global_border_width: f32,
-    #[serde(default = "super::default_control_border_width", alias = "controlBorderWidth")]
+    #[serde(
+        default = "super::default_control_border_width",
+        alias = "controlBorderWidth"
+    )]
     pub control_border_width: f32,
     #[serde(default = "super::default_global_padding", alias = "globalPadding")]
     pub global_padding: u16,
@@ -47,7 +59,10 @@ pub struct BarSettings {
     pub tray_timeout_sec: u32,
     #[serde(default = "super::default_tray_icon_size", alias = "trayIconSize")]
     pub tray_icon_size: u32,
-    #[serde(default = "super::default_launcher_icon_size", alias = "launcherIconSize")]
+    #[serde(
+        default = "super::default_launcher_icon_size",
+        alias = "launcherIconSize"
+    )]
     pub launcher_icon_size: u32,
 }
 
@@ -80,11 +95,17 @@ pub struct TooltipSettings {
     // ── Tooltips ──────────────────────────────────────────────────────────
     #[serde(default = "super::default_tooltip_drop_ms", alias = "tooltipDropMs")]
     pub tooltip_drop_ms: u32,
-    #[serde(default = "super::default_tooltip_expand_ms", alias = "tooltipExpandMs")]
+    #[serde(
+        default = "super::default_tooltip_expand_ms",
+        alias = "tooltipExpandMs"
+    )]
     pub tooltip_expand_ms: u32,
     #[serde(default = "super::default_tooltip_width_px", alias = "tooltipWidthPx")]
     pub tooltip_width_px: u32,
-    #[serde(default = "super::default_tooltip_height_px", alias = "tooltipHeightPx")]
+    #[serde(
+        default = "super::default_tooltip_height_px",
+        alias = "tooltipHeightPx"
+    )]
     pub tooltip_height_px: u32,
     #[serde(default = "super::default_tooltip_pause_ms", alias = "tooltipPauseMs")]
     pub tooltip_pause_ms: u32,
@@ -164,7 +185,10 @@ impl Default for HardwareSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationSettings {
     // ── Notifications and alarms ──────────────────────────────────────────
-    #[serde(default = "crate::libraries::util::default_true", alias = "notificationsEnabled")]
+    #[serde(
+        default = "crate::libraries::util::default_true",
+        alias = "notificationsEnabled"
+    )]
     pub notifications_enabled: bool,
     #[serde(default = "super::default_notif_hold", alias = "notifHoldDurationSec")]
     pub notif_hold_duration_sec: u64,
@@ -174,7 +198,10 @@ pub struct NotificationSettings {
     pub notif_tts_read_body: bool,
     #[serde(default = "super::default_notif_corner", alias = "notifCorner")]
     pub notif_corner: String,
-    #[serde(default = "super::default_notif_shape", alias = "notificationShapeStyle")]
+    #[serde(
+        default = "super::default_notif_shape",
+        alias = "notificationShapeStyle"
+    )]
     pub notif_shape: String,
     #[serde(default = "super::default_notif_screen", alias = "notifScreenName")]
     pub notif_screen_name: String,
@@ -188,13 +215,19 @@ pub struct NotificationSettings {
     pub notif_stack_overlap: i32,
     #[serde(default = "super::default_notif_card_width", alias = "notifCardWidth")]
     pub notif_card_width: u32,
-    #[serde(default = "super::default_notif_card_height", alias = "notifCardHeight")]
+    #[serde(
+        default = "super::default_notif_card_height",
+        alias = "notifCardHeight"
+    )]
     pub notif_card_height: u32,
     #[serde(default = "super::default_slide_in", alias = "notifSlideInDurationMs")]
     pub notif_slide_in_ms: u32,
     #[serde(default = "super::default_drop_pause", alias = "notifDropPauseMs")]
     pub notif_drop_pause_ms: u32,
-    #[serde(default = "super::default_drop_distance", alias = "notifDropDistancePx")]
+    #[serde(
+        default = "super::default_drop_distance",
+        alias = "notifDropDistancePx"
+    )]
     pub notif_drop_distance_px: u32,
     #[serde(default = "super::default_summary_size", alias = "textSummarySize")]
     pub notif_summary_size: u16,
@@ -211,7 +244,10 @@ pub struct NotificationSettings {
         alias = "alarmSoundDurationSec"
     )]
     pub alarm_sound_duration_sec: u32,
-    #[serde(default = "super::default_alarm_sound_volume", alias = "alarmSoundVolume")]
+    #[serde(
+        default = "super::default_alarm_sound_volume",
+        alias = "alarmSoundVolume"
+    )]
     pub alarm_sound_volume: u32,
     #[serde(default, alias = "ttsCommand")]
     pub tts_command: Option<String>,
@@ -374,10 +410,7 @@ pub struct EmailSettings {
         alias = "emailHideLabeledFromInbox"
     )]
     pub email_hide_labeled_from_inbox: bool,
-    #[serde(
-        default,
-        alias = "emailInboxExcludeFolders"
-    )]
+    #[serde(default, alias = "emailInboxExcludeFolders")]
     pub email_inbox_exclude_folders: Vec<String>,
     #[serde(default)]
     pub attachment_download_dir: String,

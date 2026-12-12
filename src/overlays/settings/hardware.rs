@@ -87,35 +87,98 @@ impl SettingsOverlay {
 
         gpu_col = gpu_col.push(
             row![
-                labeled_slider("CPU Temp Warning (°C)", format!("{}°C", settings.hardware.cpu_temp_warn), theme, 0.72,
-                    slider(40..=95, settings.hardware.cpu_temp_warn, SettingsMessage::CpuTempWarn).width(Length::Fill),
-                ).width(Length::FillPortion(1)),
-                labeled_slider("CPU Temp Danger (°C)", format!("{}°C", settings.hardware.cpu_temp_danger), theme, 0.72,
-                    slider(50..=105, settings.hardware.cpu_temp_danger, SettingsMessage::CpuTempDanger).width(Length::Fill),
-                ).width(Length::FillPortion(1)),
-            ].spacing(16.0 * theme.scale),
+                labeled_slider(
+                    "CPU Temp Warning (°C)",
+                    format!("{}°C", settings.hardware.cpu_temp_warn),
+                    theme,
+                    0.72,
+                    slider(
+                        40..=95,
+                        settings.hardware.cpu_temp_warn,
+                        SettingsMessage::CpuTempWarn
+                    )
+                    .width(Length::Fill),
+                )
+                .width(Length::FillPortion(1)),
+                labeled_slider(
+                    "CPU Temp Danger (°C)",
+                    format!("{}°C", settings.hardware.cpu_temp_danger),
+                    theme,
+                    0.72,
+                    slider(
+                        50..=105,
+                        settings.hardware.cpu_temp_danger,
+                        SettingsMessage::CpuTempDanger
+                    )
+                    .width(Length::Fill),
+                )
+                .width(Length::FillPortion(1)),
+            ]
+            .spacing(16.0 * theme.scale),
         );
 
         gpu_col = gpu_col.push(
             row![
-                labeled_slider("CPU Usage Warning (%)", format!("{}%", settings.hardware.cpu_usage_warn), theme, 0.72,
-                    slider(10..=99, settings.hardware.cpu_usage_warn, SettingsMessage::CpuUsageWarn).width(Length::Fill),
-                ).width(Length::FillPortion(1)),
-                labeled_slider("CPU Usage Danger (%)", format!("{}%", settings.hardware.cpu_usage_danger), theme, 0.72,
-                    slider(20..=100, settings.hardware.cpu_usage_danger, SettingsMessage::CpuUsageDanger).width(Length::Fill),
-                ).width(Length::FillPortion(1)),
-            ].spacing(16.0 * theme.scale),
+                labeled_slider(
+                    "CPU Usage Warning (%)",
+                    format!("{}%", settings.hardware.cpu_usage_warn),
+                    theme,
+                    0.72,
+                    slider(
+                        10..=99,
+                        settings.hardware.cpu_usage_warn,
+                        SettingsMessage::CpuUsageWarn
+                    )
+                    .width(Length::Fill),
+                )
+                .width(Length::FillPortion(1)),
+                labeled_slider(
+                    "CPU Usage Danger (%)",
+                    format!("{}%", settings.hardware.cpu_usage_danger),
+                    theme,
+                    0.72,
+                    slider(
+                        20..=100,
+                        settings.hardware.cpu_usage_danger,
+                        SettingsMessage::CpuUsageDanger
+                    )
+                    .width(Length::Fill),
+                )
+                .width(Length::FillPortion(1)),
+            ]
+            .spacing(16.0 * theme.scale),
         );
 
         gpu_col = gpu_col.push(
             row![
-                labeled_slider("RAM Remaining Warning (GiB)", format!("{} GiB", settings.hardware.ram_warn_gib), theme, 0.72,
-                    slider(1..=32, settings.hardware.ram_warn_gib, SettingsMessage::RamWarnGib).width(Length::Fill),
-                ).width(Length::FillPortion(1)),
-                labeled_slider("RAM Remaining Danger (GiB)", format!("{} GiB", settings.hardware.ram_danger_gib), theme, 0.72,
-                    slider(1..=32, settings.hardware.ram_danger_gib, SettingsMessage::RamDangerGib).width(Length::Fill),
-                ).width(Length::FillPortion(1)),
-            ].spacing(16.0 * theme.scale),
+                labeled_slider(
+                    "RAM Remaining Warning (GiB)",
+                    format!("{} GiB", settings.hardware.ram_warn_gib),
+                    theme,
+                    0.72,
+                    slider(
+                        1..=32,
+                        settings.hardware.ram_warn_gib,
+                        SettingsMessage::RamWarnGib
+                    )
+                    .width(Length::Fill),
+                )
+                .width(Length::FillPortion(1)),
+                labeled_slider(
+                    "RAM Remaining Danger (GiB)",
+                    format!("{} GiB", settings.hardware.ram_danger_gib),
+                    theme,
+                    0.72,
+                    slider(
+                        1..=32,
+                        settings.hardware.ram_danger_gib,
+                        SettingsMessage::RamDangerGib
+                    )
+                    .width(Length::Fill),
+                )
+                .width(Length::FillPortion(1)),
+            ]
+            .spacing(16.0 * theme.scale),
         );
 
         gpu_col = gpu_col.push(
@@ -131,7 +194,9 @@ impl SettingsOverlay {
 
         if self.detected_gpus.is_empty() {
             selector_row = selector_row.push(
-                text("No GPUs detected").size((scale_sz(0.72)) as f32).color(theme.text),
+                text("No GPUs detected")
+                    .size((scale_sz(0.72)) as f32)
+                    .color(theme.text),
             );
         } else {
             for gpu in &self.detected_gpus {
@@ -148,13 +213,20 @@ impl SettingsOverlay {
         gpu_col = gpu_col.push(selector_row);
 
         for idx in 0usize..2 {
-            let th = if idx == 0 { &settings.hardware.gpu0 } else { &settings.hardware.gpu1 };
+            let th = if idx == 0 {
+                &settings.hardware.gpu0
+            } else {
+                &settings.hardware.gpu1
+            };
             let section_label = match self.detected_gpus.get(idx).map(|g| g.name.as_str()) {
                 Some(n) => format!("── GPU {}: {} ──", idx, n),
                 None => format!("── GPU {} (not detected) ──", idx),
             };
             gpu_col = gpu_col.push(
-                text(section_label).size((scale_sz(0.85)) as f32).bold().color(theme.success),
+                text(section_label)
+                    .size((scale_sz(0.85)) as f32)
+                    .bold()
+                    .color(theme.success),
             );
 
             type WarnFns = (
@@ -164,31 +236,63 @@ impl SettingsOverlay {
                 fn(u32) -> SettingsMessage,
             );
             let (tw_fn, td_fn, vw_fn, vd_fn): WarnFns = if idx == 0 {
-                (SettingsMessage::GpuTempWarn, SettingsMessage::GpuTempDanger, SettingsMessage::GpuVramWarn, SettingsMessage::GpuVramDanger)
+                (
+                    SettingsMessage::GpuTempWarn,
+                    SettingsMessage::GpuTempDanger,
+                    SettingsMessage::GpuVramWarn,
+                    SettingsMessage::GpuVramDanger,
+                )
             } else {
-                (SettingsMessage::Gpu1TempWarn, SettingsMessage::Gpu1TempDanger, SettingsMessage::Gpu1VramWarn, SettingsMessage::Gpu1VramDanger)
+                (
+                    SettingsMessage::Gpu1TempWarn,
+                    SettingsMessage::Gpu1TempDanger,
+                    SettingsMessage::Gpu1VramWarn,
+                    SettingsMessage::Gpu1VramDanger,
+                )
             };
 
             gpu_col = gpu_col.push(
                 row![
-                    labeled_slider("Temp Warning (°C)", format!("{}°C", th.temp_warn), theme, 0.72,
+                    labeled_slider(
+                        "Temp Warning (°C)",
+                        format!("{}°C", th.temp_warn),
+                        theme,
+                        0.72,
                         slider(40..=95, th.temp_warn, tw_fn).width(Length::Fill),
-                    ).width(Length::FillPortion(1)),
-                    labeled_slider("Temp Danger (°C)", format!("{}°C", th.temp_danger), theme, 0.72,
+                    )
+                    .width(Length::FillPortion(1)),
+                    labeled_slider(
+                        "Temp Danger (°C)",
+                        format!("{}°C", th.temp_danger),
+                        theme,
+                        0.72,
                         slider(50..=105, th.temp_danger, td_fn).width(Length::Fill),
-                    ).width(Length::FillPortion(1)),
-                ].spacing(16.0 * theme.scale),
+                    )
+                    .width(Length::FillPortion(1)),
+                ]
+                .spacing(16.0 * theme.scale),
             );
 
             gpu_col = gpu_col.push(
                 row![
-                    labeled_slider("Free VRAM Warning (GiB)", format!("{} GiB", th.vram_warn), theme, 0.72,
+                    labeled_slider(
+                        "Free VRAM Warning (GiB)",
+                        format!("{} GiB", th.vram_warn),
+                        theme,
+                        0.72,
                         slider(1..=16, th.vram_warn, vw_fn).width(Length::Fill),
-                    ).width(Length::FillPortion(1)),
-                    labeled_slider("Free VRAM Danger (GiB)", format!("{} GiB", th.vram_danger), theme, 0.72,
+                    )
+                    .width(Length::FillPortion(1)),
+                    labeled_slider(
+                        "Free VRAM Danger (GiB)",
+                        format!("{} GiB", th.vram_danger),
+                        theme,
+                        0.72,
                         slider(0..=8, th.vram_danger, vd_fn).width(Length::Fill),
-                    ).width(Length::FillPortion(1)),
-                ].spacing(16.0 * theme.scale),
+                    )
+                    .width(Length::FillPortion(1)),
+                ]
+                .spacing(16.0 * theme.scale),
             );
         }
 
@@ -197,9 +301,12 @@ impl SettingsOverlay {
             format!("{}ms", settings.hardware.hardware_poll_interval_ms),
             theme,
             0.72,
-            slider(500..=5000, settings.hardware.hardware_poll_interval_ms as u32, |v| {
-                SettingsMessage::HardwarePollInterval(v as u64)
-            }).width(Length::Fill),
+            slider(
+                500..=5000,
+                settings.hardware.hardware_poll_interval_ms as u32,
+                |v| SettingsMessage::HardwarePollInterval(v as u64),
+            )
+            .width(Length::Fill),
         ));
 
         tab_scroll(gpu_col, settings)

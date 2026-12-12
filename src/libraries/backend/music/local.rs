@@ -256,8 +256,7 @@ fn scan_music_library(music_dirs: &[PathBuf]) -> Vec<IndexedTrack> {
 type IndexMemCache = Mutex<Option<(Instant, Vec<String>, Vec<IndexedTrack>)>>;
 
 fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
-    static MEM_CACHE: OnceLock<IndexMemCache> =
-        OnceLock::new();
+    static MEM_CACHE: OnceLock<IndexMemCache> = OnceLock::new();
     let mem = MEM_CACHE.get_or_init(|| Mutex::new(None));
 
     let music_dirs = get_music_dirs();
@@ -283,8 +282,7 @@ fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
         ) {
             let age = now_epoch_secs().saturating_sub(cached.scanned_at_epoch);
             if cached.music_dirs == dir_keys && age < CACHE_TTL_SECS {
-                *mem.lock().unwrap() =
-                    Some((Instant::now(), dir_keys, cached.tracks.clone()));
+                *mem.lock().unwrap() = Some((Instant::now(), dir_keys, cached.tracks.clone()));
                 return cached.tracks;
             }
         }
@@ -322,7 +320,10 @@ fn resolve_track_from_url(raw: &str, index: &[IndexedTrack]) -> Option<IndexedTr
         get_music_dir().join(clean)
     };
     let candidate_str = candidate.to_string_lossy().into_owned();
-    if let Some(hit) = index.iter().find(|t| t.path == candidate_str || t.path == clean) {
+    if let Some(hit) = index
+        .iter()
+        .find(|t| t.path == candidate_str || t.path == clean)
+    {
         return Some(hit.clone());
     }
     if candidate.is_file() && is_audio_file(&candidate) {
@@ -881,7 +882,9 @@ fn audio_thread_loop(cmd_rx: mpsc::Receiver<ThreadMsg>, bg_tx: mpsc::Sender<Thre
 
     loop {
         let msg = if engine.user_paused && !engine.pending_resume {
-            cmd_rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+            cmd_rx
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
         } else {
             cmd_rx.recv_timeout(Duration::from_millis(200))
         };
@@ -990,13 +993,7 @@ impl LocalMusicBackend {
         // Spawn inside its own transient systemd unit (app.slice) so closing or
         // restarting the bar/service never kills active music playback.
         let systemd_ok = std::process::Command::new("systemd-run")
-            .args([
-                "--user",
-                "--collect",
-                "--quiet",
-                "--slice=app.slice",
-                "--",
-            ])
+            .args(["--user", "--collect", "--quiet", "--slice=app.slice", "--"])
             .arg(&exe)
             .arg("--audio-daemon")
             .stdin(std::process::Stdio::null())

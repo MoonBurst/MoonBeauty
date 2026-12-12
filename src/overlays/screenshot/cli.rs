@@ -1,8 +1,8 @@
+use super::capture;
+use super::fragment;
+use super::output;
 use crate::libraries::ipc::{IpcCommand, OverlayTarget};
 use crate::libraries::process::resolve_exe;
-use super::capture;
-use super::output;
-use super::fragment;
 
 use crate::libraries::ipc::send_ipc_sync;
 
@@ -95,10 +95,8 @@ pub fn run_orchestrator(args: &[String]) {
                 continue;
             }
             let crop = image::imageops::crop_imm(&full_img, lx, ly, *w, *h).to_image();
-            let local_png = crate::libraries::process::mbs_unique_tmp(
-                &format!("mbs-freeze-{}", name),
-                "png",
-            );
+            let local_png =
+                crate::libraries::process::mbs_unique_tmp(&format!("mbs-freeze-{}", name), "png");
             let write_ok = save_rgba_png(&local_png, crop);
             if !write_ok {
                 eprintln!("[screenshot] crop write failed: {}", local_png.display());

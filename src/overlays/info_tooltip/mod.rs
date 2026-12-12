@@ -1,26 +1,26 @@
 mod buttons;
 pub mod calendar;
-mod music;
-pub mod size;
-mod unified;
-mod net;
 mod clock;
 mod custom;
+mod music;
+mod net;
+pub mod size;
+mod unified;
 use buttons::*;
 
 use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
 use iced::{Alignment, Color, Element, Length, Task};
 use std::time::Instant;
 
+use crate::libraries::backend::clock::CalendarEventKind;
 use crate::libraries::backend::unified::checks::UnifiedItemStatus;
 use crate::libraries::backend::{ClockBackend, MprisTrack, SystemCollector};
-use crate::libraries::backend::clock::CalendarEventKind;
-use chrono::Datelike as _;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
+use crate::libraries::style::inset_y;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::inset_y;
+use chrono::Datelike as _;
 
 use crate::overlays::tooltip_common::{InBarTooltipConfig, SlantedRowSpec};
 
@@ -129,7 +129,10 @@ impl App {
             last_unified_poll: Instant::now(),
         };
         let task = Task::perform(fetch_data(mode), Message::Loaded);
-        (app, Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]))
+        (
+            app,
+            Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]),
+        )
     }
 
     pub fn is_music_search_nav(&self) -> bool {
@@ -152,26 +155,40 @@ impl App {
         match m {
             Message::Tick => {
                 use crate::overlays::tooltip_engine::TooltipShell;
-                let Some(next_ms) = self.shell.step_tick(AUTO_MS, self.unified_active_btn.is_none(), Some(1000)) else {
+                let Some(next_ms) =
+                    self.shell
+                        .step_tick(AUTO_MS, self.unified_active_btn.is_none(), Some(1000))
+                else {
                     return Task::none();
                 };
                 let mut tasks = Vec::new();
                 if self.shell.closing_at.is_none() {
-                    if self.mode == "music" && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(1) {
+                    if self.mode == "music"
+                        && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(1)
+                    {
                         self.last_unified_poll = Instant::now();
-                        tasks.push(Task::perform(fetch_data("music".to_string()), Message::Loaded));
+                        tasks.push(Task::perform(
+                            fetch_data("music".to_string()),
+                            Message::Loaded,
+                        ));
                     } else if self.mode == "unified"
                         && self.unified_active_btn.is_none()
                         && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(2)
                     {
                         self.last_unified_poll = Instant::now();
-                        tasks.push(Task::perform(fetch_data("unified".to_string()), Message::Loaded));
+                        tasks.push(Task::perform(
+                            fetch_data("unified".to_string()),
+                            Message::Loaded,
+                        ));
                     } else if self.mode.starts_with("custom:")
                         && self.custom_active_btn.is_none()
                         && self.last_unified_poll.elapsed() >= std::time::Duration::from_secs(2)
                     {
                         self.last_unified_poll = Instant::now();
-                        tasks.push(Task::perform(fetch_data(self.mode.clone()), Message::Loaded));
+                        tasks.push(Task::perform(
+                            fetch_data(self.mode.clone()),
+                            Message::Loaded,
+                        ));
                     }
                 }
                 tasks.push(TooltipShell::sleep_tick(next_ms, Message::Tick));
@@ -211,7 +228,10 @@ impl App {
                 // `dismiss` starts the close; a press while it is closing picks
                 // the dropdown back up from the frame on screen.
                 if self.shell.dismiss() || self.shell.reopen() {
-                    return crate::overlays::tooltip_engine::TooltipShell::sleep_tick(8, Message::Tick);
+                    return crate::overlays::tooltip_engine::TooltipShell::sleep_tick(
+                        8,
+                        Message::Tick,
+                    );
                 }
             }
             // The bar shell decides what a press under the dropdown opens.
@@ -245,19 +265,27 @@ impl App {
             }
             Message::CyclePlayer => {
                 return Task::perform(
-                    async { InfoData::Music(crate::libraries::backend::music::cycle_and_poll().await) },
+                    async {
+                        InfoData::Music(crate::libraries::backend::music::cycle_and_poll().await)
+                    },
                     Message::Loaded,
                 );
             }
             Message::MusicSeek(secs) => {
                 return Task::perform(
-                    async move { InfoData::Music(crate::libraries::backend::music::seek_and_poll(secs).await) },
+                    async move {
+                        InfoData::Music(crate::libraries::backend::music::seek_and_poll(secs).await)
+                    },
                     Message::Loaded,
                 );
             }
             Message::MusicSetVolume(vol) => {
                 return Task::perform(
-                    async move { InfoData::Music(crate::libraries::backend::music::set_volume_and_poll(vol).await) },
+                    async move {
+                        InfoData::Music(
+                            crate::libraries::backend::music::set_volume_and_poll(vol).await,
+                        )
+                    },
                     Message::Loaded,
                 );
             }
@@ -280,9 +308,11 @@ impl App {
                     let mode = self.mode.clone();
                     return Task::perform(
                         async move {
-                            let err = crate::libraries::backend::unified::checks::trigger_button(&item, btn_idx)
-                                .await
-                                .err();
+                            let err = crate::libraries::backend::unified::checks::trigger_button(
+                                &item, btn_idx,
+                            )
+                            .await
+                            .err();
                             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                             let data = fetch_data(mode).await;
                             (err, data)
@@ -367,7 +397,8 @@ impl App {
                     let idx = self.music_selected_idx;
                     return Task::perform(
                         async move {
-                            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx).await;
+                            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx)
+                                .await;
                             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                             fetch_data("music".to_string()).await
                         },
@@ -388,7 +419,8 @@ impl App {
                         .collect();
                     return Task::perform(
                         async move {
-                            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx).await;
+                            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx)
+                                .await;
                             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                             fetch_data("music".to_string()).await
                         },
@@ -473,7 +505,11 @@ impl App {
                         let mode = self.mode.clone();
                         return Task::perform(
                             async move {
-                                let err = crate::libraries::backend::custom::trigger_custom_button(&def, &btn).await.err();
+                                let err = crate::libraries::backend::custom::trigger_custom_button(
+                                    &def, &btn,
+                                )
+                                .await
+                                .err();
                                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                                 let data = fetch_data(mode).await;
                                 (err, data)
@@ -503,15 +539,14 @@ impl App {
         );
         // The dropdown surface also covers the capsule it belongs to, so a
         // press there has to close it, like clicking the bar capsule would.
-        self.shell
-            .render_frame(
-                &anim,
-                content,
-                Some(Box::new(|capsule: Option<&str>| match capsule {
-                    Some(id) => Message::CapsulePress(id.to_string()),
-                    None => Message::Dismiss,
-                })),
-            )
+        self.shell.render_frame(
+            &anim,
+            content,
+            Some(Box::new(|capsule: Option<&str>| match capsule {
+                Some(id) => Message::CapsulePress(id.to_string()),
+                None => Message::Dismiss,
+            })),
+        )
     }
 
     fn build_content<'a>(
@@ -541,29 +576,102 @@ impl App {
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
 
-
         if let Some(d) = &self.data {
             match d {
                 InfoData::Calendar(c) => {
-                    col = self.render_calendar(c, col, &mut y, t, settings, slant_h, slant_right, safe, w_f, total_h, alpha);
+                    col = self.render_calendar(
+                        c,
+                        col,
+                        &mut y,
+                        t,
+                        settings,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        total_h,
+                        alpha,
+                    );
                 }
                 InfoData::Music(track_opt) => {
-                    col = self.render_music(track_opt, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                    col = self.render_music(
+                        track_opt,
+                        col,
+                        &mut y,
+                        t,
+                        settings,
+                        total_h,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        alpha,
+                    );
                 }
                 InfoData::Unified(custom_items) => {
-                    col = self.render_unified(custom_items, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                    col = self.render_unified(
+                        custom_items,
+                        col,
+                        &mut y,
+                        t,
+                        settings,
+                        total_h,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        alpha,
+                    );
                 }
                 InfoData::Net(net) => {
-                    col = self.render_net(net, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha, tooltip_slope);
+                    col = self.render_net(
+                        net,
+                        col,
+                        &mut y,
+                        t,
+                        settings,
+                        total_h,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        alpha,
+                        tooltip_slope,
+                    );
                 }
                 InfoData::Clock(cols) => {
                     col = self.render_clock(cols, col, &mut y, t, settings, spec, alpha);
                 }
                 InfoData::Custom => {
-                    col = self.render_custom(col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                    col = self.render_custom(
+                        col,
+                        &mut y,
+                        t,
+                        settings,
+                        total_h,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        alpha,
+                    );
                 }
                 InfoData::CustomModule { def, body, ok } => {
-                    col = self.render_custom_module(def, body, *ok, col, &mut y, t, settings, total_h, slant_h, slant_right, safe, w_f, alpha);
+                    col = self.render_custom_module(
+                        def,
+                        body,
+                        *ok,
+                        col,
+                        &mut y,
+                        t,
+                        settings,
+                        total_h,
+                        slant_h,
+                        slant_right,
+                        safe,
+                        w_f,
+                        alpha,
+                    );
                 }
             }
         } else {
@@ -591,7 +699,10 @@ async fn fetch_data(mode: String) -> InfoData {
         "music" => InfoData::Music(crate::libraries::backend::poll_track().await.0),
         "unified" => {
             let s = ShellSettings::load();
-            let items = crate::libraries::backend::unified::checks::check_unified_items(&s.modules.unified_items).await;
+            let items = crate::libraries::backend::unified::checks::check_unified_items(
+                &s.modules.unified_items,
+            )
+            .await;
             InfoData::Unified(items)
         }
         "net" => {
@@ -612,9 +723,14 @@ async fn fetch_data(mode: String) -> InfoData {
                         Ok(out) => (out, true),
                         Err(e) => (e, false),
                     }
-                } else if def.exec_mode == crate::libraries::config::settings::CustomExecMode::Poll {
+                } else if def.exec_mode == crate::libraries::config::settings::CustomExecMode::Poll
+                {
                     let st = crate::libraries::backend::custom::run_poll_command(&def).await;
-                    let txt = if st.tooltip_text.is_empty() { st.bar_text } else { st.tooltip_text };
+                    let txt = if st.tooltip_text.is_empty() {
+                        st.bar_text
+                    } else {
+                        st.tooltip_text
+                    };
                     (txt, st.ok)
                 } else {
                     (format!("Streaming: {}", def.exec), true)

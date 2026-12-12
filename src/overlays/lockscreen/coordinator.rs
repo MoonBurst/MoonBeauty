@@ -17,7 +17,6 @@
 //! `added` → spawn child; `removed` → keep child as blocker.
 
 use serde::{Deserialize, Serialize};
-use zeroize::{Zeroize, Zeroizing};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -25,6 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum LockIpc {
@@ -233,8 +233,7 @@ impl LockCoordinator {
             std::io::stderr().flush().ok();
             let mut input = String::new();
             stdin().lock().read_line(&mut input).ok();
-            let mut password =
-                Zeroizing::new(input.trim_end_matches(['\r', '\n']).to_string());
+            let mut password = Zeroizing::new(input.trim_end_matches(['\r', '\n']).to_string());
             input.zeroize();
             eprintln!(
                 "len={} first={:?} last={:?}",

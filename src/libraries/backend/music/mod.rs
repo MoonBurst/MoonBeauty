@@ -91,10 +91,9 @@ pub async fn clear_caches_and_poll() -> Option<MprisTrack> {
 }
 
 pub async fn cycle_and_poll() -> Option<MprisTrack> {
-    let _ = crate::libraries::ipc::send_client_command(
-        crate::libraries::ipc::IpcCommand::MusicCycle,
-    )
-    .await;
+    let _ =
+        crate::libraries::ipc::send_client_command(crate::libraries::ipc::IpcCommand::MusicCycle)
+            .await;
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     clear_caches_and_poll().await
 }

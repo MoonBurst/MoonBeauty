@@ -1,9 +1,9 @@
 //! Shared tooltip rendering primitives.
 
+use crate::libraries::style::{bare_input, flat_btn};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Rectangle, Theme};
-use crate::libraries::style::{bare_input, flat_btn};
 
 fn padded_row<'a, M: 'a>(
     inner: Element<'a, M>,
@@ -77,8 +77,7 @@ impl SlantedRowSpec {
         let frac = (y_mid / self.total_h.max(1.0)).clamp(0.0, 1.0);
         let shift = self.shear * frac;
         let inner = self.inner_w();
-        let lp = (self.body_left + shift + self.safe)
-            .clamp(0.0, (self.surface_w - inner).max(0.0));
+        let lp = (self.body_left + shift + self.safe).clamp(0.0, (self.surface_w - inner).max(0.0));
         (lp, (self.surface_w - inner - lp).max(0.0))
     }
 
@@ -99,12 +98,7 @@ impl SlantedRowSpec {
         (self.w_f - 2.0 * self.safe).max(10.0)
     }
 
-    pub fn row<'a, M: 'a>(
-        &self,
-        inner: Element<'a, M>,
-        y_mid: f32,
-        row_h: f32,
-    ) -> Element<'a, M> {
+    pub fn row<'a, M: 'a>(&self, inner: Element<'a, M>, y_mid: f32, row_h: f32) -> Element<'a, M> {
         let (lp, rp) = self.row_insets(y_mid, row_h);
         padded_row(inner, lp, rp, self.surface_w, row_h)
     }
@@ -173,8 +167,7 @@ impl<Message> canvas::Program<Message> for KillButtonShape {
         let h = self.h;
         let sl = self.slant;
 
-        let [tl_p, tr_p, br_p, bl_p] =
-            kill_button_corners(w, h, sl, half, self.slant_right);
+        let [tl_p, tr_p, br_p, bl_p] = kill_button_corners(w, h, sl, half, self.slant_right);
         let path = Path::new(|b| {
             b.move_to(tl_p);
             b.line_to(tr_p);
@@ -574,4 +567,3 @@ mod tests {
         assert!((rp_bot - 16.0 - 28.0).abs() < 0.01);
     }
 }
-

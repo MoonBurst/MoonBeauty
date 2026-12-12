@@ -13,18 +13,54 @@ impl MoonBeautyApp {
     fn build_notifs_view(&self) -> Element<'_, Message> {
         let is_right_corner = self.settings.notifications.notif_corner.contains("right");
         let is_top_corner = self.settings.notifications.notif_corner.contains("top");
-        let pad_top = if is_top_corner { self.settings.notifications.notif_baseline_y as f32 } else { 0.0 };
-        let pad_bottom = if !is_top_corner { self.settings.notifications.notif_baseline_y as f32 } else { 0.0 };
-        let pad_right = if is_right_corner { self.settings.notifications.notif_margin_x.max(16) as f32 } else { 0.0 };
-        let pad_left = if !is_right_corner { self.settings.notifications.notif_margin_x.max(16) as f32 } else { 0.0 };
-        container(self.notifs.view_toasts(&self.theme, &self.settings).map(Message::Notif))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(if is_right_corner { iced::alignment::Horizontal::Right } else { iced::alignment::Horizontal::Left })
-            .align_y(if is_top_corner { iced::alignment::Vertical::Top } else { iced::alignment::Vertical::Bottom })
-            .padding(Padding { top: pad_top, right: pad_right, bottom: pad_bottom, left: pad_left })
-            .style(|_t| iced::widget::container::Style { background: None, ..Default::default() })
-            .into()
+        let pad_top = if is_top_corner {
+            self.settings.notifications.notif_baseline_y as f32
+        } else {
+            0.0
+        };
+        let pad_bottom = if !is_top_corner {
+            self.settings.notifications.notif_baseline_y as f32
+        } else {
+            0.0
+        };
+        let pad_right = if is_right_corner {
+            self.settings.notifications.notif_margin_x.max(16) as f32
+        } else {
+            0.0
+        };
+        let pad_left = if !is_right_corner {
+            self.settings.notifications.notif_margin_x.max(16) as f32
+        } else {
+            0.0
+        };
+        container(
+            self.notifs
+                .view_toasts(&self.theme, &self.settings)
+                .map(Message::Notif),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(if is_right_corner {
+            iced::alignment::Horizontal::Right
+        } else {
+            iced::alignment::Horizontal::Left
+        })
+        .align_y(if is_top_corner {
+            iced::alignment::Vertical::Top
+        } else {
+            iced::alignment::Vertical::Bottom
+        })
+        .padding(Padding {
+            top: pad_top,
+            right: pad_right,
+            bottom: pad_bottom,
+            left: pad_left,
+        })
+        .style(|_t| iced::widget::container::Style {
+            background: None,
+            ..Default::default()
+        })
+        .into()
     }
 
     fn build_in_bar_tooltip_view(&self) -> Element<'_, Message> {
@@ -131,9 +167,11 @@ impl MoonBeautyApp {
                     .view(overlay_theme, &self.settings)
                     .map(Message::Amogus),
             ),
-            Some(OverlayTarget::Rng) => {
-                Some(self.rng.view(overlay_theme, &self.settings).map(Message::Rng))
-            }
+            Some(OverlayTarget::Rng) => Some(
+                self.rng
+                    .view(overlay_theme, &self.settings)
+                    .map(Message::Rng),
+            ),
             Some(OverlayTarget::Email) => Some(
                 self.email
                     .view(overlay_theme, &self.settings)
@@ -181,7 +219,10 @@ impl MoonBeautyApp {
 
         if self.is_standalone {
             if let Some(overlay) = overlay_element {
-                return Stack::new().push(overlay).push(self.build_notifs_view()).into();
+                return Stack::new()
+                    .push(overlay)
+                    .push(self.build_notifs_view())
+                    .into();
             } else {
                 eprintln!("[FATAL-EXIT] is_standalone=true but overlay_element=None");
                 eprintln!("[FATAL-EXIT] active_overlay = {:?}", self.overlays.target());

@@ -52,10 +52,14 @@ impl SystemCollector {
         let mut temp_c: u32 = 0;
         let mut power_w: u32 = 0;
         type GpuHwmonCache = std::sync::Mutex<
-            std::collections::HashMap<String, (Option<std::path::PathBuf>, Option<std::path::PathBuf>)>,
+            std::collections::HashMap<
+                String,
+                (Option<std::path::PathBuf>, Option<std::path::PathBuf>),
+            >,
         >;
         static GPU_HWMON: std::sync::OnceLock<GpuHwmonCache> = std::sync::OnceLock::new();
-        let hwmon_cache = GPU_HWMON.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        let hwmon_cache =
+            GPU_HWMON.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
         let (temp_path, power_path) = {
             let mut g = hwmon_cache.lock().unwrap();
             if let Some(paths) = g.get(card_id) {
@@ -245,11 +249,15 @@ impl SystemCollector {
                         is_amd_or_intel = d == "amdgpu" || d == "i915" || d == "xe";
                     } else if let Some(v) = line.strip_prefix("drm-engine-gfx:") {
                         if let Some(ns_str) = v.split_whitespace().next() {
-                            if let Ok(ns) = ns_str.parse::<u64>() { engine_ns += ns; }
+                            if let Ok(ns) = ns_str.parse::<u64>() {
+                                engine_ns += ns;
+                            }
                         }
                     } else if let Some(v) = line.strip_prefix("drm-engine-compute:") {
                         if let Some(ns_str) = v.split_whitespace().next() {
-                            if let Ok(ns) = ns_str.parse::<u64>() { engine_ns += ns; }
+                            if let Ok(ns) = ns_str.parse::<u64>() {
+                                engine_ns += ns;
+                            }
                         }
                     }
                 }
@@ -260,7 +268,7 @@ impl SystemCollector {
                 if pdev != pci_addr && !pdev.ends_with(&pci_addr) && !pci_addr.ends_with(&pdev) {
                     continue;
                 }
-                
+
                 if let Some(c) = cid {
                     let e = clients.entry(c).or_insert((0, 0));
                     if vram_kib > e.0 {
@@ -285,8 +293,11 @@ impl SystemCollector {
         let mut procs: Vec<_> = users.into_iter().collect();
         procs.sort_by_key(|(_, (_, mem, _))| std::cmp::Reverse(*mem));
 
-        static PREV_ENGINE_TIMES: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u32, (std::time::Instant, u64)>>> = std::sync::OnceLock::new();
-        let engine_cache = PREV_ENGINE_TIMES.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        static PREV_ENGINE_TIMES: std::sync::OnceLock<
+            std::sync::Mutex<std::collections::HashMap<u32, (std::time::Instant, u64)>>,
+        > = std::sync::OnceLock::new();
+        let engine_cache = PREV_ENGINE_TIMES
+            .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
         let mut cache_lock = engine_cache.lock().unwrap();
         let now = std::time::Instant::now();
 

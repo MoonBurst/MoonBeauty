@@ -10,7 +10,9 @@ trait SlotReceiver<T>: Clone + Send + 'static {
     fn recv(&self) -> impl std::future::Future<Output = Option<T>> + Send;
 }
 
-impl<T: Send + 'static> SlotReceiver<T> for std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<T>>> {
+impl<T: Send + 'static> SlotReceiver<T>
+    for std::sync::Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<T>>>
+{
     fn recv(&self) -> impl std::future::Future<Output = Option<T>> + Send {
         let rx = self.clone();
         async move {
@@ -116,12 +118,20 @@ impl MoonBeautyApp {
         if (self.is_notif_surface || self.notif_window_id.is_some())
             && !self.notifs.active_toasts.is_empty()
         {
-            let interval = if self.notifs.has_animating_toasts(&self.settings) { 16 } else { 250 };
+            let interval = if self.notifs.has_animating_toasts(&self.settings) {
+                16
+            } else {
+                250
+            };
             subs.push(every_ms(interval, |_| Message::TickToasts));
         }
 
         if is_bar {
-            let poll_ms = self.settings.hardware.hardware_poll_interval_ms.clamp(500, 10_000);
+            let poll_ms = self
+                .settings
+                .hardware
+                .hardware_poll_interval_ms
+                .clamp(500, 10_000);
             subs.push(every_ms(poll_ms, |_| Message::IdleTick));
             subs.push(every_ms(900_000, |_| Message::TickWeather));
             subs.push(iced::Subscription::run(ipc_stream));
@@ -141,7 +151,11 @@ impl MoonBeautyApp {
             subs.push(iced::Subscription::run(notif_stream));
         }
         if self.is_notif_surface {
-            let interval = if self.notifs.has_animating_toasts(&self.settings) { 16 } else { 250 };
+            let interval = if self.notifs.has_animating_toasts(&self.settings) {
+                16
+            } else {
+                250
+            };
             subs.push(every_ms(interval, |_| Message::PollNotifs));
         }
 
@@ -162,25 +176,51 @@ impl MoonBeautyApp {
             subs.push(listen_if(allow_global_esc, handle_escape_keypress));
 
             match self.overlays.target() {
-                Some(OverlayTarget::Email) => subs.push(iced::event::listen_with(handle_email_keypress)),
-                Some(OverlayTarget::Annotator) => subs.push(iced::event::listen_with(handle_annotator_keypress)),
-                Some(OverlayTarget::Clipboard) => subs.push(iced::event::listen_with(handle_clipboard_keypress)),
-                Some(OverlayTarget::Power) => subs.push(iced::event::listen_with(handle_power_keypress)),
-                Some(OverlayTarget::Todo) => subs.push(iced::event::listen_with(handle_todo_keypress)),
+                Some(OverlayTarget::Email) => {
+                    subs.push(iced::event::listen_with(handle_email_keypress))
+                }
+                Some(OverlayTarget::Annotator) => {
+                    subs.push(iced::event::listen_with(handle_annotator_keypress))
+                }
+                Some(OverlayTarget::Clipboard) => {
+                    subs.push(iced::event::listen_with(handle_clipboard_keypress))
+                }
+                Some(OverlayTarget::Power) => {
+                    subs.push(iced::event::listen_with(handle_power_keypress))
+                }
+                Some(OverlayTarget::Todo) => {
+                    subs.push(iced::event::listen_with(handle_todo_keypress))
+                }
                 Some(OverlayTarget::Reminders) => {
                     subs.push(iced::event::listen_with(handle_reminders_keypress));
-                    subs.push(every_ms(1000, |_| Message::Reminders(ReminderMessage::Tick)));
+                    subs.push(every_ms(1000, |_| {
+                        Message::Reminders(ReminderMessage::Tick)
+                    }));
                 }
-                Some(OverlayTarget::Rng) => subs.push(iced::event::listen_with(handle_rng_keypress)),
-                Some(OverlayTarget::Notes) => subs.push(iced::event::listen_with(handle_notes_keypress)),
-                Some(OverlayTarget::Unicode) => subs.push(iced::event::listen_with(handle_unicode_keypress)),
-                Some(OverlayTarget::NotificationsHistory) => subs.push(iced::event::listen_with(handle_history_keypress)),
+                Some(OverlayTarget::Rng) => {
+                    subs.push(iced::event::listen_with(handle_rng_keypress))
+                }
+                Some(OverlayTarget::Notes) => {
+                    subs.push(iced::event::listen_with(handle_notes_keypress))
+                }
+                Some(OverlayTarget::Unicode) => {
+                    subs.push(iced::event::listen_with(handle_unicode_keypress))
+                }
+                Some(OverlayTarget::NotificationsHistory) => {
+                    subs.push(iced::event::listen_with(handle_history_keypress))
+                }
                 Some(OverlayTarget::Launcher) => {
                     subs.push(iced::event::listen_with(handle_launcher_keypress));
                     if self.launcher.music_state.is_some()
-                        && self.launcher.search_query.trim().eq_ignore_ascii_case("music")
+                        && self
+                            .launcher
+                            .search_query
+                            .trim()
+                            .eq_ignore_ascii_case("music")
                     {
-                        subs.push(every_ms(1000, |_| Message::Launcher(LauncherMessage::MusicTick)));
+                        subs.push(every_ms(1000, |_| {
+                            Message::Launcher(LauncherMessage::MusicTick)
+                        }));
                     }
                 }
                 Some(OverlayTarget::Lockscreen) => {

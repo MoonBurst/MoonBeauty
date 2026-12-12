@@ -6,7 +6,7 @@ use std::sync::mpsc;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
-use crate::libraries::style::{TextExt, fill_box, inset_x};
+use crate::libraries::style::{fill_box, inset_x, TextExt};
 
 #[derive(Debug, Clone)]
 pub enum LockMessage {
@@ -66,7 +66,9 @@ impl LockscreenOverlay {
                 }
             }
         };
-        let cached_global_padding = crate::libraries::config::ShellSettings::load().bar.global_padding;
+        let cached_global_padding = crate::libraries::config::ShellSettings::load()
+            .bar
+            .global_padding;
         Self {
             buffer_len: 0,
             auth_failed: false,

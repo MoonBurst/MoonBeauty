@@ -7,7 +7,7 @@ use crate::libraries::config::settings::{
     UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{TextExt, bordered_box, close_button, solid_btn};
+use crate::libraries::style::{bordered_box, close_button, solid_btn, TextExt};
 use crate::overlays::editor_shell::{self, DraftButton};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
@@ -187,7 +187,10 @@ impl UnifiedEditorOverlay {
                 ));
             }
             if readout.is_empty() {
-                return Err(format!("Event rule {}: readout text cannot be empty", i + 1));
+                return Err(format!(
+                    "Event rule {}: readout text cannot be empty",
+                    i + 1
+                ));
             }
             event_rules.push(UnifiedEventRule {
                 trigger: dr.trigger,
@@ -310,7 +313,9 @@ impl UnifiedEditorOverlay {
             }
             UnifiedEditorMessage::SaveItem => match self.build_item_from_draft() {
                 Ok(item) => {
-                    if let Some(idx) = self.editing_idx.filter(|&i| i < settings.modules.unified_items.len())
+                    if let Some(idx) = self
+                        .editing_idx
+                        .filter(|&i| i < settings.modules.unified_items.len())
                     {
                         settings.modules.unified_items[idx] = item.clone();
                         self.status = Some(format!("Saved \"{}\"", item.name));
@@ -382,7 +387,8 @@ impl UnifiedEditorOverlay {
             editor_shell::header("⚙ UNIFIED READOUT MODULES", Msg::NewItem, Msg::Dismiss, &l);
 
         let rows: Vec<editor_shell::DraftRow<'a, Msg>> = settings
-            .modules.unified_items
+            .modules
+            .unified_items
             .iter()
             .enumerate()
             .map(|(idx, item)| {
@@ -429,7 +435,8 @@ impl UnifiedEditorOverlay {
 
         let mode_label = match self.editing_idx {
             Some(idx) => settings
-                .modules.unified_items
+                .modules
+                .unified_items
                 .get(idx)
                 .map(|it| format!("EDITING: {}", it.name.to_uppercase()))
                 .unwrap_or_else(|| "EDITING MODULE".into()),
@@ -539,12 +546,20 @@ impl UnifiedEditorOverlay {
 
         form_col = form_col.push(
             row![
-                text(format!("BAR EVENT READOUTS ({})", self.draft_event_rules.len()))
-                    .size(l.fs_xs)
-                    .bold()
-                    .color(l.success),
+                text(format!(
+                    "BAR EVENT READOUTS ({})",
+                    self.draft_event_rules.len()
+                ))
+                .size(l.fs_xs)
+                .bold()
+                .color(l.success),
                 iced::widget::space::horizontal(),
-                chip("+ Add Event Readout", Msg::AddEventRule, l.success, l.success),
+                chip(
+                    "+ Add Event Readout",
+                    Msg::AddEventRule,
+                    l.success,
+                    l.success
+                ),
             ]
             .align_y(Alignment::Center),
         );
@@ -674,11 +689,16 @@ impl UnifiedEditorOverlay {
             }
         }
 
-        if let Some(line) = editor_shell::status(self.error.as_deref(), self.status.as_deref(), &l) {
+        if let Some(line) = editor_shell::status(self.error.as_deref(), self.status.as_deref(), &l)
+        {
             form_col = form_col.push(line);
         }
 
-        let save_label = if self.editing_idx.is_some() { "✓ Save" } else { "+ Add" };
+        let save_label = if self.editing_idx.is_some() {
+            "✓ Save"
+        } else {
+            "+ Add"
+        };
         let mut extras: Vec<Element<'a, Msg>> = Vec::new();
         if let Some(idx) = self.editing_idx {
             extras.push(
@@ -715,7 +735,10 @@ mod tests {
 
     #[test]
     fn overlay_target_parses_unified() {
-        assert_eq!(OverlayTarget::from_str("unified"), Some(OverlayTarget::Unified));
+        assert_eq!(
+            OverlayTarget::from_str("unified"),
+            Some(OverlayTarget::Unified)
+        );
         assert_eq!(OverlayTarget::Unified.as_arg(), "unified");
     }
 
@@ -724,7 +747,10 @@ mod tests {
         let mut settings = ShellSettings::default();
         let mut ov = UnifiedEditorOverlay::empty();
 
-        ov.update(UnifiedEditorMessage::NameChanged("Borg".into()), &mut settings);
+        ov.update(
+            UnifiedEditorMessage::NameChanged("Borg".into()),
+            &mut settings,
+        );
         ov.update(
             UnifiedEditorMessage::CheckCmdChanged("mountpoint -q /tmp/borg-mount".into()),
             &mut settings,
@@ -765,7 +791,9 @@ mod tests {
         assert_eq!(settings.modules.unified_items.len(), 1);
         assert_eq!(settings.modules.unified_items[0].buttons.len(), 3);
         assert_eq!(
-            settings.modules.unified_items[0].buttons[0].else_command.as_deref(),
+            settings.modules.unified_items[0].buttons[0]
+                .else_command
+                .as_deref(),
             Some("sudo borg-mount")
         );
 
@@ -779,7 +807,10 @@ mod tests {
         let mut settings = ShellSettings::default();
         let mut ov = UnifiedEditorOverlay::empty();
 
-        ov.update(UnifiedEditorMessage::NameChanged("Test".into()), &mut settings);
+        ov.update(
+            UnifiedEditorMessage::NameChanged("Test".into()),
+            &mut settings,
+        );
         ov.update(UnifiedEditorMessage::AddButton, &mut settings);
         ov.update(UnifiedEditorMessage::SaveItem, &mut settings);
         assert!(ov.error.is_some());
@@ -809,7 +840,10 @@ mod tests {
         let mut settings = ShellSettings::default();
         let mut ov = UnifiedEditorOverlay::empty();
 
-        ov.update(UnifiedEditorMessage::NameChanged("Borg".into()), &mut settings);
+        ov.update(
+            UnifiedEditorMessage::NameChanged("Borg".into()),
+            &mut settings,
+        );
         ov.update(UnifiedEditorMessage::AddEventRule, &mut settings);
         ov.update(
             UnifiedEditorMessage::RuleConditionChanged(0, "pgrep -x borg >/dev/null".into()),

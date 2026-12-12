@@ -1,8 +1,8 @@
 use crate::bar::tray::watcher::TrayMenuItem;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::{fill_box, hover_btn};
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
+use crate::libraries::style::{fill_box, hover_btn};
 use iced::widget::{button, column, container, text, Stack};
 use iced::{Element, Length, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
@@ -124,7 +124,13 @@ impl App {
             .padding(0)
             .width(Length::Fill)
             .height(Length::Fixed(32.0))
-            .style(hover_btn(None, Some(surface_alt), iced::Color::TRANSPARENT, 0.0, 0.0));
+            .style(hover_btn(
+                None,
+                Some(surface_alt),
+                iced::Color::TRANSPARENT,
+                0.0,
+                0.0,
+            ));
 
             col = col.push(btn);
         }

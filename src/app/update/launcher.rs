@@ -11,8 +11,13 @@ impl MoonBeautyApp {
                     } else {
                         return self.handle_launcher(LauncherMessage::MusicTriggerAction);
                     }
-                } else if let Some(selected) = self.launcher.filtered_apps.get(self.launcher.selected_index) {
-                    return self.handle_launcher(LauncherMessage::ExecuteApp(selected.exec.clone()));
+                } else if let Some(selected) = self
+                    .launcher
+                    .filtered_apps
+                    .get(self.launcher.selected_index)
+                {
+                    return self
+                        .handle_launcher(LauncherMessage::ExecuteApp(selected.exec.clone()));
                 }
                 Command::none()
             }

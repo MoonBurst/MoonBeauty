@@ -10,7 +10,9 @@ impl MoonBeautyApp {
         let card_h = s.notifications.notif_card_height as i32;
         let margin_x = s.notifications.notif_margin_x.max(16);
         let baseline = s.notifications.notif_baseline_y;
-        let surface_w = (s.notifications.notif_card_width as i32 + 2 * s.notifications.notif_margin_x + 100).max(200);
+        let surface_w =
+            (s.notifications.notif_card_width as i32 + 2 * s.notifications.notif_margin_x + 100)
+                .max(200);
 
         let pad_top = if is_top { baseline } else { 0 };
         let pad_left = if is_right { 0 } else { margin_x };
@@ -49,15 +51,14 @@ impl MoonBeautyApp {
             (false, false) => Anchor::Bottom | Anchor::Left,
         };
         let target = self.settings.notifications.notif_screen_name.trim();
-        let output_option =
-            if !target.is_empty() && target != "Auto" && target != "Auto (Primary)" {
-                OutputOption::TargetScreen(target.to_string())
-            } else if let Some(primary) = moonbeauty::bar::tooltip_spawn::resolve_primary_output()
-            {
-                OutputOption::TargetScreen(primary)
-            } else {
-                OutputOption::None
-            };
+        let output_option = if !target.is_empty() && target != "Auto" && target != "Auto (Primary)"
+        {
+            OutputOption::TargetScreen(target.to_string())
+        } else if let Some(primary) = moonbeauty::bar::tooltip_spawn::resolve_primary_output() {
+            OutputOption::TargetScreen(primary)
+        } else {
+            OutputOption::None
+        };
         NewLayerShellSettings {
             size: Some((1, 1)),
             exclusive_zone: Some(-1),
@@ -87,5 +88,4 @@ impl MoonBeautyApp {
         )));
         Command::batch(cmds)
     }
-
 }

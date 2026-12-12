@@ -26,7 +26,6 @@ struct WaybarJson {
 
 use crate::libraries::util::truncate_chars;
 
-
 use crate::libraries::process::augmented_path;
 
 pub fn parse_module_line(raw: &str, json_output: bool, exit_ok: bool) -> CustomModuleStatus {

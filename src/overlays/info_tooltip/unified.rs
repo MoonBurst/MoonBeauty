@@ -116,7 +116,13 @@ impl App {
                         Message::UnifiedAction(idx, btn.button_idx),
                         t,
                         alpha,
-                        &ActionRow { row_h, total_h, slant_h, slant_side, fs },
+                        &ActionRow {
+                            row_h,
+                            total_h,
+                            slant_h,
+                            slant_side,
+                            fs,
+                        },
                     ));
                 }
 
@@ -138,7 +144,13 @@ impl App {
                             Message::UnifiedAction(idx, btn.button_idx),
                             t,
                             alpha,
-                            &ActionRow { row_h, total_h, slant_h, slant_side, fs },
+                            &ActionRow {
+                                row_h,
+                                total_h,
+                                slant_h,
+                                slant_side,
+                                fs,
+                            },
                         ));
                     }
                     col = spec.push(col, &mut y, btn_row.into(), row_h, gap);

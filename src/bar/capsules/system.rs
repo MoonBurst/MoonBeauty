@@ -105,10 +105,7 @@ fn render_cpu<'a, Message: 'a>(
     if pad > 0 {
         segments.push(("0".repeat(pad), theme.background));
     }
-    segments.push((
-        format!("{}% {}°C", usage, telemetry.cpu.temp_c),
-        val_col,
-    ));
+    segments.push((format!("{}% {}°C", usage, telemetry.cpu.temp_c), val_col));
     (
         label::<Message>(&segments, theme.font_size_normal),
         CapsuleAction::OpenOverlay("cpu".into()),
@@ -169,10 +166,42 @@ fn render_gpu<'a, Message: 'a>(
         telemetry.gpu.name.clone()
     };
     let mut segments: Vec<(String, Color)> = vec![(format!("{}:", name), theme.success)];
-    push_num(&mut segments, theme, telemetry.gpu.usage_pct as u32, 3, "%", usage_col, val_col);
-    push_num(&mut segments, theme, telemetry.gpu.temp_c, 3, "°C", temp_col, val_col);
-    push_num(&mut segments, theme, telemetry.gpu.power_w, 3, "W", val_col, val_col);
-    push_num(&mut segments, theme, telemetry.gpu.vram_free_gib, 2, "GiB", vram_col, val_col);
+    push_num(
+        &mut segments,
+        theme,
+        telemetry.gpu.usage_pct as u32,
+        3,
+        "%",
+        usage_col,
+        val_col,
+    );
+    push_num(
+        &mut segments,
+        theme,
+        telemetry.gpu.temp_c,
+        3,
+        "°C",
+        temp_col,
+        val_col,
+    );
+    push_num(
+        &mut segments,
+        theme,
+        telemetry.gpu.power_w,
+        3,
+        "W",
+        val_col,
+        val_col,
+    );
+    push_num(
+        &mut segments,
+        theme,
+        telemetry.gpu.vram_free_gib,
+        2,
+        "GiB",
+        vram_col,
+        val_col,
+    );
 
     let border_col = if val_col == theme.text {
         theme.border

@@ -147,7 +147,6 @@ impl SystemCollector {
 
         gpus
     }
-
 }
 
 pub(super) fn clean_gpu_name(raw: &str) -> String {

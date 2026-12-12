@@ -23,7 +23,10 @@ pub(super) fn render_user<'a, Message: 'a>(
         .filter(|s| !s.is_empty())
         .unwrap_or(def.name.as_str())
         .to_string();
-    let (fg, border) = match status.map(|s| s.severity).unwrap_or(ReadoutSeverity::Normal) {
+    let (fg, border) = match status
+        .map(|s| s.severity)
+        .unwrap_or(ReadoutSeverity::Normal)
+    {
         ReadoutSeverity::Danger => (theme.danger, theme.danger),
         ReadoutSeverity::Warning => (theme.warning, theme.warning),
         ReadoutSeverity::Success => (theme.success, theme.border),

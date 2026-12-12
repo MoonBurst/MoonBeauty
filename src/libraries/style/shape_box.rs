@@ -52,12 +52,7 @@ pub fn hex_insets(cut: f32, angle_deg: f32, win_w: f32, win_h: f32) -> (f32, f32
 
 /// `(search, list_top, list_bottom, list_side)` insets for search-and-list
 /// overlays shaped as the same angled hexagon.
-pub fn hex_search_insets(
-    cut: f32,
-    angle_deg: f32,
-    win_w: f32,
-    win_h: f32,
-) -> (f32, f32, f32, f32) {
+pub fn hex_search_insets(cut: f32, angle_deg: f32, win_w: f32, win_h: f32) -> (f32, f32, f32, f32) {
     AngledHexGeometry::new(win_w, win_h, cut, angle_deg).search_list_insets()
 }
 
@@ -221,80 +216,81 @@ impl<Message> canvas::Program<Message> for ShapeBox {
             state.cache.clear();
         }
 
-        let geom = state.cache.draw(renderer, bounds.size(), |frame: &mut Frame| {
+        let geom = state
+            .cache
+            .draw(renderer, bounds.size(), |frame: &mut Frame| {
+                let path = match self.shape {
+                    ShapeType::Flat => Path::rectangle(
+                        Point::new(half, half),
+                        Size::new(w - self.border_width, h - self.border_width),
+                    ),
+                    ShapeType::Rounded(r) => {
+                        let radius = (r as f32).min(w / 2.0).min(h / 2.0);
+                        Path::rounded_rectangle(
+                            Point::new(half, half),
+                            Size::new(w - self.border_width, h - self.border_width),
+                            radius.into(),
+                        )
+                    }
+                    ShapeType::Slant { left, right } => {
+                        // One angle for the bar and its dropdowns: the run comes from
+                        // the slant angle over this box's height, so a capsule and the
+                        // dropdown that continues it always share one edge line.
+                        let angle = self.slant_angle.unwrap_or_else(|| {
+                            SlantAngle::new(self.slant_width / (h - self.border_width).max(1.0))
+                        });
+                        let run = angle.run(h - self.border_width);
+                        let run_for = |side: SlantSide| match side {
+                            SlantSide::Left => run,
+                            SlantSide::Right => -run,
+                        };
+                        slanted_path(w, half, h - half, run_for(left), run_for(right), half)
+                    }
+                    ShapeType::Hexagon { cut } => {
+                        let c = (cut as f32).min(w * 0.35).min(h * 0.45);
+                        Path::new(|builder| {
+                            builder.move_to(Point::new(c + half, half));
+                            builder.line_to(Point::new(w - c - half, half));
+                            builder.line_to(Point::new(w - half, c + half));
+                            builder.line_to(Point::new(w - half, h - c - half));
+                            builder.line_to(Point::new(w - c - half, h - half));
+                            builder.line_to(Point::new(c + half, h - half));
+                            builder.line_to(Point::new(half, h - c - half));
+                            builder.line_to(Point::new(half, c + half));
+                            builder.close();
+                        })
+                    }
+                    ShapeType::AngledHexagon { cut, angle_deg } => {
+                        let AngledHexGeometry { dx, dy } =
+                            AngledHexGeometry::new(w, h, cut, angle_deg);
 
-        let path = match self.shape {
-            ShapeType::Flat => Path::rectangle(
-                Point::new(half, half),
-                Size::new(w - self.border_width, h - self.border_width),
-            ),
-            ShapeType::Rounded(r) => {
-                let radius = (r as f32).min(w / 2.0).min(h / 2.0);
-                Path::rounded_rectangle(
-                    Point::new(half, half),
-                    Size::new(w - self.border_width, h - self.border_width),
-                    radius.into(),
-                )
-            }
-            ShapeType::Slant { left, right } => {
-                // One angle for the bar and its dropdowns: the run comes from
-                // the slant angle over this box's height, so a capsule and the
-                // dropdown that continues it always share one edge line.
-                let angle = self.slant_angle.unwrap_or_else(|| {
-                    SlantAngle::new(self.slant_width / (h - self.border_width).max(1.0))
-                });
-                let run = angle.run(h - self.border_width);
-                let run_for = |side: SlantSide| match side {
-                    SlantSide::Left => run,
-                    SlantSide::Right => -run,
+                        Path::new(|builder| {
+                            builder.move_to(Point::new(dx + half, half));
+                            builder.line_to(Point::new(w - dx - half, half));
+                            builder.line_to(Point::new(w - half, dy + half));
+                            builder.line_to(Point::new(w - half, h - dy - half));
+                            builder.line_to(Point::new(w - dx - half, h - half));
+                            builder.line_to(Point::new(dx + half, h - half));
+                            builder.line_to(Point::new(half, h - dy - half));
+                            builder.line_to(Point::new(half, dy + half));
+                            builder.close();
+                        })
+                    }
                 };
-                slanted_path(w, half, h - half, run_for(left), run_for(right), half)
-            }
-            ShapeType::Hexagon { cut } => {
-                let c = (cut as f32).min(w * 0.35).min(h * 0.45);
-                Path::new(|builder| {
-                    builder.move_to(Point::new(c + half, half));
-                    builder.line_to(Point::new(w - c - half, half));
-                    builder.line_to(Point::new(w - half, c + half));
-                    builder.line_to(Point::new(w - half, h - c - half));
-                    builder.line_to(Point::new(w - c - half, h - half));
-                    builder.line_to(Point::new(c + half, h - half));
-                    builder.line_to(Point::new(half, h - c - half));
-                    builder.line_to(Point::new(half, c + half));
-                    builder.close();
-                })
-            }
-            ShapeType::AngledHexagon { cut, angle_deg } => {
-                let AngledHexGeometry { dx, dy } = AngledHexGeometry::new(w, h, cut, angle_deg);
 
-                Path::new(|builder| {
-                    builder.move_to(Point::new(dx + half, half));
-                    builder.line_to(Point::new(w - dx - half, half));
-                    builder.line_to(Point::new(w - half, dy + half));
-                    builder.line_to(Point::new(w - half, h - dy - half));
-                    builder.line_to(Point::new(w - dx - half, h - half));
-                    builder.line_to(Point::new(dx + half, h - half));
-                    builder.line_to(Point::new(half, h - dy - half));
-                    builder.line_to(Point::new(half, dy + half));
-                    builder.close();
-                })
-            }
-        };
+                if self.background.a > 0.0 {
+                    frame.fill(&path, self.background);
+                }
 
-        if self.background.a > 0.0 {
-            frame.fill(&path, self.background);
-        }
-
-        if self.border_width > 0.0 && self.border_color.a > 0.0 {
-            frame.stroke(
-                &path,
-                Stroke::default()
-                    .with_color(self.border_color)
-                    .with_width(self.border_width),
-            );
-        }
-
-        });
+                if self.border_width > 0.0 && self.border_color.a > 0.0 {
+                    frame.stroke(
+                        &path,
+                        Stroke::default()
+                            .with_color(self.border_color)
+                            .with_width(self.border_width),
+                    );
+                }
+            });
 
         vec![geom]
     }

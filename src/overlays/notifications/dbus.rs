@@ -60,7 +60,7 @@ impl NotifServer {
             .take(MAX_ACTIONS)
             .map(|a| cap(a, MAX_ACTION_LEN))
             .collect();
-        
+
         let id = if replaces_id != 0 {
             replaces_id
         } else {
@@ -68,7 +68,9 @@ impl NotifServer {
         };
         crate::dbg_log!(
             "[notif-raw] app={:?} summary={:?} body={:?}",
-            app_name, summary, body
+            app_name,
+            summary,
+            body
         );
         // Hints HashMap is deserialized by zbus before this fn runs, and
         // can hold up to the D-Bus message-size cap. We only read two
@@ -96,7 +98,12 @@ impl NotifServer {
         );
         let event_id = extract_hint_str(
             &hints,
-            &["event_id", "event-id", "x-matrix-event-id", "matrix-event-id"],
+            &[
+                "event_id",
+                "event-id",
+                "x-matrix-event-id",
+                "matrix-event-id",
+            ],
         );
         // Non-blocking try_send: drop payload on full channel while still returning
         // id immediately per the freedesktop notifications spec.
@@ -228,7 +235,6 @@ pub async fn emit_notification_closed(id: u32, reason: u32) {
     emit_notification_closed_async(&conn, id, reason).await;
 }
 
-
 pub fn spawn_async(tx: tokio::sync::mpsc::Sender<IncomingNotification>) {
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Builder::new_current_thread()
@@ -279,7 +285,9 @@ fn is_safe_matrix_id_token(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 255
         && !s.contains("..")
-        && !s.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\'))
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\'))
 }
 
 pub fn build_matrix_room_uri(room_id: &str, event_id: Option<&str>) -> Option<String> {
@@ -348,7 +356,13 @@ mod tests {
             Some("default")
         );
         assert_eq!(
-            preferred_action_key(&["open".into(), "Open".into(), "default".into(), "Show".into()]).as_deref(),
+            preferred_action_key(&[
+                "open".into(),
+                "Open".into(),
+                "default".into(),
+                "Show".into()
+            ])
+            .as_deref(),
             Some("default")
         );
         assert_eq!(

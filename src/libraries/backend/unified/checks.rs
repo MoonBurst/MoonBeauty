@@ -79,11 +79,7 @@ pub fn resolve_button_label(raw: &str, is_ok: bool) -> Option<String> {
         return Some("Run".to_string());
     }
     if let Some((on_lbl, off_lbl)) = s.split_once('|') {
-        let chosen = if is_ok {
-            on_lbl.trim()
-        } else {
-            off_lbl.trim()
-        };
+        let chosen = if is_ok { on_lbl.trim() } else { off_lbl.trim() };
         if chosen.is_empty() {
             return None;
         }
@@ -122,33 +118,47 @@ async fn match_event_rule(
             }
             let (cond_ok, cond_out, _) = run_shell_check(cond).await;
             if cond_ok {
-                let out = if cond_out.is_empty() { message } else { cond_out.as_str() };
-                Some((format_readout_template(&rule.readout, item_name, out), rule.severity))
+                let out = if cond_out.is_empty() {
+                    message
+                } else {
+                    cond_out.as_str()
+                };
+                Some((
+                    format_readout_template(&rule.readout, item_name, out),
+                    rule.severity,
+                ))
             } else {
                 None
             }
         }
         ReadoutTrigger::WhenOk => {
-            let text_ok = cond.is_empty()
-                || message.to_lowercase().contains(&cond.to_lowercase());
+            let text_ok = cond.is_empty() || message.to_lowercase().contains(&cond.to_lowercase());
             if is_ok && text_ok {
-                Some((format_readout_template(&rule.readout, item_name, message), rule.severity))
+                Some((
+                    format_readout_template(&rule.readout, item_name, message),
+                    rule.severity,
+                ))
             } else {
                 None
             }
         }
         ReadoutTrigger::WhenFail => {
-            let text_ok = cond.is_empty()
-                || message.to_lowercase().contains(&cond.to_lowercase());
+            let text_ok = cond.is_empty() || message.to_lowercase().contains(&cond.to_lowercase());
             if !is_ok && text_ok {
-                Some((format_readout_template(&rule.readout, item_name, message), rule.severity))
+                Some((
+                    format_readout_template(&rule.readout, item_name, message),
+                    rule.severity,
+                ))
             } else {
                 None
             }
         }
         ReadoutTrigger::OutputContains => {
             if !cond.is_empty() && message.to_lowercase().contains(&cond.to_lowercase()) {
-                Some((format_readout_template(&rule.readout, item_name, message), rule.severity))
+                Some((
+                    format_readout_template(&rule.readout, item_name, message),
+                    rule.severity,
+                ))
             } else {
                 None
             }
@@ -180,10 +190,8 @@ async fn check_one(item: &UnifiedItem, ctx: &CheckCtx) -> UnifiedItemStatus {
         .iter()
         .enumerate()
         .filter_map(|(button_idx, btn)| {
-            resolve_button_label(&btn.label, is_ok).map(|label| UnifiedButtonStatus {
-                button_idx,
-                label,
-            })
+            resolve_button_label(&btn.label, is_ok)
+                .map(|label| UnifiedButtonStatus { button_idx, label })
         })
         .collect();
     let mut bar_readout = None;
@@ -302,7 +310,11 @@ pub async fn trigger_button(item: &UnifiedItem, button_idx: usize) -> Result<(),
             return toggle_item(item).await;
         }
         let open_idx = if item.toggle.is_some() { 1 } else { 0 };
-        if button_idx == open_idx && item.open_cmd.as_deref().is_some_and(|s| !s.trim().is_empty())
+        if button_idx == open_idx
+            && item
+                .open_cmd
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
         {
             return open_item(item).await;
         }
@@ -484,7 +496,8 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-fn ensure_sudo_askpass_env() -> Option<(std::path::PathBuf, std::path::PathBuf, std::path::PathBuf)> {
+fn ensure_sudo_askpass_env() -> Option<(std::path::PathBuf, std::path::PathBuf, std::path::PathBuf)>
+{
     use std::os::unix::fs::PermissionsExt as _;
     let bin_dir = crate::libraries::process::mbs_subdir("mbs-bin");
     let askpass_path = bin_dir.join("askpass");
@@ -610,7 +623,12 @@ pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
         }
         let out_msg = String::from_utf8_lossy(&out_buf).trim().to_string();
         let err_msg = String::from_utf8_lossy(&err_buf).trim().to_string();
-        eprintln!("[unified-toggle] exit={:?} stdout={:?} stderr={:?}", status.code(), out_msg, err_msg);
+        eprintln!(
+            "[unified-toggle] exit={:?} stdout={:?} stderr={:?}",
+            status.code(),
+            out_msg,
+            err_msg
+        );
         if status.success() {
             Ok(())
         } else if !err_msg.is_empty() {
@@ -749,11 +767,20 @@ mod tests {
 
     #[test]
     fn resolve_button_label_branches_and_hides_empty_side() {
-        assert_eq!(resolve_button_label("Umount|Mount", true).as_deref(), Some("Umount"));
-        assert_eq!(resolve_button_label("Umount|Mount", false).as_deref(), Some("Mount"));
+        assert_eq!(
+            resolve_button_label("Umount|Mount", true).as_deref(),
+            Some("Umount")
+        );
+        assert_eq!(
+            resolve_button_label("Umount|Mount", false).as_deref(),
+            Some("Mount")
+        );
         assert_eq!(resolve_button_label("Open|", true).as_deref(), Some("Open"));
         assert_eq!(resolve_button_label("Open|", false), None);
-        assert_eq!(resolve_button_label("Reload", false).as_deref(), Some("Reload"));
+        assert_eq!(
+            resolve_button_label("Reload", false).as_deref(),
+            Some("Reload")
+        );
         assert_eq!(resolve_button_label("", true).as_deref(), Some("Run"));
     }
 

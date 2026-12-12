@@ -18,7 +18,10 @@ impl App {
         tooltip_slope: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
-        let a = move |color: Color| Color { a: color.a * alpha, ..color };
+        let a = move |color: Color| Color {
+            a: color.a * alpha,
+            ..color
+        };
         let text_col = a(t.text);
         let muted = a(t.muted);
         let fs = settings.bar.tooltip_font_size;
@@ -36,10 +39,20 @@ impl App {
 
         let stats_h = fs as f32 + 8.0;
         let stats_el = row![
-            text(if net.iface.is_empty() { "—" } else { &net.iface }).size((fs) as f32).color(text_col),
-            text(" ▼ ").size((fs.saturating_sub(2)) as f32).color(success),
+            text(if net.iface.is_empty() {
+                "—"
+            } else {
+                &net.iface
+            })
+            .size((fs) as f32)
+            .color(text_col),
+            text(" ▼ ")
+                .size((fs.saturating_sub(2)) as f32)
+                .color(success),
             text(&net.down_str).size((fs) as f32).bold().color(text_col),
-            text(" ▲ ").size((fs.saturating_sub(2)) as f32).color(success),
+            text(" ▲ ")
+                .size((fs.saturating_sub(2)) as f32)
+                .color(success),
             text(&net.up_str).size((fs) as f32).bold().color(text_col),
         ]
         .align_y(Alignment::Center)
@@ -49,8 +62,16 @@ impl App {
 
         // Search Bar
         let (search_row, new_y) = crate::overlays::tooltip_common::slanted_search_bar(
-            &self.search_query, Message::SearchChanged, t, settings.bar.control_border_width,
-            alpha, y, spec, fs, tooltip_slope, gap,
+            &self.search_query,
+            Message::SearchChanged,
+            t,
+            settings.bar.control_border_width,
+            alpha,
+            y,
+            spec,
+            fs,
+            tooltip_slope,
+            gap,
             self.shell.opened.elapsed().as_millis() as u64,
         );
         col = col.push(search_row);

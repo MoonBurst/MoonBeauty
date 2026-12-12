@@ -42,9 +42,7 @@ pub fn focus_notification_app(
         return true;
     }
     for cand in &candidates {
-        if moonbeauty::libraries::compositor::activate_app(cand)
-            && is_app_focused(&candidates)
-        {
+        if moonbeauty::libraries::compositor::activate_app(cand) && is_app_focused(&candidates) {
             return true;
         }
     }
@@ -122,8 +120,12 @@ pub fn handle_email_keypress(
     }
     if modifiers.alt() || modifiers.control() {
         match key {
-            Key::Named(Named::ArrowUp) => return Some(Message::Email(EmailMessage::SelectFolderPrev)),
-            Key::Named(Named::ArrowDown) => return Some(Message::Email(EmailMessage::SelectFolderNext)),
+            Key::Named(Named::ArrowUp) => {
+                return Some(Message::Email(EmailMessage::SelectFolderPrev))
+            }
+            Key::Named(Named::ArrowDown) => {
+                return Some(Message::Email(EmailMessage::SelectFolderNext))
+            }
             _ => {}
         }
     }
@@ -136,7 +138,10 @@ pub fn handle_email_keypress(
             }
         }
     }
-    if matches!(key, Key::Character(_)) && status == iced::event::Status::Captured && !modifiers.control() {
+    if matches!(key, Key::Character(_))
+        && status == iced::event::Status::Captured
+        && !modifiers.control()
+    {
         return None;
     }
     match key {
@@ -144,10 +149,18 @@ pub fn handle_email_keypress(
         Key::Named(Named::ArrowDown) => Some(Message::Email(EmailMessage::SelectMailNext)),
         Key::Named(Named::Enter) => Some(Message::Email(EmailMessage::OpenSelected)),
         Key::Named(Named::Delete) => Some(Message::Email(EmailMessage::DeleteSelected)),
-        Key::Character(c) if c == "n" && !modifiers.control() => Some(Message::Email(EmailMessage::OpenComposer)),
-        Key::Character(c) if c == "s" && !modifiers.control() => Some(Message::Email(EmailMessage::ToggleStar)),
-        Key::Character(c) if c == "d" && !modifiers.control() => Some(Message::Email(EmailMessage::DeleteSelected)),
-        Key::Character(c) if c == "c" && !modifiers.control() => Some(Message::Email(EmailMessage::SaveContact)),
+        Key::Character(c) if c == "n" && !modifiers.control() => {
+            Some(Message::Email(EmailMessage::OpenComposer))
+        }
+        Key::Character(c) if c == "s" && !modifiers.control() => {
+            Some(Message::Email(EmailMessage::ToggleStar))
+        }
+        Key::Character(c) if c == "d" && !modifiers.control() => {
+            Some(Message::Email(EmailMessage::DeleteSelected))
+        }
+        Key::Character(c) if c == "c" && !modifiers.control() => {
+            Some(Message::Email(EmailMessage::SaveContact))
+        }
         _ => None,
     }
 }
@@ -157,7 +170,12 @@ pub fn handle_annotator_text_input(
     status: iced::event::Status,
     _window: iced::window::Id,
 ) -> Option<Message> {
-    let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { modified_key, text, modifiers, .. }) = event
+    let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+        modified_key,
+        text,
+        modifiers,
+        ..
+    }) = event
     else {
         return None;
     };
@@ -174,18 +192,24 @@ pub fn handle_annotator_text_input(
     if let Key::Named(named) = &modified_key {
         match named {
             Named::Enter => return Some(Message::Annotator(AnnotatorMessage::NewLinePressed)),
-            Named::Backspace => return Some(Message::Annotator(AnnotatorMessage::BackspacePressed)),
+            Named::Backspace => {
+                return Some(Message::Annotator(AnnotatorMessage::BackspacePressed))
+            }
             _ => {}
         }
     }
     if let Some(t) = text {
         if !t.is_empty() && !t.chars().any(|c| c.is_control()) {
-            return Some(Message::Annotator(AnnotatorMessage::CharacterInput(t.to_string())));
+            return Some(Message::Annotator(AnnotatorMessage::CharacterInput(
+                t.to_string(),
+            )));
         }
     }
     if let Key::Character(c) = modified_key {
         if !c.is_empty() {
-            return Some(Message::Annotator(AnnotatorMessage::CharacterInput(c.to_string())));
+            return Some(Message::Annotator(AnnotatorMessage::CharacterInput(
+                c.to_string(),
+            )));
         }
     }
     None
@@ -200,16 +224,27 @@ fn key_pressed(event: iced::Event) -> Option<(iced::keyboard::Key, iced::keyboar
     }
 }
 
-pub fn handle_escape_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
-    matches!(key_pressed(event)?.0, Key::Named(Named::Escape)).then_some(Message::DismissActiveOverlay)
+pub fn handle_escape_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
+    matches!(key_pressed(event)?.0, Key::Named(Named::Escape))
+        .then_some(Message::DismissActiveOverlay)
 }
 
-pub fn handle_annotator_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_annotator_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::Enter) => Some(Message::Annotator(AnnotatorMessage::Save)),
         Key::Character(c) => match c.as_str() {
             "r" | "R" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Rect))),
-            "o" | "O" | "c" | "C" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Ellipse))),
+            "o" | "O" | "c" | "C" => {
+                Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Ellipse)))
+            }
             "a" | "A" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Arrow))),
             "p" | "P" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Pen))),
             "t" | "T" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Text))),
@@ -220,19 +255,31 @@ pub fn handle_annotator_keypress(event: iced::Event, _: iced::event::Status, _: 
     }
 }
 
-pub fn handle_clipboard_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_clipboard_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowUp) => Some(Message::Clipboard(ClipboardMessage::SelectPrev)),
         Key::Named(Named::ArrowDown) => Some(Message::Clipboard(ClipboardMessage::SelectNext)),
         Key::Named(Named::Enter) => Some(Message::Clipboard(ClipboardMessage::CopySelected)),
-        Key::Named(Named::Delete | Named::Backspace) => Some(Message::Clipboard(ClipboardMessage::DeleteSelected)),
+        Key::Named(Named::Delete | Named::Backspace) => {
+            Some(Message::Clipboard(ClipboardMessage::DeleteSelected))
+        }
         _ => None,
     }
 }
 
-pub fn handle_power_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_power_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowLeft | Named::ArrowUp) => Some(Message::Power(PowerMessage::MovePrev)),
+        Key::Named(Named::ArrowLeft | Named::ArrowUp) => {
+            Some(Message::Power(PowerMessage::MovePrev))
+        }
         Key::Named(Named::ArrowRight | Named::ArrowDown) => {
             Some(Message::Power(PowerMessage::MoveNext))
         }
@@ -241,7 +288,11 @@ pub fn handle_power_keypress(event: iced::Event, _: iced::event::Status, _: iced
     }
 }
 
-pub fn handle_todo_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_todo_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowLeft) => Some(Message::Todo(TodoMessage::CategoryPrev)),
         Key::Named(Named::ArrowRight) => Some(Message::Todo(TodoMessage::CategoryNext)),
@@ -252,10 +303,16 @@ pub fn handle_todo_keypress(event: iced::Event, _: iced::event::Status, _: iced:
     }
 }
 
-pub fn handle_reminders_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_reminders_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     let (key, modifiers) = key_pressed(event)?;
     match key {
-        Key::Named(Named::Tab) if modifiers.shift() => Some(Message::Reminders(ReminderMessage::FocusPrevField)),
+        Key::Named(Named::Tab) if modifiers.shift() => {
+            Some(Message::Reminders(ReminderMessage::FocusPrevField))
+        }
         Key::Named(Named::Tab) => Some(Message::Reminders(ReminderMessage::FocusNextField)),
         Key::Named(Named::ArrowUp) => Some(Message::Reminders(ReminderMessage::ScrollUp)),
         Key::Named(Named::ArrowDown) => Some(Message::Reminders(ReminderMessage::ScrollDown)),
@@ -269,12 +326,20 @@ pub fn handle_reminders_keypress(event: iced::Event, _: iced::event::Status, _: 
     }
 }
 
-pub fn handle_rng_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_rng_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     let (key, modifiers) = key_pressed(event)?;
     moonbeauty::overlays::rng::resolve_rng_key(&key, modifiers).map(Message::Rng)
 }
 
-pub fn handle_notes_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_notes_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowDown) => Some(Message::Notes(NotesMessage::SelectNext)),
         Key::Named(Named::ArrowUp) => Some(Message::Notes(NotesMessage::SelectPrev)),
@@ -283,7 +348,11 @@ pub fn handle_notes_keypress(event: iced::Event, _: iced::event::Status, _: iced
     }
 }
 
-pub fn handle_unicode_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_unicode_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowLeft) => Some(Message::Unicode(UnicodeMessage::SelectPrev)),
         Key::Named(Named::ArrowRight) => Some(Message::Unicode(UnicodeMessage::SelectNext)),
@@ -294,7 +363,11 @@ pub fn handle_unicode_keypress(event: iced::Event, _: iced::event::Status, _: ic
     }
 }
 
-pub fn handle_history_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_history_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowUp) => Some(Message::Notif(NotifMessage::HistorySelectPrev)),
         Key::Named(Named::ArrowDown) => Some(Message::Notif(NotifMessage::HistorySelectNext)),
@@ -304,7 +377,11 @@ pub fn handle_history_keypress(event: iced::Event, _: iced::event::Status, _: ic
     }
 }
 
-pub fn handle_launcher_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_launcher_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowUp) => Some(Message::Launcher(LauncherMessage::SelectUp)),
         Key::Named(Named::ArrowDown) => Some(Message::Launcher(LauncherMessage::SelectDown)),
@@ -315,16 +392,30 @@ pub fn handle_launcher_keypress(event: iced::Event, _: iced::event::Status, _: i
     }
 }
 
-pub fn handle_custom_overlay_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_custom_overlay_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowDown) => Some(Message::CustomOverlay(CustomOverlayMessage::SelectNext)),
-        Key::Named(Named::ArrowUp) => Some(Message::CustomOverlay(CustomOverlayMessage::SelectPrev)),
-        Key::Named(Named::Enter) => Some(Message::CustomOverlay(CustomOverlayMessage::ActivateSelected)),
+        Key::Named(Named::ArrowDown) => {
+            Some(Message::CustomOverlay(CustomOverlayMessage::SelectNext))
+        }
+        Key::Named(Named::ArrowUp) => {
+            Some(Message::CustomOverlay(CustomOverlayMessage::SelectPrev))
+        }
+        Key::Named(Named::Enter) => Some(Message::CustomOverlay(
+            CustomOverlayMessage::ActivateSelected,
+        )),
         _ => None,
     }
 }
 
-pub fn handle_in_bar_music_keypress(event: iced::Event, _: iced::event::Status, _: iced::window::Id) -> Option<Message> {
+pub fn handle_in_bar_music_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
     match key_pressed(event)?.0 {
         Key::Named(Named::ArrowDown) => Some(Message::InBarInfoTip(
             moonbeauty::overlays::info_tooltip::Message::MusicSelectNext,

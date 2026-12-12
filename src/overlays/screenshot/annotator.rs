@@ -324,7 +324,10 @@ impl AnnotatorOverlay {
 
         // If already editing text, check if click is inside the box (for drag)
         if let Some(idx) = self.text_editing {
-            let in_box = self.annotations.get(idx).is_some_and(|a| Self::hit_test_text(a, p));
+            let in_box = self
+                .annotations
+                .get(idx)
+                .is_some_and(|a| Self::hit_test_text(a, p));
 
             if in_box {
                 self.text_dragging = true;
@@ -533,7 +536,12 @@ impl AnnotatorOverlay {
                 .width(Length::Fill)
                 .padding([32, 20])
                 .center_x(Length::Fill)
-                .style(bordered_box(Color::from_rgba(0.0, 0.0, 0.0, 0.88), Color::WHITE, 2.0, 8.0))
+                .style(bordered_box(
+                    Color::from_rgba(0.0, 0.0, 0.0, 0.88),
+                    Color::WHITE,
+                    2.0,
+                    8.0,
+                ))
                 .into()
             } else if self.reveal_mode {
                 // Plate case: amplified image is the reveal. No banner.
@@ -597,7 +605,16 @@ impl AnnotatorOverlay {
                     .width(Length::Fixed(24.0))
                     .height(Length::Fixed(24.0))
                     .padding(0)
-                    .style(opt_btn(Some(c), if active { Color::WHITE } else { Color::from_rgb(0.3, 0.3, 0.4) }, if active { 2.5 } else { 1.0 }, 12.0)),
+                    .style(opt_btn(
+                        Some(c),
+                        if active {
+                            Color::WHITE
+                        } else {
+                            Color::from_rgb(0.3, 0.3, 0.4)
+                        },
+                        if active { 2.5 } else { 1.0 },
+                        12.0,
+                    )),
             );
         }
 
@@ -632,7 +649,13 @@ impl AnnotatorOverlay {
             button(text(lbl).size(13))
                 .on_press(msg)
                 .padding([6, 12])
-                .style(opt_btn_text(Some(Color::from_rgba(0.15, 0.15, 0.20, 0.9)), Color::WHITE, 1.0, 4.0, Color::WHITE))
+                .style(opt_btn_text(
+                    Some(Color::from_rgba(0.15, 0.15, 0.20, 0.9)),
+                    Color::WHITE,
+                    1.0,
+                    4.0,
+                    Color::WHITE,
+                ))
         };
 
         let mut font_controls = Row::new().spacing(6).align_y(Alignment::Center);

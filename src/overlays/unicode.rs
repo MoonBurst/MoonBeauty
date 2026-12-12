@@ -322,8 +322,7 @@ impl UnicodeOverlay {
         let angle_deg = theme.overlay_angle;
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let input = text_input("Search unicode glyphs and symbols...", &self.search_query)
             .id(UNICODE_INPUT_ID)
@@ -427,12 +426,18 @@ impl UnicodeOverlay {
         .width(Length::Fill)
         .padding(inset_x(header_inset));
 
-        let input_row = container(input).width(Length::Fill).padding(inset_x(body_inset));
-
-        let list_container = container(scrollable(grid_col).id(iced::widget::Id::new("unicode_grid")).height(Length::Fill))
+        let input_row = container(input)
             .width(Length::Fill)
-            .height(Length::Fill)
             .padding(inset_x(body_inset));
+
+        let list_container = container(
+            scrollable(grid_col)
+                .id(iced::widget::Id::new("unicode_grid"))
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(inset_x(body_inset));
 
         let footer_row = container(
             text("Click glyph to copy  •  ↑/↓/←/→ navigate  •  Enter copy  •  ESC dismiss")

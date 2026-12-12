@@ -85,9 +85,7 @@ impl SystemCollector {
             static PING_CACHE: OnceLock<Mutex<Option<(Instant, String)>>> = OnceLock::new();
             let cache = PING_CACHE.get_or_init(|| Mutex::new(None));
             let mut g = cache.lock().unwrap();
-            if g.as_ref()
-                .is_none_or(|(t, _)| t.elapsed().as_secs() >= 15)
-            {
+            if g.as_ref().is_none_or(|(t, _)| t.elapsed().as_secs() >= 15) {
                 let mut new_ping = "OFFLINE".to_string();
                 if let Ok(addr) = "1.1.1.1:80".parse() {
                     let t0 = std::time::Instant::now();
@@ -216,7 +214,8 @@ impl SystemCollector {
         procs.sort_by(|a, b| {
             let parse = |s: &str| -> f32 {
                 let parts: Vec<&str> = s.split_whitespace().collect();
-                let p1 = parts.first()
+                let p1 = parts
+                    .first()
                     .unwrap_or(&"0")
                     .trim_start_matches('▼')
                     .trim_end_matches("/s");
@@ -242,5 +241,4 @@ impl SystemCollector {
         });
         procs
     }
-
 }

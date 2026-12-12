@@ -1,5 +1,5 @@
-use crate::libraries::style::{border_box, bordered_box, hover_btn_text};
 use super::*;
+use crate::libraries::style::{border_box, bordered_box, hover_btn_text};
 use iced::widget::column;
 
 impl SettingsOverlay {
@@ -170,11 +170,21 @@ impl SettingsOverlay {
                 .padding(0.0 * theme.scale)
                 .width(Length::Fixed(40.0 * theme.scale))
                 .height(Length::Fixed(32.0 * theme.scale))
-                .style(hover_btn_text(Some(theme.background), Some(theme.surface_alt), theme.text, 1.0, 4.0, theme.text, theme.text));
+                .style(hover_btn_text(
+                    Some(theme.background),
+                    Some(theme.surface_alt),
+                    theme.text,
+                    1.0,
+                    4.0,
+                    theme.text,
+                    theme.text,
+                ));
 
                 let row = container(
                     row![
-                        column![desc_el, cmd_el].spacing(2.0 * theme.scale).width(Length::Fill),
+                        column![desc_el, cmd_el]
+                            .spacing(2.0 * theme.scale)
+                            .width(Length::Fill),
                         copy_btn,
                     ]
                     .spacing(8.0 * theme.scale)

@@ -9,7 +9,7 @@ use crate::libraries::config::settings::{ShellSettings, UnifiedButton};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::{
-    TextExt, bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn,
+    bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn, TextExt,
 };
 
 /// Button draft shared by both editors.
@@ -172,12 +172,7 @@ pub fn header<'a, M: Clone + 'a>(
             text(title.into()).size(l.fs * 1.1).bold().color(l.text),
             iced::widget::space::horizontal(),
             chip("+ New Module", new_msg, l.success, l.success, l),
-            close_button(
-                dismiss_msg,
-                l.fs,
-                [4.0 * scale, 10.0 * scale],
-                l.danger,
-            ),
+            close_button(dismiss_msg, l.fs, [4.0 * scale, 10.0 * scale], l.danger,),
         ]
         .spacing(8.0 * scale)
         .align_y(Alignment::Center),
@@ -236,12 +231,7 @@ pub fn draft_list<'a, M: Clone + 'a>(
                         .on_press(r.down)
                         .padding([2.0 * scale, 6.0 * scale])
                         .style(flat_btn),
-                    close_button(
-                        r.delete,
-                        l.fs_sm,
-                        [2.0 * scale, 6.0 * scale],
-                        l.danger,
-                    ),
+                    close_button(r.delete, l.fs_sm, [2.0 * scale, 6.0 * scale], l.danger,),
                 ]
                 .spacing(4.0 * scale)
                 .align_y(Alignment::Center)
@@ -258,7 +248,9 @@ pub fn draft_list<'a, M: Clone + 'a>(
     container(
         column![
             text(heading.into()).size(l.fs_sm).bold().color(l.success),
-            scrollable(list_col).height(Length::Fill).width(Length::Fill),
+            scrollable(list_col)
+                .height(Length::Fill)
+                .width(Length::Fill),
         ]
         .spacing(8.0 * scale),
     )
@@ -328,16 +320,12 @@ pub fn form_pane<'a, M: Clone + 'a>(
     form: impl Into<Element<'a, M>>,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
-    container(
-        scrollable(form)
-            .height(Length::Fill)
-            .width(Length::Fill),
-    )
-    .padding(16.0 * l.scale)
-    .width(Length::FillPortion(6))
-    .height(Length::Fill)
-    .style(bordered_box(l.surf, l.border, 1.5, 6.0))
-    .into()
+    container(scrollable(form).height(Length::Fill).width(Length::Fill))
+        .padding(16.0 * l.scale)
+        .width(Length::FillPortion(6))
+        .height(Length::Fill)
+        .style(bordered_box(l.surf, l.border, 1.5, 6.0))
+        .into()
 }
 
 /// Error line, else status line.

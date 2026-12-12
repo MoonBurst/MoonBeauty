@@ -18,9 +18,8 @@ pub const EMAIL_SEARCH_ID: &str = "email_search";
 pub fn is_safe_to_auto_open(path: &std::path::Path) -> bool {
     // Default-deny allowlist: only known-safe media/doc formats auto-open.
     const ALLOW_EXT: &[&str] = &[
-        "png", "jpg", "jpeg", "gif", "webp", "svg",
-        "pdf", "txt", "md", "csv",
-        "mp3", "mp4", "ogg", "webm", "flac",
+        "png", "jpg", "jpeg", "gif", "webp", "svg", "pdf", "txt", "md", "csv", "mp3", "mp4", "ogg",
+        "webm", "flac",
     ];
     match path.extension().and_then(|s| s.to_str()) {
         Some(ext) => ALLOW_EXT.iter().any(|a| ext.eq_ignore_ascii_case(a)),
@@ -64,7 +63,11 @@ pub enum EmailMessage {
     FoldersLoaded(Vec<String>),
     SyncDone,
     MessageLoaded(crate::libraries::backend::email::client::ParsedEmail),
-    MessageLoadedFor(String, String, crate::libraries::backend::email::client::ParsedEmail),
+    MessageLoadedFor(
+        String,
+        String,
+        crate::libraries::backend::email::client::ParsedEmail,
+    ),
     Error(String),
     /// A delete/move-out failed after the row was already hidden. Carries the
     /// tombstone bookkeeping so the row is not hidden for the rest of the
@@ -350,7 +353,12 @@ impl EmailOverlay {
         }
     }
 
-    pub fn visible_envelopes(&self) -> Vec<(usize, &crate::libraries::backend::email::client::NativeEnvelope)> {
+    pub fn visible_envelopes(
+        &self,
+    ) -> Vec<(
+        usize,
+        &crate::libraries::backend::email::client::NativeEnvelope,
+    )> {
         let q = self.search_query.trim().to_lowercase();
         self.envelopes
             .iter()
@@ -515,8 +523,8 @@ impl EmailOverlay {
         if let Some(idx) = self.envelopes.iter().position(|m| m.id == id) {
             self.selected_index = idx;
         }
-        let same_and_loaded = self.active_mail_id.as_deref() == Some(id.as_str())
-            && self.parsed_email.is_some();
+        let same_and_loaded =
+            self.active_mail_id.as_deref() == Some(id.as_str()) && self.parsed_email.is_some();
         if same_and_loaded {
             return EmailEffect::None;
         }
@@ -684,10 +692,7 @@ impl EmailOverlay {
                 }
                 self.apply_envelopes(&folder, envs, true);
                 if folder != "Unread" {
-                    crate::libraries::backend::email::client::save_index(
-                        &folder,
-                        &self.envelopes,
-                    );
+                    crate::libraries::backend::email::client::save_index(&folder, &self.envelopes);
                 }
                 self.draft_mail_effect().unwrap_or(EmailEffect::None)
             }
@@ -879,7 +884,8 @@ impl EmailOverlay {
                     }
                     if self.active_folder == "Drafts" {
                         self.envelopes = crate::libraries::backend::email::client::load_drafts();
-                        if self.selected_index >= self.envelopes.len() && !self.envelopes.is_empty() {
+                        if self.selected_index >= self.envelopes.len() && !self.envelopes.is_empty()
+                        {
                             self.selected_index = self.envelopes.len() - 1;
                         }
                         self.active_mail_id = None;
@@ -1075,13 +1081,14 @@ impl EmailOverlay {
                     .map(|(i, _)| i)
                     .collect();
                 if let Some(first) = visible.first().copied() {
-                    self.selected_index = match visible.iter().position(|&i| i == self.selected_index) {
-                        Some(pos) if matches!(message, EmailMessage::SelectMailNext) => {
-                            visible[(pos + 1).min(visible.len() - 1)]
-                        }
-                        Some(pos) => visible[pos.saturating_sub(1)],
-                        None => first,
-                    };
+                    self.selected_index =
+                        match visible.iter().position(|&i| i == self.selected_index) {
+                            Some(pos) if matches!(message, EmailMessage::SelectMailNext) => {
+                                visible[(pos + 1).min(visible.len() - 1)]
+                            }
+                            Some(pos) => visible[pos.saturating_sub(1)],
+                            None => first,
+                        };
                 }
                 let mut effects = Vec::new();
                 if let Some(effect) = self.select_mail_effect() {
@@ -1147,9 +1154,10 @@ impl EmailOverlay {
                     let star = !mail.is_starred;
                     mail.is_starred = star;
                     let folder = self.active_folder.clone();
-                    let source =
-                        crate::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
-                            .unwrap_or_else(|| folder.clone());
+                    let source = crate::libraries::backend::email::local_sort::source_folder_for(
+                        &id, &folder,
+                    )
+                    .unwrap_or_else(|| folder.clone());
                     return EmailEffect::ToggleStar { id, source, star };
                 }
                 EmailEffect::None
@@ -1175,11 +1183,7 @@ impl EmailOverlay {
                 if let Some(mail) = self.envelopes.get(self.selected_index) {
                     let email = mail.sender_email.clone();
                     if !email.is_empty() {
-                        if self
-                            .contacts
-                            .iter()
-                            .any(|c| c.eq_ignore_ascii_case(&email))
-                        {
+                        if self.contacts.iter().any(|c| c.eq_ignore_ascii_case(&email)) {
                             self.status_notice =
                                 Some(format!("✓ Contact already saved: {}", email));
                             return EmailEffect::None;
@@ -1191,10 +1195,7 @@ impl EmailOverlay {
             }
             EmailMessage::ContactSaved(email) => {
                 if !email.is_empty()
-                    && !self
-                        .contacts
-                        .iter()
-                        .any(|c| c.eq_ignore_ascii_case(&email))
+                    && !self.contacts.iter().any(|c| c.eq_ignore_ascii_case(&email))
                 {
                     self.contacts.push(email.clone());
                 }
@@ -1232,8 +1233,7 @@ impl EmailOverlay {
         let angle_deg = theme.overlay_angle;
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         if self.is_logging_in {
             let email_input = text_input("you@gmail.com", &self.login_email)
@@ -1284,7 +1284,7 @@ impl EmailOverlay {
                 )
                 .on_press(EmailMessage::GetAppPassword)
                 .width(Length::Fill)
-.style(solid_btn(theme.success, theme.success, 1.0, 4.0))
+                .style(solid_btn(theme.success, theme.success, 1.0, 4.0))
                 .padding(8.0 * theme.scale),
             ]
             .spacing(12.0 * theme.scale);
@@ -1304,7 +1304,7 @@ impl EmailOverlay {
                     .color(theme.muted),
                 )
                 .on_press(EmailMessage::ToggleAdvancedServers)
-.style(flat_btn)
+                .style(flat_btn)
                 .padding(0.0 * theme.scale),
             );
 
@@ -1333,7 +1333,10 @@ impl EmailOverlay {
                 .spacing(10.0 * theme.scale),
             );
 
-            let login_form = form_col.spacing(16.0 * theme.scale).padding(40.0 * theme.scale).width(Length::Fixed(500.0 * theme.scale));
+            let login_form = form_col
+                .spacing(16.0 * theme.scale)
+                .padding(40.0 * theme.scale)
+                .width(Length::Fixed(500.0 * theme.scale));
             return themed_hex_card(
                 win_w,
                 win_h,
@@ -1362,10 +1365,15 @@ impl EmailOverlay {
                     .color(col)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
             )
-                .on_press(EmailMessage::SelectFolder(f_clone))
-                .padding([8.0 * theme.scale, 12.0 * theme.scale])
-                .width(Length::Fill)
-                .style(opt_btn(is_sel.then_some(theme.success), theme.border, 1.0, 4.0));
+            .on_press(EmailMessage::SelectFolder(f_clone))
+            .padding([8.0 * theme.scale, 12.0 * theme.scale])
+            .width(Length::Fill)
+            .style(opt_btn(
+                is_sel.then_some(theme.success),
+                theme.border,
+                1.0,
+                4.0,
+            ));
             folder_col = folder_col.push(f_btn);
         }
 
@@ -1388,13 +1396,15 @@ impl EmailOverlay {
                 .padding(8.0 * theme.scale)
                 .width(Length::FillPortion(1));
 
-            let copy_filter_btn = button(text("COPY").size(us * 12.0).bold().color(theme.background))
-                .on_press(EmailMessage::CopyGmailFilter)
-                .style(solid_btn(theme.text, Color::TRANSPARENT, 0.0, 0.0))
-                .padding(8.0 * theme.scale)
-                .width(Length::FillPortion(1));
+            let copy_filter_btn =
+                button(text("COPY").size(us * 12.0).bold().color(theme.background))
+                    .on_press(EmailMessage::CopyGmailFilter)
+                    .style(solid_btn(theme.text, Color::TRANSPARENT, 0.0, 0.0))
+                    .padding(8.0 * theme.scale)
+                    .width(Length::FillPortion(1));
 
-            folder_col = folder_col.push(row![add_btn, rem_btn, copy_filter_btn].spacing(4.0 * theme.scale));
+            folder_col =
+                folder_col.push(row![add_btn, rem_btn, copy_filter_btn].spacing(4.0 * theme.scale));
         }
 
         let folder_border = if self.focus_pane == 0 {
@@ -1416,8 +1426,9 @@ impl EmailOverlay {
 
         let mut mail_col = column![].spacing(6.0 * theme.scale);
         if self.is_loading {
-            mail_col =
-                mail_col.push(container(text("Loading emails...").color(theme.muted)).padding(10.0 * theme.scale));
+            mail_col = mail_col.push(
+                container(text("Loading emails...").color(theme.muted)).padding(10.0 * theme.scale),
+            );
         } else if let Some(err) = &self.imap_error {
             mail_col = mail_col.push(
                 container(
@@ -1434,13 +1445,16 @@ impl EmailOverlay {
                 .padding(10.0 * theme.scale),
             );
         } else if self.envelopes.is_empty() {
-            mail_col =
-                mail_col.push(container(text("No messages found.").color(theme.muted)).padding(10.0 * theme.scale));
+            mail_col = mail_col.push(
+                container(text("No messages found.").color(theme.muted))
+                    .padding(10.0 * theme.scale),
+            );
         } else {
             let visible = self.visible_envelopes();
             if visible.is_empty() {
                 mail_col = mail_col.push(
-                    container(text("No matching emails.").color(theme.muted)).padding(10.0 * theme.scale),
+                    container(text("No matching emails.").color(theme.muted))
+                        .padding(10.0 * theme.scale),
                 );
             }
             for (i, mail) in visible {
@@ -1486,7 +1500,12 @@ impl EmailOverlay {
                 .on_press(EmailMessage::SelectMail(id))
                 .padding(10.0 * theme.scale)
                 .width(Length::Fill)
-.style(opt_btn(is_sel.then_some(theme.surface_alt), border_color, border_width, 4.0));
+                .style(opt_btn(
+                    is_sel.then_some(theme.surface_alt),
+                    border_color,
+                    border_width,
+                    4.0,
+                ));
                 mail_col = mail_col.push(row_item);
             }
         }
@@ -1619,11 +1638,13 @@ impl EmailOverlay {
             .spacing(10.0 * theme.scale);
 
             if let Some(s) = suggestions {
-                compose_col = compose_col.push(
-                    container(s)
-                        .padding(4.0 * theme.scale)
-                        .style(bordered_box(theme.background, theme.border, 1.0, 4.0)),
-                );
+                compose_col =
+                    compose_col.push(container(s).padding(4.0 * theme.scale).style(bordered_box(
+                        theme.background,
+                        theme.border,
+                        1.0,
+                        4.0,
+                    )));
             }
 
             compose_col = compose_col.push(subj_input);
@@ -1722,7 +1743,12 @@ impl EmailOverlay {
                             )
                             .on_press(EmailMessage::OpenLink(first_url))
                             .padding([6.0 * theme.scale, 14.0 * theme.scale])
-                            .style(solid_btn(theme.success, theme.success, 1.0, 4.0)),
+                            .style(solid_btn(
+                                theme.success,
+                                theme.success,
+                                1.0,
+                                4.0,
+                            )),
                         )
                     } else if !email.links.is_empty() {
                         Element::from(
@@ -1758,13 +1784,12 @@ impl EmailOverlay {
                     .take(8)
                     .collect();
                 if !matching_lines.is_empty() {
-                    let mut m_col = column![
-                        text(format!("Matches for '{}':", self.search_query.trim()))
+                    let mut m_col =
+                        column![text(format!("Matches for '{}':", self.search_query.trim()))
                             .size(fs_sub)
                             .bold()
-                            .color(theme.success)
-                    ]
-                    .spacing(4.0 * theme.scale);
+                            .color(theme.success)]
+                        .spacing(4.0 * theme.scale);
                     for line in matching_lines {
                         m_col = m_col.push(
                             text(line)
@@ -1822,7 +1847,12 @@ impl EmailOverlay {
                         )
                         .on_press(EmailMessage::OpenLink(url.clone()))
                         .padding([6.0 * theme.scale, 10.0 * theme.scale])
-                        .style(solid_btn(theme.background, theme.border, 1.0, 4.0)),
+                        .style(solid_btn(
+                            theme.background,
+                            theme.border,
+                            1.0,
+                            4.0,
+                        )),
                     );
                 }
                 body_col = body_col.push(links_col);
@@ -1848,10 +1878,14 @@ impl EmailOverlay {
                 body_col = body_col.push(att_row);
             }
 
-            scrollable(container(body_col).padding(20.0 * theme.scale).width(Length::Fill))
-                .height(Length::Fill)
-                .width(Length::Fill)
-                .into()
+            scrollable(
+                container(body_col)
+                    .padding(20.0 * theme.scale)
+                    .width(Length::Fill),
+            )
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .into()
         } else {
             let display_text = if self.active_mail_id.is_some() {
                 "Loading..."
@@ -1947,14 +1981,9 @@ impl EmailOverlay {
             layout.into()
         };
 
-        let mut header_row = row![
-            text("EMAIL CLIENT")
-                .size(fs_head)
-                .bold()
-                .color(theme.text),
-        ]
-        .align_y(iced::alignment::Vertical::Center)
-        .spacing(10.0 * theme.scale);
+        let mut header_row = row![text("EMAIL CLIENT").size(fs_head).bold().color(theme.text),]
+            .align_y(iced::alignment::Vertical::Center)
+            .spacing(10.0 * theme.scale);
 
         if let Some(ref notice) = self.status_notice {
             header_row = header_row.push(text(notice).size(fs_sub).color(theme.success));
@@ -1964,14 +1993,10 @@ impl EmailOverlay {
         if !self.is_composing && self.active_mail_id.is_some() {
             header_row = header_row
                 .push(
-                    button(
-                        text("View in Browser")
-                            .size(fs_sub)
-                            .color(theme.background),
-                    )
-                    .on_press(EmailMessage::OpenInBrowser)
-                    .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                    .style(solid_btn(theme.warning, theme.warning, 1.0, 4.0)),
+                    button(text("View in Browser").size(fs_sub).color(theme.background))
+                        .on_press(EmailMessage::OpenInBrowser)
+                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                        .style(solid_btn(theme.warning, theme.warning, 1.0, 4.0)),
                 )
                 .push(
                     button(text("Save Contact").size(fs_sub).color(theme.text))
@@ -1983,16 +2008,32 @@ impl EmailOverlay {
 
         header_row = header_row
             .push(
-                button(text("Search").size(fs_main).bold().color(
-                    if self.is_searching { theme.success } else { theme.text }
-                ))
+                button(
+                    text("Search")
+                        .size(fs_main)
+                        .bold()
+                        .color(if self.is_searching {
+                            theme.success
+                        } else {
+                            theme.text
+                        }),
+                )
                 .on_press(if self.is_searching {
                     EmailMessage::CloseSearch
                 } else {
                     EmailMessage::OpenSearch
                 })
                 .padding([6.0 * theme.scale, 12.0 * theme.scale])
-                .style(opt_btn(Some(theme.surface_alt), if self.is_searching { theme.success } else { theme.text }, 1.0, 4.0)),
+                .style(opt_btn(
+                    Some(theme.surface_alt),
+                    if self.is_searching {
+                        theme.success
+                    } else {
+                        theme.text
+                    },
+                    1.0,
+                    4.0,
+                )),
             )
             .push(
                 button(text("Settings").size(fs_main).bold().color(theme.text))
@@ -2023,14 +2064,15 @@ impl EmailOverlay {
                 .color(theme.muted)
         ).width(Length::Fill).align_x(iced::alignment::Horizontal::Center);
 
-        let header_container = container(header_row.wrap())
-            .width(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: header_inset,
-                bottom: 0.0,
-                left: header_inset,
-            });
+        let header_container =
+            container(header_row.wrap())
+                .width(Length::Fill)
+                .padding(iced::Padding {
+                    top: 0.0,
+                    right: header_inset,
+                    bottom: 0.0,
+                    left: header_inset,
+                });
 
         let main_row_container = container(main_row)
             .width(Length::Fill)
@@ -2103,10 +2145,13 @@ impl EmailOverlay {
             println!("[draft] compose is empty, skipping save");
             return;
         }
-        println!("[draft] saving from overlay: to={:?}, subj={:?}, body_len={}", to, sub, body.len());
-        if let Err(e) =
-            crate::libraries::backend::email::client::save_draft_sync(to, sub, &body)
-        {
+        println!(
+            "[draft] saving from overlay: to={:?}, subj={:?}, body_len={}",
+            to,
+            sub,
+            body.len()
+        );
+        if let Err(e) = crate::libraries::backend::email::client::save_draft_sync(to, sub, &body) {
             eprintln!("[draft] save failed: {e}");
         }
     }
@@ -2298,7 +2343,11 @@ mod contact_attach_tests {
         let mut ov = EmailOverlay::empty();
         ov.update(EmailMessage::ContactSaved("alice@example.com".into()));
         assert_eq!(ov.imap_error, None);
-        assert!(ov.status_notice.as_deref().unwrap().contains("alice@example.com"));
+        assert!(ov
+            .status_notice
+            .as_deref()
+            .unwrap()
+            .contains("alice@example.com"));
         assert_eq!(
             ov.contacts
                 .iter()

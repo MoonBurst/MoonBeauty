@@ -4,9 +4,7 @@ use iced::{Alignment, Element, Length};
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{
-    TextExt, bordered_box, close_button, inset_x, inset_y, solid_btn,
-};
+use crate::libraries::style::{bordered_box, close_button, inset_x, inset_y, solid_btn, TextExt};
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
 
@@ -90,9 +88,11 @@ impl CustomModuleOverlay {
     }
 
     pub fn has_input(&self) -> bool {
-        self.def
-            .as_ref()
-            .is_some_and(|d| d.input_prompt.as_deref().is_some_and(|s| !s.trim().is_empty()))
+        self.def.as_ref().is_some_and(|d| {
+            d.input_prompt
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+        })
     }
 
     pub fn has_input_cmd(&self) -> bool {
@@ -157,7 +157,9 @@ impl CustomModuleOverlay {
             CustomOverlayMessage::SelectNext => {
                 let vis: Vec<usize> = self.filtered_items().into_iter().map(|(i, _)| i).collect();
                 if !vis.is_empty() {
-                    let next = match self.selected_idx.and_then(|s| vis.iter().position(|&i| i == s))
+                    let next = match self
+                        .selected_idx
+                        .and_then(|s| vis.iter().position(|&i| i == s))
                     {
                         None => vis[0],
                         Some(p) => vis[(p + 1) % vis.len()],
@@ -168,7 +170,9 @@ impl CustomModuleOverlay {
             CustomOverlayMessage::SelectPrev => {
                 let vis: Vec<usize> = self.filtered_items().into_iter().map(|(i, _)| i).collect();
                 if !vis.is_empty() {
-                    let prev = match self.selected_idx.and_then(|s| vis.iter().position(|&i| i == s))
+                    let prev = match self
+                        .selected_idx
+                        .and_then(|s| vis.iter().position(|&i| i == s))
                     {
                         None | Some(0) => vis[vis.len() - 1],
                         Some(p) => vis[p - 1],
@@ -209,8 +213,7 @@ impl CustomModuleOverlay {
         let (win_w, win_h) = settings.get_window_size(&self.module_id, 780, 580);
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let fs_sm = (fs * 0.85).max(11.0);
@@ -254,7 +257,10 @@ impl CustomModuleOverlay {
         .width(Length::Fill)
         .padding(inset_x(header_inset));
 
-        let mut body_col = column![].spacing(12.0 * theme.scale).width(Length::Fill).height(Length::Fill);
+        let mut body_col = column![]
+            .spacing(12.0 * theme.scale)
+            .width(Length::Fill)
+            .height(Length::Fill);
 
         if let Some(ref def) = self.def {
             if let Some(prompt) = def.input_prompt.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -344,7 +350,12 @@ impl CustomModuleOverlay {
                     let lbl = if self.active_btn == Some(i) {
                         "Working...".to_string()
                     } else {
-                        b.label.split('|').next().unwrap_or(&b.label).trim().to_string()
+                        b.label
+                            .split('|')
+                            .next()
+                            .unwrap_or(&b.label)
+                            .trim()
+                            .to_string()
                     };
                     btns_row = btns_row.push(
                         button(text(lbl).size(fs_sm).bold().color(text_col))

@@ -713,12 +713,13 @@ impl TooltipShell {
             return None;
         }
 
-        let anim_end_ms =
-            open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) as u64 + 60;
+        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) as u64 + 60;
         if elapsed_ms < anim_end_ms || self.closing_at.is_some() {
             Some(tick_ms_override().unwrap_or(8))
         } else {
-            Some(idle_poll_ms.unwrap_or_else(|| (auto_ms as u64).saturating_sub(elapsed_ms).max(50)))
+            Some(
+                idle_poll_ms.unwrap_or_else(|| (auto_ms as u64).saturating_sub(elapsed_ms).max(50)),
+            )
         }
     }
 
@@ -746,8 +747,7 @@ impl TooltipShell {
         content: Element<'a, M>,
         on_bar_press: Option<BarPressHandler<'a, M>>,
     ) -> Element<'a, M> {
-        let anim_end_ms =
-            open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) + 60.0;
+        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) + 60.0;
         let frame = if self.closing_at.is_some()
             || (self.opened.elapsed().as_millis() as f32) < anim_end_ms
         {
@@ -852,9 +852,7 @@ impl TooltipShell {
                     .width(Length::Fixed(w))
                     .height(Length::Fixed(self.cap_h))
                     .into();
-                strip = strip.push(
-                    iced::widget::MouseArea::new(seg).on_press(on_press(capsule)),
-                );
+                strip = strip.push(iced::widget::MouseArea::new(seg).on_press(on_press(capsule)));
             }
             stack = stack.push(strip);
         }
@@ -896,23 +894,14 @@ mod tests {
                 PAUSE,
             );
             assert!(
-                a.body_h <= prev.0 + 0.01
-                    && a.ext <= prev.1 + 0.01
-                    && a.opacity <= prev.2 + 0.01,
+                a.body_h <= prev.0 + 0.01 && a.ext <= prev.1 + 0.01 && a.opacity <= prev.2 + 0.01,
                 "item grew {elapsed}ms into the close"
             );
             prev = (a.body_h, a.ext, a.opacity);
             elapsed += 4.0;
         }
         // The rewind ends exactly at the capsule: nothing left to draw.
-        let end = compute(
-            rewound_ms(total, total),
-            420.0,
-            300.0,
-            DROP,
-            EXPAND,
-            PAUSE,
-        );
+        let end = compute(rewound_ms(total, total), 420.0, 300.0, DROP, EXPAND, PAUSE);
         assert!(end.body_h < 0.01 && end.ext < 0.01 && end.opacity < 0.01);
     }
 

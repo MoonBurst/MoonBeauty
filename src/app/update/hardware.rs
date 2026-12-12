@@ -16,7 +16,8 @@ impl MoonBeautyApp {
         }
         let active_ids: std::collections::HashSet<&str> = self
             .settings
-            .modules.custom_modules
+            .modules
+            .custom_modules
             .iter()
             .map(|cm| cm.id.as_str())
             .collect();
@@ -73,7 +74,8 @@ impl MoonBeautyApp {
         };
         let custom_poll_defs: Vec<moonbeauty::libraries::config::settings::CustomModuleDef> = self
             .settings
-            .modules.custom_modules
+            .modules
+            .custom_modules
             .iter()
             .filter(|m| {
                 m.exec_mode == moonbeauty::libraries::config::settings::CustomExecMode::Poll
@@ -173,7 +175,18 @@ impl MoonBeautyApp {
                 } else {
                     std::collections::HashMap::new()
                 };
-                (cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items, custom_modules)
+                (
+                    cpu,
+                    ram,
+                    gpu,
+                    audio,
+                    mic,
+                    mpris,
+                    net,
+                    borg,
+                    unified_items,
+                    custom_modules,
+                )
             },
             |(cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items, custom_modules)| {
                 Message::MetricsCollected(Box::new(CollectedMetrics {
@@ -246,12 +259,13 @@ impl MoonBeautyApp {
             let prev_corner = self.settings.notifications.notif_corner.clone();
             self.settings = ShellSettings::load();
             self.theme = ShellTheme::from_settings(&self.settings);
-                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
+            self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
             self.sync_active_custom_streams();
             if self.settings.notifications.notif_screen_name != prev_screen
                 || self.settings.notifications.notif_corner != prev_corner
             {
-                self.notif_screen_at_startup = self.settings.notifications.notif_screen_name.clone();
+                self.notif_screen_at_startup =
+                    self.settings.notifications.notif_screen_name.clone();
                 notif_cmd = self.recreate_notif_layer();
             }
         }

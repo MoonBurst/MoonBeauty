@@ -6,7 +6,7 @@ use crate::libraries::config::settings::{
     CustomExecMode, CustomModuleDef, CustomOpenMode, ReadoutSeverity, ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{TextExt, bordered_box, close_button};
+use crate::libraries::style::{bordered_box, close_button, TextExt};
 use crate::overlays::editor_shell::{self, DraftButton};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
@@ -109,7 +109,8 @@ impl CustomEditorOverlay {
 
     pub fn select_by_id(&mut self, id: &str, settings: &ShellSettings) {
         if let Some((idx, item)) = settings
-            .modules.custom_modules
+            .modules
+            .custom_modules
             .iter()
             .enumerate()
             .find(|(_, m)| m.id == id)
@@ -141,9 +142,7 @@ impl CustomEditorOverlay {
         self.draft_buttons = item
             .buttons
             .iter()
-            .map(|b| {
-                DraftButton::new(&b.label, &b.command, b.else_command.clone())
-            })
+            .map(|b| DraftButton::new(&b.label, &b.command, b.else_command.clone()))
             .collect();
         self.test_result = None;
         self.error = None;
@@ -405,7 +404,8 @@ impl CustomEditorOverlay {
         );
 
         let rows: Vec<editor_shell::DraftRow<'a, Msg>> = settings
-            .modules.custom_modules
+            .modules
+            .custom_modules
             .iter()
             .enumerate()
             .map(|(idx, item)| {
@@ -449,15 +449,23 @@ impl CustomEditorOverlay {
             CustomOpenMode::Overlay => "Click: Overlay",
             CustomOpenMode::CommandOnly => "Click: Run Cmd",
         };
-        let json_lbl = if self.draft_json_output { "JSON: On" } else { "JSON: Off" };
+        let json_lbl = if self.draft_json_output {
+            "JSON: On"
+        } else {
+            "JSON: Off"
+        };
 
         let chip = |label, msg, col| editor_shell::chip(label, msg, col, col, &l);
         let mut form_col = column![
             row![
-                text(if self.editing_idx.is_some() { "EDIT MODULE" } else { "NEW MODULE" })
-                    .size(l.fs_sm)
-                    .bold()
-                    .color(l.success),
+                text(if self.editing_idx.is_some() {
+                    "EDIT MODULE"
+                } else {
+                    "NEW MODULE"
+                })
+                .size(l.fs_sm)
+                .bold()
+                .color(l.success),
                 iced::widget::space::horizontal(),
                 chip(exec_mode_lbl, Msg::ToggleExecMode, l.text),
                 chip(json_lbl, Msg::ToggleJsonOutput, l.text),
@@ -475,12 +483,15 @@ impl CustomEditorOverlay {
             text("Bar Command (stdout lines for Stream; stdout/JSON for Poll):")
                 .size(l.fs_xs)
                 .color(l.muted),
-            text_input("e.g. echo \"VPN On\"  or  streaming script", &self.draft_exec)
-                .on_input(Msg::ExecChanged)
-                .on_submit(Msg::SaveItem)
-                .font(iced::Font::MONOSPACE)
-                .padding(8.0 * scale)
-                .size(l.fs_sm),
+            text_input(
+                "e.g. echo \"VPN On\"  or  streaming script",
+                &self.draft_exec
+            )
+            .on_input(Msg::ExecChanged)
+            .on_submit(Msg::SaveItem)
+            .font(iced::Font::MONOSPACE)
+            .padding(8.0 * scale)
+            .size(l.fs_sm),
             row![
                 text("Poll (ms):").size(l.fs_xs).color(l.muted),
                 text_input("2000", &self.draft_poll_ms)
@@ -533,12 +544,15 @@ impl CustomEditorOverlay {
             form_col = form_col
                 .push(editor_shell::field_row(
                     "Input Prompt:",
-                    text_input("optional search/input placeholder", &self.draft_input_prompt)
-                        .on_input(Msg::InputPromptChanged)
-                        .padding(6.0 * scale)
-                        .size(l.fs_xs)
-                        .width(Length::Fill)
-                        .into(),
+                    text_input(
+                        "optional search/input placeholder",
+                        &self.draft_input_prompt,
+                    )
+                    .on_input(Msg::InputPromptChanged)
+                    .padding(6.0 * scale)
+                    .size(l.fs_xs)
+                    .width(Length::Fill)
+                    .into(),
                     110.0,
                     &l,
                 ))
@@ -635,11 +649,16 @@ impl CustomEditorOverlay {
             );
         }
 
-        if let Some(line) = editor_shell::status(self.error.as_deref(), self.status.as_deref(), &l) {
+        if let Some(line) = editor_shell::status(self.error.as_deref(), self.status.as_deref(), &l)
+        {
             form_col = form_col.push(line);
         }
 
-        let save_label = if self.editing_idx.is_some() { "✓ Save" } else { "+ Add" };
+        let save_label = if self.editing_idx.is_some() {
+            "✓ Save"
+        } else {
+            "+ Add"
+        };
         form_col = form_col.push(editor_shell::action_row(
             "▶ Test",
             Msg::TestCurrent,

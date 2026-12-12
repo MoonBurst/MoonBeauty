@@ -37,15 +37,16 @@ impl MusicSources {
     }
 
     fn cache() -> &'static std::sync::Mutex<Option<(Option<std::time::SystemTime>, Self)>> {
-        type SourcesCache =
-            std::sync::Mutex<Option<(Option<std::time::SystemTime>, MusicSources)>>;
+        type SourcesCache = std::sync::Mutex<Option<(Option<std::time::SystemTime>, MusicSources)>>;
         static CACHE: std::sync::OnceLock<SourcesCache> = std::sync::OnceLock::new();
         CACHE.get_or_init(|| std::sync::Mutex::new(None))
     }
 
     pub fn load() -> Self {
         let path = Self::path();
-        let mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+        let mtime = std::fs::metadata(&path)
+            .ok()
+            .and_then(|m| m.modified().ok());
         if let Ok(g) = Self::cache().lock() {
             if let Some((cached_mtime, cached)) = &*g {
                 if *cached_mtime == mtime {
@@ -65,7 +66,9 @@ impl MusicSources {
         let path = Self::path();
         if let Ok(json) = serde_json::to_string(self) {
             let _ = crate::libraries::process::private_write_file(&path, json.as_bytes());
-            let mtime = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+            let mtime = std::fs::metadata(&path)
+                .ok()
+                .and_then(|m| m.modified().ok());
             if let Ok(mut g) = Self::cache().lock() {
                 *g = Some((mtime, self.clone()));
             }

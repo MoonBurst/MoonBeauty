@@ -48,10 +48,7 @@ pub(crate) fn load_fired_calendar_alerts_at(path: &std::path::Path) -> Vec<Fired
     .unwrap_or_default()
 }
 
-pub(crate) fn save_fired_calendar_alerts_at(
-    path: &std::path::Path,
-    fired: &[FiredCalendarAlert],
-) {
+pub(crate) fn save_fired_calendar_alerts_at(path: &std::path::Path, fired: &[FiredCalendarAlert]) {
     if let Ok(json) = serde_json::to_vec_pretty(fired) {
         let _ = moonbeauty::libraries::process::atomic_write_private(path, &json);
     }
@@ -268,7 +265,10 @@ impl MoonBeautyApp {
         let events_sig = std::fs::metadata(&events_path)
             .ok()
             .map(|m| (m.modified().ok(), m.len()));
-        type CalCheckKey = (chrono::NaiveDate, Option<(Option<std::time::SystemTime>, u64)>);
+        type CalCheckKey = (
+            chrono::NaiveDate,
+            Option<(Option<std::time::SystemTime>, u64)>,
+        );
         static LAST_CAL_CHECK: std::sync::OnceLock<std::sync::Mutex<Option<CalCheckKey>>> =
             std::sync::OnceLock::new();
         let cal_lock = LAST_CAL_CHECK.get_or_init(|| std::sync::Mutex::new(None));
@@ -345,11 +345,17 @@ mod tests {
 
         // 1 day before and day-of each fire once
         let d1 = NaiveDate::from_ymd_opt(2026, 6, 14).unwrap();
-        assert_eq!(check_calendar_alerts_at(&events_path, &fired_path, d1).len(), 1);
+        assert_eq!(
+            check_calendar_alerts_at(&events_path, &fired_path, d1).len(),
+            1
+        );
         assert!(check_calendar_alerts_at(&events_path, &fired_path, d1).is_empty());
 
         let d0 = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
-        assert_eq!(check_calendar_alerts_at(&events_path, &fired_path, d0).len(), 1);
+        assert_eq!(
+            check_calendar_alerts_at(&events_path, &fired_path, d0).len(),
+            1
+        );
         assert!(check_calendar_alerts_at(&events_path, &fired_path, d0).is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -369,7 +375,10 @@ mod tests {
         save_events_at(&events_path, &[ev]).unwrap();
 
         let jan2_2026 = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
-        assert_eq!(check_calendar_alerts_at(&events_path, &fired_path, jan2_2026).len(), 1);
+        assert_eq!(
+            check_calendar_alerts_at(&events_path, &fired_path, jan2_2026).len(),
+            1
+        );
 
         // Dec 28, 2026 is 5 days before Jan 2, 2027 (year = 2027)
         let dec28_2026 = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();

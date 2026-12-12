@@ -30,5 +30,6 @@ pub struct UnifiedTelemetry {
     pub next_alarm_epoch: Option<i64>,
     pub notify_paused: bool,
     pub notify_count: usize,
-    pub custom_modules: std::collections::HashMap<String, crate::libraries::backend::custom::CustomModuleStatus>,
+    pub custom_modules:
+        std::collections::HashMap<String, crate::libraries::backend::custom::CustomModuleStatus>,
 }

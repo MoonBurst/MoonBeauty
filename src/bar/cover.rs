@@ -123,7 +123,14 @@ impl Cover {
 /// `MainPID` of the bar's user unit, or an empty string outside systemd.
 fn service_main_pid() -> String {
     std::process::Command::new("systemctl")
-        .args(["--user", "show", "-p", "MainPID", "--value", "moonbeauty.service"])
+        .args([
+            "--user",
+            "show",
+            "-p",
+            "MainPID",
+            "--value",
+            "moonbeauty.service",
+        ])
         .output()
         .ok()
         .filter(|out| out.status.success())
@@ -195,17 +202,17 @@ pub fn spawn(settings: &ShellSettings) -> Option<std::path::PathBuf> {
     )
     .map(|runner| {
         std::process::Command::new(runner)
-        .env("PATH", &path)
-        .args(["--user", "--scope", "--quiet", "--collect"])
-        .arg(&exe)
-        .arg(FLAG)
-        .arg(&png)
-        .arg(&marker)
-        .arg(&old_pid)
-        .arg(height.to_string())
-        .arg(output.as_deref().unwrap_or(""))
-        .spawn()
-        .is_ok()
+            .env("PATH", &path)
+            .args(["--user", "--scope", "--quiet", "--collect"])
+            .arg(&exe)
+            .arg(FLAG)
+            .arg(&png)
+            .arg(&marker)
+            .arg(&old_pid)
+            .arg(height.to_string())
+            .arg(output.as_deref().unwrap_or(""))
+            .spawn()
+            .is_ok()
     })
     .unwrap_or(false);
     if !scoped {

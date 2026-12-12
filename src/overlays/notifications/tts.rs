@@ -22,10 +22,22 @@ pub fn speak_tts(
     });
     if !read_body {
         for pat in [
-            ": {body}", ": $body", ": {message}", ": $message",
-            " - {body}", " - $body", " - {message}", " - $message",
-            " {body}", " $body", " {message}", " $message",
-            "{body}", "$body", "{message}", "$message",
+            ": {body}",
+            ": $body",
+            ": {message}",
+            ": $message",
+            " - {body}",
+            " - $body",
+            " - {message}",
+            " - $message",
+            " {body}",
+            " $body",
+            " {message}",
+            " $message",
+            "{body}",
+            "$body",
+            "{message}",
+            "$message",
         ] {
             readout_template = readout_template.replace(pat, "");
         }
@@ -234,8 +246,7 @@ pub fn speak_tts(
             match cmd.arg(&spoken).output() {
                 Ok(o) => {
                     let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                    let really_ok =
-                        o.status.success() && !stderr.contains("daemon not running");
+                    let really_ok = o.status.success() && !stderr.contains("daemon not running");
                     if really_ok {
                         return;
                     }

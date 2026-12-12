@@ -1,6 +1,6 @@
 use super::*;
-use iced::widget::column;
 use crate::libraries::style::opt_box;
+use iced::widget::column;
 
 impl App {
     pub(super) fn render_clock<'a>(
@@ -14,7 +14,10 @@ impl App {
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
-        let a = move |color: Color| Color { a: color.a * alpha, ..color };
+        let a = move |color: Color| Color {
+            a: color.a * alpha,
+            ..color
+        };
         let text_col = a(t.text);
         let muted = a(t.muted);
         let fs = settings.bar.tooltip_font_size;
@@ -83,7 +86,12 @@ impl App {
                 )
                 .padding([4, 8])
                 .width(Length::Fill)
-                .style(opt_box(bg, border_c, if is_me_val { 1.0 } else { 0.0 }, 4.0));
+                .style(opt_box(
+                    bg,
+                    border_c,
+                    if is_me_val { 1.0 } else { 0.0 },
+                    4.0,
+                ));
                 col_widget = col_widget.push(item);
             }
             grid_row = grid_row.push(col_widget);

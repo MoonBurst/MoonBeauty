@@ -5,11 +5,11 @@ use crate::bar::weather::client::{WeatherAlert, WeatherData};
 use crate::bar::weather::WeatherBackend;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::TextExt;
 use crate::libraries::style::inset_y;
+use crate::libraries::style::TextExt;
 
-pub use crate::overlays::tooltip_common::SlantedRowSpec;
 use crate::overlays::tooltip_common::InBarTooltipConfig;
+pub use crate::overlays::tooltip_common::SlantedRowSpec;
 use crate::overlays::tooltip_engine::TooltipShell;
 
 const AUTO_MS: u128 = 20_000;
@@ -40,7 +40,10 @@ impl App {
             async { WeatherBackend::fetch().await.ok() },
             Message::Loaded,
         );
-        (app, Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]))
+        (
+            app,
+            Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]),
+        )
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
@@ -149,7 +152,10 @@ impl App {
                 if i == 0 {
                     txt = txt.bold();
                 }
-                let row_el = row![txt].align_y(Alignment::Center).width(Length::Fill).into();
+                let row_el = row![txt]
+                    .align_y(Alignment::Center)
+                    .width(Length::Fill)
+                    .into();
                 list_col = spec.push(list_col, &mut y, row_el, cell_h, 2.0);
             }
 

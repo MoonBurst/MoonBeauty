@@ -50,5 +50,7 @@ pub(super) fn invalidate_settings_cache() {
 /// A poisoned lock still holds a usable cache, so recover the guard rather than
 /// silently skipping the cache (and re-reading the files forever).
 pub(super) fn lock_cache(cache: &SettingsCacheHandle) -> std::sync::MutexGuard<'_, SettingsCache> {
-    cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    cache
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }

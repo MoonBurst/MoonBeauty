@@ -6,9 +6,7 @@
 //! functions mirror the row arithmetic of the matching renderer, so the panel
 //! ends up exactly as big as the rows it is about to draw.
 
-use crate::libraries::backend::{
-    ClockBackend, MprisTrack, UnifiedTelemetry, WorldZoneColumn,
-};
+use crate::libraries::backend::{ClockBackend, MprisTrack, UnifiedTelemetry, WorldZoneColumn};
 use crate::libraries::config::settings::CustomModuleDef;
 use crate::libraries::config::ShellSettings;
 
@@ -43,7 +41,9 @@ struct Stack {
 
 impl Stack {
     fn new() -> Self {
-        Self { heights: Vec::new() }
+        Self {
+            heights: Vec::new(),
+        }
     }
 
     fn row(mut self, h: f32) -> Self {
@@ -60,7 +60,9 @@ impl Stack {
 /// Turn a content width into a panel size: the rows' width plus their insets.
 fn panel(content_w: f32, safe: f32, settings: &ShellSettings, h: f32) -> TipSize {
     let border = settings.bar.control_border_width;
-    let w = (content_w + 2.0 * safe + 2.0 * border + 8.0).ceil().max(0.0) as u32;
+    let w = (content_w + 2.0 * safe + 2.0 * border + 8.0)
+        .ceil()
+        .max(0.0) as u32;
     TipSize {
         // The rows decide the width; the clamp only keeps a tiny panel readable.
         w: w.clamp(300, 1100),
@@ -79,10 +81,7 @@ pub fn tip_size(
         "music" => Some(music_size(settings, telemetry.mpris.as_ref())),
         "net" => Some(net_size(settings)),
         "unified" => Some(unified_size(settings, &telemetry.unified_items)),
-        "clock" => Some(clock_size(
-            settings,
-            &ClockBackend::get_world_matrix(),
-        )),
+        "clock" => Some(clock_size(settings, &ClockBackend::get_world_matrix())),
         "custom" => Some(custom_hub_size(settings)),
         _ if id.starts_with("custom:") => {
             let def = settings.custom_module(id);
@@ -150,7 +149,7 @@ fn net_size(settings: &ShellSettings) -> TipSize {
         .row(fs + 8.0) // interface + rates
         .row(40.0) // search field
         .row(procs * proc_h + (procs - 1.0) * 2.0); // the process table
-    // A process row: truncated name, its metric, and the kill button.
+                                                    // A process row: truncated name, its metric, and the kill button.
     let content = text_w(22, fs) + 180.0 + 44.0 + 16.0;
     panel(content, SAFE, settings, stack.height())
 }
@@ -196,12 +195,7 @@ fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
     let zone_h = (fs - 2.0) + (fs - 3.0) + 2.0 + 8.0;
     // As many zones as the fullest column holds, a little slack per row for
     // layout rounding, and room under the last one.
-    let slots = cols
-        .iter()
-        .map(|c| c.zones.len())
-        .max()
-        .unwrap_or(1)
-        .max(1) as f32;
+    let slots = cols.iter().map(|c| c.zones.len()).max().unwrap_or(1).max(1) as f32;
     let grid_h = (fs - 1.0) + 6.0 + slots * (zone_h + 8.0) + 16.0;
     let h = Stack::new()
         .row(fs + 16.0) // header
@@ -212,8 +206,8 @@ fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
         let mut col_w = text_w(c.title.chars().count(), fs - 1.0);
         for (name, code, time, _) in &c.zones {
             // A zone is its name and code on the left and the time beside it.
-            let label = text_w(name.chars().count(), fs - 2.0)
-                .max(text_w(code.chars().count(), fs - 3.0));
+            let label =
+                text_w(name.chars().count(), fs - 2.0).max(text_w(code.chars().count(), fs - 3.0));
             // The name is drawn bold and the column gives the time a fixed
             // slot, so leave it room rather than letting the two collide.
             col_w = col_w.max(label * 1.1 + text_w(time.chars().count(), fs + 1.0) + 72.0);
@@ -236,11 +230,7 @@ fn custom_hub_size(settings: &ShellSettings) -> TipSize {
     panel(content, SAFE, settings, h)
 }
 
-fn custom_module_size(
-    settings: &ShellSettings,
-    def: &CustomModuleDef,
-    body: &str,
-) -> TipSize {
+fn custom_module_size(settings: &ShellSettings, def: &CustomModuleDef, body: &str) -> TipSize {
     let fs = settings.bar.tooltip_font_size as f32;
     let fs_sm = (fs - 2.0).max(10.0);
     let line_h = fs + 8.0;

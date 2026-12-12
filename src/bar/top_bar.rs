@@ -30,7 +30,14 @@ fn render_capsule_slot<'a>(
     // The tray's slot always holds its collapsed pill; the expanded one is
     // drawn over the bar (see `view`), so it never has to fit in the row.
     CapsuleRenderer::render(
-        id, telemetry, theme, settings, sl, sr, &settings.bar.module_shape, region,
+        id,
+        telemetry,
+        theme,
+        settings,
+        sl,
+        sr,
+        &settings.bar.module_shape,
+        region,
         |a| TopBarMessage::Action(Box::new(a)),
     )
 }
@@ -58,7 +65,11 @@ impl TopBar {
                 crate::bar::tooltip_spawn::bar_output(settings).as_deref(),
             ) as f32;
             let visible = |id: &String| settings.capsule_enabled(id);
-            let rows = [&settings.modules.bar_left, &settings.modules.bar_center, &settings.modules.bar_right];
+            let rows = [
+                &settings.modules.bar_left,
+                &settings.modules.bar_center,
+                &settings.modules.bar_right,
+            ];
             let mut total = 0.0_f32;
             for row in rows {
                 let n = row.iter().filter(|id| visible(id)).count();
@@ -86,35 +97,40 @@ impl TopBar {
         let mut left_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.modules.bar_left {
             if settings.capsule_enabled(id) {
-                let (sl, sr, _) = region_capsule_slants(&settings.bar.slant_mode, BarRegion::Left, 0, 0);
-                left_row = left_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "left"));
+                let (sl, sr, _) =
+                    region_capsule_slants(&settings.bar.slant_mode, BarRegion::Left, 0, 0);
+                left_row = left_row.push(render_capsule_slot(
+                    id, telemetry, theme, settings, sl, sr, "left",
+                ));
             }
         }
 
         let mut center_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         let visible_center = || {
             settings
-                .modules.bar_center
+                .modules
+                .bar_center
                 .iter()
                 .filter(|id| settings.capsule_enabled(id))
         };
         let center_count = visible_center().count();
 
         for (i, id) in visible_center().enumerate() {
-            let (sl, sr, _) = region_capsule_slants(
-                &settings.bar.slant_mode,
-                BarRegion::Center,
-                i,
-                center_count,
-            );
-            center_row = center_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "center"));
+            let (sl, sr, _) =
+                region_capsule_slants(&settings.bar.slant_mode, BarRegion::Center, i, center_count);
+            center_row = center_row.push(render_capsule_slot(
+                id, telemetry, theme, settings, sl, sr, "center",
+            ));
         }
 
         let mut right_row = Row::new().spacing(spacing_px).align_y(Alignment::Center);
         for id in &settings.modules.bar_right {
             if settings.capsule_enabled(id) {
-                let (sl, sr, _) = region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
-                right_row = right_row.push(render_capsule_slot(id, telemetry, theme, settings, sl, sr, "right"));
+                let (sl, sr, _) =
+                    region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
+                right_row = right_row.push(render_capsule_slot(
+                    id, telemetry, theme, settings, sl, sr, "right",
+                ));
             }
         }
 
@@ -127,7 +143,8 @@ impl TopBar {
                 let mut total = 0.0f32;
                 let mut count = 0;
                 for id in settings
-                    .modules.bar_left
+                    .modules
+                    .bar_left
                     .iter()
                     .chain(settings.modules.bar_center.iter())
                     .chain(settings.modules.bar_right.iter())

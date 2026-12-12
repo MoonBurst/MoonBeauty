@@ -11,7 +11,14 @@ fn is_safe_ingest_root(path: &std::path::Path) -> bool {
     };
     let mut roots: Vec<std::path::PathBuf> = Vec::new();
     if let Some(home) = dirs::home_dir() {
-        for sub in ["Pictures", "Downloads", "Documents", "Desktop", "Videos", "Music"] {
+        for sub in [
+            "Pictures",
+            "Downloads",
+            "Documents",
+            "Desktop",
+            "Videos",
+            "Music",
+        ] {
             roots.push(home.join(sub));
         }
     }
@@ -146,9 +153,7 @@ pub fn run(args: &[String]) {
             if let Some(top) = items.first_mut() {
                 if top.content_hash.is_none() {
                     if let Some(p) =
-                        crate::overlays::clipboard::ClipboardOverlay::get_file_path(
-                            &dir, top.id,
-                        )
+                        crate::overlays::clipboard::ClipboardOverlay::get_file_path(&dir, top.id)
                     {
                         if let Ok(b) = std::fs::read(&p) {
                             use sha2::Digest as _;

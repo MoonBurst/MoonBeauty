@@ -30,15 +30,9 @@ pub(super) fn render<'a, Message: 'a>(
         .unified_items
         .iter()
         .find(|i| i.bar_display == BarDisplay::Always && !i.is_ok);
-    let active_msg = telemetry
-        .unified_items
-        .iter()
-        .find(|i| {
-            i.bar_display != BarDisplay::Off
-                && i.is_ok
-                && i.override_top_bar
-                && !i.message.is_empty()
-        });
+    let active_msg = telemetry.unified_items.iter().find(|i| {
+        i.bar_display != BarDisplay::Off && i.is_ok && i.override_top_bar && !i.message.is_empty()
+    });
     let event_readout = telemetry
         .unified_items
         .iter()

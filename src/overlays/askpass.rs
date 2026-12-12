@@ -6,11 +6,11 @@ use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::TextExt;
-use crate::libraries::style::solid_btn;
 use crate::libraries::style::inset_top_bottom;
 use crate::libraries::style::inset_x;
+use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::solid_btn;
+use crate::libraries::style::TextExt;
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
 
@@ -92,8 +92,7 @@ impl AskpassApp {
 
     fn subscription(&self) -> iced::Subscription<Message> {
         iced::event::listen_with(|event, _status, _window| {
-            let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = event
-            else {
+            let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = event else {
                 return None;
             };
             if key == iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape) {
@@ -110,8 +109,7 @@ impl AskpassApp {
         let theme = &self.theme;
         let cut_f = theme.overlay_cut.min(24.0);
         let angle_deg = theme.overlay_angle;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay.max(14) as f32;
         let fs_sm = (fs * 0.85).max(11.0);
@@ -162,13 +160,9 @@ impl AskpassApp {
             column![
                 prompt_txt,
                 input,
-                row![
-                    iced::widget::space::horizontal(),
-                    cancel_btn,
-                    ok_btn,
-                ]
-                .spacing(10.0 * theme.scale)
-                .align_y(Alignment::Center),
+                row![iced::widget::space::horizontal(), cancel_btn, ok_btn,]
+                    .spacing(10.0 * theme.scale)
+                    .align_y(Alignment::Center),
             ]
             .spacing(12.0 * theme.scale),
         )

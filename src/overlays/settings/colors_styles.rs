@@ -1,5 +1,5 @@
-use crate::libraries::style::{bordered_box, flat_btn, opt_box};
 use super::*;
+use crate::libraries::style::{bordered_box, flat_btn, opt_box};
 use iced::widget::column;
 
 impl SettingsOverlay {
@@ -128,14 +128,24 @@ impl SettingsOverlay {
             format!("{}px", settings.bar.global_border_width as u32),
             theme,
             0.8,
-            slider(1..=10, settings.bar.global_border_width as u32, SettingsMessage::BorderWidth).width(Length::Fill),
+            slider(
+                1..=10,
+                settings.bar.global_border_width as u32,
+                SettingsMessage::BorderWidth,
+            )
+            .width(Length::Fill),
         ));
         col = col.push(labeled_slider(
             "Control / Button Border Width",
             format!("{}px", settings.bar.control_border_width as u32),
             theme,
             0.8,
-            slider(1..=8, settings.bar.control_border_width as u32, SettingsMessage::ControlBorderWidth).width(Length::Fill),
+            slider(
+                1..=8,
+                settings.bar.control_border_width as u32,
+                SettingsMessage::ControlBorderWidth,
+            )
+            .width(Length::Fill),
         ));
 
         tab_scroll(col, settings)

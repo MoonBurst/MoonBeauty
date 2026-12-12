@@ -201,7 +201,11 @@ impl MprisBackend {
                             }
                         })
                         .collect();
-                    if parts.is_empty() { None } else { Some(parts.join(", ")) }
+                    if parts.is_empty() {
+                        None
+                    } else {
+                        Some(parts.join(", "))
+                    }
                 }
                 _ => None,
             })
@@ -221,16 +225,35 @@ impl MprisBackend {
             .unwrap_or(0.0);
 
         let is_playing = tokio::time::timeout(t, proxy.get_property::<String>("PlaybackStatus"))
-            .await.ok().and_then(|r| r.ok()).map(|s| s == "Playing").unwrap_or(false);
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .map(|s| s == "Playing")
+            .unwrap_or(false);
 
         let position_sec = tokio::time::timeout(t, proxy.get_property::<i64>("Position"))
-            .await.ok().and_then(|r| r.ok()).map(|p| p as f64 / 1_000_000.0).unwrap_or(0.0);
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .map(|p| p as f64 / 1_000_000.0)
+            .unwrap_or(0.0);
 
         let volume_pct = tokio::time::timeout(t, proxy.get_property::<f64>("Volume"))
-            .await.ok().and_then(|r| r.ok()).map(|v| (v * 100.0).clamp(0.0, 100.0) as u8).unwrap_or(100);
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .map(|v| (v * 100.0).clamp(0.0, 100.0) as u8)
+            .unwrap_or(100);
 
         Some(MprisTrack {
-            title, artist, album, is_playing, position_sec, length_sec, volume_pct, url,
+            title,
+            artist,
+            album,
+            is_playing,
+            position_sec,
+            length_sec,
+            volume_pct,
+            url,
         })
     }
 
@@ -350,35 +373,47 @@ impl MprisBackend {
 
     pub async fn open_track_folder(url_opt: Option<&str>) {
         crate::dbg_log!("[open-folder] RECEIVED URL: {:?}", url_opt);
-        
+
         if let Some(url) = url_opt {
             let mut clean_url = url;
             if clean_url.starts_with("file://") {
                 clean_url = &clean_url[7..];
             }
-            let decoded = clean_url.replace("%20", " ").replace("%5B", "[").replace("%5D", "]").replace("%28", "(").replace("%29", ")").replace("%26", "&");
+            let decoded = clean_url
+                .replace("%20", " ")
+                .replace("%5B", "[")
+                .replace("%5D", "]")
+                .replace("%28", "(")
+                .replace("%29", ")")
+                .replace("%26", "&");
             let mut path = std::path::PathBuf::from(decoded);
-            
+
             if !path.is_absolute() {
                 let base = crate::libraries::backend::music::local::get_music_dir();
                 path = base.join(path);
             }
-            
+
             crate::dbg_log!("[open-folder] CONSTRUCTED PATH: {:?}", path);
-            
+
             // If the exact file exists, open its parent folder
             if path.exists() && path.is_file() {
                 if let Some(parent) = path.parent() {
-                    crate::dbg_log!("[open-folder] SUCCESS (file exists), opening parent: {:?}", parent);
+                    crate::dbg_log!(
+                        "[open-folder] SUCCESS (file exists), opening parent: {:?}",
+                        parent
+                    );
                     let _ = Command::new("xdg-open").arg(parent).spawn();
                     return;
                 }
             }
-            
+
             // If the file is missing, but the directory of the file exists, open that
             if let Some(parent) = path.parent() {
                 if parent.exists() && parent.is_dir() {
-                    crate::dbg_log!("[open-folder] PARTIAL SUCCESS (parent dir exists), opening: {:?}", parent);
+                    crate::dbg_log!(
+                        "[open-folder] PARTIAL SUCCESS (parent dir exists), opening: {:?}",
+                        parent
+                    );
                     let _ = Command::new("xdg-open").arg(parent).spawn();
                     return;
                 }
@@ -386,11 +421,14 @@ impl MprisBackend {
 
             // If not found, just try opening the music root as a last resort
             let base = crate::libraries::backend::music::local::get_music_dir();
-            crate::dbg_log!("[open-folder] FAILED to find exact path, falling back to root: {:?}", base);
+            crate::dbg_log!(
+                "[open-folder] FAILED to find exact path, falling back to root: {:?}",
+                base
+            );
             let _ = Command::new("xdg-open").arg(base).spawn();
             return;
         }
-        
+
         let base = crate::libraries::backend::music::local::get_music_dir();
         crate::dbg_log!("[open-folder] NO URL PROVIDED, opening root: {:?}", base);
         let _ = Command::new("xdg-open").arg(base).spawn();
@@ -480,7 +518,9 @@ mod safe_mpris_tests {
 
     #[test]
     fn media_extensions_accepted() {
-        for ext in &["mp3", "flac", "ogg", "opus", "m4a", "wav", "aac", "m4v", "mkv", "webm"] {
+        for ext in &[
+            "mp3", "flac", "ogg", "opus", "m4a", "wav", "aac", "m4v", "mkv", "webm",
+        ] {
             let url = format!("file:///home/u/Music/track.{}", ext);
             assert!(safe_mpris_file_path(&url).is_some(), "{} rejected", ext);
         }

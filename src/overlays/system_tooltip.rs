@@ -7,13 +7,12 @@ use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 
-use crate::overlays::tooltip_common::{
-    proc_kill_row, slanted_search_bar, truncate_proc_name,
-    InBarTooltipConfig, SlantedRowSpec,
-};
-use crate::overlays::tooltip_engine::TooltipShell;
 use crate::libraries::style::flat_btn;
 use crate::libraries::style::inset_y;
+use crate::overlays::tooltip_common::{
+    proc_kill_row, slanted_search_bar, truncate_proc_name, InBarTooltipConfig, SlantedRowSpec,
+};
+use crate::overlays::tooltip_engine::TooltipShell;
 
 const AUTO_MS: u128 = 10_000;
 
@@ -84,7 +83,11 @@ impl App {
                 Message::Loaded(Data::Cpu(d))
             })
         } else if target == "gpu" {
-            let info = app.gpu_list.get(app.selected_gpu).cloned().unwrap_or_default();
+            let info = app
+                .gpu_list
+                .get(app.selected_gpu)
+                .cloned()
+                .unwrap_or_default();
             Task::perform(
                 async move {
                     // Run the blocking file I/O on a background thread so it
@@ -109,7 +112,10 @@ impl App {
             );
             std::process::exit(2);
         };
-        (app, Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]))
+        (
+            app,
+            Task::batch(vec![task, TooltipShell::sleep_tick(8, Message::Tick)]),
+        )
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
@@ -120,17 +126,32 @@ impl App {
                 };
                 let mut tasks = Vec::new();
                 if self.shell.closing_at.is_none()
-                    && self.last_poll.elapsed() >= std::time::Duration::from_secs(match self.target.as_str() { "ram" => 5, "gpu" => 2, _ => 1 })
+                    && self.last_poll.elapsed()
+                        >= std::time::Duration::from_secs(match self.target.as_str() {
+                            "ram" => 5,
+                            "gpu" => 2,
+                            _ => 1,
+                        })
                 {
                     self.last_poll = Instant::now();
                     let target = self.target.clone();
-                    let gpu_info = self.gpu_list.get(self.selected_gpu).cloned().unwrap_or_default();
+                    let gpu_info = self
+                        .gpu_list
+                        .get(self.selected_gpu)
+                        .cloned()
+                        .unwrap_or_default();
                     tasks.push(Task::perform(
                         async move {
                             match target.as_str() {
-                                "cpu" => Data::Cpu(async { SystemCollector::collect_all().await.0 }.await),
-                                "gpu" => Data::Gpu(SystemCollector::collect_gpu_by_info(&gpu_info).await),
-                                _ => Data::Ram(async { SystemCollector::collect_all_pss().await.1 }.await),
+                                "cpu" => Data::Cpu(
+                                    async { SystemCollector::collect_all().await.0 }.await,
+                                ),
+                                "gpu" => {
+                                    Data::Gpu(SystemCollector::collect_gpu_by_info(&gpu_info).await)
+                                }
+                                _ => Data::Ram(
+                                    async { SystemCollector::collect_all_pss().await.1 }.await,
+                                ),
                             }
                         },
                         Message::Loaded,
@@ -155,7 +176,10 @@ impl App {
                 self.scroll_y = target_y;
                 return iced::widget::operation::scroll_to(
                     iced::widget::Id::new("sys_proc_scroll"),
-                    iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: target_y },
+                    iced::widget::scrollable::AbsoluteOffset {
+                        x: 0.0,
+                        y: target_y,
+                    },
                 );
             }
             Message::Loaded(d) => {
@@ -220,15 +244,14 @@ impl App {
         let content = self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity);
         // The dropdown surface also covers the capsule it belongs to, so a
         // press there has to close it, like clicking the bar capsule would.
-        self.shell
-            .render_frame(
-                &anim,
-                content,
-                Some(Box::new(|capsule: Option<&str>| match capsule {
-                    Some(id) => Message::CapsulePress(id.to_string()),
-                    None => Message::Dismiss,
-                })),
-            )
+        self.shell.render_frame(
+            &anim,
+            content,
+            Some(Box::new(|capsule: Option<&str>| match capsule {
+                Some(id) => Message::CapsulePress(id.to_string()),
+                None => Message::Dismiss,
+            })),
+        )
     }
 }
 
@@ -259,8 +282,17 @@ fn render_proc_row(
         p.metric.clone()
     };
     proc_kill_row(
-        truncate_proc_name(&p.name), metric_str, 140.0, Message::KillProcess(p.pid),
-        t, font_size, alpha, row_w, row_h, slant_right, tooltip_slope,
+        truncate_proc_name(&p.name),
+        metric_str,
+        140.0,
+        Message::KillProcess(p.pid),
+        t,
+        font_size,
+        alpha,
+        row_w,
+        row_h,
+        slant_right,
+        tooltip_slope,
     )
 }
 
@@ -335,9 +367,7 @@ impl iced::widget::canvas::Program<Message> for DiagonalScrollbar {
                     )));
                 }
             }
-            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                if *dragging =>
-            {
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if *dragging => {
                 *dragging = false;
                 return Some(iced::widget::Action::publish(Message::Noop));
             }
@@ -436,8 +466,16 @@ impl App {
         gap: f32,
     ) -> (Element<'a, Message>, f32) {
         slanted_search_bar(
-            &self.search_query, Message::SearchChanged, t, settings.bar.control_border_width,
-            alpha, y, spec, fs, tooltip_slope, gap,
+            &self.search_query,
+            Message::SearchChanged,
+            t,
+            settings.bar.control_border_width,
+            alpha,
+            y,
+            spec,
+            fs,
+            tooltip_slope,
+            gap,
             self.shell.opened.elapsed().as_millis() as u64,
         )
     }
@@ -493,7 +531,9 @@ impl App {
         }
 
         let list_h = (total_h - vpad - y).max(60.0);
-        let mut procs_col = column![].spacing(proc_gap).width(Length::Fixed(spec.surface_w));
+        let mut procs_col = column![]
+            .spacing(proc_gap)
+            .width(Length::Fixed(spec.surface_w));
         for (i, &p) in items.iter().enumerate() {
             let screen_y = (y + (i as f32) * (proc_h + proc_gap) - self.scroll_y + proc_h * 0.5)
                 .clamp(0.0, total_h);
@@ -624,16 +664,8 @@ impl App {
                     .into();
                     col = spec.push(col, &mut y, header, header_h, gap);
 
-                    let (search_el, new_y) = self.render_search_bar(
-                        t,
-                        settings,
-                        alpha,
-                        y,
-                        spec,
-                        fs,
-                        tooltip_slope,
-                        gap,
-                    );
+                    let (search_el, new_y) =
+                        self.render_search_bar(t, settings, alpha, y, spec, fs, tooltip_slope, gap);
                     col = col.push(search_el);
                     y = new_y;
 
@@ -718,16 +750,8 @@ impl App {
                     };
                     col = spec.push(col, &mut y, header_el, header_h, gap);
 
-                    let (search_el, new_y) = self.render_search_bar(
-                        t,
-                        settings,
-                        alpha,
-                        y,
-                        spec,
-                        fs,
-                        tooltip_slope,
-                        gap,
-                    );
+                    let (search_el, new_y) =
+                        self.render_search_bar(t, settings, alpha, y, spec, fs, tooltip_slope, gap);
                     col = col.push(search_el);
                     y = new_y;
 
@@ -780,16 +804,8 @@ impl App {
                     .into();
                     col = spec.push(col, &mut y, header, header_h, gap);
 
-                    let (search_el, new_y) = self.render_search_bar(
-                        t,
-                        settings,
-                        alpha,
-                        y,
-                        spec,
-                        fs,
-                        tooltip_slope,
-                        gap,
-                    );
+                    let (search_el, new_y) =
+                        self.render_search_bar(t, settings, alpha, y, spec, fs, tooltip_slope, gap);
                     col = col.push(search_el);
                     y = new_y;
 

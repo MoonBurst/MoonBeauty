@@ -47,12 +47,7 @@ pub fn vulkan_device_key(card_id: &str) -> Option<String> {
 /// parses both halves back into numbers, so the match does not depend on
 /// padding or casing surviving the trip through settings.json.
 pub fn render_gpu_key(vendor: &str, device: &str) -> String {
-    let id = |value: &str| {
-        value
-            .trim()
-            .trim_start_matches("0x")
-            .to_ascii_lowercase()
-    };
+    let id = |value: &str| value.trim().trim_start_matches("0x").to_ascii_lowercase();
     format!("{}:{}", id(vendor), id(device))
 }
 
@@ -107,10 +102,8 @@ fn read_cpu_temp() -> u32 {
         std::sync::OnceLock::new();
     let sensor = SENSOR_PATH.get_or_init(|| {
         for i in 0..10 {
-            let path = std::path::PathBuf::from(format!(
-                "/sys/class/thermal/thermal_zone{}/temp",
-                i
-            ));
+            let path =
+                std::path::PathBuf::from(format!("/sys/class/thermal/thermal_zone{}/temp", i));
             if let Ok(raw) = fs::read_to_string(&path) {
                 if let Ok(v) = raw.trim().parse::<u32>() {
                     let t = if v > 1000 { v / 1000 } else { v };
@@ -236,7 +229,6 @@ fn read_proc_ram_bytes(proc_dir: &Path, use_pss: bool) -> Option<u64> {
     let rss_pages = statm.split_whitespace().nth(1)?.parse::<u64>().ok()?;
     Some(rss_pages * 4096)
 }
-
 
 mod battery;
 mod cpu;

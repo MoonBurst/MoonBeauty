@@ -6,7 +6,9 @@ use iced::{Alignment, Element, Length, Padding, Vector};
 use super::ui::{NotifMessage, NotificationOverlay, NotificationToast};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{
+    hex_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide,
+};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{flat_btn, hover_btn_text, inset_top_bottom, inset_x, opt_btn};
 
@@ -106,8 +108,9 @@ pub fn render_toasts<'a>(
     let mut deck = Stack::new();
     let ordered: Vec<(usize, &NotificationToast)> = ov.active_toasts.iter().enumerate().collect();
 
-    let strip_w =
-        settings.notifications.notif_card_width as f32 + 2.0 * settings.notifications.notif_margin_x as f32 + 100.0;
+    let strip_w = settings.notifications.notif_card_width as f32
+        + 2.0 * settings.notifications.notif_margin_x as f32
+        + 100.0;
     let strip_margin = settings.notifications.notif_margin_x as f32;
 
     // Iterate in reverse: newest pushed first (bottom z-order, tucked
@@ -157,7 +160,9 @@ pub fn render_toasts<'a>(
         let drop_ease = 1.0 - (1.0 - drop_progress).powi(3);
         let drop_extra = (1.0 - drop_ease) * (-drop_dist);
 
-        let peek = (settings.notifications.notif_stack_overlap as f32).abs().max(4.0);
+        let peek = (settings.notifications.notif_stack_overlap as f32)
+            .abs()
+            .max(4.0);
 
         let shift_progress = toast
             .slot_shift_start
@@ -178,7 +183,8 @@ pub fn render_toasts<'a>(
         let toast_text_color = hex_to_color(&toast.text_color);
         let avatar: Element<'_, NotifMessage> = if let Some(ref path) = toast.avatar_path {
             let icon_size = (settings.notifications.notif_icon_size as f32).clamp(16.0, 128.0);
-            let (box_shape, box_size) = notif_icon_box_shape(&settings.notifications.notif_shape, icon_size);
+            let (box_shape, box_size) =
+                notif_icon_box_shape(&settings.notifications.notif_shape, icon_size);
             let icon_element: Element<'_, NotifMessage> = if path.ends_with(".svg") {
                 iced::widget::svg(iced::widget::svg::Handle::from_path(path.clone()))
                     .width(Length::Fixed(icon_size))
@@ -244,7 +250,10 @@ pub fn render_toasts<'a>(
                                 .width(Length::Fill)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                             text(format!("via {}", toast.app_name))
-                                .size((settings.notifications.notif_summary_size.saturating_sub(2)) as f32)
+                                .size(
+                                    (settings.notifications.notif_summary_size.saturating_sub(2))
+                                        as f32
+                                )
                                 .color(theme.focus)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                         ]
@@ -286,7 +295,8 @@ pub fn render_toasts<'a>(
 
         let left_col: Element<'_, NotifMessage> = if has_custom_actions {
             let mut actions_row = row![].spacing(6).align_y(Alignment::Center);
-            let act_fs = (settings.notifications.notif_body_size.saturating_sub(4)).clamp(10, 14) as f32;
+            let act_fs =
+                (settings.notifications.notif_body_size.saturating_sub(4)).clamp(10, 14) as f32;
             for (action_key, action_label) in custom_actions.into_iter().take(4) {
                 let key_owned = action_key.to_string();
                 let label_owned = action_label.to_string();
@@ -390,8 +400,7 @@ pub fn render_history<'a>(
     let angle_deg = theme.overlay_angle;
     let pad_top = 20.0_f32;
     let pad_bottom = 20.0_f32;
-    let (header_inset, body_inset, footer_inset) =
-        hex_insets(cut_f, angle_deg, win_w, win_h);
+    let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
     let fs = theme.font_size_overlay as f32;
     let fs_sm = fs * 0.85;

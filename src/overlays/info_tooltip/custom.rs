@@ -16,7 +16,10 @@ impl App {
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
-        let a = move |color: Color| Color { a: color.a * alpha, ..color };
+        let a = move |color: Color| Color {
+            a: color.a * alpha,
+            ..color
+        };
         let text_col = a(t.text);
         let muted = a(t.muted);
         let fs = settings.bar.tooltip_font_size;
@@ -171,7 +174,13 @@ impl App {
                     Message::CustomAction(idx),
                     t,
                     alpha,
-                    &ActionRow { row_h, total_h, slant_h, slant_side, fs },
+                    &ActionRow {
+                        row_h,
+                        total_h,
+                        slant_h,
+                        slant_side,
+                        fs,
+                    },
                 ));
             }
             col = spec.push(col, &mut y, btn_row.into(), row_h, gap);

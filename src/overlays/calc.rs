@@ -4,8 +4,8 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
 use crate::libraries::style::inset_x;
+use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
 
 #[derive(Debug, Clone)]
 pub enum CalcMessage {
@@ -212,7 +212,9 @@ impl CalculatorOverlay {
         .padding(14.0 * theme.scale)
         .size((theme.font_size_overlay) as f32);
 
-        let input_row = container(input).width(Length::Fill).padding(inset_x(header_inset));
+        let input_row = container(input)
+            .width(Length::Fill)
+            .padding(inset_x(header_inset));
 
         let result_display = text(&self.result_text)
             .size((theme.font_size_overlay + 16) as f32)
@@ -244,7 +246,9 @@ impl CalculatorOverlay {
             column![
                 header_row,
                 input_row,
-                container(result_display).padding(20.0 * theme.scale).center_x(Length::Fill),
+                container(result_display)
+                    .padding(20.0 * theme.scale)
+                    .center_x(Length::Fill),
                 footer_row,
             ]
             .spacing(16.0 * theme.scale)

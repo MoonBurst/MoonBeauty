@@ -246,7 +246,11 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
     let mut seen_paths = std::collections::HashSet::new();
     let mut filtered_raw_items = Vec::new();
     for raw in raw_items {
-        let path = if let Some(idx) = raw.find('/') { &raw[idx..] } else { &raw };
+        let path = if let Some(idx) = raw.find('/') {
+            &raw[idx..]
+        } else {
+            &raw
+        };
         if seen_paths.insert(path.to_string()) {
             filtered_raw_items.push(raw);
         }
@@ -270,7 +274,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             ),
         )
         .await;
-        
+
         let proxy = match proxy_result {
             Ok(Ok(p)) => p,
             Ok(Err(e)) => {
@@ -293,8 +297,11 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         const MAX_TITLE: usize = 512;
         const MAX_ICON_NAME: usize = 128;
         let id_res = proxy.get_property::<String>("Id").await;
-        let id: String = id_res.ok().map(|s| s.chars().take(MAX_ID).collect()).unwrap_or_default();
-        
+        let id: String = id_res
+            .ok()
+            .map(|s| s.chars().take(MAX_ID).collect())
+            .unwrap_or_default();
+
         if id.is_empty() {
             eprintln!("[tray-fetch] empty id for {}, using cache", raw);
             if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
@@ -309,8 +316,6 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             .ok()
             .map(|s| s.chars().take(MAX_TITLE).collect())
             .unwrap_or_default();
-
-
 
         let icon_name: String = proxy
             .get_property::<String>("IconName")
@@ -360,7 +365,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         if title.trim().is_empty() {
             title = id.clone();
         }
-        
+
         // Skip ghost items that have no title and no icon
         if title.trim().is_empty() && icon_path.is_none() {
             crate::dbg_log!("[tray-fetch] skipping ghost item: {}", raw);
@@ -371,7 +376,10 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         let title_clean = title.trim().to_string();
         if let Some(&idx) = seen_names.get(&title_clean) {
             if icon_path.is_some() && out[idx].icon_path.is_none() {
-                crate::dbg_log!("[tray-fetch] replacing duplicate {} with better icon", title_clean);
+                crate::dbg_log!(
+                    "[tray-fetch] replacing duplicate {} with better icon",
+                    title_clean
+                );
                 out[idx] = TrayItem {
                     bus,
                     path,
@@ -384,7 +392,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             }
             continue;
         }
-        
+
         seen_names.insert(title_clean, out.len());
         out.push(TrayItem {
             bus,
@@ -396,7 +404,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             tooltip,
         });
     }
-    
+
     out
 }
 
@@ -560,24 +568,27 @@ fn parse_registered(s: &str) -> Option<(String, String)> {
 fn tray_cache_budget_ok(dir: &std::path::Path) -> bool {
     const MAX: u64 = 20 * 1024 * 1024;
     const TARGET: u64 = 10 * 1024 * 1024;
-    let mut entries: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> =
-        std::fs::read_dir(dir)
-            .ok()
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| {
-                let meta = e.metadata().ok()?;
-                let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-                Some((mtime, meta.len(), e.path()))
-            })
-            .collect();
+    let mut entries: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            Some((mtime, meta.len(), e.path()))
+        })
+        .collect();
     let mut total: u64 = entries.iter().map(|(_, len, _)| *len).sum();
     if total >= MAX {
         entries.sort_by_key(|(mtime, _, _)| *mtime);
         for (_, len, path) in entries {
-            if total <= TARGET { break; }
-            if std::fs::remove_file(&path).is_ok() { total = total.saturating_sub(len); }
+            if total <= TARGET {
+                break;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                total = total.saturating_sub(len);
+            }
         }
     }
     total < MAX
@@ -654,7 +665,10 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
             if is_valid {
                 return Some(cached.to_string_lossy().into_owned());
             } else {
-                crate::dbg_log!("[tray-icon] cached file {:?} is corrupt or too small, deleting", cached);
+                crate::dbg_log!(
+                    "[tray-icon] cached file {:?} is corrupt or too small, deleting",
+                    cached
+                );
                 let _ = std::fs::remove_file(&cached);
             }
         }

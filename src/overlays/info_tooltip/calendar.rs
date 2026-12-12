@@ -1,5 +1,5 @@
-use crate::libraries::style::{flat_btn, opt_btn, solid_btn};
 use super::*;
+use crate::libraries::style::{flat_btn, opt_btn, solid_btn};
 
 /// What the calendar body needs for one month.
 ///
@@ -13,7 +13,9 @@ pub struct CalendarSize {
 
 /// Week rows a month needs in the calendar grid.
 pub fn month_rows(c: &crate::libraries::backend::CalendarViewData) -> usize {
-    (c.first_day_offset + c.days_in_month as usize).div_ceil(7).max(1)
+    (c.first_day_offset + c.days_in_month as usize)
+        .div_ceil(7)
+        .max(1)
 }
 
 pub fn body_size(
@@ -69,7 +71,10 @@ impl App {
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
-        let a = move |color: Color| Color { a: color.a * alpha, ..color };
+        let a = move |color: Color| Color {
+            a: color.a * alpha,
+            ..color
+        };
         let text_col = a(t.text);
         let surf_col = a(t.surface_alt);
         let muted = a(t.muted);
@@ -154,8 +159,8 @@ impl App {
             other_h += (fs_sm + 4.0) + upcoming as f32 * (fs_sm + 6.0);
         }
         let grid_h = total_h - 2.0 * 14.0 - other_h - gap * (children.saturating_sub(1) as f32);
-        let cell_h = ((grid_h - (rows - 1.0) * 2.0) / rows)
-            .clamp(fs as f32 + 6.0, fs as f32 + 26.0);
+        let cell_h =
+            ((grid_h - (rows - 1.0) * 2.0) / rows).clamp(fs as f32 + 6.0, fs as f32 + 26.0);
 
         // Days of week
         let dow_h = fs as f32 + 4.0;
@@ -177,8 +182,8 @@ impl App {
             let row_y = y + (grid_rows as f32) * (cell_h + 2.0);
             for col_idx in 0..7 {
                 if _row == 0 && col_idx < c.first_day_offset {
-                    row_widgets = row_widgets
-                        .push(container(text("")).width(Length::Fixed(cell_w)));
+                    row_widgets =
+                        row_widgets.push(container(text("")).width(Length::Fixed(cell_w)));
                 } else if day <= c.days_in_month {
                     let d = day;
                     let is_today = d == c.today_day;
@@ -214,7 +219,13 @@ impl App {
                     } else {
                         Color::TRANSPARENT
                     };
-                    let bw = if is_today { 1.5 } else if has_event { 1.0 } else { 0.0 };
+                    let bw = if is_today {
+                        1.5
+                    } else if has_event {
+                        1.0
+                    } else {
+                        0.0
+                    };
                     let marker = if has_event { "•" } else { "" };
                     let label = format!("{:>2}{}", d, marker);
                     let txt = if has_event || is_today {
@@ -240,15 +251,11 @@ impl App {
                     row_widgets = row_widgets.push(cell);
                     day += 1;
                 } else {
-                    row_widgets = row_widgets
-                        .push(container(text("")).width(Length::Fixed(cell_w)));
+                    row_widgets =
+                        row_widgets.push(container(text("")).width(Length::Fixed(cell_w)));
                 }
             }
-            grid_col = grid_col.push(spec.row(
-                row_widgets.into(),
-                row_y + cell_h * 0.5,
-                cell_h,
-            ));
+            grid_col = grid_col.push(spec.row(row_widgets.into(), row_y + cell_h * 0.5, cell_h));
             grid_rows += 1;
             if day > c.days_in_month {
                 break;
@@ -259,7 +266,13 @@ impl App {
 
         if !c.upcoming_events.is_empty() {
             let sec_h = fs_sm + 4.0;
-            col = spec.push(col, &mut y, text("UPCOMING").size(fs_sm).bold().color(muted).into(), sec_h, 4.0);
+            col = spec.push(
+                col,
+                &mut y,
+                text("UPCOMING").size(fs_sm).bold().color(muted).into(),
+                sec_h,
+                4.0,
+            );
             let item_h = fs_sm + 6.0;
             for up in c.upcoming_events.iter().take(4) {
                 let icon = match up.event.kind {

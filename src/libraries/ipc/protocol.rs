@@ -143,7 +143,12 @@ pub fn toggle_target_lines() -> String {
     const WIDTH: usize = 70;
     let mut out = String::new();
     let mut line = 0;
-    for (index, name) in TOGGLE_TARGETS.iter().copied().chain(["custom:<id>"]).enumerate() {
+    for (index, name) in TOGGLE_TARGETS
+        .iter()
+        .copied()
+        .chain(["custom:<id>"])
+        .enumerate()
+    {
         let separator = if index == 0 { "" } else { ", " };
         if index > 0 && line + separator.len() + name.len() > WIDTH {
             out.push_str(",\n  ");
@@ -187,8 +192,13 @@ mod tests {
     #[test]
     fn every_listed_target_parses_and_is_canonical() {
         for name in TOGGLE_TARGETS {
-            let target = OverlayTarget::from_str(name).unwrap_or_else(|| panic!("{name} does not parse"));
-            assert_eq!(target.as_arg(), *name, "{name} is an alias, not the canonical name");
+            let target =
+                OverlayTarget::from_str(name).unwrap_or_else(|| panic!("{name} does not parse"));
+            assert_eq!(
+                target.as_arg(),
+                *name,
+                "{name} is an alias, not the canonical name"
+            );
         }
     }
 

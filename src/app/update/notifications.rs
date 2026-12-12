@@ -30,16 +30,18 @@ fn is_notif_surface_pid_alive(pid: u32) -> bool {
         return false;
     };
     bytes.split(|b| *b == 0).any(|arg| {
-        arg == b"--notif-surface"
-            || arg == b"moonbeauty"
-            || arg.ends_with(b"/moonbeauty")
+        arg == b"--notif-surface" || arg == b"moonbeauty" || arg.ends_with(b"/moonbeauty")
     })
 }
 
 fn find_sable_bin() -> std::path::PathBuf {
     let mut fallbacks = vec!["/run/current-system/sw/bin/sable".to_string()];
     if let Some(home) = dirs::home_dir() {
-        fallbacks.push(home.join(".nix-profile/bin/sable").to_string_lossy().into_owned());
+        fallbacks.push(
+            home.join(".nix-profile/bin/sable")
+                .to_string_lossy()
+                .into_owned(),
+        );
     }
     let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
     moonbeauty::libraries::process::find_bin("sable", &refs)
@@ -51,7 +53,9 @@ fn is_sable_notification(app_name: &str, desktop_entry: Option<&str>) -> bool {
         || desktop_entry.is_some_and(|e| e.to_ascii_lowercase().contains("sable"))
 }
 
-fn extract_matrix_uri(t: &moonbeauty::overlays::notifications::NotificationToast) -> Option<String> {
+fn extract_matrix_uri(
+    t: &moonbeauty::overlays::notifications::NotificationToast,
+) -> Option<String> {
     t.room_id
         .as_deref()
         .and_then(|rid| {
@@ -109,7 +113,10 @@ impl MoonBeautyApp {
                 // Future-proofing: if room_id / matrix:roomid URI was supplied over D-Bus,
                 // invoke sable directly with the matrix:roomid/... deep-link URI.
                 if let Some(uri) = matrix_uri {
-                    if is_sable_notification(&app_name_for_focus, desktop_entry_for_focus.as_deref()) {
+                    if is_sable_notification(
+                        &app_name_for_focus,
+                        desktop_entry_for_focus.as_deref(),
+                    ) {
                         let sable_bin = find_sable_bin();
                         let _ = moonbeauty::libraries::process::spawn_and_reap(
                             std::process::Command::new(&sable_bin).arg(&uri),
@@ -200,7 +207,8 @@ impl MoonBeautyApp {
                     .find(|t| t.id == id && t.exit_started_at.is_none())
                     .cloned()
                 {
-                    let action_key = moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
+                    let action_key =
+                        moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
                     // Body click -> force-focus.
                     return self.trigger_toast_handshake(t, action_key, true);
                 }
@@ -214,7 +222,12 @@ impl MoonBeautyApp {
                     .find(|t| t.id == id && t.exit_started_at.is_none())
                     .cloned()
                 {
-                    let action_key = if t.actions.as_chunks::<2>().0.iter().any(|pair| pair[0] == key)
+                    let action_key = if t
+                        .actions
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .any(|pair| pair[0] == key)
                     {
                         Some(key)
                     } else {
@@ -236,13 +249,7 @@ impl MoonBeautyApp {
                 let Some(sel_id) = self.notifs.selected_history_id else {
                     return Command::none();
                 };
-                let Some(t) = self
-                    .notifs
-                    .history
-                    .iter()
-                    .find(|t| t.id == sel_id)
-                    .cloned()
-                else {
+                let Some(t) = self.notifs.history.iter().find(|t| t.id == sel_id).cloned() else {
                     return Command::none();
                 };
 
@@ -271,15 +278,13 @@ impl MoonBeautyApp {
 
                 let jump_task = Command::perform(
                     async move {
-                        let token = match tokio::time::timeout(
-                            std::time::Duration::from_millis(500),
-                            rx,
-                        )
-                        .await
-                        {
-                            Ok(Ok(tok)) => tok,
-                            _ => None,
-                        };
+                        let token =
+                            match tokio::time::timeout(std::time::Duration::from_millis(500), rx)
+                                .await
+                            {
+                                Ok(Ok(tok)) => tok,
+                                _ => None,
+                            };
 
                         if live_capable {
                             if in_process {
@@ -375,7 +380,8 @@ impl MoonBeautyApp {
                 }
                 NotifRuntimeCmd::ActivateLatest => {
                     if let Some(t) = self.notifs.oldest_active_toast() {
-                        let action_key = moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
+                        let action_key =
+                            moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
                         return self.trigger_toast_handshake(t, action_key, true);
                     } else {
                         eprintln!("[activate-latest] no active toast");
@@ -475,7 +481,10 @@ impl MoonBeautyApp {
         let held = moonbeauty::overlays::notifications::take_held_notifs();
         self.notifs.state_reader.invalidate();
         if !held.is_empty() {
-            eprintln!("[dnd] unpaused! releasing {} held toast(s) to screen", held.len());
+            eprintln!(
+                "[dnd] unpaused! releasing {} held toast(s) to screen",
+                held.len()
+            );
             for mut item in held {
                 item.created_at = std::time::Instant::now();
                 item.hold_reset_at = Some(std::time::Instant::now());
@@ -530,7 +539,8 @@ impl MoonBeautyApp {
     pub(crate) fn activate_latest_notif(&mut self) -> Command<Message> {
         if self.notif_window_id.is_some() {
             if let Some(t) = self.notifs.oldest_active_toast() {
-                let action_key = moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
+                let action_key =
+                    moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
                 return self.trigger_toast_handshake(t, action_key, true);
             }
             return Command::none();

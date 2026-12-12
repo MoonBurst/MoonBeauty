@@ -62,7 +62,11 @@ impl MoonBeautyApp {
                 self.clipboard.search_query = q;
                 let vis = self.clipboard.filtered_ids();
                 if let Some(&first_id) = vis.first() {
-                    if self.clipboard.selected_id.is_none_or(|id| !vis.contains(&id)) {
+                    if self
+                        .clipboard
+                        .selected_id
+                        .is_none_or(|id| !vis.contains(&id))
+                    {
                         self.clipboard.selected_id = Some(first_id);
                         return Command::perform(
                             ClipboardOverlay::load_preview(first_id),

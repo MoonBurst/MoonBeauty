@@ -372,8 +372,7 @@ impl RemindersOverlay {
         let angle_deg = theme.overlay_angle;
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, _footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, _footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let fs_sm = fs * 0.85;
@@ -396,7 +395,8 @@ impl RemindersOverlay {
         .size(fs);
 
         let sched_btn = button(
-            container(text("+ Schedule").size(fs_sm).bold().color(theme.success)).padding([14.0 * theme.scale, 20.0 * theme.scale]),
+            container(text("+ Schedule").size(fs_sm).bold().color(theme.success))
+                .padding([14.0 * theme.scale, 20.0 * theme.scale]),
         )
         .on_press(ReminderMessage::AddReminder)
         .style(solid_btn(theme.surface_alt, theme.success, 1.5, 6.0));

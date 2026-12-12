@@ -51,5 +51,4 @@ impl SystemCollector {
             power_w: power_now,
         }
     }
-
 }

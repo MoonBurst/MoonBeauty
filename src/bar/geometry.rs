@@ -95,7 +95,12 @@ pub fn region_capsule_slants(
 /// Resolve `(slant_left, slant_right, is_keystone)` for capsule `id` given `settings`.
 pub fn capsule_slants_for(settings: &ShellSettings, id: &str) -> (SlantSide, SlantSide, bool) {
     let visible = |x: &String| settings.capsule_enabled(x);
-    let visible_center: Vec<&String> = settings.modules.bar_center.iter().filter(|x| visible(x)).collect();
+    let visible_center: Vec<&String> = settings
+        .modules
+        .bar_center
+        .iter()
+        .filter(|x| visible(x))
+        .collect();
     if let Some(i) = visible_center.iter().position(|x| x.as_str() == id) {
         return region_capsule_slants(
             &settings.bar.slant_mode,
@@ -162,8 +167,18 @@ pub fn capsule_center_x(s: &ShellSettings, sw: u32, target: &str) -> i32 {
 
     let visible = |id: &String| s.capsule_enabled(id);
     let left_items: Vec<&String> = s.modules.bar_left.iter().filter(|id| visible(id)).collect();
-    let center_items: Vec<&String> = s.modules.bar_center.iter().filter(|id| visible(id)).collect();
-    let right_items: Vec<&String> = s.modules.bar_right.iter().filter(|id| visible(id)).collect();
+    let center_items: Vec<&String> = s
+        .modules
+        .bar_center
+        .iter()
+        .filter(|id| visible(id))
+        .collect();
+    let right_items: Vec<&String> = s
+        .modules
+        .bar_right
+        .iter()
+        .filter(|id| visible(id))
+        .collect();
 
     let w_of = capsule_actual_width;
 

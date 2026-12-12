@@ -8,8 +8,8 @@
 //! - `ipc`       : Unix socket listener for --annotator-surface commands
 
 pub(crate) const MAGICK_LIMITS: [&str; 15] = [
-    "-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk", "2GiB",
-    "-limit", "width", "16384", "-limit", "height", "16384",
+    "-limit", "memory", "512MiB", "-limit", "map", "1GiB", "-limit", "disk", "2GiB", "-limit",
+    "width", "16384", "-limit", "height", "16384",
 ];
 
 pub(crate) fn magick_or_convert() -> Option<&'static str> {

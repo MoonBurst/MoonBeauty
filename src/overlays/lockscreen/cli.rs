@@ -9,4 +9,3 @@ pub fn run(args: &[String]) {
         crate::overlays::lockscreen::LockCoordinator::spawn();
     }
 }
-

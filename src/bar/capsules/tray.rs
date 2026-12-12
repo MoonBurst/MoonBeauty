@@ -80,13 +80,18 @@ pub(super) fn render_expanded<'a, Message: 'static + Clone>(
             .unwrap_or('?')
             .to_uppercase()
             .to_string();
-        container(text(initial).size(icon_size * 0.6).color(fallback_fg).bold())
-            .width(Length::Fixed(icon_size))
-            .height(Length::Fixed(icon_size))
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .style(bordered_box(fallback_bg, fallback_border, 1.0, 4.0))
-            .into()
+        container(
+            text(initial)
+                .size(icon_size * 0.6)
+                .color(fallback_fg)
+                .bold(),
+        )
+        .width(Length::Fixed(icon_size))
+        .height(Length::Fixed(icon_size))
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .style(bordered_box(fallback_bg, fallback_border, 1.0, 4.0))
+        .into()
     };
 
     let mut icons_row = Row::new().spacing(spacing).align_y(Alignment::Center);

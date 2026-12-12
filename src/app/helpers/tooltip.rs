@@ -74,8 +74,7 @@ impl MoonBeautyApp {
         // clamped to the output exactly like its layer margin, so a dropdown
         // on the last module still lines its hit boxes up with the bar.
         let surface_left = if spec.shape.centered() {
-            (spec.cx as f32 - surface_w * 0.5)
-                .clamp(0.0, (spec.sw as f32 - surface_w).max(0.0))
+            (spec.cx as f32 - surface_w * 0.5).clamp(0.0, (spec.sw as f32 - surface_w).max(0.0))
         } else {
             let origin = if spec.grow_right {
                 0.0
@@ -95,7 +94,8 @@ impl MoonBeautyApp {
                 if other == id
                     || !self
                         .settings
-                        .modules.visible_capsules
+                        .modules
+                        .visible_capsules
                         .get(other)
                         .copied()
                         .unwrap_or(true)
@@ -188,10 +188,7 @@ impl MoonBeautyApp {
             )));
         }
         if margin != place.margin {
-            cmds.push(Command::done(Message::MoveNotifLayer(
-                place.window,
-                margin,
-            )));
+            cmds.push(Command::done(Message::MoveNotifLayer(place.window, margin)));
         }
         if size != place.size {
             cmds.push(Command::done(Message::ResizeNotifSurface(
@@ -258,15 +255,24 @@ impl MoonBeautyApp {
         let (tip_state, init_cmd) = match spec.program {
             moonbeauty::bar::capsules::TooltipProgram::Weather => {
                 let (app, cmd) = moonbeauty::bar::weather::tooltip::App::new_in_bar(&cfg);
-                (InBarTooltip::Weather(Box::new(app)), cmd.map(Message::InBarWeatherTip))
+                (
+                    InBarTooltip::Weather(Box::new(app)),
+                    cmd.map(Message::InBarWeatherTip),
+                )
             }
             moonbeauty::bar::capsules::TooltipProgram::Info => {
                 let (app, cmd) = moonbeauty::overlays::info_tooltip::App::new_in_bar(&cfg);
-                (InBarTooltip::Info(Box::new(app)), cmd.map(Message::InBarInfoTip))
+                (
+                    InBarTooltip::Info(Box::new(app)),
+                    cmd.map(Message::InBarInfoTip),
+                )
             }
             moonbeauty::bar::capsules::TooltipProgram::System => {
                 let (app, cmd) = moonbeauty::overlays::system_tooltip::App::new_in_bar(&cfg);
-                (InBarTooltip::System(Box::new(app)), cmd.map(Message::InBarSysTip))
+                (
+                    InBarTooltip::System(Box::new(app)),
+                    cmd.map(Message::InBarSysTip),
+                )
             }
         };
         let win_id = iced::window::Id::unique();
@@ -279,12 +285,9 @@ impl MoonBeautyApp {
             anchor,
             exclusive_zone: Some(-1),
             margin: Some(margin),
-            keyboard_interactivity:
-                iced_layershell::reexport::KeyboardInteractivity::Exclusive,
+            keyboard_interactivity: iced_layershell::reexport::KeyboardInteractivity::Exclusive,
             output_option: match &spec.output {
-                Some(name) => {
-                    iced_layershell::reexport::OutputOption::TargetScreen(name.clone())
-                }
+                Some(name) => iced_layershell::reexport::OutputOption::TargetScreen(name.clone()),
                 None => iced_layershell::reexport::OutputOption::None,
             },
             events_transparent: false,
@@ -312,5 +315,4 @@ impl MoonBeautyApp {
             init_cmd,
         ])
     }
-
 }

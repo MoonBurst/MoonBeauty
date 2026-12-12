@@ -1,5 +1,5 @@
-use crate::libraries::style::flat_btn;
 use super::*;
+use crate::libraries::style::flat_btn;
 
 pub(super) fn make_slanted_button_styled(
     label: String,
@@ -100,5 +100,3 @@ pub(super) fn make_slanted_button(
 ) -> Element<'static, Message> {
     make_slanted_button_styled(label, msg, bg, fg, border, 1.0, slant, SlantSide::Left, fs)
 }
-
-

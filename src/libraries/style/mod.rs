@@ -5,7 +5,9 @@ pub use shape_box::{
     angled_hex_card, hex_insets, hex_search_insets, themed_hex_card, AngledHexGeometry, ShapeBox,
     ShapeType, SlantSide,
 };
-pub use slant::{draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners};
+pub use slant::{
+    draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners,
+};
 
 /// No vertical padding, the same inset left and right. Overlay cards inset
 /// their header, body and footer rows this way.
@@ -70,10 +72,7 @@ where
     }
 }
 
-pub fn flat_btn(
-    _t: &iced::Theme,
-    _s: iced::widget::button::Status,
-) -> iced::widget::button::Style {
+pub fn flat_btn(_t: &iced::Theme, _s: iced::widget::button::Status) -> iced::widget::button::Style {
     iced::widget::button::Style {
         background: None,
         ..Default::default()
@@ -270,10 +269,7 @@ pub fn framed_input(
     selection: iced::Color,
 ) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style {
     move |_t, status| {
-        let focused = matches!(
-            status,
-            iced::widget::text_input::Status::Focused { .. }
-        );
+        let focused = matches!(status, iced::widget::text_input::Status::Focused { .. });
         iced::widget::text_input::Style {
             background: iced::Background::Color(bg),
             border: iced::Border {

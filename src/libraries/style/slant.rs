@@ -289,7 +289,6 @@ impl CapsuleItem {
             b.close();
         })
     }
-
 }
 
 /// Fill and outline the dropdown's body — the parallelogram hanging under the
@@ -424,27 +423,11 @@ mod tests {
         let body_h = 400.0;
         let c = slant_corners(200.0, bw / 2.0, cap_h - bw / 2.0, 28.0, -28.0, bw / 2.0);
         let w = crate::overlays::tooltip_engine::capsule_item_surface_w(
-            200.0,
-            cap_h,
-            28.0,
-            -28.0,
-            bw,
-            true,
-            panel_w,
-            LEAN,
-            body_h,
+            200.0, cap_h, 28.0, -28.0, bw, true, panel_w, LEAN, body_h,
         );
         assert!((w - (c.bottom_left.x + panel_w + LEAN * body_h)).abs() < 0.01);
         let wl = crate::overlays::tooltip_engine::capsule_item_surface_w(
-            200.0,
-            cap_h,
-            -28.0,
-            -28.0,
-            bw,
-            false,
-            panel_w,
-            -LEAN,
-            body_h,
+            200.0, cap_h, -28.0, -28.0, bw, false, panel_w, -LEAN, body_h,
         );
         assert!((wl - (200.0 - (c.bottom_right.x - panel_w - LEAN * body_h))).abs() < 0.01);
     }

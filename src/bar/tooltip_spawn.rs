@@ -5,7 +5,6 @@
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::ShellSettings;
 
-
 /// Compute the popup height for a given tooltip id.
 ///
 /// Only the System and weather dropdowns use this: the info dropdowns
@@ -22,7 +21,9 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
     if let Some((w, h)) = settings.tooltip.tooltip_sizes.get(id) {
         crate::dbg_log!(
             "[compute-h] id={} EXPLICIT OVERRIDE {}x{} (from tooltip_sizes)",
-            id, w, h
+            id,
+            w,
+            h
         );
         return *h;
     }
@@ -46,7 +47,10 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
     let total = content_h + bar_h + 20;
     crate::dbg_log!(
         "[compute-h] id={} DEFAULT content_h={} bar_h={} total={} (no override)",
-        id, content_h, bar_h, total
+        id,
+        content_h,
+        bar_h,
+        total
     );
     total
 }
@@ -61,7 +65,8 @@ struct OutputsCacheEntry {
 }
 
 fn outputs_cache() -> &'static std::sync::Mutex<Option<OutputsCacheEntry>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<OutputsCacheEntry>>> = std::sync::OnceLock::new();
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Option<OutputsCacheEntry>>> =
+        std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
@@ -83,7 +88,12 @@ fn fetch_outputs() -> OutputsCacheEntry {
             focused_width = w;
         }
     }
-    OutputsCacheEntry { fetched_at: std::time::Instant::now(), primary_or_focused: primary_name.or(focused_name), widths, focused_width }
+    OutputsCacheEntry {
+        fetched_at: std::time::Instant::now(),
+        primary_or_focused: primary_name.or(focused_name),
+        widths,
+        focused_width,
+    }
 }
 
 /// Borrow the cached output snapshot, refetching it once it is a minute old.
@@ -101,7 +111,9 @@ fn outputs() -> std::sync::MutexGuard<'static, Option<OutputsCacheEntry>> {
 }
 
 pub fn resolve_primary_output() -> Option<String> {
-    outputs().as_ref().and_then(|e| e.primary_or_focused.clone())
+    outputs()
+        .as_ref()
+        .and_then(|e| e.primary_or_focused.clone())
 }
 
 /// Output the bar is drawn on, which is the coordinate space its tooltips

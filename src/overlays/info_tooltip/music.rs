@@ -1,5 +1,5 @@
-use crate::libraries::style::{framed_input, opt_btn_text, slider_style, solid_btn};
 use super::*;
+use crate::libraries::style::{framed_input, opt_btn_text, slider_style, solid_btn};
 use iced::widget::column;
 
 impl App {
@@ -18,7 +18,10 @@ impl App {
         alpha: f32,
     ) -> iced::widget::Column<'a, Message> {
         let mut y = *y_ref;
-        let a = move |color: Color| Color { a: color.a * alpha, ..color };
+        let a = move |color: Color| Color {
+            a: color.a * alpha,
+            ..color
+        };
         let text_col = a(t.text);
         let fs = settings.bar.tooltip_font_size;
         let gap = 8.0_f32;
@@ -196,12 +199,11 @@ impl App {
             6.0,
             btn_fs,
         );
-        let ctrl_row: Element<'_, Message> =
-            row![prev_btn, play_btn, next_btn, cycle_btn]
-                .spacing(6)
-                .width(Length::Fill)
-                .height(Length::Fixed(ctrl_h))
-                .into();
+        let ctrl_row: Element<'_, Message> = row![prev_btn, play_btn, next_btn, cycle_btn]
+            .spacing(6)
+            .width(Length::Fill)
+            .height(Length::Fixed(ctrl_h))
+            .into();
         col = spec.push(col, &mut y, ctrl_row, ctrl_h, gap * 2.0);
 
         // Actions (folder / trash)
@@ -250,15 +252,7 @@ impl App {
             .padding(6)
             .size((fs - 2) as f32)
             .style(framed_input(
-                bg_col_l,
-                text_col_l,
-                text_col_l,
-                1.0,
-                1.0,
-                4.0,
-                text_col_l,
-                text_col_l,
-                text_col_l,
+                bg_col_l, text_col_l, text_col_l, 1.0, 1.0, 4.0, text_col_l, text_col_l, text_col_l,
             ));
 
         col = spec.push(col, &mut y, search_input.into(), search_h, gap);

@@ -1,7 +1,6 @@
 //! --tray-context-menu <json> <bus> <menu_path> <w> <h>.
 //! Spawns the tray-context child process.
 
-
 pub fn run(args: &[String]) {
     if let Some(idx) = args.iter().position(|a| a == "--tray-context-menu") {
         let json_path = args.get(idx + 1).cloned().unwrap_or_default();
@@ -16,9 +15,7 @@ pub fn run(args: &[String]) {
             .and_then(|s| s.parse().ok())
             .unwrap_or(400u32);
         if let Ok(json) = std::fs::read_to_string(&json_path) {
-            if let Ok(items) =
-                serde_json::from_str::<Vec<crate::bar::tray::TrayMenuItem>>(&json)
-            {
+            if let Ok(items) = serde_json::from_str::<Vec<crate::bar::tray::TrayMenuItem>>(&json) {
                 let _ = std::fs::remove_file(&json_path);
                 std::process::exit(
                     match crate::bar::tray::context::run(items, bus, menu_path, w, h) {

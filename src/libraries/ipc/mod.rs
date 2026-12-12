@@ -117,8 +117,13 @@ mod tests {
             stream.read_to_end(&mut buf).expect("read");
             assert_eq!(buf, b"{}");
         });
-        let resp = send_retrying(&path, b"{}", Duration::from_secs(2), Duration::from_millis(20))
-            .expect("client should survive the gap");
+        let resp = send_retrying(
+            &path,
+            b"{}",
+            Duration::from_secs(2),
+            Duration::from_millis(20),
+        )
+        .expect("client should survive the gap");
         assert_eq!(resp, "");
         server.join().expect("server thread");
         let _ = std::fs::remove_file(&path);

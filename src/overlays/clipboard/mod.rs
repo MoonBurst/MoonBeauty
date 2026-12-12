@@ -139,9 +139,10 @@ pub fn ensure_image_preview(path: &std::path::Path) -> Option<std::path::PathBuf
             .status();
 
         if status.map(|s| s.success()).unwrap_or(false)
-            && std::fs::rename(&tmp_path, &png_path).is_ok() {
-                return Some(png_path);
-            }
+            && std::fs::rename(&tmp_path, &png_path).is_ok()
+        {
+            return Some(png_path);
+        }
         let _ = std::fs::remove_file(&tmp_path);
     }
 
@@ -544,7 +545,10 @@ impl ClipboardOverlay {
         let mut ext_opt: Option<String> = None;
         if let Ok(content) = std::fs::read_to_string(&index_path) {
             if let Ok(mut items) = serde_json::from_str::<Vec<ClipItem>>(&content) {
-                ext_opt = items.iter().find(|i| i.id == id).and_then(|i| i.ext.clone());
+                ext_opt = items
+                    .iter()
+                    .find(|i| i.id == id)
+                    .and_then(|i| i.ext.clone());
                 items.retain(|i| i.id != id);
                 if let Ok(new_json) = serde_json::to_string(&items) {
                     let _ = crate::libraries::process::atomic_write_private(
@@ -565,7 +569,6 @@ impl ClipboardOverlay {
         let dir = Self::clipboard_dir();
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 
     pub fn view<'a>(
         &'a self,
@@ -690,7 +693,9 @@ impl ClipboardOverlay {
         top_row = top_row.push(ocr_bar);
         top_row = top_row.push(wipe_bar);
 
-        let input_row = container(top_row).width(Length::Fill).padding(inset_x(search_inward));
+        let input_row = container(top_row)
+            .width(Length::Fill)
+            .padding(inset_x(search_inward));
 
         // Bottom Row
         let mk_tab = |label: &'static str, filter: ClipFilter| -> Element<'a, ClipboardMessage> {
@@ -738,8 +743,7 @@ impl ClipboardOverlay {
             theme.border
         };
 
-        let reveal_text_w =
-            "Reveal".chars().count() as f32 * font(theme.font_size_overlay) * 0.6;
+        let reveal_text_w = "Reveal".chars().count() as f32 * font(theme.font_size_overlay) * 0.6;
         let reveal_w = (reveal_text_w + (cut as f32 * 2.0) + pad_x).max(u * 8.0);
 
         let reveal_shape = ShapeBox::new()
@@ -1041,7 +1045,10 @@ mod tests {
         assert_eq!(Payload::for_extension("png"), Payload::Bytes("image/png"));
         assert_eq!(Payload::for_extension("PNG"), Payload::Bytes("image/png"));
         assert_eq!(Payload::for_extension("jpg"), Payload::Bytes("image/jpeg"));
-        assert_eq!(Payload::for_extension("txt"), Payload::Bytes("text/plain;charset=utf-8"));
+        assert_eq!(
+            Payload::for_extension("txt"),
+            Payload::Bytes("text/plain;charset=utf-8")
+        );
         assert_eq!(Payload::for_extension("jxl"), Payload::UriList);
         assert_eq!(Payload::for_extension("webp"), Payload::UriList);
     }
