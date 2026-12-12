@@ -18,12 +18,22 @@ pub mod overlays;
 pub use libraries::config::{Base16Palette, ShellSettings, ShellTheme};
 pub use libraries::ipc::{send_client_command, IpcCommand, OverlayTarget};
 
+/// Whether `MBS_DEBUG` was set when the shell first logged anything.
+///
+/// `--debug` is applied with `set_var` at the top of `main`, before any logging
+/// happens, so the one-shot read is settled by the time this is first called;
+/// caching it keeps the check off the per-frame paths that call [`dbg_log!`].
+pub fn debug_enabled() -> bool {
+    static DEBUG_ENABLED: ::std::sync::OnceLock<bool> = ::std::sync::OnceLock::new();
+    *DEBUG_ENABLED.get_or_init(|| ::std::env::var_os("MBS_DEBUG").is_some())
+}
+
 /// Debug-only logging. No-ops unless `MBS_DEBUG` is set in the environment.
 /// Use this for hot-path diagnostics that must not spam the journal every frame.
 #[macro_export]
 macro_rules! dbg_log {
     ($($arg:tt)*) => {
-        if ::std::env::var_os("MBS_DEBUG").is_some() {
+        if $crate::debug_enabled() {
             eprintln!($($arg)*);
         }
     };
