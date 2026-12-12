@@ -31,13 +31,15 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
 
     let home = dirs::home_dir()?;
     let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+    // `$XDG_DATA_HOME` first, matching the launcher: a user override of a
+    // desktop entry must win over the packaged copy.
     let dirs = vec![
+        home.join(".local/share/applications"),
         PathBuf::from("/etc/profiles/per-user")
             .join(&user)
             .join("share/applications"),
         PathBuf::from("/run/current-system/sw/share/applications"),
         PathBuf::from("/usr/share/applications"),
-        home.join(".local/share/applications"),
         home.join(".nix-profile/share/applications"),
         PathBuf::from("/var/lib/flatpak/exports/share/applications"),
         home.join(".local/share/flatpak/exports/share/applications"),

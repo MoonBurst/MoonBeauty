@@ -390,7 +390,11 @@ impl AppLauncher {
         let home = crate::libraries::process::home_dir();
         let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
 
+        // `$XDG_DATA_HOME` outranks every system dir, so the user's own
+        // entries win the name+exec dedup below and can override a packaged
+        // launcher instead of showing up as a duplicate beside it.
         let mut dirs: Vec<PathBuf> = vec![
+            home.join(".local/share/applications"),
             PathBuf::from("/usr/share/applications"),
             PathBuf::from("/usr/local/share/applications"),
             PathBuf::from("/run/current-system/sw/share/applications"),
@@ -402,7 +406,6 @@ impl AppLauncher {
             home.join(".local/share/flatpak/exports/share/applications"),
             PathBuf::from("/run/flatpak/exports/share/applications"),
             PathBuf::from("/var/lib/snapd/desktop/applications"),
-            home.join(".local/share/applications"),
         ];
 
         if let Ok(xdg) = std::env::var("XDG_DATA_DIRS") {
@@ -2146,6 +2149,25 @@ mod parse_exec_tests {
         assert!(first
             .exec
             .starts_with("search:https://www.startpage.com/sp/search?query=rust+tutorial"));
+    }
+
+    #[test]
+    fn user_desktop_dir_is_searched_before_system_dirs() {
+        let dirs = AppLauncher::desktop_dirs();
+        let user_dir = crate::libraries::process::home_dir().join(".local/share/applications");
+        let user_index = dirs
+            .iter()
+            .position(|dir| *dir == user_dir)
+            .expect("user applications dir is searched");
+        assert_eq!(
+            user_index, 0,
+            "a user override should outrank packaged entries"
+        );
+        let system_index = dirs
+            .iter()
+            .position(|dir| dir == std::path::Path::new("/usr/share/applications"))
+            .expect("system applications dir is searched");
+        assert!(user_index < system_index);
     }
 
     #[test]
