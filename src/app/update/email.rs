@@ -470,9 +470,9 @@ impl MoonBeautyApp {
             } => {
                 let mut attachment_data = Vec::new();
                 for path in &attachments {
-                    eprintln!("[attach] reading {:?}", path);
+                    crate::dbg_log!("[attach] reading {:?}", path);
                     if let (Some(name), Ok(data)) = (path.file_name(), std::fs::read(path)) {
-                        eprintln!(
+                        crate::dbg_log!(
                             "[attach] attached {} ({} bytes)",
                             name.to_string_lossy(),
                             data.len()
@@ -483,7 +483,7 @@ impl MoonBeautyApp {
                     }
                 }
 
-                eprintln!(
+                crate::dbg_log!(
                     "[send] sending to={:?} subject={:?} attachments={}",
                     to,
                     subject,
@@ -532,7 +532,7 @@ impl MoonBeautyApp {
                                 .collect::<Vec<_>>()
                         })
                         .unwrap_or_default();
-                    eprintln!("[attach] rfd picked: {:?}", paths);
+                    crate::dbg_log!("[attach] rfd picked: {:?}", paths);
                     paths
                 },
                 |paths| Message::Email(EmailMessage::AttachmentsPicked(paths)),

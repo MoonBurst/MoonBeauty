@@ -290,7 +290,7 @@ impl MoonBeautyApp {
                         match std::fs::read(&pb) {
                             Ok(bytes) => {
                                 a.load_image(pb, bytes);
-                                eprintln!("[annotator] loaded capture from {p}");
+                                crate::dbg_log!("[annotator] loaded capture from {p}");
                             }
                             Err(e) => eprintln!("[annotator] failed to read {p}: {e}"),
                         }

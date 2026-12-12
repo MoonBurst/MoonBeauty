@@ -227,7 +227,7 @@ impl App {
                     self.scroll_y = 0.0;
                     self.selected_gpu = (self.selected_gpu + 1) % self.gpu_list.len();
                     let info = self.gpu_list[self.selected_gpu].clone();
-                    eprintln!("[gpu-cycle] now {}", info.name);
+                    crate::dbg_log!("[gpu-cycle] now {}", info.name);
                     return Task::perform(
                         async move { SystemCollector::collect_gpu_by_info(&info).await },
                         |d| Message::Loaded(Data::Gpu(d)),

@@ -26,7 +26,7 @@ impl MoonBeautyApp {
                 // Math result — copy to clipboard and close
                 if let Some(result) = cmd.strip_prefix("math:") {
                     let result = result.to_string();
-                    eprintln!("[launcher] math result -> wl-copy: {}", result);
+                    crate::dbg_log!("[launcher] math result -> wl-copy: {}", result);
                     let _ = std::process::Command::new("notify-send")
                         .args(["-a", "Launcher", "Copied", &result])
                         .spawn();
@@ -44,7 +44,7 @@ impl MoonBeautyApp {
                         return Command::none();
                     }
                     let def = definition.to_string();
-                    eprintln!(
+                    crate::dbg_log!(
                         "[launcher] dict copy: {}...",
                         def.chars().take(40).collect::<String>()
                     );
@@ -60,7 +60,7 @@ impl MoonBeautyApp {
                 }
 
                 if let Some(key) = cmd.strip_prefix("pass:") {
-                    eprintln!("[launcher] pass copy: {}", key);
+                    crate::dbg_log!("[launcher] pass copy: {}", key);
                     // Detached: `pass -c` may block on GPG pinentry, so we
                     // spawn it as its own process and exit immediately.
                     // The `sh -c '... "$1"' -- <key>` pattern prevents shell
@@ -140,7 +140,7 @@ impl MoonBeautyApp {
 
                 let scroll_y = (y - 150.0).max(0.0);
 
-                eprintln!("[launcher-handler] scroll_to y={}", scroll_y);
+                crate::dbg_log!("[launcher-handler] scroll_to y={}", scroll_y);
 
                 let scroll_cmd = iced::widget::operation::scroll_to(
                     iced::widget::Id::new("launcher_scroll"),

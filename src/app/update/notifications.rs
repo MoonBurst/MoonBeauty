@@ -384,7 +384,7 @@ impl MoonBeautyApp {
                             moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
                         return self.trigger_toast_handshake(t, action_key, true);
                     } else {
-                        eprintln!("[activate-latest] no active toast");
+                        crate::dbg_log!("[activate-latest] no active toast");
                     }
                 }
                 NotifRuntimeCmd::Activate {
@@ -515,7 +515,7 @@ impl MoonBeautyApp {
             .notifications
             .is_app_excluded(&n.app_name, n.desktop_entry.as_deref())
         {
-            eprintln!("[notif] dropped excluded app={:?}", n.app_name);
+            crate::dbg_log!("[notif] dropped excluded app={:?}", n.app_name);
             return Command::none();
         }
         let is_test = n.app_name == "Diagnostics";
@@ -570,7 +570,7 @@ impl MoonBeautyApp {
         if let Err(e) = send_notif_cmd(&NotifRuntimeCmd::DismissOldest) {
             eprintln!("[ipc] DismissLatestNotif write failed: {e}");
         } else {
-            eprintln!("[ipc] DismissLatestNotif -> notif-surface");
+            crate::dbg_log!("[ipc] DismissLatestNotif -> notif-surface");
         }
         Command::none()
     }

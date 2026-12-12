@@ -161,7 +161,7 @@ fn load_tray_icon_handle(path: &str) -> Option<TrayIconHandle> {
     let bytes = std::fs::read(p).ok()?;
     let rgba = image::load_from_memory(&bytes).ok()?.to_rgba8();
     if !rgba.pixels().any(|px| px[3] > 10) {
-        eprintln!(
+        crate::dbg_log!(
             "[tray-render] image {:?} is fully transparent, using fallback",
             path
         );
@@ -278,14 +278,14 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         let proxy = match proxy_result {
             Ok(Ok(p)) => p,
             Ok(Err(e)) => {
-                eprintln!("[tray-fetch] {} proxy error: {e}", raw);
+                crate::dbg_log!("[tray-fetch] {} proxy error: {e}", raw);
                 if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
                     out.push(c.clone());
                 }
                 continue;
             }
             Err(_) => {
-                eprintln!("[tray-fetch] {} proxy timeout", raw);
+                crate::dbg_log!("[tray-fetch] {} proxy timeout", raw);
                 if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
                     out.push(c.clone());
                 }
@@ -303,7 +303,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             .unwrap_or_default();
 
         if id.is_empty() {
-            eprintln!("[tray-fetch] empty id for {}, using cache", raw);
+            crate::dbg_log!("[tray-fetch] empty id for {}, using cache", raw);
             if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
                 out.push(c.clone());
             }
@@ -771,7 +771,7 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
         }
     }
 
-    eprintln!("[tray-icon] {} `image` crate failed to decode", icon_name);
+    crate::dbg_log!("[tray-icon] {} `image` crate failed to decode", icon_name);
     None
 }
 

@@ -2,9 +2,11 @@ use super::*;
 
 impl MoonBeautyApp {
     pub fn close_tray(&mut self) {
-        eprintln!(
+        crate::dbg_log!(
             "[close-tray] invoked: expanded={} width={:.1} target_set={} (settings.bar.tray_width)",
-            self.tray_expanded, self.tray_anim_width, self.settings.bar.tray_width
+            self.tray_expanded,
+            self.tray_anim_width,
+            self.settings.bar.tray_width
         );
         if self.tray_expanded {
             self.tray_expanded = false;

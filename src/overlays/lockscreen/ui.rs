@@ -57,7 +57,7 @@ impl LockscreenOverlay {
         } else {
             match Self::connect_coordinator() {
                 Some(pair) => {
-                    eprintln!("[lock-child] connected to coordinator");
+                    crate::dbg_log!("[lock-child] connected to coordinator");
                     (Some(pair.0), Some(pair.1))
                 }
                 None => {
@@ -85,7 +85,7 @@ impl LockscreenOverlay {
     fn connect_coordinator() -> Option<(mpsc::Sender<LockIpc>, mpsc::Receiver<LockIpc>)> {
         let path = match std::env::var("MBS_LOCK_SOCKET") {
             Ok(p) => {
-                eprintln!("[lock-child] socket env set: {:?}", p);
+                crate::dbg_log!("[lock-child] socket env set: {:?}", p);
                 p
             }
             Err(_) => {
@@ -93,10 +93,10 @@ impl LockscreenOverlay {
                 return None;
             }
         };
-        eprintln!("[lock-child] attempting UnixStream::connect({:?})", path);
+        crate::dbg_log!("[lock-child] attempting UnixStream::connect({:?})", path);
         let stream = match std::os::unix::net::UnixStream::connect(&path) {
             Ok(s) => {
-                eprintln!("[lock-child] socket CONNECTED");
+                crate::dbg_log!("[lock-child] socket CONNECTED");
                 s
             }
             Err(e) => {
@@ -258,9 +258,12 @@ impl LockscreenOverlay {
             use std::sync::OnceLock;
             static ONCE: OnceLock<()> = OnceLock::new();
             ONCE.get_or_init(|| {
-                eprintln!(
+                crate::dbg_log!(
                     "[lock-child] field: global_padding={} → w={:.0} h={:.0} cut={}",
-                    self.cached_global_padding, field_w, field_h, cut_u16
+                    self.cached_global_padding,
+                    field_w,
+                    field_h,
+                    cut_u16
                 );
             });
         }

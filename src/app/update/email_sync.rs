@@ -92,7 +92,7 @@ impl MoonBeautyApp {
 
         for env in new {
             if !old_ids.contains(&env.id) && !notified.contains(&env.id) {
-                eprintln!("[sync] New email from {}: {}", env.sender, env.subject);
+                crate::dbg_log!("[sync] New email from {}: {}", env.sender, env.subject);
 
                 // Visual notification
                 let _ = moonbeauty::libraries::process::spawn_and_reap(

@@ -214,7 +214,7 @@ pub fn speak_tts(
                 .args(["-c", &script, "--", &spoken])
                 .output()
             {
-                Ok(o) => eprintln!(
+                Ok(o) => crate::dbg_log!(
                     "[tts] custom exit={:?} stderr={}",
                     o.status.code(),
                     String::from_utf8_lossy(&o.stderr)

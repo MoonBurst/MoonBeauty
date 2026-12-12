@@ -214,7 +214,7 @@ impl MoonBeautyApp {
         if self.in_bar_tooltip.is_some() {
             let current = self.tooltip_placement.as_ref().map(|p| p.id.clone());
             if current.as_deref() == Some(id.as_str()) {
-                eprintln!("[tooltip] Already open in-bar; toggling (animate)");
+                crate::dbg_log!("[tooltip] Already open in-bar; toggling (animate)");
                 // This press is about the dropdown on screen, so any hand-over
                 // that was waiting for it to finish is called off.
                 self.pending_tooltip = None;
@@ -222,7 +222,7 @@ impl MoonBeautyApp {
             }
             // Another capsule: let the dropdown on screen retract first, then
             // open this one from its own capsule, so the two never overlap.
-            eprintln!("[tooltip] {:?} open; handing over to {:?}", current, id);
+            crate::dbg_log!("[tooltip] {:?} open; handing over to {:?}", current, id);
             self.pending_tooltip = Some(id.clone());
             let cmd = if self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing()) {
                 Command::none()

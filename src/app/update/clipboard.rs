@@ -293,7 +293,7 @@ impl MoonBeautyApp {
                                         let _ = child.wait();
                                     }
                                 } else {
-                                    eprintln!(
+                                    crate::dbg_log!(
                                         "[ocr] no text found — stderr: {}",
                                         String::from_utf8_lossy(&tess_out.stderr)
                                     );

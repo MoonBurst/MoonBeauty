@@ -47,7 +47,7 @@ impl MoonBeautyApp {
     /// the unit to be up. The coordinator becomes visible within
     /// ~200-500ms; the UI does not stall in the meantime.
     pub(crate) fn start_lockscreen_service(&self) -> Command<Message> {
-        eprintln!("[ipc] lockscreen: systemctl --user start moonbeauty-lockscreen.service");
+        crate::dbg_log!("[ipc] lockscreen: systemctl --user start moonbeauty-lockscreen.service");
         match std::process::Command::new("systemctl")
             .args(["--user", "start", "moonbeauty-lockscreen.service"])
             .spawn()

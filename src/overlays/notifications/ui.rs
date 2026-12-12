@@ -266,7 +266,12 @@ impl NotificationOverlay {
                         }
 
                         if let Some(p) = resolved {
-                            eprintln!("[notif-migrate] id={} {} → {}", item.id, item.app_name, p);
+                            crate::dbg_log!(
+                                "[notif-migrate] id={} {} → {}",
+                                item.id,
+                                item.app_name,
+                                p
+                            );
                             item.avatar_path = Some(p);
                             migrated = true;
                         } else {
@@ -499,7 +504,7 @@ impl NotificationOverlay {
         item.tts_read_body = tts_read_body;
 
         if super::state::dnd_active() {
-            eprintln!(
+            crate::dbg_log!(
                 "[dnd] holding notification back while paused: {:?}",
                 summary
             );
@@ -507,7 +512,7 @@ impl NotificationOverlay {
             let mut held = super::state::load_held_notifs();
             held.push(item);
             super::state::save_held_notifs(&held);
-            eprintln!("[dnd] total notifications held: {}", held.len());
+            crate::dbg_log!("[dnd] total notifications held: {}", held.len());
             return;
         }
 

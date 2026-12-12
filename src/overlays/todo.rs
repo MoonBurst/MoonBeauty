@@ -243,7 +243,7 @@ impl TodoOverlay {
                         if let Some(t) = self.db.todos.iter().find(|t| t.id == id) {
                             self.editing_task_id = Some(id);
                             self.new_task_text = t.task.clone();
-                            eprintln!("[todo] 'e' intercepted → edit mode (id={})", id);
+                            crate::dbg_log!("[todo] 'e' intercepted → edit mode (id={})", id);
                             return;
                         }
                     }
@@ -423,7 +423,7 @@ impl TodoOverlay {
                 if !self.new_task_text.is_empty() {
                     return;
                 }
-                eprintln!(
+                crate::dbg_log!(
                     "[todo] DeleteSelected fired (sel={:?})",
                     self.selected_task_id
                 );
@@ -644,7 +644,7 @@ impl TodoOverlay {
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
         let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
-        eprintln!(
+        crate::dbg_log!(
             "[todo-size] win={}x{} cut={} angle={} header_inset={:.1} body_inset={:.1} footer_inset={:.1}",
             win_w, win_h, cut_f, angle_deg, header_inset, body_inset, footer_inset
         );

@@ -84,10 +84,10 @@ pub fn run(args: &[String]) {
                         .is_some()
                     {
                         ingested += 1;
-                        eprintln!("[clipboard-ingest] URI: {}", path.display());
+                        crate::dbg_log!("[clipboard-ingest] URI: {}", path.display());
                     }
                 }
-                eprintln!("[clipboard-ingest] URI batch: {} new", ingested);
+                crate::dbg_log!("[clipboard-ingest] URI batch: {} new", ingested);
                 std::process::exit(0);
             }
 
@@ -165,7 +165,7 @@ pub fn run(args: &[String]) {
 
             if items.first().and_then(|t| t.content_hash.as_deref()) == Some(incoming_hash.as_str())
             {
-                eprintln!("[clipboard-ingest] duplicate content, skipping insert");
+                crate::dbg_log!("[clipboard-ingest] duplicate content, skipping insert");
                 std::process::exit(0);
             }
 
@@ -190,7 +190,7 @@ pub fn run(args: &[String]) {
                     // the old index still references files we would
                     // have deleted.
                     crate::overlays::clipboard::ClipboardOverlay::purge_orphans(&dir, &items);
-                    eprintln!(
+                    crate::dbg_log!(
                         "[clipboard-ingest] Saved {} items, is_image={}",
                         items.len(),
                         is_image

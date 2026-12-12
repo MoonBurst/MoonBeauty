@@ -196,7 +196,13 @@ impl LockCoordinator {
         eprintln!("This bypasses the lock screen and tests the auth logic directly.");
         eprintln!();
 
-        let rt = tokio::runtime::Runtime::new().expect("rt");
+        let rt = match tokio::runtime::Runtime::new() {
+            Ok(rt) => rt,
+            Err(e) => {
+                eprintln!("=== Lock auth test aborted: runtime: {e} ===");
+                return;
+            }
+        };
         rt.block_on(async {
             // Test sudo availability
             eprintln!("── Environment ──");
@@ -264,7 +270,7 @@ impl LockCoordinator {
             eprintln!("[lock-coord] FATAL: XDG_RUNTIME_DIR is not set; refusing to place lockscreen socket in shared /tmp");
             std::process::exit(1);
         });
-        eprintln!("[lock-coord] START pid={}", std::process::id());
+        crate::dbg_log!("[lock-coord] START pid={}", std::process::id());
         let pid = std::process::id();
         let socket_path =
             PathBuf::from(&runtime_dir).join(format!("moon-beauty-lock-{}.sock", pid));
@@ -285,7 +291,7 @@ impl LockCoordinator {
 
         {
             let u = resolve_user();
-            eprintln!("[lock-coord] user resolved via id -un → {}", u);
+            crate::dbg_log!("[lock-coord] user resolved via id -un → {}", u);
         }
 
         let children: Arc<Mutex<HashMap<String, Child>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -308,9 +314,11 @@ impl LockCoordinator {
             } else {
                 false
             };
-            eprintln!(
+            crate::dbg_log!(
                 "[lock-coord] auth: pamtester={:?} sudo={:?} sudo_nopasswd={}",
-                pam_bin, sudo_bin, sudo_nopasswd
+                pam_bin,
+                sudo_bin,
+                sudo_nopasswd
             );
             let usable = pam_bin.is_some() as u32 + (sudo_bin.is_some() && !sudo_nopasswd) as u32;
             if usable == 0 {
@@ -325,14 +333,14 @@ impl LockCoordinator {
             }
         }
 
-        eprintln!("[lock-coord] binding socket at {:?}", socket_path);
+        crate::dbg_log!("[lock-coord] binding socket at {:?}", socket_path);
         let listener = match std::os::unix::net::UnixListener::bind(&socket_path) {
             Ok(l) => {
                 let _ = std::fs::set_permissions(&socket_path, {
                     use std::os::unix::fs::PermissionsExt;
                     std::fs::Permissions::from_mode(0o600)
                 });
-                eprintln!("[lock-coord] socket bound OK");
+                crate::dbg_log!("[lock-coord] socket bound OK");
                 l
             }
             Err(e) => {
@@ -346,11 +354,11 @@ impl LockCoordinator {
         // Initial spawn
         let outputs = Self::list_outputs();
         if outputs.is_empty() {
-            eprintln!("[lock-coord] no outputs — spawning single instance");
+            crate::dbg_log!("[lock-coord] no outputs — spawning single instance");
             *primary_output.lock().unwrap() = Some(String::new());
             Self::spawn_child("", &socket_path, &children, true);
         } else {
-            eprintln!(
+            crate::dbg_log!(
                 "[lock-coord] spawning {} children for {:?}",
                 outputs.len(),
                 outputs
@@ -360,15 +368,25 @@ impl LockCoordinator {
                 if is_primary {
                     *primary_output.lock().unwrap() = Some(output.clone());
                 }
-                eprintln!(
+                crate::dbg_log!(
                     "[lock-coord] spawning child for output={:?} primary={}",
-                    output, is_primary
+                    output,
+                    is_primary
                 );
                 Self::spawn_child(output, &socket_path, &children, is_primary);
             }
         }
 
-        let rt = tokio::runtime::Runtime::new().expect("rt");
+        // Children are already spawned above, so a runtime failure has to take
+        // them down with it — same as the bind and listener-failure arms.
+        let rt = match tokio::runtime::Runtime::new() {
+            Ok(rt) => rt,
+            Err(e) => {
+                eprintln!("[lock-coord] runtime: {}", e);
+                Self::kill_all(&children);
+                std::process::exit(1);
+            }
+        };
         rt.block_on(async move {
             let listener = match tokio::net::UnixListener::from_std(listener) {
                 Ok(l) => l,
@@ -498,7 +516,7 @@ impl LockCoordinator {
                         return;
                     }
                 };
-                eprintln!(
+                crate::dbg_log!(
                     "[lock-coord] TTY watcher active (desktop_tty={:?})",
                     desktop_tty
                 );
@@ -537,7 +555,7 @@ impl LockCoordinator {
                             if idx > 0 {
                                 tokio::time::sleep(Duration::from_millis(200)).await;
                             }
-                            eprintln!(
+                            crate::dbg_log!(
                                 "[lock-coord] TTY respawn: {:?} primary={}",
                                 output, is_primary
                             );
@@ -656,7 +674,7 @@ impl LockCoordinator {
                         let msg = LockIpc::BufferUpdate(buffer.chars().count());
                         let _ = Self::write_msg(&mut w, &msg).await;
                         peers.push(Peer { id, writer: w });
-                        eprintln!("[lock-coord] peer {} connected ({} total)", id, peers.len());
+                        crate::dbg_log!("[lock-coord] peer {} connected ({} total)", id, peers.len());
                     }
 
                     Some((peer_id, msg)) = event_rx.recv() => {
@@ -796,7 +814,7 @@ impl LockCoordinator {
         }
         match cmd.spawn() {
             Ok(child) => {
-                eprintln!(
+                crate::dbg_log!(
                     "[lock-coord] spawned pid={} for output={:?}",
                     child.id(),
                     output
@@ -841,7 +859,7 @@ impl LockCoordinator {
                 clean.chars().count(),
                 sha256_prefix(clean),
             );
-        } else {
+        } else if crate::debug_enabled() {
             eprintln!("[lock-coord] auth attempt: len={}", clean.chars().count());
         }
 
@@ -853,7 +871,7 @@ impl LockCoordinator {
             let user = resolve_user();
             let pam_bin =
                 find_bin("pamtester").unwrap_or_else(|| std::path::PathBuf::from("pamtester"));
-            eprintln!("[lock-coord] trying pamtester login {} authenticate", user);
+            crate::dbg_log!("[lock-coord] trying pamtester login {} authenticate", user);
             match tokio::process::Command::new(&pam_bin)
                 .args(["login", &user, "authenticate"])
                 .stdin(Stdio::piped())
@@ -875,7 +893,7 @@ impl LockCoordinator {
                         Ok(Ok(out)) => {
                             let success = out.status.success();
                             let err = String::from_utf8_lossy(&out.stderr);
-                            eprintln!(
+                            crate::dbg_log!(
                                 "[lock-coord] pamtester exit={:?} success={} stderr={:?}",
                                 out.status.code(),
                                 success,
@@ -901,7 +919,7 @@ impl LockCoordinator {
             eprintln!("[lock-coord] sudo is NOPASSWD — refusing to use it as auth oracle");
         } else {
             let sudo_bin = find_bin("sudo").unwrap_or_else(|| std::path::PathBuf::from("sudo"));
-            eprintln!("[lock-coord] trying sudo -v");
+            crate::dbg_log!("[lock-coord] trying sudo -v");
             match tokio::process::Command::new(&sudo_bin)
                 .args(["-S", "-k", "-v"])
                 .stdin(Stdio::piped())
@@ -923,7 +941,7 @@ impl LockCoordinator {
                         Ok(Ok(out)) => {
                             let success = out.status.success();
                             let stderr = String::from_utf8_lossy(&out.stderr);
-                            eprintln!(
+                            crate::dbg_log!(
                                 "[lock-coord] sudo -v exit={:?} success={} stderr={:?}",
                                 out.status.code(),
                                 success,

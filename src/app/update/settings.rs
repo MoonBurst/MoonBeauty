@@ -40,7 +40,7 @@ impl MoonBeautyApp {
         // settings_ui.update is sync.
         if let SettingsMessage::CopyIpc(cmd) = &msg {
             let cmd = cmd.clone();
-            eprintln!("[settings] copied to clipboard: {}", cmd);
+            crate::dbg_log!("[settings] copied to clipboard: {}", cmd);
             return iced::clipboard::write(cmd);
         }
 

@@ -5,7 +5,7 @@ impl MoonBeautyApp {
     pub fn handle_capsule_action(&mut self, act: CapsuleAction) -> Command<Message> {
         match act {
             CapsuleAction::OpenOverlay(id) => {
-                eprintln!("[topbar-action] OpenOverlay: id = {:?}", id);
+                crate::dbg_log!("[topbar-action] OpenOverlay: id = {:?}", id);
 
                 if let Some(def) = self.settings.custom_module(&id).cloned() {
                     use moonbeauty::libraries::config::settings::CustomOpenMode;
@@ -83,7 +83,7 @@ impl MoonBeautyApp {
             }
             CapsuleAction::ToggleNotificationDnd => return self.toggle_notification_dnd(),
             CapsuleAction::CancelTooltip(id) => {
-                eprintln!("[topbar] CancelTooltip: {}", id);
+                crate::dbg_log!("[topbar] CancelTooltip: {}", id);
                 let cmd = self.dismiss_tooltip_child();
                 // Right-click on alarm capsule: wipe active timers
                 if id == "alarm" {
@@ -241,7 +241,7 @@ impl MoonBeautyApp {
 
         match cmd.spawn() {
             Ok(c) => {
-                eprintln!(
+                crate::dbg_log!(
                     "[ipc] spawned {:?} pid={} (log: {})",
                     target,
                     c.id(),

@@ -333,7 +333,7 @@ impl RemindersOverlay {
                 self.scroll_y = (idx * 68.0 - 40.0).max(0.0);
             }
             ReminderMessage::DeleteSelected => {
-                eprintln!(
+                crate::dbg_log!(
                     "[reminders-delete] fired: task_empty={} when_empty={} sel={:?} count={}",
                     self.task_text.is_empty(),
                     self.when_text.is_empty(),

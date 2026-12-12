@@ -110,7 +110,7 @@ pub fn add_plate_watermark(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> 
     let _ = std::fs::remove_file(&tmp_out);
 
     if result.is_ok() {
-        eprintln!("[plate] {} (tiled 240x220 rotate 30°, alpha 0.008)", name);
+        crate::dbg_log!("[plate] {} (tiled 240x220 rotate 30°, alpha 0.008)", name);
     }
     result
 }

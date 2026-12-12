@@ -1244,7 +1244,7 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
                 .unwrap_or("unknown")
                 .to_string();
             let data = attachment.contents().to_vec();
-            eprintln!("[email-debug] attachment: {} ({} bytes)", name, data.len());
+            crate::dbg_log!("[email-debug] attachment: {} ({} bytes)", name, data.len());
             // Reject attachments over 50 MB.
             const MAX_ATTACH: usize = 50 * 1024 * 1024;
             if data.len() > MAX_ATTACH {
@@ -1292,7 +1292,7 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
                 let img_path = img_dir.join(format!("{}_{}", id, safe_name));
                 let _ = std::fs::write(&img_path, part.contents());
                 parsed_email.images.push(img_path);
-                eprintln!(
+                crate::dbg_log!(
                     "[email-debug] saved image: {} ({} bytes)",
                     safe_name,
                     part.contents().len()
@@ -1362,9 +1362,9 @@ pub async fn send_message(
         .map_err(|_| "Invalid from address".to_string())?;
     let to_addr: Mailbox = to.parse().map_err(|_| "Invalid to address".to_string())?;
 
-    eprintln!("[send] building message: {} attachments", attachments.len());
+    crate::dbg_log!("[send] building message: {} attachments", attachments.len());
     for (name, data) in &attachments {
-        eprintln!("[send]   attachment: {} ({} bytes)", name, data.len());
+        crate::dbg_log!("[send]   attachment: {} ({} bytes)", name, data.len());
     }
 
     let email = if attachments.is_empty() {
@@ -1386,7 +1386,7 @@ pub async fn send_message(
 
         for (name, data) in attachments {
             let content_type = mime_for(&name);
-            eprintln!("[send] attaching {} as {:?}", name, content_type);
+            crate::dbg_log!("[send] attaching {} as {:?}", name, content_type);
             let part = SinglePart::builder()
                 .header(content_type)
                 .header(ContentDisposition::attachment(&name))
@@ -1405,7 +1405,7 @@ pub async fn send_message(
         if let Ok(raw) = String::from_utf8(built.formatted()) {
             let has_attachment = raw.contains("Content-Disposition: attachment");
             let content_type_count = raw.matches("Content-Type:").count();
-            eprintln!(
+            crate::dbg_log!(
                 "[send] MIME check: attachment_header={} content_types={} total_bytes={}",
                 has_attachment,
                 content_type_count,
@@ -1413,15 +1413,15 @@ pub async fn send_message(
             );
             // Print header section only — the body starts after the first blank line
             // so body content isn't leaked into mbs-standalone-*.log.
-            eprintln!("[send] ─── MIME HEADERS ───");
+            crate::dbg_log!("[send] ─── MIME HEADERS ───");
             for line in raw.lines().take(40) {
                 if line.is_empty() {
-                    eprintln!("[send] ... (body omitted)");
+                    crate::dbg_log!("[send] ... (body omitted)");
                     break;
                 }
-                eprintln!("[send] {}", line);
+                crate::dbg_log!("[send] {}", line);
             }
-            eprintln!("[send] ─── MIME END ───");
+            crate::dbg_log!("[send] ─── MIME END ───");
         }
 
         built

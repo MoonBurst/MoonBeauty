@@ -156,7 +156,7 @@ async fn emit_activation_token_async(conn: &zbus::Connection, id: u32, token: &s
         )
         .await
     {
-        Ok(_) => eprintln!("[activation-token] sent id={} len={}", id, token.len()),
+        Ok(_) => crate::dbg_log!("[activation-token] sent id={} len={}", id, token.len()),
         Err(e) => eprintln!("[activation-token] emit failed: {e}"),
     }
 }
@@ -173,7 +173,7 @@ async fn emit_action_invoked_async(conn: &zbus::Connection, id: u32, key: &str) 
         )
         .await
     {
-        Ok(_) => eprintln!("[action-invoked] sent id={} key={:?}", id, key),
+        Ok(_) => crate::dbg_log!("[action-invoked] sent id={} key={:?}", id, key),
         Err(e) => eprintln!("[action-invoked] emit failed: {e}"),
     }
 }
@@ -189,7 +189,7 @@ async fn emit_notification_closed_async(conn: &zbus::Connection, id: u32, reason
         )
         .await
     {
-        Ok(_) => eprintln!("[notif-closed] sent id={} reason={}", id, reason),
+        Ok(_) => crate::dbg_log!("[notif-closed] sent id={} reason={}", id, reason),
         Err(e) => eprintln!("[notif-closed] emit failed: {e}"),
     }
 }

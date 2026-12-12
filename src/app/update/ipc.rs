@@ -35,7 +35,7 @@ impl MoonBeautyApp {
                         if safe && in_tmp {
                             if let Ok(bytes) = std::fs::read(&pb) {
                                 self.annotator.load_image(pb, bytes);
-                                eprintln!("[annotator] loaded capture from {p}");
+                                crate::dbg_log!("[annotator] loaded capture from {p}");
                             }
                         } else {
                             eprintln!("[annotator] rejecting unsafe path: {:?}", p);

@@ -22,7 +22,7 @@ impl MoonBeautyApp {
 
     pub(crate) fn music_cycle(&mut self) -> Command<Message> {
         if self.is_cycling {
-            eprintln!("[music-cycle] ignored spam (already cycling)");
+            crate::dbg_log!("[music-cycle] ignored spam (already cycling)");
             return Command::none();
         }
         self.is_cycling = true;

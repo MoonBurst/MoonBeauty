@@ -49,7 +49,7 @@ impl MoonBeautyApp {
     /// in front of the bar there, so the press is forwarded to the module under
     /// the pointer and does whatever that module's bar capsule does.
     fn press_module_under_tooltip(&mut self, id: String) -> Command<Message> {
-        eprintln!("[tooltip] bar press under dropdown: {:?}", id);
+        crate::dbg_log!("[tooltip] bar press under dropdown: {:?}", id);
         self.handle_capsule_action(moonbeauty::bar::capsules::Capsule::press_action(&id))
     }
 

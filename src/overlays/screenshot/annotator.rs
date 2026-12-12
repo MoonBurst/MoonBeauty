@@ -1097,7 +1097,7 @@ pub fn png_to_jxl_with_effort(input: &Path, output: &Path, effort: u8) -> Result
         }
         eprintln!("[jxl] cjxl -e{} failed; trying magick (lossless)", effort);
     } else {
-        eprintln!("[jxl] cjxl not installed; trying magick (lossless)");
+        crate::dbg_log!("[jxl] cjxl not installed; trying magick (lossless)");
     }
     if let Some(bin) = magick_or_convert() {
         let status = std::process::Command::new(bin)
@@ -1432,7 +1432,7 @@ pub fn save_annotated_image(
                     png_to_jxl_with_effort(&tmp_png, &out, effort)?;
                     let jxl_bytes = std::fs::read(&out).map_err(|e| format!("read jxl: {e}"))?;
                     let _ = std::fs::remove_file(&tmp_png);
-                    eprintln!(
+                    crate::dbg_log!(
                         "[save] plate OK: {} bytes PNG -> {} bytes JXL (e{}) -> {:?}",
                         wm_bytes.len(),
                         jxl_bytes.len(),
@@ -1441,7 +1441,7 @@ pub fn save_annotated_image(
                     );
                 } else {
                     std::fs::write(&out, &wm_bytes).map_err(|e| format!("write png: {e}"))?;
-                    eprintln!("[save] plate OK: {} bytes PNG -> {:?}", wm_bytes.len(), out);
+                    crate::dbg_log!("[save] plate OK: {} bytes PNG -> {:?}", wm_bytes.len(), out);
                 }
 
                 let filename = out
@@ -1456,7 +1456,7 @@ pub fn save_annotated_image(
                     &out,
                     Some(display_name),
                 );
-                eprintln!("[save] indexed {}", out.display());
+                crate::dbg_log!("[save] indexed {}", out.display());
                 produced.push(out);
             }
             Err(e) => eprintln!("[save] plate FAILED: {e}"),
