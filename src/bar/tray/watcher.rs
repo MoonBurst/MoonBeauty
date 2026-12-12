@@ -117,7 +117,7 @@ pub fn spawn() {
                 .await;
             match conn {
                 Ok(_c) => {
-                    eprintln!("[tray-watcher] org.kde.StatusNotifierWatcher owned");
+                    crate::dbg_log!("[tray-watcher] org.kde.StatusNotifierWatcher owned");
                     std::future::pending::<()>().await;
                     let _ = _c;
                 }
@@ -205,7 +205,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
     let conn = match tray_session_conn().await {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("[tray-fetch] session bus: {e}");
+            crate::dbg_log!("[tray-fetch] session bus: {e}");
             return Vec::new();
         }
     };
@@ -219,14 +219,14 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
     {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("[tray-fetch] watcher proxy: {e}");
+            crate::dbg_log!("[tray-fetch] watcher proxy: {e}");
             return Vec::new();
         }
     };
     let raw_items: Vec<String> = match watcher.get_property("RegisteredStatusNotifierItems").await {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("[tray-fetch] RegisteredStatusNotifierItems: {e}");
+            crate::dbg_log!("[tray-fetch] RegisteredStatusNotifierItems: {e}");
             return Vec::new();
         }
     };
@@ -457,9 +457,10 @@ pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMen
         // excessive nesting would overflow the stack.
         const MAX_DEPTH: usize = 16;
         if depth > MAX_DEPTH {
-            eprintln!(
+            crate::dbg_log!(
                 "[tray-menu] depth {} exceeds cap {}, truncating",
-                depth, MAX_DEPTH
+                depth,
+                MAX_DEPTH
             );
             return Vec::new();
         }
@@ -686,7 +687,7 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
     const MAX_ICON_BYTES: u64 = 4 * 1024 * 1024;
     match std::fs::metadata(&source) {
         Ok(meta) if meta.len() > MAX_ICON_BYTES => {
-            eprintln!(
+            crate::dbg_log!(
                 "[tray-icon] {} exceeds {} byte cap ({} bytes), skipping",
                 icon_name,
                 MAX_ICON_BYTES,
@@ -696,7 +697,7 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
         }
         Ok(_) => {}
         Err(e) => {
-            eprintln!("[tray-icon] {} metadata failed: {}", icon_name, e);
+            crate::dbg_log!("[tray-icon] {} metadata failed: {}", icon_name, e);
             return None;
         }
     }
@@ -738,7 +739,7 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
         match std::fs::copy(&source, &base_dest) {
             Ok(_) => return hash_and_finalize(&base_dest),
             Err(e) => {
-                eprintln!("[tray-icon] {} svg copy failed: {}", icon_name, e);
+                crate::dbg_log!("[tray-icon] {} svg copy failed: {}", icon_name, e);
                 return None;
             }
         }
@@ -763,9 +764,10 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
                 }
             }
             other => {
-                eprintln!(
+                crate::dbg_log!(
                     "[tray-icon] {} dimension gate rejected {:?} (cap 1024x1024)",
-                    icon_name, other
+                    icon_name,
+                    other
                 );
             }
         }
@@ -780,7 +782,7 @@ fn save_pixmap(id: &str, w: u32, h: u32, data: &[u8]) -> Option<String> {
         return None;
     }
     if w > 512 || h > 512 {
-        eprintln!("[tray-icon] rejecting oversize pixmap {}×{}", w, h);
+        crate::dbg_log!("[tray-icon] rejecting oversize pixmap {}×{}", w, h);
         return None;
     }
     if data.len() != (w as usize * h as usize * 4) {

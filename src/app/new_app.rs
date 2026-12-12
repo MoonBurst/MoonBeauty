@@ -53,7 +53,7 @@ impl MoonBeautyApp {
                             let mut buf = Vec::new();
                             let mut limited = std::io::Read::take(&mut stream, 4 * 1024 * 1024);
                             if let Err(e) = limited.read_to_end(&mut buf) {
-                                eprintln!("[ipc] read error: {e}");
+                                crate::dbg_log!("[ipc] read error: {e}");
                                 continue;
                             }
                             match serde_json::from_slice::<IpcCommand>(&buf) {
@@ -62,15 +62,15 @@ impl MoonBeautyApp {
                                     if ipc_tx.send(cmd).is_err() {
                                         // Nothing will drain the channel again, so stop
                                         // advertising a socket nobody answers.
-                                        eprintln!("[ipc] channel closed; removing socket");
+                                        crate::dbg_log!("[ipc] channel closed; removing socket");
                                         let _ = std::fs::remove_file(&path);
                                         break;
                                     }
                                 }
-                                Err(e) => eprintln!("[ipc] deserialize error: {e}"),
+                                Err(e) => crate::dbg_log!("[ipc] deserialize error: {e}"),
                             }
                         }
-                        Err(e) => eprintln!("[ipc] accept error: {e}"),
+                        Err(e) => crate::dbg_log!("[ipc] accept error: {e}"),
                     }
                 }
             });
@@ -97,7 +97,7 @@ impl MoonBeautyApp {
                 let desktop_tty = match read_tty() {
                     Some(v) => v,
                     None => {
-                        eprintln!(
+                        crate::dbg_log!(
                             "[bar] TTY watcher disabled: \
                              /sys/class/tty/tty0/active unreadable"
                         );
@@ -116,10 +116,11 @@ impl MoonBeautyApp {
                         && last_tty.as_deref() != Some(desktop_tty.as_str())
                     {
                         let is_systemd = std::env::var_os("INVOCATION_ID").is_some();
-                        eprintln!(
+                        crate::dbg_log!(
                             "[bar] TTY return to desktop (from {:?}), \
                              is_systemd={}",
-                            last_tty, is_systemd
+                            last_tty,
+                            is_systemd
                         );
                         if is_systemd {
                             std::process::exit(0);
@@ -292,7 +293,7 @@ impl MoonBeautyApp {
                                 a.load_image(pb, bytes);
                                 crate::dbg_log!("[annotator] loaded capture from {p}");
                             }
-                            Err(e) => eprintln!("[annotator] failed to read {p}: {e}"),
+                            Err(e) => crate::dbg_log!("[annotator] failed to read {p}: {e}"),
                         }
                     }
                 }

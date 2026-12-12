@@ -902,9 +902,7 @@ async fn fetch_envelopes_on_session(
 }
 
 pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, String> {
-    if std::env::var_os("MBS_DEBUG").is_some() {
-        eprintln!("[sync] fetch_from_network called for {}", folder);
-    }
+    crate::dbg_log!("[sync] fetch_from_network called for {}", folder);
     // Validate folder name before reaching IMAP SELECT.
     if !is_safe_imap_folder(folder) {
         return Err(format!("unsafe folder name: {:?}", folder));
@@ -1016,11 +1014,9 @@ pub async fn sync_bodies_background(folder: String) {
         {
             Ok(f) => f,
             Err(_) => {
-                if std::env::var_os("MBS_DEBUG").is_some() {
-                    eprintln!(
-                        "[sync] another process is already syncing, skipping duplicate spawn."
-                    );
-                }
+                crate::dbg_log!(
+                    "[sync] another process is already syncing, skipping duplicate spawn."
+                );
                 return;
             }
         }
@@ -1038,20 +1034,18 @@ pub async fn sync_bodies_background(folder: String) {
     if envs.is_empty() {
         return;
     }
-    if std::env::var_os("MBS_DEBUG").is_some() {
-        eprintln!(
-            "[sync] starting background sync for {} emails in {}",
-            envs.len(),
-            folder
-        );
-    }
+    crate::dbg_log!(
+        "[sync] starting background sync for {} emails in {}",
+        envs.len(),
+        folder
+    );
     let cfg = load_config();
     let pass = resolve_password(&cfg);
     let mut session =
         match connect_and_login(&cfg.imap_host, cfg.imap_port, &cfg.email, &pass).await {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("[sync] connect failed: {e}");
+                crate::dbg_log!("[sync] connect failed: {e}");
                 return;
             }
         };
@@ -1062,7 +1056,7 @@ pub async fn sync_bodies_background(folder: String) {
         return;
     }
     if let Err(e) = session.select(&imap_folder).await {
-        eprintln!("[sync] select {} failed: {e}", imap_folder);
+        crate::dbg_log!("[sync] select {} failed: {e}", imap_folder);
         return;
     }
 
@@ -1085,7 +1079,7 @@ pub async fn sync_bodies_background(folder: String) {
                                 // Cap cached raw email body at 100 MB.
                                 const MAX_BODY: usize = 100 * 1024 * 1024;
                                 if body.len() > MAX_BODY {
-                                    eprintln!(
+                                    crate::dbg_log!(
                                         "[sync] skipping oversize body {} ({} bytes)",
                                         env.id,
                                         body.len()
@@ -1094,22 +1088,23 @@ pub async fn sync_bodies_background(folder: String) {
                                 }
                                 let _ = secure_write_async(&cache_file, body).await;
                                 count += 1;
-                                if std::env::var_os("MBS_DEBUG").is_some() {
-                                    eprintln!("[sync] downloaded {}/{}: {}", count, total, env.id);
-                                }
+                                crate::dbg_log!(
+                                    "[sync] downloaded {}/{}: {}",
+                                    count,
+                                    total,
+                                    env.id
+                                );
                             }
                         }
                     }
-                    Err(e) => eprintln!("[sync] fetch {} failed: {e}", env.id),
+                    Err(e) => crate::dbg_log!("[sync] fetch {} failed: {e}", env.id),
                 },
-                Err(e) => eprintln!("[sync] uid_fetch {} failed: {e}", env.id),
+                Err(e) => crate::dbg_log!("[sync] uid_fetch {} failed: {e}", env.id),
             }
         }
     }
     let _ = session.logout().await;
-    if std::env::var_os("MBS_DEBUG").is_some() {
-        eprintln!("[sync] background sync finished for {}", folder);
-    }
+    crate::dbg_log!("[sync] background sync finished for {}", folder);
 }
 
 pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
@@ -1248,7 +1243,7 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
             // Reject attachments over 50 MB.
             const MAX_ATTACH: usize = 50 * 1024 * 1024;
             if data.len() > MAX_ATTACH {
-                eprintln!(
+                crate::dbg_log!(
                     "[email] skipping oversize attachment: {} ({} bytes)",
                     name,
                     data.len()
@@ -1282,7 +1277,7 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
                 // Reject inline images over 10 MB.
                 const MAX_IMG: usize = 10 * 1024 * 1024;
                 if part.contents().len() > MAX_IMG {
-                    eprintln!(
+                    crate::dbg_log!(
                         "[email] skipping oversize inline image: {} ({} bytes)",
                         safe_name,
                         part.contents().len()
