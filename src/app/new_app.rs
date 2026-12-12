@@ -17,9 +17,10 @@ impl MoonBeautyApp {
         }
         let settings = ShellSettings::load();
         let tray_width_px = settings.bar.tray_width as f32;
-        eprintln!(
+        moonbeauty::dbg_log!(
             "[startup] tray_width={} tray_timeout={}s",
-            settings.bar.tray_width, settings.bar.tray_timeout_sec
+            settings.bar.tray_width,
+            settings.bar.tray_timeout_sec
         );
         let theme = ShellTheme::from_settings(&settings);
 
@@ -34,7 +35,7 @@ impl MoonBeautyApp {
                 let _ = std::fs::remove_file(&path);
                 let listener = match UnixListener::bind(&path) {
                     Ok(l) => {
-                        eprintln!("[ipc] listener bound (sync thread)");
+                        moonbeauty::dbg_log!("[ipc] listener bound (sync thread)");
                         l
                     }
                     Err(e) => {
@@ -103,7 +104,7 @@ impl MoonBeautyApp {
                         return;
                     }
                 };
-                eprintln!("[bar] TTY watcher active (desktop_tty={:?})", desktop_tty);
+                moonbeauty::dbg_log!("[bar] TTY watcher active (desktop_tty={:?})", desktop_tty);
                 let mut last_tty = Some(desktop_tty.clone());
                 loop {
                     std::thread::sleep(std::time::Duration::from_millis(500));

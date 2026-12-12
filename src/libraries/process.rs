@@ -159,7 +159,10 @@ pub fn private_write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Resu
         .mode(0o600)
         .open(path)?;
     let _ = chmod_mode(path, 0o600);
-    f.write_all(bytes)
+    f.write_all(bytes)?;
+    // Flushed before the caller renames or returns: a crash after this point
+    // cannot leave the new contents sitting unsaved in the page cache.
+    f.sync_all()
 }
 
 /// Read N bytes from /dev/urandom, falling back to a time+pid mix if unreadable.
@@ -237,7 +240,8 @@ pub fn private_create_new(path: &std::path::Path) -> std::io::Result<std::fs::Fi
 pub fn private_write_new(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     let mut f = private_create_new(path)?;
-    f.write_all(bytes)
+    f.write_all(bytes)?;
+    f.sync_all()
 }
 
 /// Return `$XDG_RUNTIME_DIR` (ensured 0700). Panics if unset — refuses `/tmp` fallback.
@@ -911,6 +915,22 @@ mod unique_tmp_tests {
     }
 
     #[test]
+    fn atomic_write_private_replaces_contents_at_mode_0600() {
+        let d = scratch("atomic");
+        let p = d.join("state.json");
+        atomic_write_private(&p, b"first").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"first");
+        assert_eq!(mode(&p), 0o600);
+        atomic_write_private(&p, b"second").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"second");
+        assert!(
+            !d.join("state.tmp").exists(),
+            "temp file must be renamed away"
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn mbs_unique_tmp_yields_unique_paths() {
         if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
             eprintln!("SKIP: XDG_RUNTIME_DIR not set");
@@ -1147,7 +1167,13 @@ pub fn atomic_write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Re
     }
     let tmp = path.with_extension("tmp");
     private_write_file(&tmp, bytes)?;
-    std::fs::rename(tmp, path)
+    std::fs::rename(&tmp, path)?;
+    // The rename itself is only durable once the directory entry is flushed,
+    // so a crash can otherwise roll back to the previous version of the file.
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        let _ = std::fs::File::open(parent).and_then(|dir| dir.sync_all());
+    }
+    Ok(())
 }
 
 pub fn augmented_path() -> String {
