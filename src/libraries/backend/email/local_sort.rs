@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LocalSort {
     /// folder_name → sender info
@@ -28,7 +27,7 @@ pub struct FolderInfo {
 }
 
 pub fn path() -> PathBuf {
-    let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+    let base = crate::libraries::process::data_dir();
     base.join("moonbeauty/email_cache/local_sort.json")
 }
 
@@ -133,7 +132,6 @@ pub fn source_folder_for(uid: &str, current_folder: &str) -> Option<String> {
     }
     None
 }
-
 
 #[cfg(test)]
 mod folder_name_tests {

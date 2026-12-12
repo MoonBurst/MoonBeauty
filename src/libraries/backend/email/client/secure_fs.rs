@@ -13,7 +13,6 @@
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
 
 pub(crate) fn chmod_private(path: &std::path::Path, is_dir: bool) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
@@ -111,7 +110,7 @@ pub(crate) fn ensure_secure_cache_tree() {
     use std::sync::OnceLock;
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
-        let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+        let base = crate::libraries::process::data_dir();
         let root = base.join("moonbeauty/email_cache");
         if !root.exists() {
             return;
@@ -132,7 +131,7 @@ mod secure_fs_tests {
         std::fs::metadata(p).unwrap().permissions().mode() & 0o777
     }
 
-    fn unique_dir(tag: &str) -> PathBuf {
+    fn unique_dir(tag: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("mbs-sec-{}-{}", tag, std::process::id()))
     }
 

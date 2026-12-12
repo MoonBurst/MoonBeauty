@@ -261,27 +261,152 @@ pub fn mbs_subdir(name: &str) -> std::path::PathBuf {
     path
 }
 
-/// Prune standalone log files from `mbs_tmp_dir()`.
-/// Keep the 20 most recent, delete anything older than 1 hour.
-pub fn prune_standalone_logs() {
-    let dir = mbs_tmp_dir();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
+/// User data root (`$XDG_DATA_HOME`, i.e. `~/.local/share`).
+///
+/// Deliberately does not fall back to `/tmp`: that directory is world-writable,
+/// so state written under a guessable name can be pre-created or read by any
+/// local user. The fallbacks stay inside the session's private runtime dir, the
+/// home directory, and only then the system temp dir.
+pub fn data_dir() -> PathBuf {
+    if let Some(dir) = dirs::data_dir() {
+        return dir;
+    }
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+        return PathBuf::from(runtime).join("mbs-data");
+    }
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".local/share"))
+        .unwrap_or_else(|| std::env::temp_dir().join("mbs-data"))
+}
+
+/// `$HOME`. Callers join relative paths onto this, so the last resort is a
+/// private directory rather than `/tmp`, where `/tmp/git` and friends are not
+/// a home directory at all.
+pub fn home_dir() -> PathBuf {
+    if let Some(dir) = dirs::home_dir() {
+        return dir;
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home);
+    }
+    std::env::temp_dir().join("mbs-home")
+}
+
+/// `$XDG_RUNTIME_DIR`. The fallback is a 0700 directory under the home cache,
+/// not `/tmp` itself: per-session state must not live where another local user
+/// can pre-create a file at the same path.
+pub fn runtime_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        return PathBuf::from(dir);
+    }
+    let dir = home_dir().join(".cache").join("mbs-runtime");
+    let _ = ensure_private_dir(&dir);
+    dir
+}
+
+/// User config root (`$XDG_CONFIG_HOME`, i.e. `~/.config`), with the same
+/// private fallbacks as [`data_dir`] instead of a world-writable `/tmp`.
+pub fn config_dir() -> PathBuf {
+    if let Some(dir) = dirs::config_dir() {
+        return dir;
+    }
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+        return PathBuf::from(runtime).join("mbs-config");
+    }
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".config"))
+        .unwrap_or_else(|| std::env::temp_dir().join("mbs-config"))
+}
+
+/// User cache root (`$XDG_CACHE_HOME`, i.e. `~/.cache`), with the same
+/// fallback chain as [`data_dir`] so a missing `XDG_CACHE_HOME` cannot drop
+/// cache files into the current directory.
+pub fn cache_dir() -> PathBuf {
+    if let Some(dir) = dirs::cache_dir() {
+        return dir;
+    }
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+        return PathBuf::from(runtime).join("mbs-cache");
+    }
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".cache"))
+        .unwrap_or_else(|| std::env::temp_dir().join("mbs-cache"))
+}
+
+/// Move a cache file written by an older build to its namespaced location.
+///
+/// Earlier builds dropped `moonbeauty_*` files straight into the cache root;
+/// everything now lives under `moonbeauty/`. Runs once: when the new path
+/// already exists the old file is left untouched, so a rollback does not lose
+/// the newer file.
+pub fn migrate_cache_file(old: &std::path::Path, new: &std::path::Path) {
+    if new.exists() || !old.exists() {
+        return;
+    }
+    if let Some(parent) = new.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::rename(old, new).is_ok() {
+        return;
+    }
+    // Different filesystem or an odd permission: copy, then drop the original.
+    if let Ok(bytes) = std::fs::read(old) {
+        if atomic_write_private(new, &bytes).is_ok() {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+}
+
+/// `pkill -f` pattern for the clipboard watcher the bar spawns.
+///
+/// Anchored on both ends so `pkill` cannot match an unrelated watcher whose
+/// command line merely mentions this binary.
+pub const CLIPBOARD_WATCHER_PATTERN: &str =
+    r"(^|/)wl-paste --watch [^ ]*moonbeauty --clipboard-ingest$";
+
+/// Scratch files in `mbs-tmp` older than this are discarded.
+const PRUNE_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(3600);
+/// Standalone logs kept regardless of age, newest first.
+const PRUNE_LOG_KEEP: usize = 20;
+
+/// Prune stale scratch files from `mbs_tmp_dir()`.
+///
+/// Every file older than an hour is deleted, so abandoned screenshots, OCR
+/// captures and freeze handoffs cannot pile up for the life of the session;
+/// files still being written have a fresh mtime and survive. Standalone logs
+/// are capped at the 20 most recent on top of that.
+pub fn prune_mbs_tmp() {
+    prune_mbs_tmp_at(&mbs_tmp_dir(), std::time::SystemTime::now());
+}
+
+/// Testable variant: prune `dir` relative to an explicit `now`.
+fn prune_mbs_tmp_at(dir: &std::path::Path, now: std::time::SystemTime) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let mut logs: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
-        .flatten()
-        .filter_map(|e| {
-            let path = e.path();
-            let name = path.file_name()?.to_str()?;
-            if name.starts_with("mbs-standalone-") && name.ends_with(".log") {
-                let mtime = e.metadata().ok()?.modified().ok()?;
-                Some((mtime, path))
-            } else {
-                None
-            }
-        })
-        .collect();
-    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let cutoff = now.checked_sub(PRUNE_MAX_AGE).unwrap_or(now);
+    let mut logs: Vec<(std::time::SystemTime, std::path::PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let Ok(mtime) = meta.modified() else {
+            continue;
+        };
+        let is_log = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("mbs-standalone-") && n.ends_with(".log"));
+        if is_log {
+            logs.push((mtime, path));
+        } else if mtime < cutoff {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
     logs.retain(|(mtime, path)| {
         if *mtime < cutoff {
             let _ = std::fs::remove_file(path);
@@ -290,9 +415,9 @@ pub fn prune_standalone_logs() {
             true
         }
     });
-    if logs.len() > 20 {
+    if logs.len() > PRUNE_LOG_KEEP {
         logs.sort_by_key(|(mtime, _)| std::cmp::Reverse(*mtime));
-        for (_, path) in logs.into_iter().skip(20) {
+        for (_, path) in logs.into_iter().skip(PRUNE_LOG_KEEP) {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -871,7 +996,8 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
                 let h = home.to_string_lossy();
                 ok = icon_name.starts_with(&format!("{}/.local/share/icons/", h))
                     || icon_name.starts_with(&format!("{}/.nix-profile/share/icons/", h))
-                    || icon_name.starts_with(&format!("{}/.local/share/flatpak/exports/share/icons/", h));
+                    || icon_name
+                        .starts_with(&format!("{}/.local/share/flatpak/exports/share/icons/", h));
             }
         }
         if !ok {
@@ -888,13 +1014,21 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
     if icon_name.contains("..") || icon_name.contains('/') || icon_name.contains('\\') {
         return None;
     }
-    if !icon_name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+    if !icon_name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
         return None;
     }
 
-    type IconMemo = (std::time::Instant, std::collections::HashMap<String, Option<PathBuf>>);
+    type IconMemo = (
+        std::time::Instant,
+        std::collections::HashMap<String, Option<PathBuf>>,
+    );
     static ICON_CACHE: std::sync::OnceLock<std::sync::Mutex<IconMemo>> = std::sync::OnceLock::new();
-    let cache = ICON_CACHE.get_or_init(|| std::sync::Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
+    let cache = ICON_CACHE.get_or_init(|| {
+        std::sync::Mutex::new((std::time::Instant::now(), std::collections::HashMap::new()))
+    });
     {
         let mut g = cache.lock().unwrap();
         // Icon themes change far less often than the launcher's 120 s app
@@ -912,10 +1046,12 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
     type ExistingIconDirs = (Vec<(PathBuf, PathBuf)>, Vec<PathBuf>);
     static EXISTING_DIRS: std::sync::OnceLock<ExistingIconDirs> = std::sync::OnceLock::new();
     let (theme_apps_dirs, flat_dirs) = EXISTING_DIRS.get_or_init(|| {
-        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+        let home = home_dir();
         let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
         let theme_roots = [
-            PathBuf::from("/etc/profiles/per-user").join(&user).join("share/icons"),
+            PathBuf::from("/etc/profiles/per-user")
+                .join(&user)
+                .join("share/icons"),
             PathBuf::from("/run/current-system/sw/share/icons"),
             PathBuf::from("/usr/share/icons"),
             home.join(".local/share/icons"),
@@ -923,26 +1059,47 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
             PathBuf::from("/var/lib/flatpak/exports/share/icons"),
             home.join(".local/share/flatpak/exports/share/icons"),
         ];
-        let themes = ["hicolor", "Adwaita", "breeze", "Papirus", "Papirus-Dark", "Yaru", "Numix"];
-        let sizes = ["256x256", "128x128", "512x512", "64x64", "48x48", "32x32", "scalable", "symbolic"];
+        let themes = [
+            "hicolor",
+            "Adwaita",
+            "breeze",
+            "Papirus",
+            "Papirus-Dark",
+            "Yaru",
+            "Numix",
+        ];
+        let sizes = [
+            "256x256", "128x128", "512x512", "64x64", "48x48", "32x32", "scalable", "symbolic",
+        ];
         let mut apps = Vec::new();
         for root in &theme_roots {
-            if !root.exists() { continue; }
+            if !root.exists() {
+                continue;
+            }
             for theme in &themes {
                 let theme_dir = root.join(theme);
-                if !theme_dir.exists() { continue; }
+                if !theme_dir.exists() {
+                    continue;
+                }
                 for size in &sizes {
                     let apps_dir = theme_dir.join(size).join("apps");
-                    if apps_dir.exists() { apps.push((apps_dir, root.clone())); }
+                    if apps_dir.exists() {
+                        apps.push((apps_dir, root.clone()));
+                    }
                 }
             }
         }
         let flats = [
             PathBuf::from("/run/current-system/sw/share/pixmaps"),
             PathBuf::from("/usr/share/pixmaps"),
-            PathBuf::from("/etc/profiles/per-user").join(&user).join("share/pixmaps"),
+            PathBuf::from("/etc/profiles/per-user")
+                .join(&user)
+                .join("share/pixmaps"),
             home.join(".nix-profile/share/pixmaps"),
-        ].into_iter().filter(|d| d.exists()).collect();
+        ]
+        .into_iter()
+        .filter(|d| d.exists())
+        .collect();
         (apps, flats)
     });
 
@@ -974,7 +1131,9 @@ pub fn resolve_icon_path(icon_name: &str) -> Option<std::path::PathBuf> {
     }
 
     let mut g = cache.lock().unwrap();
-    if g.1.len() >= 2000 { g.1.clear(); }
+    if g.1.len() >= 2000 {
+        g.1.clear();
+    }
     g.1.insert(icon_name.to_string(), found.clone());
     found
 }
@@ -1005,6 +1164,118 @@ pub fn is_jxl_bytes(bytes: &[u8]) -> bool {
         || bytes.starts_with(&[
             0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
         ])
+}
+
+#[cfg(test)]
+mod prune_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    fn unique(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("mbs-prune-{}-{}", tag, std::process::id()))
+    }
+
+    /// Create `name` with an mtime `age` in the past.
+    fn write_aged(dir: &std::path::Path, name: &str, age: Duration) {
+        let path = dir.join(name);
+        std::fs::write(&path, b"x").unwrap();
+        let f = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        f.set_times(std::fs::FileTimes::new().set_modified(SystemTime::now() - age))
+            .unwrap();
+    }
+
+    #[test]
+    fn deletes_stale_files_and_keeps_fresh_ones() {
+        let dir = unique("age");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        write_aged(&dir, "old.png", Duration::from_secs(2 * 3600));
+        write_aged(&dir, "fresh.png", Duration::from_secs(60));
+        // A directory is never pruned, even when its mtime is old.
+        let nested = dir.join("mbs-nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        write_aged(&nested, "inner.png", Duration::from_secs(2 * 3600));
+
+        prune_mbs_tmp_at(&dir, SystemTime::now());
+
+        assert!(!dir.join("old.png").exists(), "stale file survives");
+        assert!(dir.join("fresh.png").exists(), "fresh file was deleted");
+        assert!(nested.join("inner.png").exists(), "descended into a subdir");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrate_cache_file_moves_the_old_file_once() {
+        let root = unique("migrate");
+        let _ = std::fs::remove_dir_all(&root);
+        let old = root.join("moonbeauty_dict_cache.json");
+        let new = root.join("moonbeauty").join("dict_cache.json");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(&old, b"{\"a\":1}").unwrap();
+
+        migrate_cache_file(&old, &new);
+
+        assert!(!old.exists(), "legacy file was not consumed");
+        assert_eq!(std::fs::read(&new).unwrap(), b"{\"a\":1}");
+
+        // A second run must not resurrect the old file or touch the new one.
+        std::fs::write(&old, b"stale").unwrap();
+        migrate_cache_file(&old, &new);
+        assert_eq!(
+            std::fs::read(&new).unwrap(),
+            b"{\"a\":1}",
+            "new content overwritten"
+        );
+        assert!(
+            old.exists(),
+            "stale file should be left alone once target exists"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn caps_logs_at_twenty_newest() {
+        let dir = unique("logs");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 25 logs under the age cutoff, one minute apart: 01 is newest.
+        for minute in 1..=25u64 {
+            write_aged(
+                &dir,
+                &format!("mbs-standalone-{:02}.log", minute),
+                Duration::from_secs(minute * 60),
+            );
+        }
+        write_aged(
+            &dir,
+            "mbs-standalone-old.log",
+            Duration::from_secs(2 * 3600),
+        );
+
+        prune_mbs_tmp_at(&dir, SystemTime::now());
+
+        let kept: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        assert_eq!(kept.len(), PRUNE_LOG_KEEP, "kept {:?}", kept);
+        assert!(!dir.join("mbs-standalone-old.log").exists(), "old log kept");
+        assert!(
+            dir.join("mbs-standalone-01.log").exists(),
+            "newest log dropped"
+        );
+        assert!(
+            !dir.join("mbs-standalone-25.log").exists(),
+            "oldest log kept"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 pub fn find_bin(name: &str, fallbacks: &[&str]) -> Option<std::path::PathBuf> {

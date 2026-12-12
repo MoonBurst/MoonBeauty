@@ -6,14 +6,14 @@ mod cache;
 mod friends;
 mod groups;
 
-use cache::{SettingsCacheHandle, file_sig, invalidate_settings_cache, lock_cache, settings_cache};
+use cache::{file_sig, invalidate_settings_cache, lock_cache, settings_cache, SettingsCacheHandle};
 use friends::read_friend_profiles;
+pub use friends::{
+    find_friend_profiles_path, load_friend_profiles, save_friend_profiles, FriendProfile,
+};
 pub use groups::{
     BarSettings, EmailSettings, HardwareSettings, MediaSettings, ModuleSettings,
     NotificationSettings, OverlaySettings, TooltipSettings,
-};
-pub use friends::{
-    FriendProfile, find_friend_profiles_path, load_friend_profiles, save_friend_profiles,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -214,7 +214,6 @@ pub enum ScreenshotSaveFormat {
     /// Smallest: ~15-30s for 4K, ~3MB. For archival.
     JxlBest,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GpuThresholds {
@@ -524,8 +523,9 @@ impl Default for ShellSettings {
 
 impl ShellSettings {
     pub fn config_path() -> PathBuf {
-        let config_dir = dirs::config_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
-        config_dir.join("moonbeauty").join("settings.json")
+        crate::libraries::process::config_dir()
+            .join("moonbeauty")
+            .join("settings.json")
     }
 
     pub fn custom_module(&self, id: &str) -> Option<&CustomModuleDef> {
@@ -534,7 +534,11 @@ impl ShellSettings {
 
     /// Whether a capsule is enabled, ignoring whether it is placed in a row.
     pub fn capsule_enabled(&self, id: &str) -> bool {
-        self.modules.visible_capsules.get(id).copied().unwrap_or(true)
+        self.modules
+            .visible_capsules
+            .get(id)
+            .copied()
+            .unwrap_or(true)
     }
 
     pub fn is_capsule_active(&self, id: &str) -> bool {
@@ -545,19 +549,28 @@ impl ShellSettings {
     }
 
     pub fn tooltip_size(&self, id: &str) -> (u32, u32) {
-        self.tooltip.tooltip_sizes.get(id).copied().unwrap_or(match id {
-            "alarm" => (500, 400),
-            "clock" => (540, 320),
-            _ => (self.tooltip.tooltip_width_px, self.tooltip.tooltip_height_px),
-        })
+        self.tooltip
+            .tooltip_sizes
+            .get(id)
+            .copied()
+            .unwrap_or(match id {
+                "alarm" => (500, 400),
+                "clock" => (540, 320),
+                _ => (
+                    self.tooltip.tooltip_width_px,
+                    self.tooltip.tooltip_height_px,
+                ),
+            })
     }
 
     pub fn effective_tooltip_offset_left(&self) -> i32 {
-        self.tooltip.tooltip_offset_left
+        self.tooltip
+            .tooltip_offset_left
             .unwrap_or_else(|| self.bar.slant_width as i32 + 20)
     }
     pub fn effective_tooltip_offset_right(&self) -> i32 {
-        self.tooltip.tooltip_offset_right
+        self.tooltip
+            .tooltip_offset_right
             .unwrap_or_else(|| self.bar.slant_width as i32 + 20)
     }
 
@@ -575,7 +588,10 @@ impl ShellSettings {
             (win.width as f32, win.height as f32)
         } else {
             // Global fallback (the merged slider)
-            (self.overlay.overlay_width as f32, self.overlay.overlay_height as f32)
+            (
+                self.overlay.overlay_width as f32,
+                self.overlay.overlay_height as f32,
+            )
         }
     }
 
@@ -628,9 +644,32 @@ impl ShellSettings {
             settings.modules.standalone_windows.remove("web");
             return settings;
         }
+        // A file that is present but unreadable is not a fresh install. Move
+        // it aside first: otherwise the user's layout is silently replaced by
+        // defaults and then overwritten by the next save, with no way back.
+        if path.exists() {
+            Self::quarantine_unreadable(path);
+        }
         let mut def = Self::default();
         def.friend_profiles = read_friend_profiles(fp_path);
         def
+    }
+
+    /// Move an unparseable settings file to `settings.json.corrupt`, leaving
+    /// the original path free for the next save. Best effort: a failed rename
+    /// only costs the backup, and the defaults still load.
+    fn quarantine_unreadable(path: &Path) {
+        let backup = path.with_extension("json.corrupt");
+        match std::fs::rename(path, &backup) {
+            Ok(()) => eprintln!(
+                "[settings] unreadable config moved aside to {}; starting from defaults",
+                backup.display()
+            ),
+            Err(e) => eprintln!(
+                "[settings] unreadable config at {} could not be moved aside: {e}",
+                path.display()
+            ),
+        }
     }
 
     pub fn save(&self) -> Result<(), std::io::Error> {

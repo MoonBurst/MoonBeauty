@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 const REMUX_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CACHED_COPIES: usize = 16;
 
+/// Remuxed copies stay in the session runtime dir rather than `~/.cache`:
+/// they are derived scratch that should not outlive the login, unlike the
+/// `cache_dir()/moonbeauty/*.json` state files.
 fn cache_dir() -> PathBuf {
     crate::libraries::process::mbs_subdir("mp4-faststart")
 }

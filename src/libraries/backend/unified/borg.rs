@@ -31,9 +31,7 @@ impl BorgBackend {
         let mut payload_raw = None;
         let candidates = [
             PathBuf::from("/dev/shm/borg-offsite-status.json"),
-            dirs::runtime_dir()
-                .unwrap_or_else(|| PathBuf::from("/tmp"))
-                .join("borg-offsite-status.json"),
+            crate::libraries::process::runtime_dir().join("borg-offsite-status.json"),
         ];
 
         for path in &candidates {
@@ -153,5 +151,4 @@ impl BorgBackend {
             details,
         }
     }
-
 }

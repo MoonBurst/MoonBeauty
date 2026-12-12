@@ -128,8 +128,7 @@ impl TodoOverlay {
     }
 
     fn storage_path() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("/tmp"))
+        crate::libraries::process::data_dir()
             .join("moonbeauty")
             .join("todos.json")
     }
@@ -644,8 +643,7 @@ impl TodoOverlay {
         // corner cuts.
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
         eprintln!(
             "[todo-size] win={}x{} cut={} angle={} header_inset={:.1} body_inset={:.1} footer_inset={:.1}",
             win_w, win_h, cut_f, angle_deg, header_inset, body_inset, footer_inset
@@ -665,7 +663,9 @@ impl TodoOverlay {
         .width(Length::Fill)
         .padding(inset_x(header_inset));
 
-        let input_row = container(input).width(Length::Fill).padding(inset_x(body_inset));
+        let input_row = container(input)
+            .width(Length::Fill)
+            .padding(inset_x(body_inset));
 
         let list_container = container(
             scrollable(list_col)
@@ -676,7 +676,9 @@ impl TodoOverlay {
         .height(Length::Fill)
         .padding(inset_x(body_inset));
 
-        let filter_container = container(filter_row).width(Length::Fill).padding(inset_x(footer_inset));
+        let filter_container = container(filter_row)
+            .width(Length::Fill)
+            .padding(inset_x(footer_inset));
 
         themed_hex_card(
             win_w,
@@ -699,9 +701,24 @@ mod tests {
         let mut ov = TodoOverlay::empty();
         ov.db.categories = vec!["Inbox".into(), "Work".into()];
         ov.db.todos = vec![
-            TodoItem { id: 1, task: "Inbox A".into(), completed: false, category: "Inbox".into() },
-            TodoItem { id: 2, task: "Inbox B".into(), completed: true, category: "Inbox".into() },
-            TodoItem { id: 3, task: "Work A".into(), completed: false, category: "Work".into() },
+            TodoItem {
+                id: 1,
+                task: "Inbox A".into(),
+                completed: false,
+                category: "Inbox".into(),
+            },
+            TodoItem {
+                id: 2,
+                task: "Inbox B".into(),
+                completed: true,
+                category: "Inbox".into(),
+            },
+            TodoItem {
+                id: 3,
+                task: "Work A".into(),
+                completed: false,
+                category: "Work".into(),
+            },
         ];
         ov
     }

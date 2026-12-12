@@ -38,7 +38,7 @@ pub struct UpcomingCalendarEvent {
 }
 
 pub fn calendar_events_path() -> PathBuf {
-    let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+    let base = crate::libraries::process::data_dir();
     base.join("moonbeauty").join("calendar_events.json")
 }
 
@@ -177,7 +177,12 @@ pub fn upcoming_events_from(
     out.sort_by(|a, b| {
         a.days_until
             .cmp(&b.days_until)
-            .then_with(|| a.event.title.to_lowercase().cmp(&b.event.title.to_lowercase()))
+            .then_with(|| {
+                a.event
+                    .title
+                    .to_lowercase()
+                    .cmp(&b.event.title.to_lowercase())
+            })
             .then_with(|| a.event.id.cmp(&b.event.id))
     });
     out
@@ -345,8 +350,8 @@ impl ClockBackend {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use super::*;
+    use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
 
     #[test]
@@ -539,13 +544,8 @@ mod tests {
         );
         assert_eq!(cross_leap[0].days_until, 71);
 
-        let view = ClockBackend::compute_calendar_with_events(
-            2026,
-            12,
-            dec28,
-            "Mon, Dec 28",
-            &events,
-        );
+        let view =
+            ClockBackend::compute_calendar_with_events(2026, 12, dec28, "Mon, Dec 28", &events);
         assert_eq!(view.month_events.get(&31).map(|v| v.len()), Some(1));
         assert_eq!(view.upcoming_events.len(), 3);
     }

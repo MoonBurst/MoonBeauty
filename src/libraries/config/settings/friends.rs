@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::ContentRule;
 use super::cache::invalidate_settings_cache;
+use super::ContentRule;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FriendProfile {
@@ -34,10 +34,10 @@ pub(super) fn default_profile_color() -> String {
 }
 
 pub fn find_friend_profiles_path() -> PathBuf {
-    // XDG data only (no cwd-relative fallback).
-    let base = dirs::data_dir().expect(
-        "XDG_DATA_HOME or HOME must be set; refusing to load friend_profiles.json from cwd",
-    );
+    // XDG data only (no cwd-relative fallback): `data_dir` falls back to the
+    // runtime dir and then `$HOME`, so a missing `XDG_DATA_HOME` cannot put
+    // this file next to the current directory.
+    let base = crate::libraries::process::data_dir();
     let target = base.join("moonbeauty").join("friend_profiles.json");
     // One-shot migration: only when target absent AND source parses as
     // Vec<FriendProfile>. Rejects arbitrary files.
@@ -90,11 +90,9 @@ pub(super) fn migrate_friend_profiles(profiles: &mut [FriendProfile]) {
 
 pub(super) fn read_friend_profiles(path: &Path) -> Vec<FriendProfile> {
     // 4 MB cap.
-    let mut profiles = crate::libraries::process::read_json_capped::<Vec<FriendProfile>>(
-        path,
-        4 * 1024 * 1024,
-    )
-    .unwrap_or_default();
+    let mut profiles =
+        crate::libraries::process::read_json_capped::<Vec<FriendProfile>>(path, 4 * 1024 * 1024)
+            .unwrap_or_default();
     migrate_friend_profiles(&mut profiles);
     profiles
 }

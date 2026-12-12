@@ -171,9 +171,9 @@ impl NotificationOverlay {
 
     fn history_path() -> PathBuf {
         // Keep notification history out of world-readable /tmp (may contain OTPs/URLs).
-        dirs::cache_dir()
-            .expect("XDG_CACHE_HOME or HOME must be set; refusing to persist notification history to /tmp")
-            .join("moonbeauty_notification_history.json")
+        crate::libraries::process::cache_dir()
+            .join("moonbeauty")
+            .join("notification_history.json")
     }
 
     /// Compute the pixel offset needed to scroll the given history
@@ -212,6 +212,10 @@ impl NotificationOverlay {
     }
 
     pub fn load_history() -> Vec<NotificationToast> {
+        crate::libraries::process::migrate_cache_file(
+            &crate::libraries::process::cache_dir().join("moonbeauty_notification_history.json"),
+            &Self::history_path(),
+        );
         let path = Self::history_path();
         // Pre-check file size to avoid OOM on oversized history files.
         const MAX_HISTORY_BYTES: u64 = 8 * 1024 * 1024;
@@ -332,8 +336,18 @@ impl NotificationOverlay {
         settings: &ShellSettings,
     ) {
         self.push_notification_with_meta(
-            id, app_name, summary, body, is_urgent, is_resident, is_test, desktop_entry, actions,
-            None, None, settings,
+            id,
+            app_name,
+            summary,
+            body,
+            is_urgent,
+            is_resident,
+            is_test,
+            desktop_entry,
+            actions,
+            None,
+            None,
+            settings,
         );
     }
 
@@ -471,7 +485,9 @@ impl NotificationOverlay {
         let tts_command = settings.notifications.tts_command.clone();
         crate::dbg_log!(
             "[tts-defer] app={:?} pending={} summary={:?}",
-            app_name, tts_pending, summary,
+            app_name,
+            tts_pending,
+            summary,
         );
 
         let mut item = item;
@@ -669,8 +685,7 @@ impl NotificationOverlay {
             NotifMessage::DismissToast(id) => {
                 self.dismiss_toast_ui(id);
             }
-            NotifMessage::ActivateToast(id)
-            | NotifMessage::InvokeToastAction(id, _) => {
+            NotifMessage::ActivateToast(id) | NotifMessage::InvokeToastAction(id, _) => {
                 self.dismiss_toast_ui(id);
             }
             NotifMessage::FinishToastActivation { id, dismiss } => {

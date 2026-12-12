@@ -5,7 +5,32 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{TextExt, bordered_box, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text};
+use crate::libraries::style::{
+    bordered_box, close_button, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text, TextExt,
+};
+
+/// Every crewmate colour, in the game's own order. Used to build the tracker
+/// rows and to recognise the colour names OCR reads off the screen.
+const CREWMATES: [(&str, &str); 18] = [
+    ("Red", "#C51111"),
+    ("Blue", "#132ED1"),
+    ("Green", "#117F2D"),
+    ("Pink", "#ED54BA"),
+    ("Orange", "#EF7D0D"),
+    ("Yellow", "#F5F557"),
+    ("Black", "#3F474E"),
+    ("White", "#D6E0F0"),
+    ("Purple", "#6B2FBB"),
+    ("Brown", "#71491E"),
+    ("Cyan", "#38FEDC"),
+    ("Lime", "#50EF39"),
+    ("Maroon", "#5F1F2E"),
+    ("Rose", "#ECC0D3"),
+    ("Banana", "#FFFEA7"),
+    ("Gray", "#758593"),
+    ("Tan", "#918877"),
+    ("Coral", "#D76464"),
+];
 
 #[derive(Debug, Clone)]
 pub struct CrewmateState {
@@ -137,6 +162,30 @@ impl<Message> iced::widget::canvas::Program<Message> for CrewmateCanvas {
     }
 }
 
+/// The colour names the OCR text mentions, in tracker order.
+///
+/// OCR hands back free text, so the unit is a whole word: `Cyan's` matches
+/// Cyan, a misspelling such as `DlacK` matches nothing, and repeats collapse
+/// to one entry.
+fn colors_in_text(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for word in text.split(|c: char| !c.is_ascii_alphabetic()) {
+        if word.len() < 3 {
+            continue;
+        }
+        let Some((name, _)) = CREWMATES
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(word))
+        else {
+            continue;
+        };
+        if !found.iter().any(|f| f == name) {
+            found.push((*name).to_string());
+        }
+    }
+    found
+}
+
 impl Default for AmogusOverlay {
     fn default() -> Self {
         Self::new()
@@ -145,28 +194,7 @@ impl Default for AmogusOverlay {
 
 impl AmogusOverlay {
     pub fn new() -> Self {
-        let colors = [
-            ("Red", "#C51111"),
-            ("Blue", "#132ED1"),
-            ("Green", "#117F2D"),
-            ("Pink", "#ED54BA"),
-            ("Orange", "#EF7D0D"),
-            ("Yellow", "#F5F557"),
-            ("Black", "#3F474E"),
-            ("White", "#D6E0F0"),
-            ("Purple", "#6B2FBB"),
-            ("Brown", "#71491E"),
-            ("Cyan", "#38FEDC"),
-            ("Lime", "#50EF39"),
-            ("Maroon", "#5F1F2E"),
-            ("Rose", "#ECC0D3"),
-            ("Banana", "#FFFEA7"),
-            ("Gray", "#758593"),
-            ("Tan", "#918877"),
-            ("Coral", "#D76464"),
-        ];
-
-        let crewmates = colors
+        let crewmates = CREWMATES
             .into_iter()
             .map(|(name, hex)| CrewmateState {
                 name,
@@ -235,6 +263,13 @@ impl AmogusOverlay {
             }
             AmogusMessage::ScanFinished(active_colors) => {
                 self.is_scanning = false;
+                // An empty result means the screenshot or OCR produced nothing
+                // readable, which says nothing about who is still in the game.
+                // Leave the board as it is instead of graying every crewmate
+                // out; a real scan always finds at least one colour.
+                if active_colors.is_empty() {
+                    return;
+                }
                 for c in &mut self.crewmates {
                     if !active_colors.iter().any(|s| s.eq_ignore_ascii_case(c.name)) {
                         c.dead = true;
@@ -248,15 +283,68 @@ impl AmogusOverlay {
         }
     }
 
-    pub async fn run_scan() -> Vec<String> {
-        let Ok(out) = Command::new("grim").args(["-", "-"]).output().await else {
+    /// Screenshot the game's output and OCR the colour names written on it.
+    ///
+    /// The tracker blanks itself for the length of `is_scanning` (see `view`),
+    /// so this waits for that frame to reach the compositor first: a capture
+    /// taken while the board is on screen photographs the board, and its own
+    /// labels name every crewmate. `output` pins the picture to one monitor so
+    /// text from the others cannot pass for a colour in the game.
+    ///
+    /// The caller keeps the colours found here and marks every other crewmate
+    /// dead, so this returns exactly the names it could read. Any failure — no
+    /// grim, no tesseract, an unreadable frame — yields an empty list, which
+    /// leaves the tracker untouched.
+    pub async fn run_scan(output: Option<String>) -> Vec<String> {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+
+        // Resolve both tools up front: without tesseract the screenshot would
+        // be pointless, and the unit's PATH decides where each one lives.
+        let Some(grim_bin) =
+            crate::libraries::process::find_bin("grim", &["/run/current-system/sw/bin/grim"])
+        else {
+            return Vec::new();
+        };
+        let Some(tesseract_bin) = crate::libraries::process::find_bin(
+            "tesseract",
+            &["/run/current-system/sw/bin/tesseract"],
+        ) else {
             return Vec::new();
         };
 
-        if out.stdout.len() > 1000 {
-            return vec!["Red".into(), "Blue".into(), "Green".into(), "Cyan".into()];
+        let shot = crate::libraries::process::mbs_unique_tmp("amogus-scan", "png");
+        let mut grim = Command::new(grim_bin);
+        if let Some(output) = output.as_deref() {
+            grim.arg("-o").arg(output);
         }
-        Vec::new()
+        let grabbed = grim
+            .arg(&shot)
+            .status()
+            .await
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !grabbed {
+            let _ = std::fs::remove_file(&shot);
+            return Vec::new();
+        }
+
+        // `--psm 11` is tesseract's sparse-text mode: the names sit in a grid
+        // with no paragraph structure, which the default layout analysis mangles.
+        let ocr = Command::new(&tesseract_bin)
+            .arg(&shot)
+            .args(["-", "--psm", "11"])
+            .output()
+            .await;
+        let _ = std::fs::remove_file(&shot);
+
+        let Ok(ocr) = ocr else {
+            return Vec::new();
+        };
+        if !ocr.status.success() {
+            return Vec::new();
+        }
+
+        colors_in_text(&String::from_utf8_lossy(&ocr.stdout))
     }
 
     pub fn view<'a>(
@@ -264,14 +352,24 @@ impl AmogusOverlay {
         theme: &'a ShellTheme,
         settings: &'a ShellSettings,
     ) -> Element<'a, AmogusMessage> {
+        // A scan photographs the screen, so the board must not be part of the
+        // picture: every colour is printed on it, and OCR would read the whole
+        // board back as still alive. The layer surface clears transparent, so
+        // an empty view leaves the game visible for the capture.
+        if self.is_scanning {
+            return iced::widget::container("")
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+
         let (win_w, win_h) = settings.get_window_size("amogus", 840, 850);
 
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let name_fs = fs * 0.85;
@@ -319,7 +417,16 @@ impl AmogusOverlay {
                     .padding([4.0 * theme.scale, 2.0 * theme.scale])
                     .width(Length::Fill)
                     .height(Length::Fixed(26.0 * theme.scale))
-                    .style(opt_btn(if active { Some(color) } else { Some(theme.surface_alt) }, if active { color } else { theme.border }, 1.0, 3.0))
+                    .style(opt_btn(
+                        if active {
+                            Some(color)
+                        } else {
+                            Some(theme.surface_alt)
+                        },
+                        if active { color } else { theme.border },
+                        1.0,
+                        3.0,
+                    ))
                     .into()
                 };
 
@@ -506,20 +613,26 @@ impl AmogusOverlay {
         let reset_btn = button(text("↺ Reset").size(fs * 0.85).color(theme.warning))
             .on_press(AmogusMessage::ResetAll)
             .padding([6.0 * theme.scale, 12.0 * theme.scale])
-            .style(opt_btn_text(Some(theme.surface_alt), theme.warning, 1.0, 4.0, theme.warning));
+            .style(opt_btn_text(
+                Some(theme.surface_alt),
+                theme.warning,
+                1.0,
+                4.0,
+                theme.warning,
+            ));
 
-        let scan_btn = button(
-            text(if self.is_scanning {
-                "Scanning..."
-            } else {
-                "Scan"
-            })
-            .size(fs * 0.85)
-            .color(theme.success),
-        )
-        .on_press(AmogusMessage::TriggerScan)
-        .padding([6.0 * theme.scale, 12.0 * theme.scale])
-        .style(opt_btn_text(Some(theme.surface_alt), theme.success, 1.0, 4.0, theme.success));
+        // The whole view is blanked while `is_scanning` (see above), so this
+        // label is never on screen during a scan and needs no second state.
+        let scan_btn = button(text("Scan").size(fs * 0.85).color(theme.success))
+            .on_press(AmogusMessage::TriggerScan)
+            .padding([6.0 * theme.scale, 12.0 * theme.scale])
+            .style(opt_btn_text(
+                Some(theme.surface_alt),
+                theme.success,
+                1.0,
+                4.0,
+                theme.success,
+            ));
 
         let header_row = container(
             row![
@@ -527,6 +640,14 @@ impl AmogusOverlay {
                 iced::widget::space::horizontal(),
                 scan_btn,
                 reset_btn,
+                // The tracker never takes the keyboard, so Escape cannot reach
+                // it: this is the way out, next to the IPC toggle.
+                close_button(
+                    AmogusMessage::Dismiss,
+                    fs,
+                    [4.0 * theme.scale, 10.0 * theme.scale],
+                    theme.danger,
+                ),
             ]
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
@@ -558,5 +679,47 @@ impl AmogusOverlay {
                 .spacing(14.0 * theme.scale)
                 .padding(inset_top_bottom(pad_top, pad_bottom)),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_are_read_as_whole_words() {
+        let text = "DlacK\nCyan's name was suggested\nRed vented\nred\nLime";
+        assert_eq!(
+            colors_in_text(text),
+            vec!["Cyan".to_string(), "Red".to_string(), "Lime".to_string()]
+        );
+    }
+
+    #[test]
+    fn unreadable_text_finds_no_colours() {
+        assert!(colors_in_text(
+            "!l l| 0Q
+DlacK
+-18% AV"
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn an_empty_scan_leaves_the_board_alone() {
+        let mut tracker = AmogusOverlay::new();
+        tracker.update(AmogusMessage::ScanFinished(Vec::new()));
+        assert!(!tracker.is_scanning);
+        assert!(tracker.crewmates.iter().all(|c| !c.dead));
+    }
+
+    #[test]
+    fn a_scan_marks_every_unread_colour_dead() {
+        let mut tracker = AmogusOverlay::new();
+        tracker.update(AmogusMessage::ScanFinished(vec!["Red".to_string()]));
+        assert!(!tracker.is_scanning);
+        for c in &tracker.crewmates {
+            assert_eq!(!c.dead, c.name == "Red", "{} dead state", c.name);
+        }
     }
 }

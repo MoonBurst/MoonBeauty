@@ -154,8 +154,7 @@ fn read_icon_from_desktop(path: &std::path::Path) -> Option<String> {
 
 /// $XDG_DATA_HOME/moonbeauty/avatars (created if missing).
 fn avatars_dir() -> PathBuf {
-    let base = dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+    let base = crate::libraries::process::data_dir()
         .join("moonbeauty")
         .join("avatars");
     let _ = std::fs::create_dir_all(&base);

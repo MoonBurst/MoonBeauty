@@ -30,25 +30,39 @@ fn min_size_for(id: &str) -> (u32, u32) {
 }
 
 /// Debug log gated on MBS_DEBUG or MBS_SETTINGS_DEBUG.
+///
+/// Written under `$XDG_RUNTIME_DIR/mbs-tmp` (0700) rather than a fixed path in
+/// `/tmp`, where another local user could pre-create the file or read what the
+/// overlay logs. A log that cannot be opened is dropped instead of panicking:
+/// diagnostics must never take the shell down.
 fn mbs_dbg(msg: &str) {
     use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt as _;
     use std::sync::{Mutex, OnceLock};
 
     if std::env::var_os("MBS_DEBUG").is_none() && std::env::var_os("MBS_SETTINGS_DEBUG").is_none() {
         return;
     }
 
-    static LOG: OnceLock<Mutex<std::fs::File>> = OnceLock::new();
-    let file = LOG.get_or_init(|| {
-        let f = std::fs::OpenOptions::new()
+    static LOG: OnceLock<Mutex<Option<std::fs::File>>> = OnceLock::new();
+    let slot = LOG.get_or_init(|| {
+        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(std::path::PathBuf::from)
+            .map(|d| d.join("mbs-tmp"))
+            .unwrap_or_else(std::env::temp_dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open("/tmp/mbs-settings-dbg.log")
-            .expect("open /tmp/mbs-settings-dbg.log");
-        Mutex::new(f)
+            .mode(0o600)
+            .open(dir.join("mbs-settings-dbg.log"))
+            .ok();
+        Mutex::new(file)
     });
-    if let Ok(mut f) = file.lock() {
-        let _ = writeln!(*f, "{}", msg);
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(f) = guard.as_mut() {
+            let _ = writeln!(f, "{}", msg);
+        }
     }
 }
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
@@ -56,12 +70,12 @@ use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{bordered_box, flat_btn, hover_btn, inset_x, opt_btn, solid_btn};
 
-mod notifications;
+mod bar_layout;
 mod colors_styles;
 mod hardware;
-mod bar_layout;
-mod overlays_windows;
 mod ipc_commands;
+mod notifications;
+mod overlays_windows;
 
 pub(super) fn scale_sz(theme: &ShellTheme, factor: f32) -> u16 {
     ((theme.font_size_overlay as f32) * factor).round().max(9.0) as u16
@@ -94,8 +108,16 @@ pub(super) fn select_pill<'a>(
     theme: &ShellTheme,
     msg: SettingsMessage,
 ) -> Element<'a, SettingsMessage> {
-    let fg = if selected { theme.background } else { theme.text };
-    let bg = if selected { theme.text } else { Color::TRANSPARENT };
+    let fg = if selected {
+        theme.background
+    } else {
+        theme.text
+    };
+    let bg = if selected {
+        theme.text
+    } else {
+        Color::TRANSPARENT
+    };
     let bc = if selected { theme.text } else { theme.border };
     button(text(label.into()).size(sz).bold().color(fg))
         .on_press(msg)
@@ -136,7 +158,12 @@ pub(super) fn settings_card<'a>(
 ) -> Element<'a, SettingsMessage> {
     container(content)
         .padding([10.0, 14.0])
-        .style(bordered_box(Color::from_rgb8(18, 20, 26), border_col, 1.5, 6.0))
+        .style(bordered_box(
+            Color::from_rgb8(18, 20, 26),
+            border_col,
+            1.5,
+            6.0,
+        ))
         .into()
 }
 
@@ -391,7 +418,9 @@ impl SettingsOverlay {
         );
         match message {
             SettingsMessage::TrayIconSize(v) => settings.bar.tray_icon_size = v.clamp(12, 48),
-            SettingsMessage::LauncherIconSize(v) => settings.bar.launcher_icon_size = v.clamp(48, 160),
+            SettingsMessage::LauncherIconSize(v) => {
+                settings.bar.launcher_icon_size = v.clamp(48, 160)
+            }
             SettingsMessage::SelectGpuId(id) => {
                 settings.hardware.gpu_selected_id = id;
             }
@@ -450,10 +479,18 @@ impl SettingsOverlay {
             SettingsMessage::GlobalFontSize(v) => settings.bar.global_font_size = v.clamp(8, 32),
             SettingsMessage::OverlayFontSize(v) => settings.bar.overlay_font_size = v.clamp(10, 36),
             SettingsMessage::TooltipFontSize(v) => settings.bar.tooltip_font_size = v.clamp(8, 28),
-            SettingsMessage::SlantWidth(v) => settings.bar.slant_width = (v as f32).clamp(0.0, 40.0),
-            SettingsMessage::TooltipDropMs(v) => settings.tooltip.tooltip_drop_ms = v.clamp(50, 1000),
-            SettingsMessage::TooltipExpandMs(v) => settings.tooltip.tooltip_expand_ms = v.clamp(50, 1000),
-            SettingsMessage::TooltipPauseMs(v) => settings.tooltip.tooltip_pause_ms = v.clamp(0, 1000),
+            SettingsMessage::SlantWidth(v) => {
+                settings.bar.slant_width = (v as f32).clamp(0.0, 40.0)
+            }
+            SettingsMessage::TooltipDropMs(v) => {
+                settings.tooltip.tooltip_drop_ms = v.clamp(50, 1000)
+            }
+            SettingsMessage::TooltipExpandMs(v) => {
+                settings.tooltip.tooltip_expand_ms = v.clamp(50, 1000)
+            }
+            SettingsMessage::TooltipPauseMs(v) => {
+                settings.tooltip.tooltip_pause_ms = v.clamp(0, 1000)
+            }
             SettingsMessage::TooltipOffsetLeft(v) => {
                 settings.tooltip.tooltip_offset_left = Some(v.clamp(-100, 200))
             }
@@ -461,7 +498,9 @@ impl SettingsOverlay {
                 settings.tooltip.tooltip_offset_right = Some(v.clamp(-100, 200))
             }
             SettingsMessage::TooltipOffsetLeftReset => settings.tooltip.tooltip_offset_left = None,
-            SettingsMessage::TooltipOffsetRightReset => settings.tooltip.tooltip_offset_right = None,
+            SettingsMessage::TooltipOffsetRightReset => {
+                settings.tooltip.tooltip_offset_right = None
+            }
             SettingsMessage::BorderWidth(v) => {
                 settings.bar.global_border_width = (v as f32).clamp(1.0, 12.0)
             }
@@ -483,7 +522,8 @@ impl SettingsOverlay {
             SettingsMessage::SelectSlantMode(m) => settings.bar.slant_mode = m,
 
             SettingsMessage::ToggleNotifications => {
-                settings.notifications.notifications_enabled = !settings.notifications.notifications_enabled
+                settings.notifications.notifications_enabled =
+                    !settings.notifications.notifications_enabled
             }
             SettingsMessage::SelectNotifCorner(c) => settings.notifications.notif_corner = c,
             SettingsMessage::SelectNotifShape(s) => settings.notifications.notif_shape = s,
@@ -494,22 +534,42 @@ impl SettingsOverlay {
             SettingsMessage::NotifHoldDuration(v) => {
                 settings.notifications.notif_hold_duration_sec = v.clamp(1, 30)
             }
-            SettingsMessage::NotifVolume(v) => settings.notifications.notif_volume = v.clamp(0, 100),
-            SettingsMessage::NotifBaselineY(v) => settings.notifications.notif_baseline_y = v.clamp(20, 1200),
-            SettingsMessage::NotifMarginX(v) => settings.notifications.notif_margin_x = v.clamp(0, 200),
+            SettingsMessage::NotifVolume(v) => {
+                settings.notifications.notif_volume = v.clamp(0, 100)
+            }
+            SettingsMessage::NotifBaselineY(v) => {
+                settings.notifications.notif_baseline_y = v.clamp(20, 1200)
+            }
+            SettingsMessage::NotifMarginX(v) => {
+                settings.notifications.notif_margin_x = v.clamp(0, 200)
+            }
             SettingsMessage::NotifStackOverlap(v) => {
                 settings.notifications.notif_stack_overlap = v.clamp(-100, 100)
             }
-            SettingsMessage::NotifCardWidth(v) => settings.notifications.notif_card_width = v.clamp(250, 800),
-            SettingsMessage::NotifCardHeight(v) => settings.notifications.notif_card_height = v.clamp(80, 300),
-            SettingsMessage::NotifSlideIn(v) => settings.notifications.notif_slide_in_ms = v.clamp(20, 1000),
-            SettingsMessage::NotifDropPause(v) => settings.notifications.notif_drop_pause_ms = v.clamp(0, 500),
+            SettingsMessage::NotifCardWidth(v) => {
+                settings.notifications.notif_card_width = v.clamp(250, 800)
+            }
+            SettingsMessage::NotifCardHeight(v) => {
+                settings.notifications.notif_card_height = v.clamp(80, 300)
+            }
+            SettingsMessage::NotifSlideIn(v) => {
+                settings.notifications.notif_slide_in_ms = v.clamp(20, 1000)
+            }
+            SettingsMessage::NotifDropPause(v) => {
+                settings.notifications.notif_drop_pause_ms = v.clamp(0, 500)
+            }
             SettingsMessage::NotifDropDistance(v) => {
                 settings.notifications.notif_drop_distance_px = v.clamp(10, 500)
             }
-            SettingsMessage::NotifSummarySize(v) => settings.notifications.notif_summary_size = v.clamp(10, 36),
-            SettingsMessage::NotifBodySize(v) => settings.notifications.notif_body_size = v.clamp(8, 32),
-            SettingsMessage::NotifIconSize(v) => settings.notifications.notif_icon_size = v.clamp(24, 96),
+            SettingsMessage::NotifSummarySize(v) => {
+                settings.notifications.notif_summary_size = v.clamp(10, 36)
+            }
+            SettingsMessage::NotifBodySize(v) => {
+                settings.notifications.notif_body_size = v.clamp(8, 32)
+            }
+            SettingsMessage::NotifIconSize(v) => {
+                settings.notifications.notif_icon_size = v.clamp(24, 96)
+            }
             SettingsMessage::NotifExcludedChanged(v) => settings.notifications.notif_excluded = v,
             SettingsMessage::CpuTempWarn(v) => settings.hardware.cpu_temp_warn = v,
             SettingsMessage::CpuTempDanger(v) => settings.hardware.cpu_temp_danger = v,
@@ -707,7 +767,9 @@ impl SettingsOverlay {
             }
 
             SettingsMessage::OverlayWidth(v) => settings.overlay.overlay_width = v.clamp(500, 3000),
-            SettingsMessage::OverlayHeight(v) => settings.overlay.overlay_height = v.clamp(500, 2000),
+            SettingsMessage::OverlayHeight(v) => {
+                settings.overlay.overlay_height = v.clamp(500, 2000)
+            }
             SettingsMessage::AttachmentDownloadDirChanged(v) => {
                 settings.email.attachment_download_dir = v
             }
@@ -767,7 +829,8 @@ impl SettingsOverlay {
                     crate::libraries::config::settings::load_friend_profiles();
             }
             SettingsMessage::AlarmSoundChanged(v) => {
-                settings.notifications.alarm_sound = if v.trim().is_empty() { None } else { Some(v) };
+                settings.notifications.alarm_sound =
+                    if v.trim().is_empty() { None } else { Some(v) };
             }
             SettingsMessage::AlarmSoundDurationChanged(v) => {
                 settings.notifications.alarm_sound_duration_sec = v.clamp(1, 60);
@@ -972,15 +1035,22 @@ impl SettingsOverlay {
                 .unwrap_or("")
                 .to_string();
             let nav_target = entry.clone();
-            let mut row_item = row![
-                button(text(format!("📁 {}", name)).size(fs_lbl).color(text_col))
-                    .on_press(SettingsMessage::BrowseNavigate(nav_target))
-                    .padding([6.0 * theme.scale, 10.0 * theme.scale])
-                    .width(Length::Fill)
-                    .style(hover_btn(Some(Color::from_rgb8(18, 20, 26)), Some(surf_col), border_col, 1.0, 4.0)),
-            ]
-            .spacing(8.0 * theme.scale)
-            .align_y(Alignment::Center);
+            let mut row_item =
+                row![
+                    button(text(format!("📁 {}", name)).size(fs_lbl).color(text_col))
+                        .on_press(SettingsMessage::BrowseNavigate(nav_target))
+                        .padding([6.0 * theme.scale, 10.0 * theme.scale])
+                        .width(Length::Fill)
+                        .style(hover_btn(
+                            Some(Color::from_rgb8(18, 20, 26)),
+                            Some(surf_col),
+                            border_col,
+                            1.0,
+                            4.0
+                        )),
+                ]
+                .spacing(8.0 * theme.scale)
+                .align_y(Alignment::Center);
 
             if matches!(mode, BrowseMode::MusicDir) {
                 let add_str = entry.to_string_lossy().into_owned();
@@ -1007,14 +1077,22 @@ impl SettingsOverlay {
                         row![
                             text(format!("🖼 {}", name)).size(fs_lbl).color(success_col),
                             row![].width(Length::Fill),
-                            text("Click to Pick & Auto-Crop").size(fs_lbl).color(text_col),
+                            text("Click to Pick & Auto-Crop")
+                                .size(fs_lbl)
+                                .color(text_col),
                         ]
                         .align_y(Alignment::Center),
                     )
                     .on_press(SettingsMessage::AvatarFilePicked(profile_idx, img_path))
                     .padding([6.0 * theme.scale, 10.0 * theme.scale])
                     .width(Length::Fill)
-                    .style(hover_btn(Some(Color::from_rgb8(18, 20, 26)), Some(surf_col), success_col, 1.0, 4.0)),
+                    .style(hover_btn(
+                        Some(Color::from_rgb8(18, 20, 26)),
+                        Some(surf_col),
+                        success_col,
+                        1.0,
+                        4.0,
+                    )),
                 );
             }
             if self.browse_entries.is_empty() && self.browse_files.is_empty() {
@@ -1046,7 +1124,9 @@ impl SettingsOverlay {
                         .bold()
                         .color(text_col),
                     nav_row,
-                    scrollable(list_col).height(Length::Fill).width(Length::Fill),
+                    scrollable(list_col)
+                        .height(Length::Fill)
+                        .width(Length::Fill),
                 ]
                 .spacing(10.0 * theme.scale)
                 .width(Length::Fill)
@@ -1146,7 +1226,9 @@ impl SettingsOverlay {
         .width(Length::Fill)
         .padding(inset_x(header_inset));
 
-        let tab_container = container(tab_row.wrap()).width(Length::Fill).padding(inset_x(tab_inset));
+        let tab_container = container(tab_row.wrap())
+            .width(Length::Fill)
+            .padding(inset_x(tab_inset));
 
         let footer_container = container(
             text("ESC or [✕] to dismiss  •  Changes update and save live in real time")
@@ -1226,12 +1308,21 @@ mod tests {
         std::fs::write(&src_file, b"OggS-test").unwrap();
         let name = import_alarm_sound_file_to(&src_file, &dest_dir).unwrap();
         assert_eq!(name, "chime.ogg");
-        assert_eq!(std::fs::read(dest_dir.join("chime.ogg")).unwrap(), b"OggS-test");
+        assert_eq!(
+            std::fs::read(dest_dir.join("chime.ogg")).unwrap(),
+            b"OggS-test"
+        );
 
         let mut settings = ShellSettings::default();
         let mut ov = SettingsOverlay::empty();
-        ov.update(SettingsMessage::AlarmSoundImported(Some(name)), &mut settings);
-        assert_eq!(settings.notifications.alarm_sound.as_deref(), Some("chime.ogg"));
+        ov.update(
+            SettingsMessage::AlarmSoundImported(Some(name)),
+            &mut settings,
+        );
+        assert_eq!(
+            settings.notifications.alarm_sound.as_deref(),
+            Some("chime.ogg")
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

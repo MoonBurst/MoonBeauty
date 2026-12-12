@@ -109,7 +109,7 @@ impl Default for EmailConfig {
 }
 
 pub fn config_path() -> PathBuf {
-    let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+    let base = crate::libraries::process::config_dir();
     base.join("moonbeauty").join("email.json")
 }
 
@@ -159,7 +159,11 @@ fn find_sops() -> String {
         "/usr/local/bin/sops".to_string(),
     ];
     if let Some(home) = dirs::home_dir() {
-        fallbacks.push(home.join(".nix-profile/bin/sops").to_string_lossy().into_owned());
+        fallbacks.push(
+            home.join(".nix-profile/bin/sops")
+                .to_string_lossy()
+                .into_owned(),
+        );
     }
     let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
     crate::libraries::process::find_bin("sops", &refs)
@@ -389,7 +393,7 @@ pub fn load_config() -> EmailConfig {
 // ── Secure filesystem helpers ────────────────────────────────────
 
 fn get_cache_dir(folder: &str) -> PathBuf {
-    let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+    let base = crate::libraries::process::data_dir();
     let root = base.join("moonbeauty/email_cache");
     get_cache_dir_with_root(&root, folder)
 }
@@ -448,9 +452,7 @@ pub fn save_index(folder: &str, envs: &[NativeEnvelope]) {
 }
 
 pub fn drafts_path() -> std::path::PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
-        .join("moonbeauty/drafts.txt")
+    crate::libraries::process::data_dir().join("moonbeauty/drafts.txt")
 }
 
 pub fn save_draft_sync(to: &str, subject: &str, body: &str) -> Result<(), String> {
@@ -461,7 +463,8 @@ pub fn save_draft_sync(to: &str, subject: &str, body: &str) -> Result<(), String
     secure_append(
         &path,
         format!("To: {}\nSubject: {}\n{}\n---\n", to, subject, body).as_bytes(),
-    ).map_err(|e| e.to_string())?;
+    )
+    .map_err(|e| e.to_string())?;
     println!("[draft] saved successfully");
     Ok(())
 }
@@ -623,9 +626,7 @@ pub fn extract_links(html: Option<&str>, text: &str) -> Vec<(String, String)> {
                 search_at = h_idx + 4;
             }
 
-            let close_start = lower[tag_end + 1..]
-                .find("</a>")
-                .map(|r| tag_end + 1 + r);
+            let close_start = lower[tag_end + 1..].find("</a>").map(|r| tag_end + 1 + r);
             if let Some(url) = href_val {
                 let label = if let Some(cs) = close_start {
                     strip_html_tags(&h[tag_end + 1..cs])
@@ -811,7 +812,11 @@ fn extract_header_field(raw: &str, name_lower: &str) -> Option<String> {
         }
     }
     let trimmed = val.trim().to_string();
-    if trimmed.is_empty() { None } else { Some(trimmed) }
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    }
 }
 
 fn extract_dedup_key(header: &[u8], subject: &str, sender_email: &str) -> String {
@@ -911,35 +916,40 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
 
     if folder == "INBOX" || folder == "Unread" {
         let shell_cfg = crate::libraries::config::ShellSettings::load();
-        let mut exclude_folders: Vec<String> = if !shell_cfg.email.email_inbox_exclude_folders.is_empty() {
-            shell_cfg.email.email_inbox_exclude_folders
-        } else if shell_cfg.email.email_hide_labeled_from_inbox {
-            let cached_folders = load_folders_cache();
-            if !cached_folders.is_empty() {
-                cached_folders.into_iter().take(12).collect()
-            } else if let Ok(stream) = session.list(Some(""), Some("*")).await {
-                if let Ok(names) = stream.try_collect::<Vec<_>>().await {
-                    let discovered: Vec<String> = names
-                        .into_iter()
-                        .map(|n| n.name().to_string())
-                        .filter(|n| !n.is_empty() && n != "INBOX" && !n.starts_with("[Gmail]") && is_safe_imap_folder(n))
-                        .take(12)
-                        .collect();
-                    save_folders_cache(&discovered);
-                    discovered
+        let mut exclude_folders: Vec<String> =
+            if !shell_cfg.email.email_inbox_exclude_folders.is_empty() {
+                shell_cfg.email.email_inbox_exclude_folders
+            } else if shell_cfg.email.email_hide_labeled_from_inbox {
+                let cached_folders = load_folders_cache();
+                if !cached_folders.is_empty() {
+                    cached_folders.into_iter().take(12).collect()
+                } else if let Ok(stream) = session.list(Some(""), Some("*")).await {
+                    if let Ok(names) = stream.try_collect::<Vec<_>>().await {
+                        let discovered: Vec<String> = names
+                            .into_iter()
+                            .map(|n| n.name().to_string())
+                            .filter(|n| {
+                                !n.is_empty()
+                                    && n != "INBOX"
+                                    && !n.starts_with("[Gmail]")
+                                    && is_safe_imap_folder(n)
+                            })
+                            .take(12)
+                            .collect();
+                        save_folders_cache(&discovered);
+                        discovered
+                    } else {
+                        Vec::new()
+                    }
                 } else {
                     Vec::new()
                 }
             } else {
                 Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
+            };
 
-        exclude_folders.retain(|f| {
-            !DEFAULT_FOLDERS.contains(&f.as_str()) && is_safe_imap_folder(f)
-        });
+        exclude_folders
+            .retain(|f| !DEFAULT_FOLDERS.contains(&f.as_str()) && is_safe_imap_folder(f));
 
         let mut excluded_keys = std::collections::HashSet::<String>::new();
         for ex_folder in exclude_folders {
@@ -1298,7 +1308,9 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
                 cut -= 1;
             }
             parsed_email.text.truncate(cut);
-            parsed_email.text.push_str("\n\n[... body truncated at 1 MB ...]");
+            parsed_email
+                .text
+                .push_str("\n\n[... body truncated at 1 MB ...]");
         }
         parsed_email.links = extract_links(html_body.as_deref(), &parsed_email.text);
         return parsed_email;
@@ -1484,16 +1496,28 @@ async fn imap_move_message(
     let cfg = load_config();
     let pass = resolve_password(&cfg);
     let mut session = connect_and_login(&cfg.imap_host, cfg.imap_port, &cfg.email, &pass).await?;
-    session.select(src_imap_folder).await.map_err(|e| e.to_string())?;
-    session.uid_copy(id, dest_imap_folder).await.map_err(|e| e.to_string())?;
+    session
+        .select(src_imap_folder)
+        .await
+        .map_err(|e| e.to_string())?;
+    session
+        .uid_copy(id, dest_imap_folder)
+        .await
+        .map_err(|e| e.to_string())?;
     let _: Vec<_> = session
         .uid_store(id, r"+FLAGS (\Deleted)")
-        .await.map_err(|e| e.to_string())?
-        .try_collect().await.map_err(|e| e.to_string())?;
+        .await
+        .map_err(|e| e.to_string())?
+        .try_collect()
+        .await
+        .map_err(|e| e.to_string())?;
     let _: Vec<_> = session
         .expunge()
-        .await.map_err(|e| e.to_string())?
-        .try_collect().await.map_err(|e| e.to_string())?;
+        .await
+        .map_err(|e| e.to_string())?
+        .try_collect()
+        .await
+        .map_err(|e| e.to_string())?;
     let _ = session.logout().await;
     Ok(())
 }
@@ -1582,7 +1606,7 @@ pub async fn fetch_folder_list() -> Result<Vec<String>, String> {
 }
 
 pub fn folders_cache_path() -> std::path::PathBuf {
-    let base = dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
+    let base = crate::libraries::process::data_dir();
     base.join("moonbeauty/email_cache/folders.json")
 }
 
@@ -1605,8 +1629,8 @@ pub fn save_folders_cache(folders: &[String]) {
 }
 
 pub fn contacts_path() -> PathBuf {
-    dirs::data_dir()
-        .expect("XDG_DATA_HOME or HOME must be set; refusing to place contacts.txt in cwd")
+    // `data_dir` keeps the path private instead of falling back to cwd or /tmp.
+    crate::libraries::process::data_dir()
         .join("moonbeauty")
         .join("contacts.txt")
 }
@@ -1659,8 +1683,6 @@ pub async fn save_contact(email: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
-
-
 
 fn map_gmail_folder(folder: &str) -> String {
     match folder {
@@ -1738,7 +1760,10 @@ mod draft_tests {
         assert_eq!(envs[1].subject, "Older");
 
         let newer = read_draft_from_str(raw, &envs[0].id).unwrap();
-        assert_eq!(newer.text, "----\nTo: quoted@example.com\nSubject: Quoted\nBody new");
+        assert_eq!(
+            newer.text,
+            "----\nTo: quoted@example.com\nSubject: Quoted\nBody new"
+        );
 
         let older = read_draft_from_str(raw, &envs[1].id).unwrap();
         assert_eq!(older.text, "Body old");
@@ -1748,7 +1773,9 @@ mod draft_tests {
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].subject, "Older");
         assert_eq!(
-            read_draft_from_str(&after_delete, &remaining[0].id).unwrap().text,
+            read_draft_from_str(&after_delete, &remaining[0].id)
+                .unwrap()
+                .text,
             "Body old"
         );
     }
@@ -1766,7 +1793,10 @@ mod draft_tests {
         assert_eq!(
             links,
             vec![
-                ("Verify Email".to_string(), "https://example.com/verify?a=1&b=2".to_string()),
+                (
+                    "Verify Email".to_string(),
+                    "https://example.com/verify?a=1&b=2".to_string()
+                ),
                 ("".to_string(), "https://docs.example.org/help".to_string()),
             ]
         );
@@ -1786,6 +1816,8 @@ mod dedup_key_tests {
         );
 
         let no_mid = b"Date: Tue, 1 Dec 2026 12:00:00 +0000\r\n";
-        assert!(extract_dedup_key(no_mid, "Receipt", "noreply@steampowered.com").starts_with("hdr:"));
+        assert!(
+            extract_dedup_key(no_mid, "Receipt", "noreply@steampowered.com").starts_with("hdr:")
+        );
     }
 }

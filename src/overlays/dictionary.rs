@@ -76,15 +76,18 @@ impl DictionaryOverlay {
     }
 
     fn cache_path() -> PathBuf {
-        // Keep dictionary cache out of world-readable /tmp.
-        dirs::cache_dir()
-            .expect(
-                "XDG_CACHE_HOME or HOME must be set; refusing to persist dictionary cache to /tmp",
-            )
-            .join("moonbeauty_dict_cache.json")
+        // Keep dictionary cache out of world-readable /tmp, namespaced under
+        // `moonbeauty/` like every other cache file.
+        crate::libraries::process::cache_dir()
+            .join("moonbeauty")
+            .join("dict_cache.json")
     }
 
     pub fn load_cache() -> HashMap<String, Vec<MeaningEntry>> {
+        crate::libraries::process::migrate_cache_file(
+            &crate::libraries::process::cache_dir().join("moonbeauty_dict_cache.json"),
+            &Self::cache_path(),
+        );
         // 8 MB cap.
         crate::libraries::process::read_json_capped::<HashMap<String, Vec<MeaningEntry>>>(
             &Self::cache_path(),

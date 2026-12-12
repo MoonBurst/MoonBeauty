@@ -53,11 +53,7 @@ impl PassOverlay {
     pub fn scan_passwords() -> Vec<String> {
         let store_dir = std::env::var("PASSWORD_STORE_DIR")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| {
-                dirs::home_dir()
-                    .unwrap_or_else(|| PathBuf::from("/tmp"))
-                    .join(".password-store")
-            });
+            .unwrap_or_else(|_| crate::libraries::process::home_dir().join(".password-store"));
 
         let mut keys = Vec::new();
         if !store_dir.exists() {

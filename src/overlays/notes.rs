@@ -132,7 +132,7 @@ impl NotesOverlay {
     }
 
     fn storage_path() -> PathBuf {
-        let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+        let base = crate::libraries::process::data_dir();
         base.join("moonbeauty").join("notes.json")
     }
 
@@ -234,8 +234,7 @@ impl NotesOverlay {
         let angle_deg = theme.overlay_angle;
         let pad_top = 20.0_f32;
         let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) =
-            hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
 
         let input = text_input("Type note to save [Enter to add]...", &self.input_text)
             .id(NOTES_INPUT_ID)
@@ -319,7 +318,13 @@ impl NotesOverlay {
         )
         .on_press(NotesMessage::CycleSortMode)
         .padding([6.0 * theme.scale, 12.0 * theme.scale])
-        .style(opt_btn_text(Some(theme.surface_alt), theme.border, 1.0, 4.0, theme.text));
+        .style(opt_btn_text(
+            Some(theme.surface_alt),
+            theme.border,
+            1.0,
+            4.0,
+            theme.text,
+        ));
 
         let header_row = container(
             row![
@@ -339,7 +344,9 @@ impl NotesOverlay {
         .width(Length::Fill)
         .padding(inset_x(header_inset));
 
-        let input_row = container(input).width(Length::Fill).padding(inset_x(body_inset));
+        let input_row = container(input)
+            .width(Length::Fill)
+            .padding(inset_x(body_inset));
 
         let list_container = container(scrollable(list_col).height(Length::Fill))
             .width(Length::Fill)
