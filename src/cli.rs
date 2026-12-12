@@ -41,6 +41,12 @@ const COMMANDS: &[Command] = &[
         run: Run::Checks(help),
     },
     Command {
+        name: "version",
+        flags: "--version, -V",
+        hidden: false,
+        run: Run::Checks(version),
+    },
+    Command {
         name: "bar cover",
         flags: "--bar-cover <png> <marker> <pid> <height> <output>",
         hidden: true,
@@ -128,6 +134,17 @@ fn help(args: &[String]) -> bool {
     let requested = args.iter().any(|arg| arg == "--help") || (args.len() == 2 && args[1] == "-h");
     if requested {
         print!("{}", help_text());
+    }
+    requested
+}
+
+/// `--version` / `-V`. Matching `help`, a bare `-V` only counts on its own so
+/// it cannot be swallowed out of an askpass prompt.
+fn version(args: &[String]) -> bool {
+    let requested =
+        args.iter().any(|arg| arg == "--version") || (args.len() == 2 && args[1] == "-V");
+    if requested {
+        println!("moonbeauty {}", env!("CARGO_PKG_VERSION"));
     }
     requested
 }
