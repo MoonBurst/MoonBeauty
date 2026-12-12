@@ -255,10 +255,27 @@ impl MoonBeautyApp {
                             false
                         };
                         if ocr_ready {
-                            let tess_out = std::process::Command::new("tesseract")
-                                .args([tmp_path.to_str().unwrap_or(""), "stdout"])
-                                .env_remove("LD_LIBRARY_PATH")
-                                .output();
+                            // Same resolution as the amogus scan: the ingest
+                            // child inherits a systemd PATH that may be shorter
+                            // than a terminal's.
+                            let tess_out = match moonbeauty::libraries::process::find_bin(
+                                "tesseract",
+                                &["/run/current-system/sw/bin/tesseract"],
+                            ) {
+                                Some(tesseract) => std::process::Command::new(tesseract)
+                                    .args([tmp_path.to_str().unwrap_or(""), "stdout"])
+                                    .env_remove("LD_LIBRARY_PATH")
+                                    .output(),
+                                None => {
+                                    eprintln!(
+                                        "[ocr] tesseract not found in PATH or /run/current-system/sw/bin"
+                                    );
+                                    Err(std::io::Error::new(
+                                        std::io::ErrorKind::NotFound,
+                                        "tesseract missing",
+                                    ))
+                                }
+                            };
 
                             if let Ok(tess_out) = tess_out {
                                 let text =
