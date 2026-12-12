@@ -12,7 +12,16 @@ pub(crate) const MAGICK_LIMITS: [&str; 15] = [
     "width", "16384", "-limit", "height", "16384",
 ];
 
+/// Memoized: each probe spawns a subprocess, and the clipboard ingest path
+/// asks for this per item. As with `find_bin`, the answer is fixed for the
+/// life of the process, so ImageMagick added mid-session is picked up on the
+/// next start rather than on the next call.
 pub(crate) fn magick_or_convert() -> Option<&'static str> {
+    static RESOLVED: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+    *RESOLVED.get_or_init(probe_magick)
+}
+
+fn probe_magick() -> Option<&'static str> {
     if std::process::Command::new("magick")
         .arg("--version")
         .output()
