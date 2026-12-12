@@ -22,9 +22,6 @@ impl SystemCollector {
     /// CPU% and RAM totals only. Skips the per-process scan, which is by far
     /// the most expensive part of a collection (~5% of a core at a 3 s poll
     /// on a busy machine) and is not needed to draw the capsules.
-    /// CPU% and RAM totals only. Skips the per-process scan, which is by far
-    /// the most expensive part of a collection (~5% of a core at a 3 s poll
-    /// on a busy machine) and is not needed to draw the capsules.
     pub async fn collect_totals() -> (CpuMetrics, RamMetrics) {
         Self::collect_all_inner(false, false).await
     }

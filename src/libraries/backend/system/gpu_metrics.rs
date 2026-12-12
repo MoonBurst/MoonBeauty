@@ -162,12 +162,6 @@ impl SystemCollector {
     /// Uses drm-pdev filtering (works per-card) instead of the clients file,
     /// which does not exist on many modern kernels. Also falls back to
     /// nvidia-smi compute apps for NVIDIA GPUs.
-    /// Parse /proc/*/fdinfo for DRM clients whose `drm-pdev` (PCI address)
-    /// matches this card, then sum `drm-memory-vram` per PID.
-    ///
-    /// Uses drm-pdev filtering (works per-card) instead of the clients file,
-    /// which does not exist on many modern kernels. Also falls back to
-    /// nvidia-smi compute apps for NVIDIA GPUs.
     async fn get_top_gpu_processes(card_id: &str) -> Vec<ProcessItem> {
         if card_id.starts_with("nvidia") {
             return Self::get_nvidia_compute_procs().await;
@@ -342,7 +336,6 @@ impl SystemCollector {
         result
     }
 
-    /// Enumerate NVIDIA compute-app processes via nvidia-smi.
     /// Enumerate NVIDIA compute-app processes via nvidia-smi.
     async fn get_nvidia_compute_procs() -> Vec<ProcessItem> {
         let Ok(out) = tokio::process::Command::new("nvidia-smi")

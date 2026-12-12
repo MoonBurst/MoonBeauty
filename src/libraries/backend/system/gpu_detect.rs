@@ -65,12 +65,6 @@ impl SystemCollector {
     /// on bar start, on every Settings → Hardware open and on every GPU
     /// tooltip; the hardware cannot change under a running bar, so the cost
     /// belongs in a process-wide cache.
-    /// Every GPU this machine has, detected once per process.
-    ///
-    /// Detection shells out to `lspci` and scans /sys, and callers ask for it
-    /// on bar start, on every Settings → Hardware open and on every GPU
-    /// tooltip; the hardware cannot change under a running bar, so the cost
-    /// belongs in a process-wide cache.
     pub fn list_gpus_sync() -> Vec<GpuInfo> {
         static CACHE: std::sync::OnceLock<Vec<GpuInfo>> = std::sync::OnceLock::new();
         CACHE.get_or_init(Self::detect_gpus).clone()
