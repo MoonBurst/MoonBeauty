@@ -1,5 +1,126 @@
 //! Notification text-to-speech readout formatting and dispatch.
 
+use std::collections::VecDeque;
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+/// Closures waiting to speak. Each one does the player invocation for one
+/// announcement, so the worker is the only thing talkative at any moment.
+type Utterance = Box<dyn FnOnce() + Send>;
+
+/// Pending announcements kept before the oldest is dropped.
+const MAX_PENDING: usize = 3;
+
+/// An announcement that has waited this long is no longer news; skip it.
+const MAX_STALENESS: Duration = Duration::from_secs(30);
+
+struct TtsQueue {
+    /// Queued utterances with the key identifying what they will say.
+    pending: Mutex<VecDeque<(Instant, String, Utterance)>>,
+    /// Key of the utterance the worker is speaking right now.
+    in_flight: Mutex<Option<String>>,
+    ready: Condvar,
+}
+
+impl TtsQueue {
+    fn new() -> Self {
+        Self {
+            pending: Mutex::new(VecDeque::new()),
+            in_flight: Mutex::new(None),
+            ready: Condvar::new(),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, VecDeque<(Instant, String, Utterance)>> {
+        self.pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn in_flight(&self) -> MutexGuard<'_, Option<String>> {
+        self.in_flight
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Queue one utterance, skipping it when the same announcement is already
+    /// waiting or being spoken, and dropping the oldest pending one when full so
+    /// a burst degrades into the freshest few announcements instead of a backlog.
+    fn push(&self, key: String, speak: Utterance) {
+        let mut pending = self.lock();
+        let already_queued = pending.iter().any(|(_, queued, _)| *queued == key);
+        if already_queued || self.in_flight().as_deref() == Some(key.as_str()) {
+            crate::dbg_log!("[tts] skipping duplicate announcement: {key:?}");
+            return;
+        }
+        while pending.len() >= MAX_PENDING {
+            pending.pop_front();
+            crate::dbg_log!(
+                "[tts] {} announcements pending, dropping the oldest",
+                MAX_PENDING
+            );
+        }
+        pending.push_back((Instant::now(), key, speak));
+        drop(pending);
+        self.ready.notify_one();
+    }
+}
+
+static QUEUE: OnceLock<&'static TtsQueue> = OnceLock::new();
+
+/// The one queue every announcement goes through, with its worker running.
+fn queue() -> &'static TtsQueue {
+    QUEUE.get_or_init(|| {
+        let queue: &'static TtsQueue = Box::leak(Box::new(TtsQueue::new()));
+        match std::thread::Builder::new()
+            .name("mbs-tts".into())
+            .spawn(move || run(queue))
+        {
+            Ok(_) => {}
+            Err(e) => eprintln!("[tts] worker spawn failed: {e}"),
+        }
+        queue
+    })
+}
+
+/// Speak queued announcements one at a time, oldest first.
+fn run(queue: &'static TtsQueue) -> ! {
+    loop {
+        let (queued_at, key, speak) = {
+            let mut pending = queue.lock();
+            loop {
+                if let Some(next) = pending.pop_front() {
+                    break next;
+                }
+                pending = queue
+                    .ready
+                    .wait(pending)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
+        };
+        let waited = queued_at.elapsed();
+        if waited > MAX_STALENESS {
+            crate::dbg_log!(
+                "[tts] dropping stale announcement queued {:.1}s ago",
+                waited.as_secs_f32()
+            );
+            continue;
+        }
+        *queue.in_flight() = Some(key);
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(speak));
+        if outcome.is_err() {
+            eprintln!("[tts] announcement panicked; worker continuing");
+        }
+        *queue.in_flight() = None;
+    }
+}
+
+/// Hand one announcement to the TTS worker instead of running it here. `key`
+/// identifies what will be said, so a repeat can be recognised and dropped.
+fn enqueue(key: String, speak: impl FnOnce() + Send + 'static) {
+    queue().push(key, Box::new(speak));
+}
+
 pub fn speak_tts(
     app_name: &str,
     summary: &str,
@@ -48,7 +169,8 @@ pub fn speak_tts(
             .to_string();
     }
 
-    std::thread::spawn(move || {
+    let key = format!("{}|{}|{}|{}", a, s, b, read_body);
+    enqueue(key, move || {
         // Smart sender extraction
         let mut sender = String::new();
         let mut msg = b.clone();
@@ -482,5 +604,81 @@ fn extract_from_phrase(text: &str) -> Option<String> {
         None
     } else {
         Some(trimmed.to_string())
+    }
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+
+    fn push(queue: &TtsQueue, key: &str, value: usize, log: &std::sync::Arc<Mutex<Vec<usize>>>) {
+        let log = log.clone();
+        queue.push(
+            key.to_string(),
+            Box::new(move || log.lock().unwrap().push(value)),
+        );
+    }
+
+    fn len(queue: &TtsQueue) -> usize {
+        queue.lock().len()
+    }
+
+    #[test]
+    fn queue_keeps_pending_in_arrival_order() {
+        let queue = TtsQueue::new();
+        let log = std::sync::Arc::new(Mutex::new(Vec::new()));
+        for i in 0..MAX_PENDING {
+            push(&queue, &format!("key-{i}"), i, &log);
+        }
+        assert_eq!(len(&queue), MAX_PENDING);
+        while let Some((_, _, speak)) = queue.lock().pop_front() {
+            speak();
+        }
+        assert_eq!(*log.lock().unwrap(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn push_drops_the_oldest_when_full() {
+        let queue = TtsQueue::new();
+        let log = std::sync::Arc::new(Mutex::new(Vec::new()));
+        for i in 0..MAX_PENDING + 2 {
+            push(&queue, &format!("key-{i}"), i, &log);
+        }
+        assert_eq!(len(&queue), MAX_PENDING);
+        while let Some((_, _, speak)) = queue.lock().pop_front() {
+            speak();
+        }
+        assert_eq!(*log.lock().unwrap(), vec![2, 3, 4]);
+    }
+
+    #[test]
+    fn duplicate_key_is_skipped_while_pending() {
+        let queue = TtsQueue::new();
+        let log = std::sync::Arc::new(Mutex::new(Vec::new()));
+        push(&queue, "same", 1, &log);
+        push(&queue, "same", 2, &log);
+        assert_eq!(len(&queue), 1);
+        while let Some((_, _, speak)) = queue.lock().pop_front() {
+            speak();
+        }
+        assert_eq!(*log.lock().unwrap(), vec![1]);
+    }
+
+    #[test]
+    fn duplicate_key_is_skipped_while_in_flight() {
+        let queue = TtsQueue::new();
+        let log = std::sync::Arc::new(Mutex::new(Vec::new()));
+        *queue.in_flight() = Some("same".to_string());
+        push(&queue, "same", 1, &log);
+        assert_eq!(len(&queue), 0);
+    }
+
+    #[test]
+    fn distinct_keys_are_all_kept() {
+        let queue = TtsQueue::new();
+        let log = std::sync::Arc::new(Mutex::new(Vec::new()));
+        push(&queue, "alice", 1, &log);
+        push(&queue, "bob", 2, &log);
+        assert_eq!(len(&queue), 2);
     }
 }
