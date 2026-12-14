@@ -290,15 +290,23 @@ pub fn mbs_subdir(name: &str) -> std::path::PathBuf {
 /// local user. The fallbacks stay inside the session's private runtime dir, the
 /// home directory, and only then the system temp dir.
 pub fn data_dir() -> PathBuf {
-    if let Some(dir) = dirs::data_dir() {
+    xdg_or_private(dirs::data_dir(), "mbs-data", ".local/share")
+}
+
+/// The fallback chain the three XDG roots share: the real directory, then a
+/// private name inside the session's runtime dir, then the home subdirectory,
+/// and only then a private name in the system temp dir. One copy so the three
+/// roots cannot drift apart.
+fn xdg_or_private(xdg: Option<PathBuf>, runtime_name: &str, home_sub: &str) -> PathBuf {
+    if let Some(dir) = xdg {
         return dir;
     }
     if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
-        return PathBuf::from(runtime).join("mbs-data");
+        return PathBuf::from(runtime).join(runtime_name);
     }
     std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".local/share"))
-        .unwrap_or_else(|| std::env::temp_dir().join("mbs-data"))
+        .map(|home| PathBuf::from(home).join(home_sub))
+        .unwrap_or_else(|| std::env::temp_dir().join(runtime_name))
 }
 
 /// `$HOME`. Callers join relative paths onto this, so the last resort is a
@@ -329,30 +337,14 @@ pub fn runtime_dir() -> PathBuf {
 /// User config root (`$XDG_CONFIG_HOME`, i.e. `~/.config`), with the same
 /// private fallbacks as [`data_dir`] instead of a world-writable `/tmp`.
 pub fn config_dir() -> PathBuf {
-    if let Some(dir) = dirs::config_dir() {
-        return dir;
-    }
-    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
-        return PathBuf::from(runtime).join("mbs-config");
-    }
-    std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".config"))
-        .unwrap_or_else(|| std::env::temp_dir().join("mbs-config"))
+    xdg_or_private(dirs::config_dir(), "mbs-config", ".config")
 }
 
 /// User cache root (`$XDG_CACHE_HOME`, i.e. `~/.cache`), with the same
 /// fallback chain as [`data_dir`] so a missing `XDG_CACHE_HOME` cannot drop
 /// cache files into the current directory.
 pub fn cache_dir() -> PathBuf {
-    if let Some(dir) = dirs::cache_dir() {
-        return dir;
-    }
-    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
-        return PathBuf::from(runtime).join("mbs-cache");
-    }
-    std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".cache"))
-        .unwrap_or_else(|| std::env::temp_dir().join("mbs-cache"))
+    xdg_or_private(dirs::cache_dir(), "mbs-cache", ".cache")
 }
 
 /// Move a cache file written by an older build to its namespaced location.
