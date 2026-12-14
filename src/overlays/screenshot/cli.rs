@@ -36,19 +36,35 @@ pub fn run_fragment(args: &[String]) {
     }
 }
 
-fn save_rgba_png(path: &std::path::Path, img: image::RgbaImage) -> bool {
+fn encode_png(img: &image::RgbaImage) -> Option<Vec<u8>> {
+    let mut buf = Vec::new();
+    image::ImageEncoder::write_image(
+        image::codecs::png::PngEncoder::new(&mut buf),
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgba8,
+    )
+    .ok()?;
+    Some(buf)
+}
+
+fn write_new(path: &std::path::Path, bytes: &[u8]) -> bool {
+    use std::io::Write as _;
     match crate::libraries::process::private_create_new(path) {
         Ok(mut f) => {
-            let ok = image::DynamicImage::ImageRgba8(img)
-                .write_to(&mut f, image::ImageFormat::Png)
-                .is_ok();
-            if !ok {
-                let _ = std::fs::remove_file(path);
+            if f.write_all(bytes).is_ok() {
+                return true;
             }
-            ok
+            let _ = std::fs::remove_file(path);
+            false
         }
         Err(_) => false,
     }
+}
+
+fn save_rgba_png(path: &std::path::Path, img: image::RgbaImage) -> bool {
+    encode_png(&img).is_some_and(|bytes| write_new(path, &bytes))
 }
 
 pub fn run_orchestrator(args: &[String]) {
@@ -62,17 +78,10 @@ pub fn run_orchestrator(args: &[String]) {
             std::process::exit(1);
         }
 
-        let full_bytes = match capture::capture_output(None) {
-            Ok(b) => b,
+        let full_img = match capture::capture_rgba(None) {
+            Ok(img) => img,
             Err(e) => {
                 eprintln!("[screenshot] capture failed: {e}");
-                std::process::exit(1);
-            }
-        };
-        let full_img = match image::load_from_memory(&full_bytes) {
-            Ok(i) => i.to_rgba8(),
-            Err(e) => {
-                eprintln!("[screenshot] decode failed: {e}");
                 std::process::exit(1);
             }
         };
@@ -88,17 +97,40 @@ pub fn run_orchestrator(args: &[String]) {
         let mut children: Vec<(String, std::process::Child)> = Vec::new();
         let mut local_png_paths: Vec<std::path::PathBuf> = Vec::new();
 
-        for (name, x, y, w, h) in &outputs {
-            let lx = (*x - min_x) as u32;
-            let ly = (*y - min_y) as u32;
-            if lx + *w > full_img.width() || ly + *h > full_img.height() {
-                continue;
+        // Crop and encode every monitor at once. One encode is ~9 ms, and the
+        // three used to run back to back before the first window could start.
+        let full = &full_img;
+        let mut prepared: Vec<(String, i32, i32, std::path::PathBuf, Vec<u8>)> = Vec::new();
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (name, x, y, w, h) in &outputs {
+                let lx = (*x - min_x) as u32;
+                let ly = (*y - min_y) as u32;
+                if lx + *w > full.width() || ly + *h > full.height() {
+                    continue;
+                }
+                let local_png = crate::libraries::process::mbs_unique_tmp(
+                    &format!("mbs-freeze-{}", name),
+                    "png",
+                );
+                handles.push(scope.spawn(move || {
+                    let crop = image::imageops::crop_imm(full, lx, ly, *w, *h).to_image();
+                    (name.clone(), *x, *y, local_png, encode_png(&crop))
+                }));
             }
-            let crop = image::imageops::crop_imm(&full_img, lx, ly, *w, *h).to_image();
-            let local_png =
-                crate::libraries::process::mbs_unique_tmp(&format!("mbs-freeze-{}", name), "png");
-            let write_ok = save_rgba_png(&local_png, crop);
-            if !write_ok {
+            for handle in handles {
+                match handle.join() {
+                    Ok((name, x, y, path, Some(png))) => prepared.push((name, x, y, path, png)),
+                    Ok((name, _, _, _, None)) => {
+                        eprintln!("[screenshot] crop encode failed: {name}")
+                    }
+                    Err(_) => eprintln!("[screenshot] crop thread panicked"),
+                }
+            }
+        });
+
+        for (name, x, y, local_png, png) in prepared {
+            if !write_new(&local_png, &png) {
                 eprintln!("[screenshot] crop write failed: {}", local_png.display());
                 continue;
             }
@@ -107,7 +139,7 @@ pub fn run_orchestrator(args: &[String]) {
             match std::process::Command::new(&exe)
                 .args([
                     "--freeze-fragment",
-                    name,
+                    &name,
                     &x.to_string(),
                     &y.to_string(),
                     local_png.to_str().unwrap_or(""),
@@ -115,7 +147,7 @@ pub fn run_orchestrator(args: &[String]) {
                 ])
                 .spawn()
             {
-                Ok(child) => children.push((name.to_string(), child)),
+                Ok(child) => children.push((name, child)),
                 Err(e) => eprintln!("[screenshot] spawn {} failed: {e}", name),
             }
         }
