@@ -721,6 +721,12 @@ pub(crate) fn test_mode(p: &std::path::Path) -> u32 {
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
 }
 
+/// A per-test scratch path under the system temp dir.
+#[cfg(test)]
+fn test_scratch(prefix: &str, tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{prefix}-{tag}-{}", std::process::id()))
+}
+
 #[cfg(test)]
 mod runtime_dir_tests {
     use super::*;
@@ -729,7 +735,7 @@ mod runtime_dir_tests {
     use super::test_mode as mode;
 
     fn unique(tag: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("mbs-rt-{}-{}", tag, std::process::id()))
+        super::test_scratch("mbs-rt", tag)
     }
 
     #[test]
@@ -788,7 +794,7 @@ mod tighten_tests {
     use super::test_mode as mode;
 
     fn unique(tag: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("mbs-tighten-{}-{}", tag, std::process::id()))
+        super::test_scratch("mbs-tighten", tag)
     }
 
     #[test]
@@ -866,7 +872,7 @@ mod unique_tmp_tests {
     use super::test_mode as mode;
 
     fn scratch(tag: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("mbs-uniq-{}-{}", tag, std::process::id()));
+        let d = super::test_scratch("mbs-uniq", tag);
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -1225,7 +1231,7 @@ mod prune_tests {
     use std::time::{Duration, SystemTime};
 
     fn unique(tag: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("mbs-prune-{}-{}", tag, std::process::id()))
+        super::test_scratch("mbs-prune", tag)
     }
 
     /// Create `name` with an mtime `age` in the past.

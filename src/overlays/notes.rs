@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
     close_button, flat_btn, inset_top_bottom, inset_x, opt_box, opt_btn_text,
 };
@@ -228,11 +228,8 @@ impl NotesOverlay {
     ) -> Element<'a, NotesMessage> {
         let (win_w, win_h) = settings.get_window_size("notes", 840, 650);
 
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 20.0_f32;
-        let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
+            hex_card_insets(theme, win_w, win_h);
 
         let input = text_input("Type note to save [Enter to add]...", &self.input_text)
             .id(NOTES_INPUT_ID)
@@ -324,7 +321,7 @@ impl NotesOverlay {
             theme.text,
         ));
 
-        let header_row = container(
+        let header_row = inset_row(
             row![
                 // Fill + clip keeps the sort button on the card even when the
                 // overlay font is large.
@@ -338,9 +335,8 @@ impl NotesOverlay {
                 sort_btn,
             ]
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let input_row = container(input)
             .width(Length::Fill)
@@ -351,14 +347,13 @@ impl NotesOverlay {
             .height(Length::Fill)
             .padding(inset_x(body_inset));
 
-        let footer_row = container(
+        let footer_row = inset_row(
             text("Click note to copy  •  ✕ to delete  •  ESC to dismiss")
                 .size((theme.font_size_overlay as f32) * 0.85)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,
@@ -368,7 +363,7 @@ impl NotesOverlay {
             theme,
             column![header_row, input_row, list_container, footer_row]
                 .spacing(14.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
+                .padding(inset_top_bottom(20.0, 20.0)),
         )
     }
 }

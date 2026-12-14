@@ -7,7 +7,7 @@ use crate::libraries::backend::clock::{
 };
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
     bordered_box, close_button, inset_top_bottom, inset_x, solid_btn, TextExt,
 };
@@ -307,11 +307,8 @@ impl CalendarOverlay {
         settings: &ShellSettings,
     ) -> Element<'a, CalendarMessage> {
         let (win_w, win_h) = settings.get_window_size("calendar", 1120, 740);
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 20.0_f32;
-        let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
+            hex_card_insets(theme, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let fs_sm = (fs * 0.82).max(11.0);
@@ -330,7 +327,7 @@ impl CalendarOverlay {
             theme.danger,
         );
 
-        let header_row = container(
+        let header_row = inset_row(
             row![
                 // Fill + clip: a long title or a large overlay font shortens
                 // the heading instead of pushing the buttons off the card.
@@ -347,9 +344,8 @@ impl CalendarOverlay {
             ]
             .spacing(10.0 * theme.scale)
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         // ── Left Pane: Interactive Month Grid ──
         let nav_btn = |lbl: &'static str, msg: CalendarMessage| -> Element<'a, CalendarMessage> {
@@ -738,14 +734,13 @@ impl CalendarOverlay {
         .height(Length::Fill)
         .padding(inset_x(body_inset));
 
-        let footer_row = container(
+        let footer_row = inset_row(
             text("Click any day to select date  •  Enter saves  •  ESC dismisses")
                 .size(fs_xs)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,
@@ -755,7 +750,7 @@ impl CalendarOverlay {
             theme,
             column![header_row, body_row, footer_row]
                 .spacing(12.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
+                .padding(inset_top_bottom(20.0, 20.0)),
         )
     }
 }

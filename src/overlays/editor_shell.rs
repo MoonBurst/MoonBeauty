@@ -9,7 +9,7 @@ use crate::libraries::config::settings::{
     CustomModuleDef, ReadoutSeverity, ShellSettings, UnifiedButton, UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
     bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn, TextExt,
 };
@@ -429,6 +429,22 @@ pub fn chip<'a, M: Clone + 'a>(
         .into()
 }
 
+/// A section title with a count and a "+ Add" chip on the right.
+pub fn add_section<'a, M: Clone + 'a>(
+    title: impl Into<String>,
+    add_label: &'a str,
+    add_msg: M,
+    l: &EditorLayout<'a>,
+) -> Element<'a, M> {
+    row![
+        text(title.into()).size(l.fs_xs).bold().color(l.success),
+        iced::widget::space::horizontal(),
+        chip(add_label, add_msg, l.success, l.success, l),
+    ]
+    .align_y(Alignment::Center)
+    .into()
+}
+
 /// Borderless label + input pair, with an optional fixed label width.
 pub fn field_row<'a, M: 'a>(
     label: &'a str,
@@ -549,14 +565,13 @@ pub fn card<'a, M: Clone + 'a + 'static>(
     .height(Length::Fill)
     .padding(inset_x(l.body_inset));
 
-    let footer_row = container(
+    let footer_row = inset_row(
         text(footer_text)
             .size(l.fs_xs)
             .color(l.muted)
             .align_x(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding(inset_x(l.footer_inset));
+        l.footer_inset,
+    );
 
     themed_hex_card(
         l.win_w,

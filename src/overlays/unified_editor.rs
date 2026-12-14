@@ -458,15 +458,12 @@ impl UnifiedEditorOverlay {
             .font(iced::Font::MONOSPACE)
             .padding(8.0 * scale)
             .size(l.fs_sm),
-            row![
-                text(format!("BUTTONS ({})", self.draft_buttons.len()))
-                    .size(l.fs_xs)
-                    .bold()
-                    .color(l.success),
-                iced::widget::space::horizontal(),
-                chip("+ Add Button", Msg::AddButton, l.success, l.success),
-            ]
-            .align_y(Alignment::Center),
+            editor_shell::add_section(
+                format!("BUTTONS ({})", self.draft_buttons.len()),
+                "+ Add Button",
+                Msg::AddButton,
+                &l,
+            ),
         ]
         .spacing(8.0 * scale);
 
@@ -496,25 +493,12 @@ impl UnifiedEditorOverlay {
             }
         }
 
-        form_col = form_col.push(
-            row![
-                text(format!(
-                    "BAR EVENT READOUTS ({})",
-                    self.draft_event_rules.len()
-                ))
-                .size(l.fs_xs)
-                .bold()
-                .color(l.success),
-                iced::widget::space::horizontal(),
-                chip(
-                    "+ Add Event Readout",
-                    Msg::AddEventRule,
-                    l.success,
-                    l.success
-                ),
-            ]
-            .align_y(Alignment::Center),
-        );
+        form_col = form_col.push(editor_shell::add_section(
+            format!("BAR EVENT READOUTS ({})", self.draft_event_rules.len()),
+            "+ Add Event Readout",
+            Msg::AddEventRule,
+            &l,
+        ));
 
         if self.draft_event_rules.is_empty() {
             form_col = form_col.push(

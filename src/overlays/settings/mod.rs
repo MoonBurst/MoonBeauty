@@ -111,7 +111,7 @@ fn mbs_dbg(msg: &str) {
     }
 }
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{bordered_box, flat_btn, hover_btn, inset_x, opt_btn, solid_btn};
 
@@ -1184,7 +1184,7 @@ impl SettingsOverlay {
             SettingsTab::IpcCommands => self.view_ipc_commands(settings, theme),
         };
 
-        let header_row = container(
+        let header_row = inset_row(
             row![
                 text("⚙ SYSTEM SETTINGS & PREFERENCES")
                     .size((scale_sz(1.15)) as f32)
@@ -1202,22 +1202,20 @@ impl SettingsOverlay {
                 .style(flat_btn),
             ]
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let tab_container = container(tab_row.wrap())
             .width(Length::Fill)
             .padding(inset_x(tab_inset));
 
-        let footer_container = container(
+        let footer_container = inset_row(
             text("ESC or [✕] to dismiss  •  Changes update and save live in real time")
                 .size((scale_sz(0.78)) as f32)
                 .color(theme.text)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             card_w,

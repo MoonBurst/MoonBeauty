@@ -7,7 +7,7 @@ use super::ui::{NotifMessage, NotificationOverlay, NotificationToast};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{
-    hex_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide,
+    hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType, SlantSide,
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{flat_btn, hover_btn_text, inset_top_bottom, inset_x, opt_btn};
@@ -385,11 +385,8 @@ pub fn render_history<'a>(
 ) -> Element<'a, NotifMessage> {
     let (win_w, win_h) = settings.get_window_size("history", 960, 720);
 
-    let cut_f = theme.overlay_cut;
-    let angle_deg = theme.overlay_angle;
-    let pad_top = 20.0_f32;
-    let pad_bottom = 20.0_f32;
-    let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
+    let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
+        hex_card_insets(theme, win_w, win_h);
 
     let fs = theme.font_size_overlay as f32;
     let fs_sm = fs * 0.85;
@@ -561,7 +558,7 @@ pub fn render_history<'a>(
         String::new()
     };
 
-    let header_row = container(
+    let header_row = inset_row(
         row![
             text("📜 NOTIFICATION HISTORY")
                 .size(fs)
@@ -575,9 +572,8 @@ pub fn render_history<'a>(
                 .style(opt_btn(Some(theme.background), theme.danger, 1.0, 4.0)),
         ]
         .align_y(iced::alignment::Vertical::Center),
-    )
-    .width(Length::Fill)
-    .padding(inset_x(header_inset));
+        header_inset,
+    );
 
     let list_container = container(
         scrollable(list_col)
@@ -590,14 +586,13 @@ pub fn render_history<'a>(
     .height(Length::Fill)
     .padding(inset_x(body_inset));
 
-    let footer_row = container(
+    let footer_row = inset_row(
         text("↑/↓ Navigate  •  Enter to jump  •  Delete to remove  •  ESC to dismiss")
             .size(fs_sm)
             .color(theme.muted)
             .align_x(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding(inset_x(footer_inset));
+        footer_inset,
+    );
 
     themed_hex_card(
         win_w,
@@ -607,6 +602,6 @@ pub fn render_history<'a>(
         theme,
         column![header_row, list_container, footer_row]
             .spacing(14)
-            .padding(inset_top_bottom(pad_top, pad_bottom)),
+            .padding(inset_top_bottom(20.0, 20.0)),
     )
 }

@@ -1,3 +1,4 @@
+use super::inset_x;
 use super::slant::{slanted_path, SlantAngle};
 use crate::libraries::config::theme::ShellTheme;
 use iced::mouse::Cursor;
@@ -54,6 +55,24 @@ pub fn hex_insets(cut: f32, angle_deg: f32, win_w: f32, win_h: f32) -> (f32, f32
 /// overlays shaped as the same angled hexagon.
 pub fn hex_search_insets(cut: f32, angle_deg: f32, win_w: f32, win_h: f32) -> (f32, f32, f32, f32) {
     AngledHexGeometry::new(win_w, win_h, cut, angle_deg).search_list_insets()
+}
+
+/// The card corner cut and angle, and the row insets that clear the cuts:
+/// `(cut, angle, header, body, footer)`.
+pub fn hex_card_insets(theme: &ShellTheme, win_w: f32, win_h: f32) -> (f32, f32, f32, f32, f32) {
+    let cut = theme.overlay_cut;
+    let angle = theme.overlay_angle;
+    let (header, body, footer) = hex_insets(cut, angle, win_w, win_h);
+    (cut, angle, header, body, footer)
+}
+
+/// A full-width overlay row inset horizontally by `inset`, so its content
+/// stays clear of the angled card's cuts.
+pub fn inset_row<'a, M: 'a>(content: impl Into<Element<'a, M>>, inset: f32) -> Element<'a, M> {
+    iced::widget::container(content)
+        .width(Length::Fill)
+        .padding(inset_x(inset))
+        .into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

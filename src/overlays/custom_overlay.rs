@@ -3,7 +3,7 @@ use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{bordered_box, close_button, inset_x, inset_y, solid_btn, TextExt};
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
@@ -232,7 +232,7 @@ impl CustomModuleOverlay {
             .map(|d| d.name.to_uppercase())
             .unwrap_or_else(|| "CUSTOM MODULE".to_string());
 
-        let header_row = container(
+        let header_row = inset_row(
             row![
                 text(title).size(fs * 1.1).bold().color(text_col),
                 iced::widget::space::horizontal(),
@@ -253,9 +253,8 @@ impl CustomModuleOverlay {
             ]
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let mut body_col = column![]
             .spacing(12.0 * theme.scale)
@@ -385,14 +384,13 @@ impl CustomModuleOverlay {
             .height(Length::Fill)
             .padding(inset_x(body_inset));
 
-        let footer_row = container(
+        let footer_row = inset_row(
             text("ESC to dismiss")
                 .size(fs_sm * 0.85)
                 .color(muted_col)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,

@@ -17,11 +17,8 @@ impl EmailOverlay {
         let fs_sub = (theme.font_size_overlay as f32) - 2.0;
         let fs_head = (theme.font_size_overlay as f32) + 4.0;
 
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 20.0_f32;
-        let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
+            hex_card_insets(theme, win_w, win_h);
 
         if self.is_logging_in {
             let email_input = text_input("you@gmail.com", &self.login_email)
@@ -908,7 +905,7 @@ impl EmailOverlay {
             cut_f,
             angle_deg,
             theme,
-            root_col.padding(inset_top_bottom(pad_top, pad_bottom)),
+            root_col.padding(inset_top_bottom(20.0, 20.0)),
         )
     }
 }

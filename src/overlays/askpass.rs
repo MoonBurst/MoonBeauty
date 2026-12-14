@@ -1,5 +1,5 @@
-use iced::widget::{button, column, container, row, text, text_input};
-use iced::{Alignment, Element, Length, Task};
+use iced::widget::{button, column, row, text, text_input};
+use iced::{Alignment, Element, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use zeroize::Zeroize;
@@ -7,8 +7,7 @@ use zeroize::Zeroize;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::inset_top_bottom;
-use crate::libraries::style::inset_x;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::solid_btn;
 use crate::libraries::style::TextExt;
 
@@ -120,7 +119,7 @@ impl AskpassApp {
         let suc_col = theme.success;
         let danger_col = theme.danger;
 
-        let header = container(
+        let header = inset_row(
             row![
                 text("🔒 SUDO AUTHENTICATION")
                     .size(fs)
@@ -129,9 +128,8 @@ impl AskpassApp {
                 iced::widget::space::horizontal(),
             ]
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let prompt_txt = text(&self.prompt)
             .size(fs_sm)
@@ -156,7 +154,7 @@ impl AskpassApp {
             .padding([6.0 * theme.scale, 16.0 * theme.scale])
             .style(solid_btn(suc_col, suc_col, 1.0, 4.0));
 
-        let body = container(
+        let body = inset_row(
             column![
                 prompt_txt,
                 input,
@@ -165,18 +163,16 @@ impl AskpassApp {
                     .align_y(Alignment::Center),
             ]
             .spacing(12.0 * theme.scale),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(body_inset));
+            body_inset,
+        );
 
-        let footer = container(
+        let footer = inset_row(
             text("Enter to submit  •  ESC to cancel")
                 .size(fs_sm * 0.85)
                 .color(muted_col)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,

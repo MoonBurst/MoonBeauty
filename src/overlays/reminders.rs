@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
     bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn,
@@ -469,14 +469,13 @@ impl RemindersOverlay {
             );
         }
 
-        let header_row = container(
+        let header_row = inset_row(
             text("⏰ SCHEDULED CRITICAL REMINDERS")
                 .size(fs)
                 .bold()
                 .color(theme.text),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let when_row = row![when_input, sched_btn].align_y(iced::alignment::Vertical::Center);
 

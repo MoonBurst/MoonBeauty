@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, opt_box};
 
@@ -574,7 +574,7 @@ impl TodoOverlay {
         );
         // Per-row containers get independent horizontal insets so content
         // clears the octagon diagonals at top and bottom.
-        let header_row = container(
+        let header_row = inset_row(
             row![
                 text("✅ TASK BOARD")
                     .size(theme.font_size_overlay as f32)
@@ -583,9 +583,8 @@ impl TodoOverlay {
             ]
             .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let input_row = container(input)
             .width(Length::Fill)

@@ -4,7 +4,7 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
     bordered_box, close_button, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text, TextExt,
 };
@@ -364,11 +364,8 @@ impl AmogusOverlay {
 
         let (win_w, win_h) = settings.get_window_size("amogus", 840, 850);
 
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 20.0_f32;
-        let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
+            hex_card_insets(theme, win_w, win_h);
 
         let fs = theme.font_size_overlay as f32;
         let name_fs = fs * 0.85;
@@ -633,7 +630,7 @@ impl AmogusOverlay {
                 theme.success,
             ));
 
-        let header_row = container(
+        let header_row = inset_row(
             row![
                 text("AMONG US TRACKER").size(fs).bold().color(theme.text),
                 iced::widget::space::horizontal(),
@@ -650,23 +647,21 @@ impl AmogusOverlay {
             ]
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let grid_container = container(scrollable(grid_col).height(Length::Fill))
             .width(Length::Fill)
             .height(Length::Fill)
             .padding(inset_x(body_inset));
 
-        let footer_row = container(
+        let footer_row = inset_row(
             text("Click sprite to toggle Dead  •  Safe  •  Caught  •  Vented  •  Viper  •  Shapeshift")
                 .size(footer_fs)
                 .color(theme.text)
-                .align_x(Alignment::Center)
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+                .align_x(Alignment::Center),
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,
@@ -676,7 +671,7 @@ impl AmogusOverlay {
             theme,
             column![header_row, grid_container, footer_row]
                 .spacing(14.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
+                .padding(inset_top_bottom(20.0, 20.0)),
         )
     }
 }

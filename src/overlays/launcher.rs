@@ -9,7 +9,9 @@ use crate::libraries::backend::music::MusicSources;
 use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{
+    inset_row, themed_hex_card, AngledHexGeometry, ShapeBox, ShapeType,
+};
 use crate::libraries::style::{
     flat_btn, framed_input, inset_top_bottom, inset_x, opt_btn, opt_btn_text, shell_font,
     slider_style, TextExt,

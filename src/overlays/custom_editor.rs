@@ -570,17 +570,12 @@ impl CustomEditorOverlay {
                 ));
         }
 
-        form_col = form_col.push(
-            row![
-                text(format!("BUTTONS ({})", self.draft_buttons.len()))
-                    .size(l.fs_xs)
-                    .bold()
-                    .color(l.success),
-                iced::widget::space::horizontal(),
-                chip("+ Add Button", Msg::AddButton, l.success),
-            ]
-            .align_y(Alignment::Center),
-        );
+        form_col = form_col.push(editor_shell::add_section(
+            format!("BUTTONS ({})", self.draft_buttons.len()),
+            "+ Add Button",
+            Msg::AddButton,
+            &l,
+        ));
 
         for (i, db) in self.draft_buttons.iter().enumerate() {
             form_col = form_col.push(editor_shell::button_card(

@@ -4,7 +4,7 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, inset_x, opt_box};
 use crate::libraries::util::truncate_tail;
 
@@ -506,11 +506,8 @@ impl UnicodeOverlay {
     ) -> Element<'a, UnicodeMessage> {
         let (win_w, win_h) = settings.get_window_size("unicode", 780, 620);
 
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 20.0_f32;
-        let pad_bottom = 20.0_f32;
-        let (header_inset, body_inset, footer_inset) = hex_insets(cut_f, angle_deg, win_w, win_h);
+        let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
+            hex_card_insets(theme, win_w, win_h);
 
         let input = text_input("Search unicode glyphs and symbols...", &self.search_query)
             .id(UNICODE_INPUT_ID)
@@ -613,13 +610,12 @@ impl UnicodeOverlay {
             grid_col = grid_col.push(grid_row);
         }
 
-        let header_row = container(
+        let header_row = inset_row(
             text("🔣 UNICODE SEARCH")
                 .size(theme.font_size_overlay as f32)
                 .color(theme.text),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
         let input_row = container(input)
             .width(Length::Fill)
@@ -634,14 +630,13 @@ impl UnicodeOverlay {
         .height(Length::Fill)
         .padding(inset_x(body_inset));
 
-        let footer_row = container(
+        let footer_row = inset_row(
             text("Click glyph to copy  •  ↑/↓/←/→ navigate  •  Enter copy  •  ESC dismiss")
                 .size((theme.font_size_overlay as f32) * 0.85)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,
@@ -651,7 +646,7 @@ impl UnicodeOverlay {
             theme,
             column![header_row, input_row, list_container, footer_row]
                 .spacing(14.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
+                .padding(inset_top_bottom(20.0, 20.0)),
         )
     }
 }

@@ -5,7 +5,7 @@ use tokio::process::Command;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::inset_x;
-use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
 
 #[derive(Debug, Clone)]
 pub enum CalcMessage {
@@ -219,22 +219,20 @@ impl CalculatorOverlay {
             .size((theme.font_size_overlay + 16) as f32)
             .color(theme.success);
 
-        let header_row = container(
+        let header_row = inset_row(
             text("🧮 CALCULATOR & UNIT CONVERSION")
                 .size((theme.font_size_overlay) as f32)
                 .color(theme.text),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(header_inset));
+            header_inset,
+        );
 
-        let footer_row = container(
+        let footer_row = inset_row(
             text("Press [Enter] to copy result  •  [ESC] to dismiss")
                 .size(11.0 * theme.scale)
                 .color(theme.muted)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inset));
+            footer_inset,
+        );
 
         themed_hex_card(
             win_w,

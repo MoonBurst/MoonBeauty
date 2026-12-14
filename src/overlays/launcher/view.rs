@@ -50,15 +50,14 @@ impl AppLauncher {
             .width(Length::Fill)
             .padding(inset_x(search_inward));
 
-        let bottom_footer = container(
+        let bottom_footer = inset_row(
             text("↑↓ Select  •  Tab Focus  •  Enter Activate  •  ESC Dismiss")
                 .size(us * 11.0)
                 .shell()
                 .color(theme.muted)
                 .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inward));
+            footer_inward,
+        );
 
         if self.is_music_query() {
             let music_ui: Element<'_, LauncherMessage> = if let Some(m) = &self.music_state {
