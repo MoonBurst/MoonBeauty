@@ -22,7 +22,6 @@ pub struct LocalSort {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FolderInfo {
     pub sender_key: String,
-    pub sender_display: String,
     pub created_at: String,
 }
 

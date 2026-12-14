@@ -47,8 +47,6 @@ impl SystemCollector {
             self.prev_net_time = std::time::Instant::now();
             return NetMetrics {
                 iface: chosen_iface,
-                hw_type: "".into(),
-                ip: "".into(),
                 down_str: "0.0Kb".into(),
                 up_str: "0.0Kb".into(),
                 ping_str: "--".into(),
@@ -67,16 +65,6 @@ impl SystemCollector {
         self.prev_rx_bytes = chosen_rx;
         self.prev_tx_bytes = chosen_tx;
         self.prev_net_time = now;
-
-        let hw_type = if chosen_iface.starts_with("wl") {
-            "WiFi"
-        } else if chosen_iface.starts_with("ww") {
-            "Cellular"
-        } else if chosen_iface.starts_with("wg") {
-            "WireGuard"
-        } else {
-            "Ethernet"
-        };
 
         // Keep the cached ping
         let ping_str = {
@@ -106,8 +94,6 @@ impl SystemCollector {
 
         NetMetrics {
             iface: chosen_iface,
-            hw_type: hw_type.to_string(),
-            ip: "".into(),
             down_str: Self::format_bits(rx_rate),
             up_str: Self::format_bits(tx_rate),
             ping_str,
@@ -229,7 +215,6 @@ impl SystemCollector {
                         Self::format_bits(rx_rate),
                         Self::format_bits(tx_rate)
                     ),
-                    is_highlight: false,
                 });
             }
         }

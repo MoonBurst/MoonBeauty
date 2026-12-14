@@ -251,7 +251,6 @@ pub struct MoonBeautyApp {
     /// bar may own the IPC socket, the tray name and the toast surface.
     pub is_bar_sibling: bool,
     pub settings_json_mtime: Option<std::time::SystemTime>,
-    pub notif_screen_at_startup: String,
     pub notif_surface_size: (u32, u32),
     pub notif_window_id: Option<iced::window::Id>,
     pub closing_notif_id: Option<iced::window::Id>,

@@ -45,7 +45,6 @@ impl SystemCollector {
                                 pid,
                                 name,
                                 metric: "net".into(),
-                                is_highlight: false,
                             });
                         }
                     }

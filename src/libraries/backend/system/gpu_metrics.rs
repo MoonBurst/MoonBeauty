@@ -323,12 +323,7 @@ impl SystemCollector {
                     return None; // Filter out idle processes using <50MB VRAM
                 }
 
-                Some(ProcessItem {
-                    pid,
-                    name,
-                    metric,
-                    is_highlight: false,
-                })
+                Some(ProcessItem { pid, name, metric })
             })
             .take(100)
             .collect();
@@ -366,7 +361,6 @@ impl SystemCollector {
                 pid,
                 name,
                 metric: format!("{} MiB", mem_mib),
-                is_highlight: false,
             });
         }
         // Parse the MiB number once per process, not once per comparison.

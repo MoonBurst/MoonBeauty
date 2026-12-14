@@ -167,7 +167,6 @@ impl SystemCollector {
                             pid,
                             name: label_moonbeauty_role(pid, &name),
                             metric: format!("{:.1}%", pct),
-                            is_highlight: false,
                         })
                         .collect();
                 }
@@ -211,13 +210,10 @@ impl SystemCollector {
                 .ok()
                 .and_then(|s| s.trim().parse::<f32>().ok())
                 .unwrap_or(0.0);
-            let (zram_ratio, zram_saved_gib) = if zram_comp > 0.0 && zram_orig > 0.0 {
-                (
-                    zram_orig / zram_comp,
-                    (zram_orig - zram_comp) / (1024.0 * 1024.0 * 1024.0),
-                )
+            let zram_saved_gib = if zram_comp > 0.0 && zram_orig > 0.0 {
+                (zram_orig - zram_comp) / (1024.0 * 1024.0 * 1024.0)
             } else {
-                (1.0, 0.0)
+                0.0
             };
 
             let top_procs_ram = if include_procs {
@@ -229,7 +225,6 @@ impl SystemCollector {
                         pid,
                         name: label_moonbeauty_role(pid, &name),
                         metric: format!("{} MiB", bytes / (1024 * 1024)),
-                        is_highlight: false,
                     })
                     .collect()
             } else {
@@ -240,8 +235,6 @@ impl SystemCollector {
                 total_gib,
                 available_gib: avail_gib,
                 effective_avail_gib: avail_gib + zram_saved_gib,
-                zram_ratio,
-                zram_saved_gib,
                 top_procs: top_procs_ram,
             };
 

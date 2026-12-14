@@ -205,7 +205,6 @@ impl MoonBeautyApp {
             (false, 0)
         };
 
-        let notif_screen_at_startup = settings.notifications.notif_screen_name.clone();
         let mut app = Self {
             settings_ui: SettingsOverlay::empty(),
             unified_editor: UnifiedEditorOverlay::empty(),
@@ -262,7 +261,6 @@ impl MoonBeautyApp {
             settings_json_mtime: std::fs::metadata(ShellSettings::config_path())
                 .ok()
                 .and_then(|m| m.modified().ok()),
-            notif_screen_at_startup,
             notif_surface_size: if is_notif_surface || is_bar {
                 (1, 1)
             } else {

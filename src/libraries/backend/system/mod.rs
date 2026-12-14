@@ -65,16 +65,12 @@ pub struct RamMetrics {
     pub total_gib: f32,
     pub available_gib: f32,
     pub effective_avail_gib: f32,
-    pub zram_ratio: f32,
-    pub zram_saved_gib: f32,
     pub top_procs: Vec<ProcessItem>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct NetMetrics {
     pub iface: String,
-    pub hw_type: String,
-    pub ip: String,
     pub down_str: String,
     pub up_str: String,
     pub ping_str: String,
@@ -94,7 +90,6 @@ pub struct ProcessItem {
     pub pid: u32,
     pub name: String,
     pub metric: String,
-    pub is_highlight: bool,
 }
 
 fn read_cpu_temp() -> u32 {
