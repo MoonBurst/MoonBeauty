@@ -67,94 +67,117 @@ fn save_rgba_png(path: &std::path::Path, img: image::RgbaImage) -> bool {
     encode_png(&img).is_some_and(|bytes| write_new(path, &bytes))
 }
 
+/// One monitor's captured image, crop file and selector window.
+type Shot = (
+    String,
+    i32,
+    i32,
+    std::path::PathBuf,
+    image::RgbaImage,
+    std::process::Child,
+);
+
+/// Capture one output, write its crop and start its selector window.
+fn capture_one(
+    name: &str,
+    x: i32,
+    y: i32,
+    exe: &std::path::Path,
+    state_file: &std::path::Path,
+) -> Result<Shot, String> {
+    let img = capture::capture_rgba(Some(name))?;
+    let png = encode_png(&img).ok_or_else(|| format!("crop encode failed: {name}"))?;
+    let path = crate::libraries::process::mbs_unique_tmp(&format!("mbs-freeze-{name}"), "png");
+    if !write_new(&path, &png) {
+        return Err(format!("crop write failed: {}", path.display()));
+    }
+    match std::process::Command::new(exe)
+        .args([
+            "--freeze-fragment",
+            name,
+            &x.to_string(),
+            &y.to_string(),
+            path.to_str().unwrap_or(""),
+            state_file.to_str().unwrap_or(""),
+        ])
+        .spawn()
+    {
+        Ok(child) => Ok((name.to_string(), x, y, path, img, child)),
+        Err(e) => {
+            let _ = std::fs::remove_file(&path);
+            Err(format!("spawn {name} failed: {e}"))
+        }
+    }
+}
+
 pub fn run_orchestrator(args: &[String]) {
-    // Orchestrator: capture focused output → spawn child → report crop
+    // Orchestrator: capture every output → spawn one selector per output → report crop
     if args.iter().any(|a| a == "--screenshot") {
-        // Multi-monitor: capture the entire desktop once, then spawn one fragment
-        // per monitor with a local crop. Fragments coordinate drags via a shared state file.
         let outputs = output::list_all_outputs();
         if outputs.is_empty() {
             eprintln!("[screenshot] no outputs found");
             std::process::exit(1);
         }
 
-        let full_img = match capture::capture_rgba(None) {
-            Ok(img) => img,
-            Err(e) => {
-                eprintln!("[screenshot] capture failed: {e}");
-                std::process::exit(1);
-            }
-        };
-
         // The full image's origin corresponds to (min_x, min_y) in global space.
         let min_x = outputs.iter().map(|(_, x, _, _, _)| *x).min().unwrap_or(0);
         let min_y = outputs.iter().map(|(_, _, y, _, _)| *y).min().unwrap_or(0);
+        let max_x = outputs
+            .iter()
+            .map(|(_, x, _, w, _)| *x + *w as i32)
+            .max()
+            .unwrap_or(0);
+        let max_y = outputs
+            .iter()
+            .map(|(_, _, y, _, h)| *y + *h as i32)
+            .max()
+            .unwrap_or(0);
 
         let state_file = crate::libraries::process::mbs_unique_tmp("mbs-freeze-state", "txt");
         fragment::write_state_file(&state_file, "idle", 0, 0, 0, 0);
 
+        // One grim per output, all at the same time. A single whole-desktop
+        // capture reads every pixel back in one process (0.27 s on these three
+        // outputs); three parallel per-output captures take 0.12 s. Each thread
+        // also writes its crop and starts its window, so a monitor shows its
+        // selector as soon as its own capture is done.
         let exe = resolve_exe();
+        let (state_ref, exe_ref) = (&state_file, &exe);
         let mut children: Vec<(String, std::process::Child)> = Vec::new();
-        let mut local_png_paths: Vec<std::path::PathBuf> = Vec::new();
-
-        // Crop and encode every monitor at once. One encode is ~9 ms, and the
-        // three used to run back to back before the first window could start.
-        let full = &full_img;
-        let mut prepared: Vec<(String, i32, i32, std::path::PathBuf, Vec<u8>)> = Vec::new();
+        let mut crop_paths: Vec<std::path::PathBuf> = Vec::new();
+        let mut shots: Vec<(i32, i32, image::RgbaImage)> = Vec::new();
         std::thread::scope(|scope| {
             let mut handles = Vec::new();
-            for (name, x, y, w, h) in &outputs {
-                let lx = (*x - min_x) as u32;
-                let ly = (*y - min_y) as u32;
-                if lx + *w > full.width() || ly + *h > full.height() {
-                    continue;
-                }
-                let local_png = crate::libraries::process::mbs_unique_tmp(
-                    &format!("mbs-freeze-{}", name),
-                    "png",
-                );
-                handles.push(scope.spawn(move || {
-                    let crop = image::imageops::crop_imm(full, lx, ly, *w, *h).to_image();
-                    (name.clone(), *x, *y, local_png, encode_png(&crop))
-                }));
+            for (name, x, y, _, _) in &outputs {
+                handles.push(scope.spawn(move || capture_one(name, *x, *y, exe_ref, state_ref)));
             }
             for handle in handles {
                 match handle.join() {
-                    Ok((name, x, y, path, Some(png))) => prepared.push((name, x, y, path, png)),
-                    Ok((name, _, _, _, None)) => {
-                        eprintln!("[screenshot] crop encode failed: {name}")
+                    Ok(Ok((name, x, y, path, img, child))) => {
+                        crop_paths.push(path);
+                        shots.push((x, y, img));
+                        children.push((name, child));
                     }
-                    Err(_) => eprintln!("[screenshot] crop thread panicked"),
+                    Ok(Err(e)) => eprintln!("[screenshot] {e}"),
+                    Err(_) => eprintln!("[screenshot] capture thread panicked"),
                 }
             }
         });
 
-        for (name, x, y, local_png, png) in prepared {
-            if !write_new(&local_png, &png) {
-                eprintln!("[screenshot] crop write failed: {}", local_png.display());
-                continue;
-            }
-            local_png_paths.push(local_png.clone());
-
-            match std::process::Command::new(&exe)
-                .args([
-                    "--freeze-fragment",
-                    &name,
-                    &x.to_string(),
-                    &y.to_string(),
-                    local_png.to_str().unwrap_or(""),
-                    state_file.to_str().unwrap_or(""),
-                ])
-                .spawn()
-            {
-                Ok(child) => children.push((name, child)),
-                Err(e) => eprintln!("[screenshot] spawn {} failed: {e}", name),
-            }
-        }
-
         if children.is_empty() {
             eprintln!("[screenshot] no fragments spawned");
             std::process::exit(1);
+        }
+
+        // Stitch the pieces into one image for the final crop, which may span
+        // monitors. The selector windows are already up by now.
+        let mut full_img = image::RgbaImage::from_pixel(
+            (max_x - min_x).max(1) as u32,
+            (max_y - min_y).max(1) as u32,
+            image::Rgba([0, 0, 0, 255]),
+        );
+        for (x, y, img) in shots {
+            image::imageops::replace(&mut full_img, &img, (x - min_x) as i64, (y - min_y) as i64);
         }
 
         // Poll state file
@@ -188,7 +211,7 @@ pub fn run_orchestrator(args: &[String]) {
         }
 
         // Clean up per-monitor crops
-        for p in &local_png_paths {
+        for p in &crop_paths {
             let _ = std::fs::remove_file(p);
         }
         let _ = std::fs::remove_file(&state_file);
