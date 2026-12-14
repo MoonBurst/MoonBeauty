@@ -1333,6 +1333,39 @@ pub fn compose_annotations(
     Ok(())
 }
 
+/// PNG bytes for `bytes`, converting with ImageMagick when the source is not
+/// PNG. The annotator can open any image, and the save path names files by
+/// their format.
+fn as_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Ok(bytes.to_vec());
+    }
+    let bin = magick_or_convert().ok_or("ImageMagick not installed")?;
+    let dir = crate::libraries::process::mbs_subdir("mbs-annotator");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp_in = dir.join(format!("mbs-src-{stamp}"));
+    let tmp_out = dir.join(format!("mbs-src-{stamp}.png"));
+    std::fs::write(&tmp_in, bytes).map_err(|e| format!("write: {e}"))?;
+    let ok = std::process::Command::new(bin)
+        .args(crate::overlays::screenshot::MAGICK_LIMITS)
+        .arg(&tmp_in)
+        .arg(&tmp_out)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let _ = std::fs::remove_file(&tmp_in);
+    if !ok {
+        let _ = std::fs::remove_file(&tmp_out);
+        return Err("magick convert failed".into());
+    }
+    let out = std::fs::read(&tmp_out).map_err(|e| format!("read: {e}"))?;
+    let _ = std::fs::remove_file(&tmp_out);
+    Ok(out)
+}
+
 pub fn save_annotated_image(
     source: PathBuf,
     annotations: Vec<Annotation>,
@@ -1376,6 +1409,9 @@ pub fn save_annotated_image(
         })
         .collect();
 
+    // The plate carries the label text. With no label there is nothing to
+    // stamp, so the save skips ImageMagick and writes the bytes as they are.
+    let plate = !names.is_empty();
     let final_names = if names.is_empty() {
         vec!["Screenshot".to_string()]
     } else {
@@ -1409,46 +1445,56 @@ pub fn save_annotated_image(
             safe_name, date_str, time_str, out_ext
         ));
 
-        match crate::overlays::screenshot::watermark::add_plate_watermark(&composed_bytes, name) {
-            Ok(wm_bytes) => {
-                // Watermarked bytes arrive as PNG (libjxl isn't a `image`
-                // crate feature). Encode to JXL on the way to disk.
-                if do_jxl {
-                    let tmp_png = save_dir.join(format!(".mbs-jxl-{}-{}.png", stamp, i));
-                    std::fs::write(&tmp_png, &wm_bytes)
-                        .map_err(|e| format!("write tmp png: {e}"))?;
-                    png_to_jxl_with_effort(&tmp_png, &out, effort)?;
-                    let jxl_bytes = std::fs::read(&out).map_err(|e| format!("read jxl: {e}"))?;
-                    let _ = std::fs::remove_file(&tmp_png);
-                    crate::dbg_log!(
-                        "[save] plate OK: {} bytes PNG -> {} bytes JXL (e{}) -> {:?}",
-                        wm_bytes.len(),
-                        jxl_bytes.len(),
-                        effort,
-                        out
-                    );
-                } else {
-                    std::fs::write(&out, &wm_bytes).map_err(|e| format!("write png: {e}"))?;
-                    crate::dbg_log!("[save] plate OK: {} bytes PNG -> {:?}", wm_bytes.len(), out);
+        let png_bytes = if plate {
+            match crate::overlays::screenshot::watermark::add_plate_watermark(&composed_bytes, name)
+            {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("[save] plate FAILED: {e}");
+                    continue;
                 }
-
-                let filename = out
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-
-                // Index by reference; URI-list is served once at the end of the loop.
-                let display_name = format!("📸 {}", filename);
-                let _ = crate::overlays::clipboard::ClipboardOverlay::add_entry(
-                    &out,
-                    Some(display_name),
-                );
-                crate::dbg_log!("[save] indexed {}", out.display());
-                produced.push(out);
             }
-            Err(e) => eprintln!("[save] plate FAILED: {e}"),
+        } else {
+            match as_png(&composed_bytes) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("[save] convert FAILED: {e}");
+                    continue;
+                }
+            }
+        };
+
+        // Plate output and converted sources are PNG (libjxl isn't an `image`
+        // crate feature). Encode to JXL on the way to disk.
+        if do_jxl {
+            let tmp_png = save_dir.join(format!(".mbs-jxl-{}-{}.png", stamp, i));
+            std::fs::write(&tmp_png, &png_bytes).map_err(|e| format!("write tmp png: {e}"))?;
+            png_to_jxl_with_effort(&tmp_png, &out, effort)?;
+            let jxl_bytes = std::fs::read(&out).map_err(|e| format!("read jxl: {e}"))?;
+            let _ = std::fs::remove_file(&tmp_png);
+            crate::dbg_log!(
+                "[save] {} bytes PNG -> {} bytes JXL (e{}) -> {:?}",
+                png_bytes.len(),
+                jxl_bytes.len(),
+                effort,
+                out
+            );
+        } else {
+            std::fs::write(&out, &png_bytes).map_err(|e| format!("write png: {e}"))?;
+            crate::dbg_log!("[save] {} bytes PNG -> {:?}", png_bytes.len(), out);
         }
+
+        let filename = out
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+
+        // Index by reference; URI-list is served once at the end of the loop.
+        let display_name = format!("📸 {}", filename);
+        let _ = crate::overlays::clipboard::ClipboardOverlay::add_entry(&out, Some(display_name));
+        crate::dbg_log!("[save] indexed {}", out.display());
+        produced.push(out);
     }
 
     crate::overlays::clipboard::serve_uri_list(&produced);
