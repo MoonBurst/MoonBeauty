@@ -811,7 +811,7 @@ impl ClipboardOverlay {
 
             let is_sel = self.selected_id == Some(item.id);
             let border_color = if is_sel { theme.danger } else { theme.border };
-            let text_color = if is_sel { theme.text } else { theme.text };
+            let text_color = theme.text;
 
             let display_text = crate::libraries::util::truncate_tail(
                 item.text.lines().next().unwrap_or(""),

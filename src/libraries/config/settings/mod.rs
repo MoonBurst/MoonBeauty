@@ -650,9 +650,10 @@ impl ShellSettings {
         if path.exists() {
             Self::quarantine_unreadable(path);
         }
-        let mut def = Self::default();
-        def.friend_profiles = read_friend_profiles(fp_path);
-        def
+        Self {
+            friend_profiles: read_friend_profiles(fp_path),
+            ..Self::default()
+        }
     }
 
     /// Move an unparseable settings file to `settings.json.corrupt`, leaving

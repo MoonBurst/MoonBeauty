@@ -56,6 +56,10 @@ impl OverlayTarget {
         }
     }
 
+    /// The name the command line and the overlay argument use for this
+    /// target. It is not `std::str::FromStr`: a bad name is an unknown
+    /// target, not an error, and the callers test for `None`.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         let lower = s.trim().to_lowercase();
         if let Some(rest) = lower.strip_prefix("custom:") {

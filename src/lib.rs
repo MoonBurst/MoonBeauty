@@ -1,8 +1,6 @@
-#![allow(clippy::new_without_default)]
+// The drawing and tooltip helpers take one parameter per value they place,
+// and several of them need more than clippy's limit of seven.
 #![allow(clippy::too_many_arguments)]
-#![allow(clippy::if_same_then_else)]
-#![allow(clippy::field_reassign_with_default)]
-#![allow(clippy::should_implement_trait)]
 
 // The app layer used to be a submodule of the binary, which put the whole
 // update loop out of reach of `cargo test --lib`. It lives here now, and this

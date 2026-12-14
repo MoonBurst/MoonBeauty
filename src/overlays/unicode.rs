@@ -1,11 +1,11 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text, text_input, tooltip};
 use iced::{Alignment, Element, Length, Padding};
 use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, opt_box};
+use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, inset_x, opt_box};
 use crate::libraries::util::truncate_tail;
 
 #[derive(Debug, Clone)]
@@ -302,11 +302,11 @@ impl UnicodeOverlay {
             },
             UnicodeEntry {
                 symbol: "†",
-                name: "marks a second note footnote dagger death obelisk uncertain punctuation",
+                name: "marks a second note after the star footnote dagger obelisk death punctuation",
             },
             UnicodeEntry {
                 symbol: "‡",
-                name: "marks a third note double dagger footnote obelisk death punctuation",
+                name: "marks a third note after the star footnote double dagger obelisk death punctuation",
             },
             UnicodeEntry {
                 symbol: "•",
@@ -588,7 +588,19 @@ impl UnicodeOverlay {
                 .height(Length::Fixed(item_h))
                 .style(flat_btn);
 
-                grid_row = grid_row.push(item_btn);
+                // The cell holds two short lines, so a long use phrase is cut
+                // there. The hover text carries the whole phrase and the mark's
+                // other names, so the reader can tell what the glyph is for.
+                let cell = tooltip(
+                    item_btn,
+                    container(text(entry.name).size(label_size).color(theme.text))
+                        .padding(6.0 * theme.scale)
+                        .max_width(item_w * 1.8)
+                        .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0)),
+                    tooltip::Position::Top,
+                );
+
+                grid_row = grid_row.push(cell);
             }
             // Pad incomplete last row so items don't stretch
             for _ in chunk.len()..per_row {
