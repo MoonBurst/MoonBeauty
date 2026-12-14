@@ -267,10 +267,7 @@ pub fn run_cli(args: &[String]) -> bool {
         Cover::view,
     )
     .subscription(Cover::subscription)
-    .style(|_state, _theme| iced::theme::Style {
-        background_color: iced::Color::TRANSPARENT,
-        text_color: iced::Color::WHITE,
-    })
+    .style(crate::libraries::style::clear_window)
     .settings(Settings {
         layer_settings,
         ..Default::default()

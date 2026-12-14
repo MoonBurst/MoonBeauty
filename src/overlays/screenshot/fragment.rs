@@ -371,10 +371,7 @@ pub fn run(
         FragmentApp::view,
     )
     .subscription(FragmentApp::subscription)
-    .style(|_state, _theme| iced::theme::Style {
-        background_color: iced::Color::TRANSPARENT,
-        text_color: iced::Color::WHITE,
-    })
+    .style(crate::libraries::style::clear_window)
     .settings(Settings {
         layer_settings: layer,
         ..Default::default()

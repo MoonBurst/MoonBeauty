@@ -9,6 +9,16 @@ pub use slant::{
     draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners,
 };
 
+/// A layer surface paints its own pixels, so it gets no background from iced
+/// and white text as the default. Every standalone layer (bar, overlays, tray
+/// menus) starts from this style.
+pub fn clear_window<S, T>(_state: &S, _theme: &T) -> iced::theme::Style {
+    iced::theme::Style {
+        background_color: iced::Color::TRANSPARENT,
+        text_color: iced::Color::WHITE,
+    }
+}
+
 /// No vertical padding, the same inset left and right. Overlay cards inset
 /// their header, body and footer rows this way.
 pub fn inset_x(inset: f32) -> iced::Padding {

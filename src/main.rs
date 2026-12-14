@@ -43,13 +43,6 @@ fn app_theme(_state: &MoonBeautyApp) -> iced::Theme {
     iced::Theme::Dark
 }
 
-fn app_style(_state: &MoonBeautyApp, _theme: &iced::Theme) -> iced::theme::Style {
-    iced::theme::Style {
-        background_color: iced::Color::TRANSPARENT,
-        text_color: iced::Color::WHITE,
-    }
-}
-
 pub fn main() -> Result<(), iced_layershell::Error> {
     // Allocator tuning first: it has to run before iced spawns its threads.
     moonbeauty::libraries::process::tune_allocator();
@@ -284,7 +277,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         )
         .subscription(MoonBeautyApp::subscription)
         .theme(iced::Theme::Dark)
-        .style(app_style)
+        .style(moonbeauty::libraries::style::clear_window)
         .settings(Settings {
             layer_settings,
             ..Default::default()
@@ -299,7 +292,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         )
         .subscription(MoonBeautyApp::subscription)
         .theme(app_theme)
-        .style(app_style)
+        .style(moonbeauty::libraries::style::clear_window)
         .settings(Settings {
             layer_settings,
             ..Default::default()
