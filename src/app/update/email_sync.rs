@@ -132,8 +132,4 @@ impl MoonBeautyApp {
 
         Command::none()
     }
-
-    pub(crate) fn handle_email_synced(&mut self) -> Command<Message> {
-        Command::none()
-    }
 }

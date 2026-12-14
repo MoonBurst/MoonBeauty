@@ -41,7 +41,7 @@ impl MoonBeautyApp {
                 return self.handle_email_synced_with_diff(old, new)
             }
 
-            Message::EmailSynced => return self.handle_email_synced(),
+            Message::EmailSynced => return Command::none(),
 
             Message::TickWeather => return self.handle_tick_weather(),
 
