@@ -4,12 +4,7 @@ use super::*;
 
 pub async fn toggle_star(id: &str, folder: &str, star: bool) -> Result<(), String> {
     // Numeric-uid and folder gates before IMAP commands.
-    if !is_safe_imap_uid(id) {
-        return Err(format!("unsafe message id: {:?}", id));
-    }
-    if !is_safe_imap_folder(folder) {
-        return Err(format!("unsafe folder name: {:?}", folder));
-    }
+    gate_imap(id, folder)?;
     let mut envs = load_index(folder);
     if let Some(env) = envs.iter_mut().find(|e| e.id == id) {
         env.is_starred = star;
@@ -98,12 +93,7 @@ pub async fn mark_not_spam(id: &str) -> Result<(), String> {
 
 pub async fn delete_message(id: &str, folder: &str) -> Result<(), String> {
     // Numeric-uid and folder gates before IMAP commands.
-    if !is_safe_imap_uid(id) {
-        return Err(format!("unsafe message id: {:?}", id));
-    }
-    if !is_safe_imap_folder(folder) {
-        return Err(format!("unsafe folder name: {:?}", folder));
-    }
+    gate_imap(id, folder)?;
     let mut envs = load_index(folder);
     envs.retain(|e| e.id != id);
     save_index(folder, &envs);

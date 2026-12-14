@@ -250,12 +250,7 @@ pub async fn fetch_from_network(folder: &str) -> Result<Vec<NativeEnvelope>, Str
 
 async fn fetch_raw_message(id: &str, folder: &str) -> Result<Vec<u8>, String> {
     // Numeric-uid and folder gates before IMAP commands.
-    if !is_safe_imap_uid(id) {
-        return Err(format!("unsafe message id: {:?}", id));
-    }
-    if !is_safe_imap_folder(folder) {
-        return Err(format!("unsafe folder name: {:?}", folder));
-    }
+    gate_imap(id, folder)?;
     let mut session = open_session().await?;
     session
         .select(map_gmail_folder(folder))

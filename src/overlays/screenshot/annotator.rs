@@ -1366,16 +1366,60 @@ fn as_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// `~/Pictures/Screenshots`, created when missing.
+fn screenshots_dir() -> Result<PathBuf, String> {
+    let dir = dirs::picture_dir()
+        .unwrap_or_else(|| crate::libraries::process::home_dir().join("Pictures"))
+        .join("Screenshots");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir: {e}"))?;
+    Ok(dir)
+}
+
+/// `dir/stem.ext`, with `-2`, `-3`, … while the path is taken, so two saves in
+/// the same minute keep separate files.
+fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let mut out = dir.join(format!("{stem}.{ext}"));
+    let mut dup = 2;
+    while out.exists() {
+        out = dir.join(format!("{stem}-{dup}.{ext}"));
+        dup += 1;
+    }
+    out
+}
+
+/// Put a saved file in the clipboard list under its own name.
+fn index_entry(path: &Path) {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let _ =
+        crate::overlays::clipboard::ClipboardOverlay::add_entry(path, Some(format!("📸 {name}")));
+}
+
+/// Save the revealed watermark proof. `reveal` gives PNG bytes; the file is
+/// JXL. The proof also goes in the clipboard list and the paste target.
+pub fn save_revealed_proof(bytes: &[u8]) -> Result<PathBuf, String> {
+    let dir = screenshots_dir()?;
+    let stem = format!(
+        "Revealed {}",
+        chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
+    );
+    let out = unique_path(&dir, &stem, "jxl");
+    let tmp = dir.join(format!(".mbs-reveal-{}.png", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| format!("write: {e}"))?;
+    let res = png_to_jxl(&tmp, &out);
+    let _ = std::fs::remove_file(&tmp);
+    res.map_err(|_| "JXL encode".to_string())?;
+    index_entry(&out);
+    crate::overlays::clipboard::serve_uri_list(std::slice::from_ref(&out));
+    Ok(out)
+}
+
 pub fn save_annotated_image(
     source: PathBuf,
     annotations: Vec<Annotation>,
     watermark: Option<String>,
     save_format: ScreenshotSaveFormat,
 ) -> Result<Vec<PathBuf>, String> {
-    let save_dir = dirs::picture_dir()
-        .unwrap_or_else(|| crate::libraries::process::home_dir().join("Pictures"))
-        .join("Screenshots");
-    std::fs::create_dir_all(&save_dir).map_err(|e| format!("mkdir: {e}"))?;
+    let save_dir = screenshots_dir()?;
 
     let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
     let time_str = chrono::Local::now().format("%H-%M").to_string();
@@ -1446,13 +1490,7 @@ pub fn save_annotated_image(
         } else {
             format!("{} {} {}", safe_name, date_str, time_str)
         };
-        // Two saves in the same minute must not overwrite each other.
-        let mut out = save_dir.join(format!("{stem}.{out_ext}"));
-        let mut dup = 2;
-        while out.exists() {
-            out = save_dir.join(format!("{stem}-{dup}.{out_ext}"));
-            dup += 1;
-        }
+        let out = unique_path(&save_dir, &stem, out_ext);
 
         let png_bytes = if plate {
             match crate::overlays::screenshot::watermark::add_plate_watermark(&composed_bytes, name)
@@ -1493,15 +1531,8 @@ pub fn save_annotated_image(
             crate::dbg_log!("[save] {} bytes PNG -> {:?}", png_bytes.len(), out);
         }
 
-        let filename = out
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-
         // Index by reference; URI-list is served once at the end of the loop.
-        let display_name = format!("📸 {}", filename);
-        let _ = crate::overlays::clipboard::ClipboardOverlay::add_entry(&out, Some(display_name));
+        index_entry(&out);
         crate::dbg_log!("[save] indexed {}", out.display());
         produced.push(out);
     }

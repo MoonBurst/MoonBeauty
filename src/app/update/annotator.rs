@@ -46,57 +46,11 @@ impl MoonBeautyApp {
                         return Command::perform(
                             async move {
                                 tokio::task::spawn_blocking(move || {
-                                    let save_dir = dirs::picture_dir()
-                                        .unwrap_or_else(|| {
-                                            moonbeauty::libraries::process::home_dir()
-                                                .join("Pictures")
+                                    screenshot::annotator::save_revealed_proof(&bytes)
+                                        .map(|p| {
+                                            eprintln!("[annotator] saved revealed proof -> {:?}", p)
                                         })
-                                        .join("Screenshots");
-                                    std::fs::create_dir_all(&save_dir)
-                                        .map_err(|e| format!("Reveal save failed: {e}"))?;
-                                    let time_str =
-                                        chrono::Local::now().format("%Y-%m-%d %H-%M-%S").to_string();
-                                    let stem = format!("Revealed {time_str}");
-                                    // Two saves in the same second must not overwrite
-                                    // each other.
-                                    let mut out = save_dir.join(format!("{stem}.jxl"));
-                                    let mut dup = 2;
-                                    while out.exists() {
-                                        out = save_dir.join(format!("{stem}-{dup}.jxl"));
-                                        dup += 1;
-                                    }
-
-                                    // reveal() emits PNG bytes; encode to JXL for disk.
-                                    let tmp_reveal = save_dir.join(format!(
-                                        ".mbs-reveal-{}.png",
-                                        std::process::id()
-                                    ));
-                                    std::fs::write(&tmp_reveal, &bytes)
-                                        .map_err(|e| format!("Reveal save failed: {e}"))?;
-                                    let convert_res =
-                                        moonbeauty::overlays::screenshot::annotator::png_to_jxl(
-                                            &tmp_reveal,
-                                            &out,
-                                        );
-                                    let _ = std::fs::remove_file(&tmp_reveal);
-                                    convert_res.map_err(|_| {
-                                        "Reveal save failed: JXL encode".to_string()
-                                    })?;
-
-                                    eprintln!("[annotator] saved revealed proof -> {:?}", out);
-                                    let filename = out
-                                        .file_name()
-                                        .unwrap_or_default()
-                                        .to_string_lossy()
-                                        .to_string();
-                                    let display_name = format!("📸 {}", filename);
-                                    let _ =
-                                        moonbeauty::overlays::clipboard::ClipboardOverlay::add_entry(
-                                            &out,
-                                            Some(display_name),
-                                        );
-                                    moonbeauty::overlays::clipboard::serve_uri_list(&[out]);
-                                    Ok(())
+                                        .map_err(|e| format!("Reveal save failed: {e}"))
                                 })
                                 .await
                                 .map_err(|e| format!("Save failed: {e}"))

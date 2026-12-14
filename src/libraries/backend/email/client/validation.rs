@@ -26,6 +26,17 @@ pub fn is_safe_imap_folder(folder: &str) -> bool {
 /// always u32 integers, serialized to 1-10 ASCII digits.
 ///
 /// Accept: non-empty, ≤20 bytes (u64::MAX is 20 digits), all ASCII digits.
+/// Reject an unsafe uid or folder before it reaches an IMAP command.
+pub fn gate_imap(id: &str, folder: &str) -> Result<(), String> {
+    if !is_safe_imap_uid(id) {
+        return Err(format!("unsafe message id: {:?}", id));
+    }
+    if !is_safe_imap_folder(folder) {
+        return Err(format!("unsafe folder name: {:?}", folder));
+    }
+    Ok(())
+}
+
 pub fn is_safe_imap_uid(id: &str) -> bool {
     !id.is_empty() && id.len() <= 20 && id.chars().all(|c| c.is_ascii_digit())
 }
