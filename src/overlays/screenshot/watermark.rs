@@ -19,15 +19,6 @@ fn private_dir() -> PathBuf {
     crate::libraries::process::mbs_subdir("mbs-watermark")
 }
 
-/// A per-call number that keeps the temp file names of two runs apart.
-fn unique_stamp() -> String {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos()
-        .to_string()
-}
-
 /// Build the watermark text that fills the 240x220 tile.
 /// Repeats the name with whitespace to fill horizontally.
 fn watermark_text(text: &str) -> String {
@@ -49,7 +40,7 @@ fn watermark_text(text: &str) -> String {
 pub fn add_plate_watermark(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> {
     let bin = magick_or_convert().ok_or("ImageMagick not installed")?;
 
-    let stamp = unique_stamp();
+    let stamp = crate::libraries::process::random_token();
     let dir = private_dir();
     let tmp_in = dir.join(format!("plate-in-{}.png", stamp));
     let tmp_out = dir.join(format!("plate-out-{}.png", stamp));
@@ -139,7 +130,7 @@ pub fn add_plate_watermark(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> 
 pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let bin = magick_or_convert().ok_or("ImageMagick not installed")?;
 
-    let stamp = unique_stamp();
+    let stamp = crate::libraries::process::random_token();
     let dir = private_dir();
     let tmp_in = dir.join(format!("reveal-in-{}.png", stamp));
     let tmp_out = dir.join(format!("REVEALED_{}.png", stamp));

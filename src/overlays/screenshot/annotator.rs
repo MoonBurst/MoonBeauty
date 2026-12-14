@@ -1342,10 +1342,7 @@ fn as_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
     let bin = magick_or_convert().ok_or("ImageMagick not installed")?;
     let dir = crate::libraries::process::mbs_subdir("mbs-annotator");
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
+    let stamp = crate::libraries::process::random_token();
     let tmp_in = dir.join(format!("mbs-src-{stamp}"));
     let tmp_out = dir.join(format!("mbs-src-{stamp}.png"));
     std::fs::write(&tmp_in, bytes).map_err(|e| format!("write: {e}"))?;

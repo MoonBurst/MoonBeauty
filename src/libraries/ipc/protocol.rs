@@ -102,13 +102,10 @@ impl OverlayTarget {
 pub enum IpcCommand {
     Toggle(OverlayTarget),
     Open(OverlayTarget, Option<String>),
-    Close(OverlayTarget),
     DismissLatestNotif,
     ActivateLatestNotif,
-    JumpToLatestNotif,
     ToggleHistory,
     ReloadSettings,
-    TestNotification,
     MusicCycle,
     MusicNext,
     MusicPrevious,

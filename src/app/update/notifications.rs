@@ -4,7 +4,7 @@
 //!   - `Message::Notif(msg)` — NotifMessage dispatch
 //!   - `Message::PollNotifs` — background poll, CLI command, resize, DND
 //!   - `Message::TickToasts` — toast animation tick
-//!   - `IpcCommand::{DismissLatestNotif, JumpToLatestNotif, ToggleHistory, TestNotification}`
+//!   - `IpcCommand::{DismissLatestNotif, ToggleHistory}`
 //!   - `CapsuleAction::ToggleNotificationDnd`
 
 use super::*;
@@ -586,10 +586,6 @@ impl MoonBeautyApp {
             crate::dbg_log!("[ipc] DismissLatestNotif -> notif-surface");
         }
         Command::none()
-    }
-
-    pub(crate) fn jump_to_latest_notif(&mut self) -> Command<Message> {
-        self.open_in_process_overlay(OverlayTarget::NotificationsHistory)
     }
 
     pub(crate) fn toggle_history(&mut self) -> Command<Message> {

@@ -248,33 +248,12 @@ impl<Message> canvas::Program<Message> for ShapeBox {
                     }
                     ShapeType::Hexagon { cut } => {
                         let c = (cut as f32).min(w * 0.35).min(h * 0.45);
-                        Path::new(|builder| {
-                            builder.move_to(Point::new(c + half, half));
-                            builder.line_to(Point::new(w - c - half, half));
-                            builder.line_to(Point::new(w - half, c + half));
-                            builder.line_to(Point::new(w - half, h - c - half));
-                            builder.line_to(Point::new(w - c - half, h - half));
-                            builder.line_to(Point::new(c + half, h - half));
-                            builder.line_to(Point::new(half, h - c - half));
-                            builder.line_to(Point::new(half, c + half));
-                            builder.close();
-                        })
+                        chamfered_path(w, h, half, c, c)
                     }
                     ShapeType::AngledHexagon { cut, angle_deg } => {
                         let AngledHexGeometry { dx, dy } =
                             AngledHexGeometry::new(w, h, cut, angle_deg);
-
-                        Path::new(|builder| {
-                            builder.move_to(Point::new(dx + half, half));
-                            builder.line_to(Point::new(w - dx - half, half));
-                            builder.line_to(Point::new(w - half, dy + half));
-                            builder.line_to(Point::new(w - half, h - dy - half));
-                            builder.line_to(Point::new(w - dx - half, h - half));
-                            builder.line_to(Point::new(dx + half, h - half));
-                            builder.line_to(Point::new(half, h - dy - half));
-                            builder.line_to(Point::new(half, dy + half));
-                            builder.close();
-                        })
+                        chamfered_path(w, h, half, dx, dy)
                     }
                 };
 
@@ -294,6 +273,22 @@ impl<Message> canvas::Program<Message> for ShapeBox {
 
         vec![geom]
     }
+}
+
+/// An eight-point outline with every corner cut in by `dx` on the sides and
+/// `dy` on the top and bottom, inset by `half` for the border width.
+fn chamfered_path(w: f32, h: f32, half: f32, dx: f32, dy: f32) -> Path {
+    Path::new(|builder| {
+        builder.move_to(Point::new(dx + half, half));
+        builder.line_to(Point::new(w - dx - half, half));
+        builder.line_to(Point::new(w - half, dy + half));
+        builder.line_to(Point::new(w - half, h - dy - half));
+        builder.line_to(Point::new(w - dx - half, h - half));
+        builder.line_to(Point::new(dx + half, h - half));
+        builder.line_to(Point::new(half, h - dy - half));
+        builder.line_to(Point::new(half, dy + half));
+        builder.close();
+    })
 }
 
 pub fn angled_hex_card<'a, M: 'static>(
