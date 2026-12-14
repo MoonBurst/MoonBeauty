@@ -6,14 +6,40 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, opt_box};
+use crate::libraries::util::truncate_tail;
 
 #[derive(Debug, Clone)]
 pub struct UnicodeEntry {
     pub symbol: &'static str,
+    /// Says when the mark is used, then search words. The cell shows the start.
     pub name: &'static str,
 }
 
 pub const UNICODE_INPUT_ID: &str = "unicode_search";
+
+/// Cells per grid row. Navigation and the view must use the same number.
+pub const COLS: usize = 5;
+const GRID_GAP: f32 = 8.0;
+
+/// Glyph size is one step above the overlay type so the shapes stay readable.
+fn glyph_size(theme: &ShellTheme) -> f32 {
+    (theme.font_size_overlay as f32) * 1.25
+}
+
+fn label_size(theme: &ShellTheme) -> f32 {
+    (theme.font_size_overlay as f32) * 0.6
+}
+
+/// A cell must hold the glyph and two label lines plus padding. A fixed pixel
+/// height spilled the content out of the border, so it follows the type.
+pub fn item_height(theme: &ShellTheme) -> f32 {
+    let pad_y = 8.0 * theme.scale;
+    glyph_size(theme) * 1.2 + label_size(theme) * 1.2 * 2.0 + 2.0 * theme.scale + pad_y * 2.0
+}
+
+pub fn row_height(theme: &ShellTheme) -> f32 {
+    item_height(theme) + GRID_GAP
+}
 
 #[derive(Debug, Clone)]
 pub enum UnicodeMessage {
@@ -25,7 +51,6 @@ pub enum UnicodeMessage {
     SelectPrevRow,
     CopySelected,
     Refocus,
-    Dismiss,
 }
 
 pub struct UnicodeOverlay {
@@ -53,183 +78,345 @@ impl UnicodeOverlay {
         vec![
             UnicodeEntry {
                 symbol: "✓",
-                name: "check mark tick yes pass ok",
+                name: "shows yes or done check mark tick pass ok",
             },
             UnicodeEntry {
                 symbol: "✔",
-                name: "heavy check mark tick verified",
+                name: "shows a strong yes heavy check mark tick verified",
             },
             UnicodeEntry {
                 symbol: "✕",
-                name: "multiplication x cross cancel close delete",
+                name: "shows close or no multiplication x cross cancel delete",
             },
             UnicodeEntry {
                 symbol: "✖",
-                name: "heavy multiplication x cross",
+                name: "shows a strong no heavy multiplication x cross delete",
             },
             UnicodeEntry {
                 symbol: "⚠",
-                name: "warning caution alert danger notice",
+                name: "warns of danger warning caution alert notice",
             },
             UnicodeEntry {
                 symbol: "⚡",
-                name: "lightning bolt power electric energy fast",
+                name: "shows power or speed lightning bolt electric energy fast",
             },
             UnicodeEntry {
                 symbol: "🔒",
-                name: "lock secure private encrypted",
+                name: "shows locked data lock secure private encrypted",
             },
             UnicodeEntry {
                 symbol: "🔓",
-                name: "unlock open insecure public",
+                name: "shows open data unlock insecure public",
             },
             UnicodeEntry {
                 symbol: "🔑",
-                name: "key password secret credential auth",
+                name: "shows a key or login key password secret credential auth",
             },
             UnicodeEntry {
                 symbol: "★",
-                name: "black star favorite bookmark rating",
+                name: "marks a favourite black star bookmark rating",
             },
             UnicodeEntry {
                 symbol: "☆",
-                name: "white star favorite outline rating",
+                name: "marks a favourite outline white star rating",
             },
             UnicodeEntry {
                 symbol: "✦",
-                name: "four pointed black star sparkle shine",
+                name: "marks new or sparkle four pointed black star shine",
             },
             UnicodeEntry {
                 symbol: "✧",
-                name: "four pointed white star sparkle outline",
+                name: "marks an outline sparkle four pointed white star",
             },
             UnicodeEntry {
                 symbol: "♥",
-                name: "heart love favorite like red",
+                name: "shows love or like heart favourite red",
             },
             UnicodeEntry {
                 symbol: "→",
-                name: "right arrow forward next pointer",
+                name: "points to the next step right arrow forward pointer",
             },
             UnicodeEntry {
                 symbol: "←",
-                name: "left arrow back previous return",
+                name: "points to the step back left arrow previous return",
             },
             UnicodeEntry {
                 symbol: "↑",
-                name: "up arrow top ascend increase",
+                name: "points up or more up arrow top ascend increase",
             },
             UnicodeEntry {
                 symbol: "↓",
-                name: "down arrow bottom descend decrease",
+                name: "points down or less down arrow bottom decrease",
             },
             UnicodeEntry {
                 symbol: "↺",
-                name: "counterclockwise arrow reload refresh reset",
+                name: "reloads or undoes counterclockwise arrow refresh reset",
             },
             UnicodeEntry {
                 symbol: "↻",
-                name: "clockwise arrow reload repeat restart",
+                name: "reloads or repeats clockwise arrow restart",
             },
             UnicodeEntry {
                 symbol: "▶",
-                name: "play forward media start resume",
+                name: "starts or plays play forward media resume",
             },
             UnicodeEntry {
                 symbol: "⏸",
-                name: "pause media hold suspend",
+                name: "holds or pauses pause media suspend",
             },
             UnicodeEntry {
                 symbol: "⏹",
-                name: "stop media finish terminate",
+                name: "stops or ends stop media finish terminate",
             },
             UnicodeEntry {
                 symbol: "⏮",
-                name: "previous track media skip rewind",
+                name: "goes to the start previous track media rewind",
             },
             UnicodeEntry {
                 symbol: "⏭",
-                name: "next track media skip forward",
+                name: "goes to the end next track media skip",
             },
             UnicodeEntry {
                 symbol: "∞",
-                name: "infinity infinite endless loop unlimited",
+                name: "shows no limit infinity endless loop unlimited",
             },
             UnicodeEntry {
                 symbol: "≈",
-                name: "approximately equal almost similar math",
+                name: "shows about equal approximately similar math",
             },
             UnicodeEntry {
                 symbol: "≠",
-                name: "not equal inequality math",
+                name: "shows not equal inequality math",
             },
             UnicodeEntry {
                 symbol: "≤",
-                name: "less than or equal math comparison",
+                name: "shows at most less than or equal math comparison",
             },
             UnicodeEntry {
                 symbol: "≥",
-                name: "greater than or equal math comparison",
+                name: "shows at least greater than or equal math",
             },
             UnicodeEntry {
                 symbol: "±",
-                name: "plus minus sign tolerance math",
+                name: "shows give or take plus minus tolerance error math",
             },
             UnicodeEntry {
                 symbol: "∑",
-                name: "summation sigma sum math series",
+                name: "shows a total sum sigma summation math series",
             },
             UnicodeEntry {
                 symbol: "√",
-                name: "square root radical math",
+                name: "shows square root radical math",
             },
             UnicodeEntry {
                 symbol: "π",
-                name: "pi greek math circle 3.14159",
+                name: "shows circle ratio 3.14 pi greek math constant",
             },
             UnicodeEntry {
                 symbol: "⬡",
-                name: "hexagon geometric polygon shape",
+                name: "shows a six sided shape hexagon geometric polygon",
             },
             UnicodeEntry {
                 symbol: "▢",
-                name: "white square rounded rectangle shape",
+                name: "shows an empty box white square rounded rectangle shape",
             },
             UnicodeEntry {
                 symbol: "■",
-                name: "black square block solid shape",
+                name: "shows a filled box black square block solid shape",
             },
             UnicodeEntry {
                 symbol: "$",
-                name: "dollar sign currency usd money",
+                name: "shows US money dollar sign currency usd",
             },
             UnicodeEntry {
                 symbol: "€",
-                name: "euro sign currency eur money",
+                name: "shows EU money euro sign currency eur",
             },
             UnicodeEntry {
                 symbol: "£",
-                name: "pound sign currency gbp money",
+                name: "shows UK money pound sign currency gbp",
             },
             UnicodeEntry {
                 symbol: "¥",
-                name: "yen yuan sign currency jpy cny money",
+                name: "shows Japan money yen yuan sign currency jpy cny",
             },
             UnicodeEntry {
                 symbol: "₿",
-                name: "bitcoin crypto currency btc money",
+                name: "shows bitcoin money crypto currency btc",
+            },
+            UnicodeEntry {
+                symbol: "⸮",
+                name: "shows a joke or irony sarcasm mark irony percontation reversed question punctuation",
+            },
+            UnicodeEntry {
+                symbol: "‽",
+                name: "shows doubt or shock interrobang question exclaim surprise punctuation",
+            },
+            UnicodeEntry {
+                symbol: "⸘",
+                name: "shows Spanish doubt interrobang question exclaim inverted punctuation",
+            },
+            UnicodeEntry {
+                symbol: "⁇",
+                name: "shows open doubt double question mark rhetorical punctuation",
+            },
+            UnicodeEntry {
+                symbol: "⁈",
+                name: "shows doubt in a question exclaim markup punctuation",
+            },
+            UnicodeEntry {
+                symbol: "⁉",
+                name: "shows shock in a question exclaim surprise markup punctuation",
+            },
+            UnicodeEntry {
+                symbol: "‼",
+                name: "shouts a warning exclaim emphasis double alarm urgency punctuation",
+            },
+            UnicodeEntry {
+                symbol: "※",
+                name: "points to a note reference mark japanese footnote punctuation",
+            },
+            UnicodeEntry {
+                symbol: "⁂",
+                name: "divides text sections divider asterism dinkus stars ornament punctuation",
+            },
+            UnicodeEntry {
+                symbol: "☞",
+                name: "points to a note pointer manicule hand index margin punctuation",
+            },
+            UnicodeEntry {
+                symbol: "☜",
+                name: "points left to a note pointer manicule hand margin punctuation",
+            },
+            UnicodeEntry {
+                symbol: "❧",
+                name: "decorates a section end ornament fleuron hedera leaf divider punctuation",
+            },
+            UnicodeEntry {
+                symbol: "¶",
+                name: "starts a new paragraph pilcrow mark break punctuation",
+            },
+            UnicodeEntry {
+                symbol: "§",
+                name: "marks a law section sign legal paragraph punctuation",
+            },
+            UnicodeEntry {
+                symbol: "†",
+                name: "marks a second note footnote dagger death obelisk uncertain punctuation",
+            },
+            UnicodeEntry {
+                symbol: "‡",
+                name: "marks a third note double dagger footnote obelisk death punctuation",
+            },
+            UnicodeEntry {
+                symbol: "•",
+                name: "starts a list item bullet dot point separator punctuation",
+            },
+            UnicodeEntry {
+                symbol: "‣",
+                name: "starts a list item bullet triangle point separator punctuation",
+            },
+            UnicodeEntry {
+                symbol: "·",
+                name: "separates two words separator middle dot interpunct bullet",
+            },
+            UnicodeEntry {
+                symbol: "…",
+                name: "shows words left out ellipsis pause omission dots punctuation",
+            },
+            UnicodeEntry {
+                symbol: "—",
+                name: "adds a side remark em dash break long line pause punctuation",
+            },
+            UnicodeEntry {
+                symbol: "–",
+                name: "joins a range en dash short line compound punctuation",
+            },
+            UnicodeEntry {
+                symbol: "«",
+                name: "opens a French quote guillemet left angle quotation punctuation",
+            },
+            UnicodeEntry {
+                symbol: "»",
+                name: "closes a French quote guillemet right angle quotation punctuation",
+            },
+            UnicodeEntry {
+                symbol: "„",
+                name: "opens a German quote low german quotation punctuation",
+            },
+            UnicodeEntry {
+                symbol: "′",
+                name: "marks feet or minutes minute prime angle apostrophe punctuation",
+            },
+            UnicodeEntry {
+                symbol: "″",
+                name: "marks inches or seconds inch double prime angle punctuation",
+            },
+            UnicodeEntry {
+                symbol: "‰",
+                name: "shows per thousand per mille thousand rate ratio punctuation",
+            },
+            UnicodeEntry {
+                symbol: "№",
+                name: "shows a number numero sign abbreviation punctuation",
+            },
+            UnicodeEntry {
+                symbol: "¡",
+                name: "opens a Spanish shout exclaim inverted spanish punctuation",
+            },
+            UnicodeEntry {
+                symbol: "¿",
+                name: "opens a Spanish question inverted spanish punctuation",
+            },
+            UnicodeEntry {
+                symbol: "؟",
+                name: "ends an Arabic question arabic mark right to left punctuation",
             },
         ]
     }
 
-    /// First word of a glyph name, shortened to what a cell can show.
+    /// The start of a glyph name says when the mark is used. Two lines hold
+    /// most uses, and `…` shows where the rest is cut.
     fn fit_label(name: &str, max_chars: usize) -> String {
-        let word = name.split_whitespace().next().unwrap_or("");
-        if word.chars().count() <= max_chars {
-            return word.to_string();
+        let words: Vec<&str> = name.split_whitespace().collect();
+        let mut lines: Vec<String> = Vec::new();
+        let mut cur = String::new();
+        let mut used = 0;
+        while used < words.len() && lines.len() < 2 {
+            let word = words[used];
+            let len = word.chars().count();
+            let next = if cur.is_empty() {
+                len
+            } else {
+                cur.chars().count() + 1 + len
+            };
+            if next <= max_chars {
+                if !cur.is_empty() {
+                    cur.push(' ');
+                }
+                cur.push_str(word);
+                used += 1;
+            } else if cur.is_empty() {
+                // One word is wider than the cell: cut it and go on.
+                lines.push(truncate_tail(word, max_chars, "…"));
+                used += 1;
+            } else {
+                lines.push(std::mem::take(&mut cur));
+            }
         }
-        let keep = max_chars.saturating_sub(1);
-        format!("{}…", word.chars().take(keep).collect::<String>())
+        if !cur.is_empty() {
+            lines.push(cur);
+        }
+        if used < words.len() {
+            if let Some(last) = lines.last_mut() {
+                if last.chars().count() < max_chars {
+                    last.push('…');
+                } else {
+                    *last = truncate_tail(last, max_chars, "…");
+                }
+            }
+        }
+        lines.join("\n")
     }
 
     fn filtered(&self) -> Vec<&UnicodeEntry> {
@@ -284,7 +471,7 @@ impl UnicodeOverlay {
                 }
                 self.selected_idx = Some(match self.selected_idx {
                     None => 0,
-                    Some(cur) => (cur + 5).min(n - 1),
+                    Some(cur) => (cur + COLS).min(n - 1),
                 });
             }
             UnicodeMessage::SelectPrevRow => {
@@ -294,13 +481,14 @@ impl UnicodeOverlay {
                 }
                 self.selected_idx = Some(match self.selected_idx {
                     None => n.saturating_sub(1),
-                    Some(cur) => cur.saturating_sub(5),
+                    Some(cur) => cur.saturating_sub(COLS),
                 });
             }
-            UnicodeMessage::CopySelected => {}
-            UnicodeMessage::Refocus => {}
-            UnicodeMessage::Dismiss => {}
-            UnicodeMessage::CopySymbol(_) => {}
+            // The app closes, focuses and copies before the overlay sees
+            // these messages.
+            UnicodeMessage::Refocus
+            | UnicodeMessage::CopySelected
+            | UnicodeMessage::CopySymbol(_) => {}
         }
     }
 
@@ -336,27 +524,22 @@ impl UnicodeOverlay {
             .size(theme.font_size_overlay as f32);
 
         let filtered = self.filtered();
-        let item_gap = 8.0;
-        let per_row = 5;
+        let per_row = COLS;
         let grid_usable = win_w - body_inset * 2.0;
-        let item_w = (grid_usable - (per_row as f32 - 1.0) * item_gap) / per_row as f32;
-        let sym_size = (theme.font_size_overlay as f32) * 1.25;
-        let label_size = (theme.font_size_overlay as f32) * 0.6;
+        let item_w = (grid_usable - (per_row as f32 - 1.0) * GRID_GAP) / per_row as f32;
+        let sym_size = glyph_size(theme);
+        let label_size = label_size(theme);
         let pad_x = 6.0 * theme.scale;
         let pad_y = 8.0 * theme.scale;
-        // The cell must hold both text lines plus padding. A fixed 66px box
-        // with a 1.6x glyph and a label under it meant the content spilled out
-        // of the border, so the height is derived from the type instead.
-        let item_h = sym_size * 1.2 + label_size * 1.2 + 2.0 * theme.scale + pad_y * 2.0;
-        // Names like "multiplication" are wider than a cell; keep the first
-        // word but cut it to what the cell can actually show.
+        let item_h = item_height(theme);
+        // A use phrase is wider than a cell; it gets two lines, then a cut.
         let max_label_chars =
             (((item_w - pad_x * 2.0) / (label_size * 0.55)).floor() as usize).max(3);
 
-        let mut grid_col = column![].spacing(item_gap);
+        let mut grid_col = column![].spacing(GRID_GAP);
 
         for (row_idx, chunk) in filtered.chunks(per_row).enumerate() {
-            let mut grid_row = row![].spacing(item_gap).align_y(Alignment::Center);
+            let mut grid_row = row![].spacing(GRID_GAP).align_y(Alignment::Center);
             for (col_idx, entry) in chunk.iter().enumerate() {
                 let global_idx = row_idx * per_row + col_idx;
                 let is_sel = self.selected_idx == Some(global_idx);
@@ -465,10 +648,92 @@ impl UnicodeOverlay {
 mod tests {
     use super::{UnicodeMessage, UnicodeOverlay};
 
+    fn entry(symbol: &str) -> &'static str {
+        let ov = UnicodeOverlay::new();
+        ov.catalog
+            .iter()
+            .find(|e| e.symbol == symbol)
+            .map(|e| e.name)
+            .unwrap_or("")
+    }
+
     #[test]
-    fn long_glyph_names_are_cut_to_the_cell() {
-        assert_eq!(UnicodeOverlay::fit_label("check mark tick", 12), "check");
-        assert_eq!(UnicodeOverlay::fit_label("multiplication x", 8), "multipl…");
+    fn catalog_says_when_each_mark_is_used() {
+        assert!(entry("†").starts_with("marks a second note"));
+        assert!(entry("‡").starts_with("marks a third note"));
+        assert!(entry("—").starts_with("adds a side remark"));
+        assert!(entry("–").starts_with("joins a range"));
+        assert!(entry("⸮").starts_with("shows a joke or irony"));
+        // Every name opens with a use phrase, not a bare mark name.
+        let ov = UnicodeOverlay::new();
+        for e in &ov.catalog {
+            let first = e.name.split_whitespace().next().unwrap_or("");
+            assert!(
+                [
+                    "shows",
+                    "marks",
+                    "warns",
+                    "points",
+                    "starts",
+                    "ends",
+                    "opens",
+                    "closes",
+                    "joins",
+                    "adds",
+                    "divides",
+                    "decorates",
+                    "separates",
+                    "reloads",
+                    "holds",
+                    "stops",
+                    "goes",
+                    "plays",
+                    "shouts"
+                ]
+                .contains(&first),
+                "{} does not say when it is used: {}",
+                e.symbol,
+                e.name
+            );
+        }
+    }
+
+    #[test]
+    fn punctuation_group_is_searchable_and_unique() {
+        let mut ov = UnicodeOverlay::new();
+        ov.update(UnicodeMessage::SearchChanged("sarcasm".into()));
+        let hits = ov.filtered();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].symbol, "⸮");
+
+        ov.update(UnicodeMessage::SearchChanged("punctuation".into()));
+        assert!(ov.filtered().len() >= 30);
+
+        ov.update(UnicodeMessage::SearchChanged("death".into()));
+        assert!(ov.filtered().iter().any(|e| e.symbol == "†"));
+
+        let mut seen: Vec<&str> = ov.catalog.iter().map(|e| e.symbol).collect();
+        seen.sort_unstable();
+        let total = seen.len();
+        seen.dedup();
+        assert_eq!(seen.len(), total, "catalog has a repeated glyph");
+    }
+
+    #[test]
+    fn labels_use_two_lines_and_cut_what_is_left() {
+        assert_eq!(UnicodeOverlay::fit_label("yes", 8), "yes");
+        assert_eq!(
+            UnicodeOverlay::fit_label("marks a second note", 12),
+            "marks a\nsecond note"
+        );
+        assert_eq!(
+            UnicodeOverlay::fit_label("check mark tick", 12),
+            "check mark\ntick"
+        );
+        assert_eq!(
+            UnicodeOverlay::fit_label("marks a second note footnote dagger", 12),
+            "marks a\nsecond note…"
+        );
         assert_eq!(UnicodeOverlay::fit_label("", 8), "");
     }
 

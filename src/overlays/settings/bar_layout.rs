@@ -218,98 +218,68 @@ impl SettingsOverlay {
         .width(Length::Fill)
         .into();
 
-        // Per-slot offset columns: slider shows the effective value (auto or override),
-        // marks "(auto)" when None, and the reset button clears the override.
-        let offset_left_col: Element<'a, SettingsMessage> = {
-            let is_auto = settings.tooltip.tooltip_offset_left.is_none();
-            let eff = settings.effective_tooltip_offset_left();
+        // One column per offset slot: slider shows the effective value (auto or
+        // override), marks "(auto)" when it is None, and the reset clears it.
+        let offset_col = |label: &'static str,
+                          auto: bool,
+                          eff: i32,
+                          on_change: fn(i32) -> SettingsMessage,
+                          on_reset: SettingsMessage|
+         -> Element<'a, SettingsMessage> {
+            let val = if auto {
+                format!("{}px (auto)", eff)
+            } else {
+                format!("{}px", eff)
+            };
             column![
                 row![
-                    text("Tooltip Left Offset")
+                    text(label)
                         .size((scale_sz(0.8)) as f32)
                         .bold()
                         .color(theme.text),
                     row![].width(Length::Fill),
-                    text(if is_auto {
-                        format!("{}px (auto)", eff)
-                    } else {
-                        format!("{}px", eff)
-                    })
-                    .size((scale_sz(0.8)) as f32)
-                    .bold()
-                    .color(theme.text),
-                    button(text(if is_auto { " " } else { "↺" }).size(11.0 * theme.scale))
-                        .on_press_maybe(if is_auto {
-                            None
-                        } else {
-                            Some(SettingsMessage::TooltipOffsetLeftReset)
-                        })
+                    text(val)
+                        .size((scale_sz(0.8)) as f32)
+                        .bold()
+                        .color(theme.text),
+                    button(text(if auto { " " } else { "↺" }).size(11.0 * theme.scale))
+                        .on_press_maybe(if auto { None } else { Some(on_reset) })
                         .padding([2.0 * theme.scale, 6.0 * theme.scale])
                         .style(opt_btn_text(
-                            if is_auto {
-                                None
-                            } else {
-                                Some(theme.surface_alt)
-                            },
+                            if auto { None } else { Some(theme.surface_alt) },
                             theme.warning,
-                            if is_auto { 0.0 } else { 1.0 },
+                            if auto { 0.0 } else { 1.0 },
                             3.0,
-                            if is_auto { theme.text } else { theme.warning }
+                            if auto { theme.text } else { theme.warning }
                         )),
                 ]
                 .spacing(4.0 * theme.scale)
                 .align_y(Alignment::Center),
-                slider(-50..=100, eff, SettingsMessage::TooltipOffsetLeft).width(Length::Fill),
+                slider(-50..=100, eff, on_change).width(Length::Fill),
             ]
             .spacing(3.0 * theme.scale)
             .width(Length::FillPortion(1))
             .into()
         };
-        let offset_right_col: Element<'a, SettingsMessage> = {
-            let is_auto = settings.tooltip.tooltip_offset_right.is_none();
-            let eff = settings.effective_tooltip_offset_right();
-            column![
-                row![
-                    text("Tooltip Right Offset")
-                        .size((scale_sz(0.8)) as f32)
-                        .bold()
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    text(if is_auto {
-                        format!("{}px (auto)", eff)
-                    } else {
-                        format!("{}px", eff)
-                    })
-                    .size((scale_sz(0.8)) as f32)
-                    .bold()
-                    .color(theme.text),
-                    button(text(if is_auto { " " } else { "↺" }).size(11.0 * theme.scale))
-                        .on_press_maybe(if is_auto {
-                            None
-                        } else {
-                            Some(SettingsMessage::TooltipOffsetRightReset)
-                        })
-                        .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                        .style(opt_btn_text(
-                            if is_auto {
-                                None
-                            } else {
-                                Some(theme.surface_alt)
-                            },
-                            theme.warning,
-                            if is_auto { 0.0 } else { 1.0 },
-                            3.0,
-                            if is_auto { theme.text } else { theme.warning }
-                        )),
-                ]
-                .spacing(4.0 * theme.scale)
-                .align_y(Alignment::Center),
-                slider(-50..=100, eff, SettingsMessage::TooltipOffsetRight).width(Length::Fill),
-            ]
-            .spacing(3.0 * theme.scale)
-            .width(Length::FillPortion(1))
-            .into()
-        };
+        let offsets_row: Element<'a, SettingsMessage> = row![
+            offset_col(
+                "Tooltip Left Offset",
+                settings.tooltip.tooltip_offset_left.is_none(),
+                settings.effective_tooltip_offset_left(),
+                SettingsMessage::TooltipOffsetLeft,
+                SettingsMessage::TooltipOffsetLeftReset,
+            ),
+            offset_col(
+                "Tooltip Right Offset",
+                settings.tooltip.tooltip_offset_right.is_none(),
+                settings.effective_tooltip_offset_right(),
+                SettingsMessage::TooltipOffsetRight,
+                SettingsMessage::TooltipOffsetRightReset,
+            ),
+        ]
+        .spacing(20.0 * theme.scale)
+        .width(Length::Fill)
+        .into();
         let anim_sliders: Element<'a, SettingsMessage> = column![
             row![
                 labeled_slider(
@@ -371,9 +341,7 @@ impl SettingsOverlay {
             ]
             .spacing(20.0 * theme.scale)
             .width(Length::Fill),
-            row![offset_left_col, offset_right_col]
-                .spacing(20.0 * theme.scale)
-                .width(Length::Fill),
+            offsets_row,
         ]
         .spacing(12.0 * theme.scale)
         .width(Length::Fill)
@@ -382,7 +350,6 @@ impl SettingsOverlay {
         let render_row = |id_str: &str, is_visible: bool| -> Element<'a, SettingsMessage> {
             let id = id_str.to_string();
             let (w_val, h_val) = settings.tooltip_size(id_str);
-            let id_reset = id_str.to_string();
             let has_override = settings.tooltip.tooltip_sizes.contains_key(id_str);
 
             let up = button(text("▲").size((scale_sz(0.6)) as f32).color(theme.text))
@@ -451,7 +418,7 @@ impl SettingsOverlay {
                 if has_override {
                     row = row.push(
                         button(text("↺").size((scale_sz(0.7)) as f32).color(theme.warning))
-                            .on_press(SettingsMessage::ResetTooltipSize(id_reset))
+                            .on_press(SettingsMessage::ResetTooltipSize(id.clone()))
                             .padding([2.0 * theme.scale, 6.0 * theme.scale])
                             .style(opt_btn(Some(theme.background), theme.warning, 1.0, 3.0)),
                     );
@@ -484,7 +451,7 @@ impl SettingsOverlay {
                                 theme.text
                             })
                     )
-                    .on_press(SettingsMessage::ResetTooltipSize(id_reset))
+                    .on_press(SettingsMessage::ResetTooltipSize(id.clone()))
                     .padding([2.0 * theme.scale, 6.0 * theme.scale])
                     .style(opt_btn(
                         Some(theme.background),
@@ -756,11 +723,11 @@ impl SettingsOverlay {
                 .iter()
                 .map(|m| m.id.as_str()),
         ) {
-            let id = id_str.to_string();
-            let is_vis = settings.capsule_enabled(&id);
-            let in_left = settings.modules.bar_left.contains(&id);
-            let in_center = settings.modules.bar_center.contains(&id);
-            let in_right = settings.modules.bar_right.contains(&id);
+            // Compare by &str: no String per capsule, per frame.
+            let is_vis = settings.capsule_enabled(id_str);
+            let in_left = settings.modules.bar_left.iter().any(|x| x == id_str);
+            let in_center = settings.modules.bar_center.iter().any(|x| x == id_str);
+            let in_right = settings.modules.bar_right.iter().any(|x| x == id_str);
             if !is_vis || (!in_left && !in_center && !in_right) {
                 sections = sections.push(render_row(id_str, false));
             }

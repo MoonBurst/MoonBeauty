@@ -7,7 +7,7 @@ use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::flat_btn;
-use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{ShapeBox, SlantSide};
 use crate::libraries::style::shell_font;
 use crate::overlays::tooltip_common::TooltipShape;
 
@@ -50,21 +50,23 @@ fn est_text_width(txt: &str, size: u16) -> f32 {
     txt.chars().count() as f32 * (em * 0.65)
 }
 
-fn label<'a, Message: 'a>(segments: &[(String, Color)], size: u16) -> Element<'a, Message> {
+/// One capsule label, one segment per colour. The segments are taken by value
+/// so each string moves into its widget instead of being copied on every view.
+fn label<'a, Message: 'a>(segments: Vec<(String, Color)>, size: u16) -> Element<'a, Message> {
     let mut r: Row<'a, Message, iced::Theme, iced::Renderer> = Row::new();
     r = r.spacing(0).align_y(Alignment::Center);
     let mut total_w = 0.0;
     for (txt, col) in segments {
-        total_w += est_text_width(txt, size);
+        total_w += est_text_width(&txt, size);
         if txt.is_empty() {
             continue;
         }
         r = r.push(
-            text(txt.clone())
+            text(txt)
                 .size(size as f32)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .font(shell_font(iced::font::Weight::Bold))
-                .color(*col),
+                .color(col),
         );
     }
     LABEL_W.with(|w| w.set(total_w));
@@ -260,12 +262,19 @@ impl Capsule {
         let calendar = (self.id == "calendar").then(|| {
             crate::overlays::info_tooltip::calendar::body_size(
                 settings,
-                theme,
                 &crate::libraries::backend::ClockBackend::compute_calendar(0, 0),
             )
         });
         let (configured_w, _) = settings.tooltip_size(&self.id);
-        let boosted = ((configured_w as f32) * TOOLTIP_WIDTH_BOOST) as u32;
+        // A box the user dragged to a size is that size: the boost exists so
+        // the default width holds the content, and adding it on top of a
+        // dragged width drew the panel wider than the box the user set.
+        let user_sized = settings.tooltip.tooltip_sizes.contains_key(&self.id);
+        let boosted = if user_sized {
+            configured_w
+        } else {
+            ((configured_w as f32) * TOOLTIP_WIDTH_BOOST) as u32
+        };
         // Every other info dropdown measures its own rows the same way.
         // `boosted` is only used by the System and weather dropdowns below.
         let info = (self.tooltip_program() == TooltipProgram::Info && calendar.is_none())
@@ -301,21 +310,12 @@ impl Capsule {
         // pill gets a rounded bubble, a hexagon its chamfered panel, and a flat
         // module a plain box, instead of every one of them hanging a slanted
         // parallelogram under itself.
-        let shape = match settings.bar.module_shape.as_str() {
-            "rounded" => TooltipShape::Rounded {
-                radius: ((theme.slant_width * 1.5) as u16)
-                    .max(4)
-                    .min((cap_h * 0.5) as u16),
-            },
-            "hexagon" => TooltipShape::Hexagon {
-                cut: ((theme.slant_width * 1.5) as u16)
-                    .max(4)
-                    .min((cap_h * 0.45) as u16),
-            },
-            "flat" => TooltipShape::Flat,
-            _ if is_keystone => TooltipShape::Keystone,
-            _ => TooltipShape::Slant,
-        };
+        let shape = TooltipShape::of_capsule(
+            &settings.bar.module_shape,
+            theme.slant_width,
+            cap_h,
+            is_keystone,
+        );
         let angle = crate::libraries::style::SlantAngle::for_capsules(theme.slant_width, bar_h);
         let run = angle.run((cap_h - theme.control_border_width).max(1.0));
         let run_of = |side: crate::libraries::style::shape_box::SlantSide| {
@@ -443,6 +443,8 @@ impl CapsuleRenderer {
             };
 
         let text_w = LABEL_W.with(|w| w.get());
+        // One lookup for the whole capsule: the id cannot change mid-render.
+        let user_module = settings.custom_module(id);
 
         // Let all capsules dynamically size to their text content.
         // Fira Code (monospace) ensures numbers don't cause jitter.
@@ -451,7 +453,7 @@ impl CapsuleRenderer {
             // `tray_width`, scaled with every other capsule when the row has
             // to be shrunk to fit the output.
             settings.bar.tray_width as f32
-        } else if let Some(fw) = settings.custom_module(id).and_then(|m| m.fixed_width_px) {
+        } else if let Some(fw) = user_module.and_then(|m| m.fixed_width_px) {
             fw as f32 + theme.slant_width * 2.0
         } else {
             // Add a 16px buffer so the text never touches the slanted edges
@@ -478,17 +480,13 @@ impl CapsuleRenderer {
         // so the two halves of the item never disagree on colour.
         record_accent(id, border_color);
 
-        let shape_type = match module_shape {
-            "hexagon" => ShapeType::Hexagon {
-                cut: (theme.slant_width * 1.5) as u16,
-            },
-            "rounded" => ShapeType::Rounded(((theme.slant_width * 1.5) as u16).max(4)),
-            "flat" => ShapeType::Flat,
-            _ => ShapeType::Slant {
-                left: slant_left,
-                right: slant_right,
-            },
-        };
+        let shape_type = TooltipShape::of_capsule(
+            module_shape,
+            theme.slant_width,
+            crate::bar::geometry::capsule_box_height(settings.bar.bar_height.max(1) as f32),
+            false,
+        )
+        .as_shape_type(slant_left, slant_right);
 
         let background_shape = ShapeBox::new()
             .shape(shape_type)
@@ -532,7 +530,7 @@ impl CapsuleRenderer {
             MouseArea::new(action_btn)
                 .on_right_press(on_action(CapsuleAction::CycleGpuTarget))
                 .into()
-        } else if settings.custom_module(id).is_some() {
+        } else if user_module.is_some() {
             let id_str = id.to_string();
             MouseArea::new(action_btn)
                 .on_right_press(on_action(CapsuleAction::CustomRightClick(id_str)))

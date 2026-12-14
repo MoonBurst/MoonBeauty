@@ -56,7 +56,6 @@ pub enum NotesMessage {
     DeleteSelected,
     CycleSortMode,
     Refocus,
-    Dismiss,
 }
 
 pub struct NotesOverlay {
@@ -103,7 +102,7 @@ impl NotesOverlay {
             })
             .collect();
         match self.sort_mode {
-            SortMode::Alphabetical => notes.sort_by_key(|a| a.content.to_lowercase()),
+            SortMode::Alphabetical => notes.sort_by_cached_key(|a| a.content.to_lowercase()),
             SortMode::Newest => notes.sort_by_key(|x| std::cmp::Reverse(x.id)),
             SortMode::Oldest => notes.sort_by_key(|a| a.id),
         }
@@ -180,7 +179,6 @@ impl NotesOverlay {
             NotesMessage::DeleteNote(id) => {
                 self.delete_note_advance(id);
             }
-            NotesMessage::CopyNote(_) => {}
             NotesMessage::SelectNext => {
                 let visible = self.visible_notes();
                 if visible.is_empty() {
@@ -218,8 +216,8 @@ impl NotesOverlay {
             NotesMessage::CycleSortMode => {
                 self.sort_mode = self.sort_mode.next();
             }
-            NotesMessage::Refocus => {}
-            NotesMessage::Dismiss => {}
+            // The app copies and focuses before the overlay sees these.
+            NotesMessage::CopyNote(_) | NotesMessage::Refocus => {}
         }
     }
 

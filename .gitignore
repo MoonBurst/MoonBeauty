@@ -16,6 +16,9 @@ result-*
 *.broken*
 *.orig
 
+# Local agent notes (kept on disk, not in the repo)
+AGENTS.md
+
 # Editor
 .idea/
 .vscode/

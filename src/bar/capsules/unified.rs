@@ -2,15 +2,11 @@ use super::{label, CapsuleAction};
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::{BarDisplay, ReadoutSeverity};
 use crate::libraries::config::theme::ShellTheme;
+use crate::libraries::util::truncate_tail;
 use iced::{Color, Element};
 
 fn cap_chars(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        let head: String = s.chars().take(max.saturating_sub(1)).collect();
-        format!("{}…", head)
-    }
+    truncate_tail(s, max, "…")
 }
 
 fn severity_rank(sev: ReadoutSeverity) -> u8 {
@@ -70,6 +66,6 @@ pub(super) fn render<'a, Message: 'a>(
     } else {
         theme.border
     };
-    let elem = label::<Message>(&[(txt, col)], theme.font_size_normal);
+    let elem = label::<Message>(vec![(txt, col)], theme.font_size_normal);
     (elem, CapsuleAction::OpenOverlay("unified".into()), border)
 }

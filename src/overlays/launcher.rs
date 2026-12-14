@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Row, Stack};
+use iced::widget::{button, container, row, scrollable, text, text_input, Row, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use std::fs;
 use std::path::PathBuf;
@@ -14,6 +14,10 @@ use crate::libraries::style::{
     flat_btn, framed_input, inset_top_bottom, inset_x, opt_btn, opt_btn_text, shell_font,
     slider_style, TextExt,
 };
+
+/// The message handler and the window, each in its own file.
+mod update;
+mod view;
 
 #[derive(Debug, Clone)]
 pub struct AppEntry {
@@ -40,14 +44,34 @@ struct DesktopRecord {
 /// Cached browser list: the scan time plus the entries it produced.
 type BrowserCache = std::sync::Mutex<Option<(std::time::Instant, Vec<AppEntry>)>>;
 
-/// Cached bookmarks: the mtime they were parsed from, plus the pairs.
-type BookmarkCache = std::sync::Mutex<(u64, Vec<(String, String)>)>;
+/// Cached bookmarks: the mtime they were parsed from, plus the entries.
+type BookmarkCache = std::sync::Mutex<(u64, Vec<Bookmark>)>;
+
+/// One bookmark: the text shown and the URL, plus both in lowercase so a
+/// keystroke never lowercases the whole list again.
+#[derive(Debug, Clone)]
+struct Bookmark {
+    name: String,
+    url: String,
+    name_lc: String,
+    url_lc: String,
+}
+
+impl Bookmark {
+    fn new((name, url): (String, String)) -> Self {
+        Self {
+            name_lc: name.to_lowercase(),
+            url_lc: url.to_lowercase(),
+            name,
+            url,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum LauncherMessage {
     SearchChanged(String),
     ExecuteApp(String),
-    Dismiss,
     Refocus,
     SelectNext,
     SelectPrev,
@@ -69,8 +93,6 @@ pub enum LauncherMessage {
     MusicSearchSubmit,
     MusicSearchResults(Vec<(String, String)>),
     MusicPlaySong(String),
-    MusicSelectNext,
-    MusicSelectPrev,
     MusicPlaySelected,
     MusicToggleSource(usize),
     MusicTriggerAction,
@@ -105,6 +127,13 @@ impl Default for AppLauncher {
 }
 
 impl AppLauncher {
+    /// Whether the search field holds the music word, which switches the
+    /// launcher to the player panel. The check runs on every key, so it lives
+    /// in one place.
+    pub fn is_music_query(&self) -> bool {
+        self.search_query.trim().to_lowercase() == "music"
+    }
+
     pub fn new_empty() -> Self {
         Self {
             search_query: String::new(),
@@ -267,7 +296,8 @@ impl AppLauncher {
         let icon_started = std::time::Instant::now();
         for record in &mut records {
             if let Some(icon_name) = record.icon_name.take() {
-                record.icon_path = Self::resolve_icon(&icon_name);
+                record.icon_path =
+                    crate::overlays::notifications::icon_resolve::resolve_icon_name(&icon_name);
             }
         }
         Self::log_timing("icon paths", records.len(), icon_started);
@@ -363,7 +393,9 @@ impl AppLauncher {
                 });
             }
         }
-        apps.sort_by_key(|a| a.name.to_lowercase());
+        // Cached key: `sort_by_key` calls the closure on every comparison, so
+        // it would allocate a lowercased name O(n log n) times.
+        apps.sort_by_cached_key(|a| a.name.to_lowercase());
         Self::log_timing("app list", apps.len(), started);
         apps
     }
@@ -417,10 +449,6 @@ impl AppLauncher {
         }
 
         dirs
-    }
-
-    fn resolve_icon(name: &str) -> Option<String> {
-        crate::libraries::process::resolve_icon_path(name).map(|p| p.to_string_lossy().into_owned())
     }
 
     /// A typed URL, normalised with `https://` when the scheme is missing.
@@ -490,17 +518,6 @@ impl AppLauncher {
             .collect();
 
         Some(format!("{}{}", base, encoded))
-    }
-
-    fn shorten(raw: &str, max: usize) -> String {
-        let t = raw.trim();
-        if t.chars().count() <= max {
-            return t.to_string();
-        }
-        format!(
-            "{}...",
-            t.chars().take(max.saturating_sub(3)).collect::<String>()
-        )
     }
 
     /// `mimeapps.list` files in priority order, most specific first.
@@ -631,22 +648,22 @@ impl AppLauncher {
             ));
         }
 
-        found.sort_by_key(|(id, entry)| {
-            (
-                Some(id.as_str()) != default_id.as_deref(),
-                entry.name.to_lowercase(),
-            )
+        // Cached key: `sort_by_key` would lowercase a name on every comparison.
+        let default_id = default_id.as_deref();
+        found.sort_by_cached_key(|(id, entry)| {
+            (Some(id.as_str()) != default_id, entry.name.to_lowercase())
         });
         Self::log_timing("browser list", found.len(), started);
         found.into_iter().map(|(_, entry)| entry).collect()
     }
 
     /// Chromium-family bookmarks, cached by file mtime: the JSON is only
-    /// re-read when the browser rewrites it.
-    fn bookmarks() -> Vec<(String, String)> {
+    /// re-read when the browser rewrites it. The caller gets the cached list
+    /// itself, so a keystroke does not clone every bookmark.
+    fn with_bookmarks<R>(f: impl FnOnce(&[Bookmark]) -> R) -> R {
         static CACHE: std::sync::OnceLock<BookmarkCache> = std::sync::OnceLock::new();
         let Some(path) = Self::bookmarks_path() else {
-            return Vec::new();
+            return f(&[]);
         };
         let mtime = std::fs::metadata(&path)
             .and_then(|m| m.modified())
@@ -655,16 +672,15 @@ impl AppLauncher {
             .map_or(0, |d| d.as_secs());
         let cache = CACHE.get_or_init(|| std::sync::Mutex::new((u64::MAX, Vec::new())));
         let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.0 == mtime {
-            return guard.1.clone();
+        if guard.0 != mtime {
+            let parsed = std::fs::read_to_string(&path)
+                .ok()
+                .filter(|text| text.len() <= 8 * 1024 * 1024)
+                .map(|text| Self::parse_bookmarks(&text))
+                .unwrap_or_default();
+            *guard = (mtime, parsed.into_iter().map(Bookmark::new).collect());
         }
-        let parsed = std::fs::read_to_string(&path)
-            .ok()
-            .filter(|text| text.len() <= 8 * 1024 * 1024)
-            .map(|text| Self::parse_bookmarks(&text))
-            .unwrap_or_default();
-        *guard = (mtime, parsed);
-        guard.1.clone()
+        f(&guard.1)
     }
 
     fn bookmarks_path() -> Option<PathBuf> {
@@ -723,26 +739,28 @@ impl AppLauncher {
         if q.is_empty() {
             return Vec::new();
         }
-        let mut out: Vec<AppEntry> = Vec::new();
-        for (name, url) in Self::bookmarks() {
-            if out.len() >= limit {
-                break;
+        Self::with_bookmarks(|list| {
+            let mut out: Vec<AppEntry> = Vec::new();
+            for bookmark in list {
+                if out.len() >= limit {
+                    break;
+                }
+                if !bookmark.name_lc.contains(&q) && !bookmark.url_lc.contains(&q) {
+                    continue;
+                }
+                let exec = format!("url:{}", bookmark.url);
+                if out.iter().any(|entry| entry.exec == exec) {
+                    continue;
+                }
+                out.push(AppEntry {
+                    name: bookmark.name.clone(),
+                    exec,
+                    icon: "★".into(),
+                    icon_path: None,
+                });
             }
-            if !name.to_lowercase().contains(&q) && !url.to_lowercase().contains(&q) {
-                continue;
-            }
-            let exec = format!("url:{}", url);
-            if out.iter().any(|entry| entry.exec == exec) {
-                continue;
-            }
-            out.push(AppEntry {
-                name,
-                exec,
-                icon: "★".into(),
-                icon_path: None,
-            });
-        }
-        out
+            out
+        })
     }
 
     /// Whether an entry looks like what the query was aiming at, so the web
@@ -756,514 +774,6 @@ impl AppLauncher {
 
     pub async fn open_url(url: &str) {
         let _ = Command::new("xdg-open").arg(url).spawn();
-    }
-
-    pub fn update(&mut self, message: LauncherMessage) -> iced::Task<LauncherMessage> {
-        match message {
-            LauncherMessage::Refocus => return iced::widget::operation::focus(LAUNCHER_SEARCH_ID),
-            LauncherMessage::EnterPressed => {
-                if self.search_query.trim().to_lowercase() == "music" {
-                    if self.music_focus_idx == 0 {
-                        return self.update(LauncherMessage::MusicPlaySelected);
-                    } else {
-                        return self.update(LauncherMessage::MusicTriggerAction);
-                    }
-                } else if let Some(selected) = self.filtered_apps.get(self.selected_index) {
-                    return self.update(LauncherMessage::ExecuteApp(selected.exec.clone()));
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::MusicTriggerAction => {
-                match self.music_focus_idx {
-                    3 => return self.update(LauncherMessage::MusicPrev),
-                    4 => return self.update(LauncherMessage::MusicPlayPause),
-                    5 => return self.update(LauncherMessage::MusicNext),
-                    6 => return self.update(LauncherMessage::MusicCycle),
-                    7 => {
-                        if let Some(m) = &self.music_state {
-                            return self.update(LauncherMessage::MusicOpenFolder(m.url.clone()));
-                        }
-                    }
-                    8 => {
-                        if self.trash_confirm {
-                            if let Some(m) = &self.music_state {
-                                return self
-                                    .update(LauncherMessage::MusicTrashExecute(m.url.clone()));
-                            }
-                        } else {
-                            return self.update(LauncherMessage::MusicTrashConfirm);
-                        }
-                    }
-                    9 => return self.update(LauncherMessage::MusicToggleSource(0)),
-                    10 => return self.update(LauncherMessage::MusicToggleSource(1)),
-                    11 => return self.update(LauncherMessage::MusicToggleSource(2)),
-                    12 => return self.update(LauncherMessage::MusicPlaySelected),
-                    _ => {}
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::SelectNext => {
-                if self.search_query.trim().to_lowercase() == "music" {
-                    if self.music_focus_idx == 0 {
-                        return iced::Task::none(); // Let text_input handle Right arrow
-                    } else if self.music_focus_idx == 1 {
-                        if let Some(m) = &self.music_state {
-                            return self.update(LauncherMessage::MusicSeek(
-                                (m.position_sec + 5.0).min(m.length_sec),
-                            ));
-                        }
-                    } else if self.music_focus_idx == 2 {
-                        if let Some(m) = &self.music_state {
-                            return self.update(LauncherMessage::MusicSetVolume(
-                                (m.volume_pct + 5).min(100),
-                            ));
-                        }
-                    } else {
-                        self.music_focus_idx = match self.music_focus_idx {
-                            3..=6 => (self.music_focus_idx + 1).min(6),
-                            7 | 8 => (self.music_focus_idx + 1).min(8),
-                            9..=11 => (self.music_focus_idx + 1).min(11),
-                            _ => self.music_focus_idx,
-                        };
-                        return iced::widget::operation::focus(FOCUS_DUMMY_ID);
-                    }
-                } else if !self.filtered_apps.is_empty() {
-                    self.selected_index = (self.selected_index + 1) % self.filtered_apps.len();
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::SelectPrev => {
-                if self.search_query.trim().to_lowercase() == "music" {
-                    if self.music_focus_idx == 0 {
-                        return iced::Task::none(); // Let text_input handle Left arrow
-                    } else if self.music_focus_idx == 1 {
-                        if let Some(m) = &self.music_state {
-                            return self.update(LauncherMessage::MusicSeek(
-                                (m.position_sec - 5.0).max(0.0),
-                            ));
-                        }
-                    } else if self.music_focus_idx == 2 {
-                        if let Some(m) = &self.music_state {
-                            return self.update(LauncherMessage::MusicSetVolume(
-                                m.volume_pct.saturating_sub(5),
-                            ));
-                        }
-                    } else {
-                        self.music_focus_idx = match self.music_focus_idx {
-                            3..=6 => (self.music_focus_idx - 1).max(3),
-                            7 | 8 => (self.music_focus_idx - 1).max(7),
-                            9..=11 => (self.music_focus_idx - 1).max(9),
-                            _ => self.music_focus_idx,
-                        };
-                        return iced::widget::operation::focus(FOCUS_DUMMY_ID);
-                    }
-                } else if !self.filtered_apps.is_empty() {
-                    self.selected_index = (self.selected_index + self.filtered_apps.len() - 1)
-                        % self.filtered_apps.len();
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::SelectDown => {
-                if self.search_query.trim().to_lowercase() == "music" {
-                    if self.music_focus_idx == 12
-                        && self.music_selected_idx
-                            < self.music_search_results.len().saturating_sub(1)
-                    {
-                        self.music_selected_idx += 1;
-                        return iced::widget::operation::scroll_to(
-                            iced::widget::Id::new("music_scroll"),
-                            iced::widget::scrollable::AbsoluteOffset {
-                                x: 0.0,
-                                y: (self.music_selected_idx as f32 * 28.0 - 50.0).max(0.0),
-                            },
-                        );
-                    } else if self.music_focus_idx < 12 {
-                        self.music_focus_idx = match self.music_focus_idx {
-                            0 => 1,
-                            1 => 2,
-                            2 => 4,       // Volume -> Play
-                            3..=6 => 7,   // Controls -> Folder
-                            7 | 8 => 9,   // Act -> Local
-                            9..=11 => 12, // Sources -> Results
-                            _ => 12,
-                        };
-                        if self.music_focus_idx == 0 {
-                            return iced::widget::operation::focus(MUSIC_SEARCH_ID);
-                        }
-                        return iced::widget::operation::focus(FOCUS_DUMMY_ID);
-                    }
-                    return iced::Task::none();
-                } else if !self.filtered_apps.is_empty() {
-                    let math_count = self
-                        .filtered_apps
-                        .iter()
-                        .filter(|a| a.exec.starts_with("math:"))
-                        .count();
-                    let step = if math_count > 0 && self.selected_index < math_count {
-                        3
-                    } else {
-                        1
-                    };
-                    self.selected_index =
-                        (self.selected_index + step).min(self.filtered_apps.len() - 1);
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::SelectUp => {
-                if self.search_query.trim().to_lowercase() == "music" {
-                    if self.music_focus_idx == 12 && self.music_selected_idx > 0 {
-                        self.music_selected_idx -= 1;
-                        return iced::widget::operation::scroll_to(
-                            iced::widget::Id::new("music_scroll"),
-                            iced::widget::scrollable::AbsoluteOffset {
-                                x: 0.0,
-                                y: (self.music_selected_idx as f32 * 28.0 - 50.0).max(0.0),
-                            },
-                        );
-                    } else if self.music_focus_idx > 0 {
-                        self.music_focus_idx = match self.music_focus_idx {
-                            0 => 0,
-                            1 => 0,
-                            2 => 1,
-                            3..=6 => 2,  // Controls -> Volume
-                            7 | 8 => 4,  // Act -> Play
-                            9..=11 => 7, // Sources -> Folder
-                            12 => 11,    // Results -> Browser
-                            _ => 0,
-                        };
-                        if self.music_focus_idx == 0 {
-                            return iced::widget::operation::focus(MUSIC_SEARCH_ID);
-                        }
-                        return iced::widget::operation::focus(FOCUS_DUMMY_ID);
-                    }
-                    return iced::Task::none();
-                } else if !self.filtered_apps.is_empty() {
-                    let math_count = self
-                        .filtered_apps
-                        .iter()
-                        .filter(|a| a.exec.starts_with("math:"))
-                        .count();
-                    let step = if math_count > 0 && self.selected_index < math_count {
-                        3
-                    } else {
-                        1
-                    };
-                    self.selected_index = self.selected_index.saturating_sub(step);
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::DictLookupReady(word, defs) => {
-                self.dict_cache.insert(word.clone(), defs);
-                if self.dict_pending.as_deref() == Some(&word) {
-                    self.dict_pending = None;
-                }
-                let q = self.search_query.clone();
-                return self.update(LauncherMessage::SearchChanged(q));
-            }
-            LauncherMessage::SearchChanged(q) => {
-                self.search_query = q.clone();
-                self.selected_index = 0;
-                let lower = q.trim().to_lowercase();
-
-                if lower == "music" {
-                    self.music_focus_idx = 0;
-                    let mut tasks = vec![iced::widget::operation::focus(MUSIC_SEARCH_ID)];
-                    if self.music_state.is_none() {
-                        tasks.push(iced::Task::perform(
-                            async { poll_track().await.0 },
-                            LauncherMessage::MusicLoaded,
-                        ));
-                    }
-                    return iced::Task::batch(tasks);
-                }
-
-                let mut routed = false;
-                let mut filtered: Vec<AppEntry> = if lower.is_empty() {
-                    self.all_apps.clone()
-                } else {
-                    let mut f: Vec<AppEntry> = self
-                        .all_apps
-                        .iter()
-                        .filter(|a| {
-                            a.name.to_lowercase().contains(&lower)
-                                || a.exec.to_lowercase().contains(&lower)
-                        })
-                        .cloned()
-                        .collect();
-                    if let Some(alias) = Self::routing_alias(&lower) {
-                        routed = true;
-                        if !f.iter().any(|a| a.exec == alias.exec) {
-                            f.insert(0, alias);
-                        }
-                    }
-                    f
-                };
-
-                if let Some(dict_entries) = self.compute_dict_entries(&q) {
-                    let mut dict_items = dict_entries;
-                    dict_items.append(&mut filtered);
-                    filtered = dict_items;
-                    if let Some(word) = self.dict_word_to_lookup(&q) {
-                        self.dict_pending = Some(word.clone());
-                        self.filtered_apps = filtered;
-                        let w1 = word.clone();
-                        return iced::Task::perform(
-                            async move { DictionaryOverlay::lookup_word(&w1).await },
-                            move |defs| LauncherMessage::DictLookupReady(word.clone(), defs),
-                        );
-                    }
-                }
-
-                if let Some(pass_entries) = Self::compute_pass_entries(&q) {
-                    let mut pass_items: Vec<AppEntry> = pass_entries
-                        .into_iter()
-                        .map(|(name, exec)| AppEntry {
-                            name,
-                            exec,
-                            icon: ">".to_string(),
-                            icon_path: None,
-                        })
-                        .collect();
-                    pass_items.append(&mut filtered);
-                    filtered = pass_items;
-                }
-
-                let conversions = Self::compute_multi_conversions(&q);
-                if !conversions.is_empty() {
-                    let mut math_entries: Vec<AppEntry> = conversions
-                        .into_iter()
-                        .map(|(label, exec)| AppEntry {
-                            name: label,
-                            exec,
-                            icon: "=".to_string(),
-                            icon_path: None,
-                        })
-                        .collect();
-                    math_entries.append(&mut filtered);
-                    filtered = math_entries;
-                }
-
-                // One surface for apps and the web. A typed URL and bookmark
-                // hits sit above the app matches; the web search row rises
-                // above them too when nothing close matched, and otherwise
-                // falls below as a fallback.
-                let typed_url = Self::url_candidate(&q);
-                let browser_query =
-                    matches!(lower.as_str(), "browser" | "browsers" | "web browser");
-                let mut head: Vec<AppEntry> = Vec::new();
-                if let Some(url) = &typed_url {
-                    head.push(AppEntry {
-                        name: format!("Open {}", url),
-                        exec: format!("url:{}", url),
-                        icon: ">".into(),
-                        icon_path: None,
-                    });
-                } else if browser_query {
-                    // The MIME default browser first, then every other installed one.
-                    head.extend(Self::browser_entries());
-                } else {
-                    head.extend(Self::bookmark_matches(&q, 3));
-                }
-                if typed_url.is_none() {
-                    if let Some(url) = Self::build_url(&q) {
-                        let search = AppEntry {
-                            name: format!("Search the web for \"{}\"", Self::shorten(&q, 48)),
-                            exec: format!("search:{}", url),
-                            icon: ">".into(),
-                            icon_path: None,
-                        };
-                        let close = routed
-                            || !head.is_empty()
-                            || filtered.iter().any(|a| Self::is_close_match(a, &lower));
-                        if close {
-                            filtered.push(search);
-                        } else {
-                            head.push(search);
-                        }
-                    }
-                }
-                if !head.is_empty() {
-                    // A browser listed on top must not repeat in the app
-                    // matches below it.
-                    let taken: Vec<String> = head.iter().map(|e| e.exec.clone()).collect();
-                    filtered.retain(|a| !taken.contains(&a.exec));
-                }
-                filtered.splice(0..0, head);
-
-                self.filtered_apps = filtered;
-                return iced::Task::none();
-            }
-            LauncherMessage::MusicLoaded(state) => {
-                self.music_state = state;
-                return iced::Task::none();
-            }
-            LauncherMessage::MusicTick => {
-                if self.search_query.trim().to_lowercase() == "music" {
-                    return iced::Task::perform(
-                        async { poll_track().await.0 },
-                        LauncherMessage::MusicLoaded,
-                    );
-                }
-                return iced::Task::none();
-            }
-            LauncherMessage::MusicPlayPause => {
-                return iced::Task::perform(
-                    async {
-                        crate::libraries::backend::music::toggle_play_pause().await;
-                        poll_track().await.0
-                    },
-                    LauncherMessage::MusicLoaded,
-                );
-            }
-            LauncherMessage::MusicNext => {
-                return iced::Task::perform(
-                    async {
-                        crate::libraries::backend::music::next_track().await;
-                        poll_track().await.0
-                    },
-                    LauncherMessage::MusicLoaded,
-                );
-            }
-            LauncherMessage::MusicPrev => {
-                return iced::Task::perform(
-                    async {
-                        crate::libraries::backend::music::previous_track().await;
-                        poll_track().await.0
-                    },
-                    LauncherMessage::MusicLoaded,
-                );
-            }
-            LauncherMessage::MusicCycle => {
-                return iced::Task::perform(
-                    crate::libraries::backend::music::cycle_and_poll(),
-                    LauncherMessage::MusicLoaded,
-                );
-            }
-            LauncherMessage::MusicSeek(secs) => {
-                if let Some(m) = &mut self.music_state {
-                    m.position_sec = secs;
-                }
-                return iced::Task::perform(
-                    crate::libraries::backend::music::seek_and_poll(secs),
-                    LauncherMessage::MusicLoaded,
-                );
-            }
-            LauncherMessage::MusicSetVolume(vol) => {
-                if let Some(m) = &mut self.music_state {
-                    m.volume_pct = vol;
-                }
-                return iced::Task::perform(
-                    crate::libraries::backend::music::set_volume_and_poll(vol),
-                    LauncherMessage::MusicLoaded,
-                );
-            }
-            LauncherMessage::MusicOpenFolder(url) => {
-                return iced::Task::perform(
-                    async move {
-                        crate::libraries::backend::MprisBackend::open_track_folder(url.as_deref())
-                            .await;
-                    },
-                    |_| LauncherMessage::MusicTick,
-                )
-            }
-            LauncherMessage::MusicTrashConfirm => self.trash_confirm = true,
-            LauncherMessage::MusicTrashExecute(url) => {
-                self.trash_confirm = false;
-                return iced::Task::perform(
-                    async move {
-                        crate::libraries::backend::MprisBackend::trash_current_track(
-                            url.as_deref(),
-                        )
-                        .await;
-                    },
-                    |_| LauncherMessage::MusicTick,
-                );
-            }
-            LauncherMessage::MusicToggleSource(idx) => {
-                match idx {
-                    0 => self.music_sources.local = !self.music_sources.local,
-                    1 => self.music_sources.spotify = !self.music_sources.spotify,
-                    2 => self.music_sources.browser = !self.music_sources.browser,
-                    _ => {}
-                }
-                self.music_sources.save();
-            }
-            LauncherMessage::MusicSearchChanged(q) => {
-                self.music_search_query = q.clone();
-                self.music_selected_idx = 0;
-                if q.is_empty() {
-                    self.music_search_results.clear();
-                    return iced::Task::none();
-                }
-                return iced::Task::perform(
-                    async move { LocalMusicBackend::search_songs(&q).await },
-                    LauncherMessage::MusicSearchResults,
-                );
-            }
-            LauncherMessage::MusicSearchSubmit => {
-                return iced::Task::done(LauncherMessage::MusicPlaySelected)
-            }
-            LauncherMessage::MusicSearchResults(res) => {
-                self.music_search_results = res;
-                self.music_selected_idx = 0;
-            }
-            LauncherMessage::MusicSelectNext => {
-                if !self.music_search_results.is_empty() {
-                    self.music_selected_idx =
-                        (self.music_selected_idx + 1).min(self.music_search_results.len() - 1);
-                }
-            }
-            LauncherMessage::MusicSelectPrev => {
-                if !self.music_search_results.is_empty() {
-                    self.music_selected_idx = self.music_selected_idx.saturating_sub(1);
-                }
-            }
-            LauncherMessage::MusicPlaySelected => {
-                if self
-                    .music_search_results
-                    .get(self.music_selected_idx)
-                    .is_some()
-                {
-                    let urls: Vec<String> = self
-                        .music_search_results
-                        .iter()
-                        .map(|(_, u)| u.clone())
-                        .collect();
-                    let idx = self.music_selected_idx;
-                    return iced::Task::perform(
-                        async move {
-                            LocalMusicBackend::play_queue(&urls, idx).await;
-                            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                            poll_track().await.0
-                        },
-                        LauncherMessage::MusicLoaded,
-                    );
-                }
-            }
-            LauncherMessage::MusicPlaySong(url) => {
-                if let Some(idx) = self
-                    .music_search_results
-                    .iter()
-                    .position(|(_, u)| u == &url)
-                {
-                    let urls: Vec<String> = self
-                        .music_search_results
-                        .iter()
-                        .map(|(_, u)| u.clone())
-                        .collect();
-                    return iced::Task::perform(
-                        async move {
-                            LocalMusicBackend::play_queue(&urls, idx).await;
-                            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                            poll_track().await.0
-                        },
-                        LauncherMessage::MusicLoaded,
-                    );
-                }
-            }
-            _ => {}
-        }
-        iced::Task::none()
     }
 
     fn routing_alias(query: &str) -> Option<AppEntry> {
@@ -1380,625 +890,6 @@ impl AppLauncher {
             .args(&args)
             .spawn();
     }
-
-    pub fn view<'a>(
-        &'a self,
-        theme: &'a ShellTheme,
-        settings: &ShellSettings,
-    ) -> Element<'a, LauncherMessage> {
-        let (win_w, win_h) = settings.get_window_size("launcher", 840, 650);
-        let us = (win_h / 1000.0).clamp(0.6, 2.0);
-
-        let cut_f = theme.overlay_cut;
-        let angle_deg = theme.overlay_angle;
-        let pad_top = 18.0_f32 * us;
-        let pad_bottom = 16.0_f32 * us;
-        let hex = AngledHexGeometry::new(win_w, win_h, cut_f, angle_deg);
-        let (search_inward, _list_top_inset, _list_bottom_inset, list_side_inset) =
-            hex.search_list_insets();
-        let footer_inward = hex.inset_at(pad_bottom + 8.0, 16.0);
-
-        let input = text_input(
-            "Search apps, settings or the web — a URL opens in your browser",
-            &self.search_query,
-        )
-        .id(LAUNCHER_SEARCH_ID)
-        .font(shell_font(iced::font::Weight::Normal))
-        .on_input(LauncherMessage::SearchChanged)
-        .on_submit(LauncherMessage::EnterPressed)
-        .padding(us * 14.0)
-        .size((theme.font_size_overlay) as f32)
-        .width(Length::Fill)
-        .style(framed_input(
-            theme.surface_alt,
-            theme.border,
-            theme.focus,
-            theme.control_border_width,
-            theme.control_border_width + 0.5,
-            8.0,
-            theme.muted,
-            theme.text,
-            theme.focus,
-        ));
-
-        let input_row = container(input)
-            .width(Length::Fill)
-            .padding(inset_x(search_inward));
-
-        let bottom_footer = container(
-            text("↑↓ Select  •  Tab Focus  •  Enter Activate  •  ESC Dismiss")
-                .size(us * 11.0)
-                .shell()
-                .color(theme.muted)
-                .align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding(inset_x(footer_inward));
-
-        if self.search_query.trim().to_lowercase() == "music" {
-            let music_ui: Element<'_, LauncherMessage> = if let Some(m) = &self.music_state {
-                let title = if m.title.is_empty() {
-                    "No Track"
-                } else {
-                    &m.title
-                };
-                let artist = if m.artist.is_empty() {
-                    "No Artist"
-                } else {
-                    &m.artist
-                };
-                let playing_btn = if m.is_playing { "Pause" } else { "Play" };
-
-                let focus_border = |idx: usize| {
-                    if self.music_focus_idx == idx {
-                        theme.focus
-                    } else {
-                        theme.border
-                    }
-                };
-                let focus_bg = |idx: usize| {
-                    if self.music_focus_idx == idx {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    }
-                };
-
-                let seek_bar = iced::widget::slider(
-                    0.0..=m.length_sec.max(1.0),
-                    m.position_sec,
-                    LauncherMessage::MusicSeek,
-                )
-                .style(slider_style(
-                    theme.text,
-                    theme.surface_alt,
-                    focus_border(1),
-                    2.0,
-                ));
-
-                let vol_bar =
-                    iced::widget::slider(0..=100, m.volume_pct, LauncherMessage::MusicSetVolume)
-                        .style(slider_style(
-                            theme.text,
-                            theme.surface_alt,
-                            focus_border(2),
-                            2.0,
-                        ));
-
-                let btn_style = move |idx: usize| {
-                    opt_btn_text(Some(focus_bg(idx)), focus_border(idx), 2.0, 4.0, theme.text)
-                };
-
-                let controls = row![
-                    button(text("< Prev").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicPrev)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(3)),
-                    button(text(playing_btn).size(us * 14.0))
-                        .on_press(LauncherMessage::MusicPlayPause)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(4)),
-                    button(text("Next >").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicNext)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(5)),
-                    button(text("Cycle").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicCycle)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(6)),
-                ]
-                .spacing(10)
-                .width(Length::Fill);
-
-                let act_row = row![
-                    button(text("Folder").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicOpenFolder(m.url.clone()))
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(7)),
-                    button(
-                        text(if self.trash_confirm {
-                            "Confirm?"
-                        } else {
-                            "Trash"
-                        })
-                        .size(us * 14.0)
-                        .color(if self.trash_confirm {
-                            theme.danger
-                        } else {
-                            theme.text
-                        })
-                    )
-                    .on_press(if self.trash_confirm {
-                        LauncherMessage::MusicTrashExecute(m.url.clone())
-                    } else {
-                        LauncherMessage::MusicTrashConfirm
-                    })
-                    .padding([6, 12])
-                    .width(Length::Fill)
-                    .style(btn_style(8)),
-                ]
-                .spacing(10)
-                .width(Length::Fill);
-
-                let src_btn = |label: &'static str, idx: usize| -> Element<'_, LauncherMessage> {
-                    let active = match idx {
-                        0 => self.music_sources.local,
-                        1 => self.music_sources.spotify,
-                        2 => self.music_sources.browser,
-                        _ => false,
-                    };
-                    let focused = self.music_focus_idx == 9 + idx;
-
-                    let bg = if focused {
-                        theme.surface_alt // Focused background overrides active state
-                    } else if active {
-                        theme.text // Active background
-                    } else {
-                        theme.background // Inactive background
-                    };
-                    let fg = if focused {
-                        theme.text
-                    } else if active {
-                        theme.background
-                    } else {
-                        theme.text
-                    };
-
-                    button(text(label).size(us * 12.0).bold().color(fg))
-                        .on_press(LauncherMessage::MusicToggleSource(idx))
-                        .padding([4, 10])
-                        .width(Length::Fill)
-                        .style(opt_btn_text(
-                            Some(bg),
-                            if focused { theme.focus } else { theme.border },
-                            if focused { 3.0 } else { 1.0 },
-                            4.0,
-                            fg,
-                        ))
-                        .into()
-                };
-
-                let src_row = row![
-                    text("Sources:").size(us * 12.0).bold().color(theme.text),
-                    iced::widget::space::horizontal(),
-                    src_btn("Local", 0),
-                    src_btn("Spotify", 1),
-                    src_btn("Browser", 2)
-                ]
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .width(Length::Fill);
-
-                let search_input = text_input("Search local music...", &self.music_search_query)
-                    .id(MUSIC_SEARCH_ID)
-                    .on_input(LauncherMessage::MusicSearchChanged)
-                    .on_submit(LauncherMessage::MusicSearchSubmit)
-                    .padding(8)
-                    .size(us * 14.0)
-                    .style(framed_input(
-                        focus_bg(0),
-                        focus_border(0),
-                        focus_border(0),
-                        2.0,
-                        2.0,
-                        4.0,
-                        theme.text,
-                        theme.text,
-                        theme.text,
-                    ));
-
-                let mut results_col = column![].spacing(2);
-                for (i, (title, url)) in self.music_search_results.iter().enumerate() {
-                    let url_clone = url.clone();
-                    let is_sel = i == self.music_selected_idx;
-                    let bg = if is_sel { theme.text } else { theme.background };
-                    let fg = if is_sel { theme.background } else { theme.text };
-
-                    let btn = button(text(title).size(us * 12.0).color(fg))
-                        .on_press(LauncherMessage::MusicPlaySong(url_clone))
-                        .padding(6)
-                        .width(Length::Fill)
-                        .style(opt_btn(
-                            Some(bg),
-                            if is_sel && self.music_focus_idx == 12 {
-                                theme.focus
-                            } else {
-                                theme.text
-                            },
-                            if is_sel && self.music_focus_idx == 12 {
-                                2.0
-                            } else {
-                                1.0
-                            },
-                            4.0,
-                        ));
-                    results_col = results_col.push(btn);
-                }
-
-                let scroll_results = scrollable(results_col)
-                    .id(iced::widget::Id::new("music_scroll"))
-                    .height(Length::Fill);
-
-                container(
-                    column![
-                        search_input,
-                        scroll_results,
-                        text(format!("{} - {}", title, artist))
-                            .size(us * 18.0)
-                            .bold()
-                            .color(theme.text)
-                            .align_x(Alignment::Center),
-                        column![
-                            row![
-                                text("0:00").size(us * 12.0).color(theme.text),
-                                seek_bar,
-                                text(format!(
-                                    "{}:{:02}",
-                                    (m.length_sec as u32) / 60,
-                                    (m.length_sec as u32) % 60
-                                ))
-                                .size(us * 12.0)
-                                .color(theme.text)
-                            ]
-                            .spacing(10)
-                            .align_y(Alignment::Center),
-                            row![
-                                text("VOL").size(us * 12.0).bold().color(theme.text),
-                                vol_bar,
-                                text(format!("{}%", m.volume_pct))
-                                    .size(us * 12.0)
-                                    .color(theme.text)
-                            ]
-                            .spacing(10)
-                            .align_y(Alignment::Center),
-                        ]
-                        .spacing(10),
-                        controls,
-                        act_row,
-                        src_row,
-                        text_input("", "")
-                            .id(FOCUS_DUMMY_ID)
-                            .width(Length::Fixed(0.0)),
-                    ]
-                    .spacing(14)
-                    .align_x(Alignment::Center)
-                    .width(Length::Fill)
-                    .height(Length::Fill),
-                )
-                .padding(20)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into()
-            } else {
-                container(text("Loading music...").size(us * 20.0).color(theme.muted))
-                    .center_x(Length::Fill)
-                    .padding(40)
-                    .into()
-            };
-
-            let music_list = container(music_ui)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .padding(Padding {
-                    top: 10.0,
-                    right: list_side_inset,
-                    bottom: 0.0,
-                    left: list_side_inset,
-                });
-
-            return themed_hex_card(
-                win_w,
-                win_h,
-                cut_f,
-                angle_deg,
-                theme,
-                column![input_row, music_list, bottom_footer]
-                    .spacing(12)
-                    .padding(inset_top_bottom(pad_top, pad_bottom))
-                    .width(Length::Fill)
-                    .height(Length::Fill),
-            );
-        }
-
-        let math_count = self
-            .filtered_apps
-            .iter()
-            .filter(|a| a.exec.starts_with("math:"))
-            .count();
-        let math_items: Vec<&AppEntry> = self
-            .filtered_apps
-            .iter()
-            .filter(|a| a.exec.starts_with("math:"))
-            .take(40)
-            .collect();
-        let app_items: Vec<&AppEntry> = self
-            .filtered_apps
-            .iter()
-            .filter(|a| !a.exec.starts_with("math:"))
-            .take(40)
-            .collect();
-
-        let mut content_col = column![].spacing(us * 10.0).width(Length::Fill);
-
-        if !math_items.is_empty() {
-            let tile_h = 76.0_f32 * us;
-            let content_w = win_w - list_side_inset * 2.0;
-            let tile_w = ((content_w - 12.0 * us) / 3.0).max(60.0 * us);
-            let mut grid_col = column![].spacing(6.0 * us).width(Length::Fill);
-            for (chunk_idx, chunk) in math_items.chunks(3).enumerate() {
-                let mut grid_row = Row::new().spacing(6.0 * us).width(Length::Fill);
-                for (rel_i, item) in chunk.iter().enumerate() {
-                    let global_idx = chunk_idx * 3 + rel_i;
-                    let is_selected = global_idx == self.selected_index;
-                    let exec_cmd = item.exec.clone();
-                    let copy_val = item.exec.strip_prefix("math:").unwrap_or("").to_string();
-                    let input_part = if item.name.starts_with("= ") {
-                        let q = self.search_query.clone();
-                        if q.chars().count() > 20 {
-                            q.chars().take(17).collect::<String>() + "..."
-                        } else {
-                            q
-                        }
-                    } else {
-                        item.name.split(" = ").next().unwrap_or("").to_string()
-                    };
-
-                    let bg = if is_selected {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    };
-                    let border_c = if is_selected {
-                        theme.text
-                    } else {
-                        theme.border
-                    };
-
-                    let tile_bg = ShapeBox::new()
-                        .shape(ShapeType::Hexagon {
-                            cut: (8.0 * us).round() as u16,
-                        })
-                        .background(bg)
-                        .border(border_c, theme.control_border_width)
-                        .size(Length::Fixed(tile_w), Length::Fixed(tile_h));
-                    let tile_content = container(
-                        column![
-                            text(copy_val)
-                                .size((theme.font_size_overlay + 1) as f32)
-                                .bold()
-                                .color(theme.text)
-                                .align_x(Alignment::Center)
-                                .wrapping(iced::widget::text::Wrapping::None),
-                            text(input_part)
-                                .size((theme.font_size_normal.saturating_sub(2)) as f32)
-                                .color(theme.muted)
-                                .align_x(Alignment::Center)
-                                .wrapping(iced::widget::text::Wrapping::None),
-                        ]
-                        .spacing(2.0 * us)
-                        .align_x(Alignment::Center),
-                    )
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill)
-                    .padding([0.0, us * 20.0]);
-
-                    let tile_inner =
-                        container(Stack::new().push(tile_bg.view()).push(tile_content))
-                            .width(Length::Fixed(tile_w))
-                            .height(Length::Fixed(tile_h))
-                            .clip(true);
-                    let tile = button(tile_inner)
-                        .on_press(LauncherMessage::ExecuteApp(exec_cmd))
-                        .padding(0)
-                        .width(Length::Fixed(tile_w))
-                        .height(Length::Fixed(tile_h))
-                        .style(flat_btn);
-                    grid_row = grid_row.push(tile);
-                }
-                for _ in chunk.len()..3 {
-                    grid_row = grid_row.push(
-                        container("")
-                            .width(Length::Fixed(tile_w))
-                            .height(Length::Fixed(tile_h)),
-                    );
-                }
-                grid_col = grid_col.push(grid_row);
-            }
-            content_col = content_col.push(grid_col);
-        }
-
-        if !app_items.is_empty() {
-            let gap = 12.0 * us;
-            let inner_pad_x = 20.0 * us;
-            let inner_pad_y = 10.0 * us;
-            let icon_size = settings.bar.launcher_icon_size as f32 * us;
-            let icon_hex_size = icon_size * 1.40;
-            let icon_hex_cut: u16 = ((icon_hex_size * 0.10) as u16).max((8.0 * us) as u16);
-            let row_h = icon_hex_size + inner_pad_y * 2.0;
-            let row_w = win_w - list_side_inset * 2.0;
-            let mut grid_col = column![].spacing(gap);
-
-            for (idx_offset, app) in app_items.iter().enumerate() {
-                let idx = math_count + idx_offset;
-                let exec_cmd = app.exec.clone();
-                let is_selected = idx == self.selected_index;
-
-                let row_bg = ShapeBox::new()
-                    .shape(ShapeType::Hexagon {
-                        cut: (18.0 * us).round() as u16,
-                    })
-                    .background(if is_selected {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    })
-                    .border(
-                        if is_selected {
-                            theme.text
-                        } else {
-                            theme.border
-                        },
-                        theme.control_border_width,
-                    )
-                    .size(Length::Fixed(row_w), Length::Fixed(row_h));
-
-                let icon_elem: Element<'_, LauncherMessage> = if let Some(ref path) = app.icon_path
-                {
-                    if path.ends_with(".svg") {
-                        iced::widget::svg(iced::widget::svg::Handle::from_path(path.clone()))
-                            .width(Length::Fixed(icon_size))
-                            .height(Length::Fixed(icon_size))
-                            .into()
-                    } else {
-                        iced::widget::image(iced::widget::image::Handle::from_path(path.clone()))
-                            .width(Length::Fixed(icon_size))
-                            .height(Length::Fixed(icon_size))
-                            .content_fit(iced::ContentFit::Contain)
-                            .into()
-                    }
-                } else {
-                    container(text(&app.icon).size(us * 64.0).color(theme.text))
-                        .width(Length::Fixed(icon_size))
-                        .height(Length::Fixed(icon_size))
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .into()
-                };
-
-                let icon_bg = ShapeBox::new()
-                    .shape(ShapeType::Hexagon { cut: icon_hex_cut })
-                    .background(theme.background)
-                    .border(
-                        if is_selected {
-                            theme.text
-                        } else {
-                            theme.border
-                        },
-                        theme.control_border_width,
-                    )
-                    .size(Length::Fixed(icon_hex_size), Length::Fixed(icon_hex_size));
-                let icon_stack = Stack::new().push(icon_bg.view()).push(
-                    container(icon_elem)
-                        .width(Length::Fixed(icon_hex_size))
-                        .height(Length::Fixed(icon_hex_size))
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill),
-                );
-
-                let name_txt = text(&app.name)
-                    .size(us * 18.0)
-                    .bold()
-                    .color(if is_selected {
-                        theme.text_strong
-                    } else {
-                        theme.text
-                    });
-                let exec_txt = text(&app.exec)
-                    .size(us * 12.0)
-                    .font(iced::Font::MONOSPACE)
-                    .color(theme.muted);
-                let info_col = column![name_txt, exec_txt]
-                    .spacing(4.0 * us)
-                    .align_x(Alignment::Start)
-                    .width(Length::Fill);
-                let row_inner = row![
-                    icon_stack,
-                    container(info_col)
-                        .width(Length::Fill)
-                        .padding(iced::Padding {
-                            top: 0.0,
-                            right: us * 20.0,
-                            bottom: 0.0,
-                            left: us * 20.0
-                        })
-                ]
-                .spacing(0)
-                .align_y(iced::alignment::Vertical::Center)
-                .width(Length::Fill);
-                let row_content = container(row_inner)
-                    .width(Length::Fixed(row_w))
-                    .height(Length::Fixed(row_h))
-                    .padding(iced::Padding {
-                        top: inner_pad_y,
-                        right: inner_pad_x,
-                        bottom: inner_pad_y,
-                        left: inner_pad_x,
-                    });
-                let row_stack = Stack::new().push(row_bg.view()).push(row_content);
-                let row_btn = button(row_stack)
-                    .on_press(LauncherMessage::ExecuteApp(exec_cmd))
-                    .padding(0)
-                    .width(Length::Fixed(row_w))
-                    .height(Length::Fixed(row_h))
-                    .style(flat_btn);
-                grid_col = grid_col.push(row_btn);
-            }
-            content_col = content_col.push(grid_col);
-        }
-
-        if math_items.is_empty() && app_items.is_empty() {
-            content_col = content_col.push(
-                container(
-                    text("No results")
-                        .size((theme.font_size_overlay) as f32)
-                        .color(theme.muted),
-                )
-                .width(Length::Fill)
-                .center_x(Length::Fill)
-                .padding(us * 20.0),
-            );
-        }
-
-        let list_container = container(
-            scrollable(content_col)
-                .id(iced::widget::Id::new("launcher_scroll"))
-                .height(Length::Fill)
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(list_side_inset));
-
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![input_row, list_container, bottom_footer]
-                .spacing(us * 12.0)
-                .padding(inset_top_bottom(pad_top, pad_bottom))
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-    }
 }
 
 #[cfg(test)]
@@ -2103,9 +994,11 @@ mod parse_exec_tests {
         let mut l = AppLauncher::new_empty();
         let _ = l.update(LauncherMessage::SearchChanged(".".into()));
         assert_eq!(l.selected_index, 0);
-        assert_eq!(
-            l.filtered_apps.first().map(|a| a.exec.as_str()),
-            Some("internal:unicode")
+        // Bookmarks that match "." sit above it, so do not assume the first row.
+        assert!(
+            l.filtered_apps.iter().any(|a| a.exec == "internal:unicode"),
+            "no unicode row for \".\": {:?}",
+            l.filtered_apps.first().map(|a| a.exec.as_str())
         );
 
         let _ = l.update(LauncherMessage::SearchChanged(".5km".into()));

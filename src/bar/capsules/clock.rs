@@ -8,7 +8,7 @@ pub(super) fn render<'a, Message: 'a>(
     theme: &ShellTheme,
 ) -> (Element<'a, Message>, CapsuleAction, Color) {
     let elem = label::<Message>(
-        &[(telemetry.bar_time.clone(), theme.text)],
+        vec![(telemetry.bar_time.clone(), theme.text)],
         theme.font_size_normal,
     );
     (

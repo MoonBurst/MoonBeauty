@@ -9,6 +9,12 @@ pub fn detect_notif_surface(args: &[String]) -> bool {
     args.iter().any(|a| a == "--notif-surface")
 }
 
+/// True when this process is one of the extra bars that "All monitors"
+/// starts for the outputs the first bar does not cover.
+pub fn detect_bar_sibling(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--bar-sibling")
+}
+
 /// The single overlay this process was spawned to host, if any.
 ///
 /// `--lockscreen-instance` and `--annotator-session` name their target
@@ -54,6 +60,17 @@ mod tests {
         // A child inherits its target through the environment, so the flag is
         // the only thing that separates it from the bar.
         assert!(!detect_notif_surface(&args(&["moonbeauty"])));
+    }
+
+    #[test]
+    fn a_sibling_bar_is_recognised_by_its_flag() {
+        assert!(detect_bar_sibling(&args(&["moonbeauty", "--bar-sibling"])));
+        assert!(!detect_bar_sibling(&args(&["moonbeauty"])));
+        // It is neither an overlay nor the notification surface.
+        assert_eq!(
+            detect_standalone_overlay(&args(&["moonbeauty", "--bar-sibling"])),
+            None
+        );
     }
 
     #[test]

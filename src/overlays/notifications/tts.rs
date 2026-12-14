@@ -126,6 +126,7 @@ pub fn speak_tts(
     summary: &str,
     body: &str,
     custom_readout: Option<&str>,
+    known_sender: Option<&str>,
     tts_command: Option<String>,
     volume: u32,
     read_body: bool,
@@ -133,6 +134,8 @@ pub fn speak_tts(
     let a = app_name.to_string();
     let s = summary.to_string();
     let b = body.to_string();
+    // The name the user set in the sender's profile, when a profile matched.
+    let profile_name = known_sender.map(strip_name_tags).filter(|n| !n.is_empty());
     let mut readout_template = custom_readout.map(|s| s.to_string()).unwrap_or_else(|| {
         let lower = format!("{} {}", s, b).to_lowercase();
         if lower.contains("logged in") || lower.contains("signed in") {
@@ -175,11 +178,14 @@ pub fn speak_tts(
         let mut sender = String::new();
         let mut msg = b.clone();
 
-        // 1. Try to parse "Alice: Hello" from the body
+        // 1. Try to parse "Alice: Hello" from the body. A display name may
+        //    carry a tag ("Alice [federated.nexus]") or pronouns
+        //    ("Alice (they/she)"); drop those and keep the name.
         if let Some(idx) = b.find(':') {
             let prefix = b[..idx].trim();
-            if !prefix.is_empty() && prefix.len() < 30 && !prefix.contains("http") {
-                sender = prefix.to_string();
+            let name = strip_name_tags(prefix);
+            if !name.is_empty() && name.chars().count() <= 60 && !prefix.contains("http") {
+                sender = name;
                 msg = b[idx + 1..].trim().to_string();
             }
         }
@@ -192,7 +198,8 @@ pub fn speak_tts(
                 || lower.contains("voice activity")
                 || lower.contains("notification")
                 || lower == "test"
-                || looks_like_action(&s);
+                || looks_like_action(&s)
+                || is_program_name(&s, &a);
 
             if !is_generic {
                 sender = s.clone();
@@ -229,6 +236,9 @@ pub fn speak_tts(
                 }
             }
         }
+
+        // A tag can also arrive on a summary-derived sender.
+        sender = strip_name_tags(&sender);
 
         // Belt-and-suspenders: reject any sender that still looks
         // like an action phrase, using the app name instead.
@@ -272,6 +282,20 @@ pub fn speak_tts(
                     }
                 }
             }
+        }
+
+        // A matched friend profile knows who sent this. Its name wins over any
+        // guess from the summary or the body prefix, so the readout always
+        // says the name the user set for that person.
+        if let Some(name) = &profile_name {
+            if *name != sender {
+                crate::dbg_log!(
+                    "[tts-profile] sender {:?} -> profile name {:?}",
+                    sender,
+                    name
+                );
+            }
+            sender = name.clone();
         }
 
         let template_has_body = ["{body}", "$body", "{message}", "$message"]
@@ -387,6 +411,60 @@ pub fn speak_tts(
 /// True when `text` looks like a clean person-name summary:
 /// short, no separators, no action verbs, all words capitalised,
 /// and no generic notification vocabulary.
+/// Cut a display-name tag or pronoun group from the end of `name`:
+///   "Alice [federated.nexus]" -> "Alice"
+///   "Alice (they/she)"        -> "Alice"
+///   "Alice [a] (they/she)"    -> "Alice"
+fn strip_name_tags(name: &str) -> String {
+    let mut out = name.trim().to_string();
+    loop {
+        let trimmed = out.trim_end();
+        let Some((open, _close)) = [('[', ']'), ('(', ')'), ('{', '}'), ('<', '>')]
+            .into_iter()
+            .find(|(_, close)| trimmed.ends_with(*close))
+        else {
+            break;
+        };
+        let Some(idx) = trimmed.rfind(open) else {
+            break;
+        };
+        let head = trimmed[..idx].trim();
+        if head.is_empty() {
+            break;
+        }
+        out = head.to_string();
+    }
+    out.trim().to_string()
+}
+
+/// True when `summary` is the name of the program itself ("Sable Client" for
+/// app "@sable/electron"), so it must never be read as a person's name.
+fn is_program_name(summary: &str, app_name: &str) -> bool {
+    let words = |t: &str| -> Vec<String> {
+        t.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let summary_words = words(summary);
+    if summary_words.is_empty() {
+        return true;
+    }
+    let app_words = words(app_name);
+    // Every summary word appears in the app name: "Sable" for "@sable/electron".
+    let all_in_app = !app_words.is_empty()
+        && summary_words
+            .iter()
+            .all(|w| app_words.iter().any(|a| a.contains(w.as_str())));
+    // Or the summary ends in a client label: "Sable Client", "Discord App".
+    const LABELS: &[&str] = &["client", "app", "desktop", "messenger", "electron"];
+    let client_label = summary_words
+        .last()
+        .is_some_and(|w| LABELS.contains(&w.as_str()));
+    all_in_app || client_label
+}
+
 fn looks_like_clean_name(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 40 {
@@ -558,19 +636,19 @@ fn extract_name_from_summary(text: &str) -> Option<String> {
     const MAX_NAME_CHARS: usize = 40;
     // 1) "Name: rest" — split on the first colon
     if let Some(idx) = text.find(':') {
-        let candidate = text[..idx].trim();
+        let candidate = strip_name_tags(text[..idx].trim());
         if !candidate.is_empty()
             && candidate.chars().count() <= MAX_NAME_CHARS
             && candidate.chars().any(|c| c.is_alphabetic())
         {
-            return Some(candidate.to_string());
+            return Some(candidate);
         }
     }
     // 2) "Name - rest" — split on " - "
     if let Some(idx) = text.find(" - ") {
-        let candidate = text[..idx].trim();
+        let candidate = strip_name_tags(text[..idx].trim());
         if !candidate.is_empty() && candidate.chars().count() <= MAX_NAME_CHARS {
-            return Some(candidate.to_string());
+            return Some(candidate);
         }
     }
     // 3) "Name <verb> rest" — leading words before the first action verb
@@ -680,5 +758,136 @@ mod queue_tests {
         push(&queue, "alice", 1, &log);
         push(&queue, "bob", 2, &log);
         assert_eq!(len(&queue), 2);
+    }
+}
+
+/// Pins the sender-extraction heuristics so the readout can be lifted out of
+/// the worker without silently changing what gets announced.
+#[cfg(test)]
+mod heuristic_tests {
+    use super::*;
+
+    #[test]
+    fn action_phrases_are_recognised_ignoring_case() {
+        assert!(looks_like_action("Alice spoke in room"));
+        assert!(looks_like_action("Alice SPOKE"));
+        assert!(looks_like_action("Started"));
+        assert!(looks_like_action("Alice Reacted to your message"));
+        assert!(!looks_like_action("Alice"));
+        assert!(!looks_like_action("Alice: hello there"));
+        assert!(!looks_like_action(""));
+    }
+
+    #[test]
+    fn clean_names_are_short_capitalised_and_free_of_generic_words() {
+        assert!(looks_like_clean_name("Alice"));
+        assert!(looks_like_clean_name("Genesis Frost"));
+        assert!(looks_like_clean_name("  Alice  "));
+
+        assert!(!looks_like_clean_name(""));
+        assert!(!looks_like_clean_name("New Message"));
+        assert!(!looks_like_clean_name("Alice: hello"));
+        assert!(!looks_like_clean_name("Alice - hello"));
+        assert!(!looks_like_clean_name("Alice (work)"));
+        assert!(!looks_like_clean_name("Alice spoke"));
+        assert!(!looks_like_clean_name("alice"));
+        assert!(!looks_like_clean_name("One Two Three Four Five"));
+    }
+
+    #[test]
+    fn leading_name_takes_at_most_three_name_words() {
+        assert_eq!(
+            extract_leading_name("Alice spoke in room").as_deref(),
+            Some("Alice")
+        );
+        assert_eq!(
+            extract_leading_name("Genesis Frost spoke").as_deref(),
+            Some("Genesis Frost")
+        );
+        assert_eq!(extract_leading_name("Alice").as_deref(), Some("Alice"));
+
+        // Generic sentence openers are never names.
+        assert_eq!(extract_leading_name("New Voice from Alice"), None);
+        assert_eq!(extract_leading_name("The server restarted"), None);
+        // A lowercase word or punctuation ends the name immediately.
+        assert_eq!(extract_leading_name("alice spoke"), None);
+        assert_eq!(extract_leading_name("Alice, welcome"), None);
+        assert_eq!(extract_leading_name(""), None);
+    }
+
+    #[test]
+    fn summary_names_come_from_colon_dash_or_verb_shapes() {
+        assert_eq!(
+            extract_name_from_summary("Genesis Frost: New Message").as_deref(),
+            Some("Genesis Frost")
+        );
+        assert_eq!(
+            extract_name_from_summary("Genesis Frost - New Message").as_deref(),
+            Some("Genesis Frost")
+        );
+        assert_eq!(
+            extract_name_from_summary("Genesis Frost spoke in #general").as_deref(),
+            Some("Genesis Frost")
+        );
+        assert_eq!(
+            extract_name_from_summary("Alice said hi").as_deref(),
+            Some("Alice")
+        );
+
+        // Nothing name-shaped in these.
+        assert_eq!(extract_name_from_summary("New Message"), None);
+        assert_eq!(extract_name_from_summary(": hi"), None);
+        assert_eq!(extract_name_from_summary("spoke in room"), None);
+        assert_eq!(extract_name_from_summary(""), None);
+    }
+
+    #[test]
+    fn tags_and_pronouns_are_cut_from_display_names() {
+        assert_eq!(strip_name_tags("Alice"), "Alice");
+        assert_eq!(strip_name_tags("Alice [federated.nexus]"), "Alice");
+        assert_eq!(strip_name_tags("Alice (they/she)"), "Alice");
+        assert_eq!(strip_name_tags("Alice [a] (they/she)"), "Alice");
+        // A group that does not close the name is left alone.
+        assert_eq!(strip_name_tags("Alice [tag"), "Alice [tag");
+        // A name made only of a group keeps the text, so nothing is lost.
+        assert_eq!(strip_name_tags("[tag]"), "[tag]");
+    }
+
+    #[test]
+    fn program_names_are_not_person_names() {
+        assert!(is_program_name("Sable Client", "@sable/electron"));
+        assert!(is_program_name("Sable", "@sable/electron"));
+        assert!(is_program_name("Vesktop", "vesktop"));
+        assert!(!is_program_name(
+            "Swarn (#general-chat, /Public)",
+            "vesktop"
+        ));
+        assert!(is_program_name("Discord App", "discord"));
+        assert!(!is_program_name("Genesis Frost", "@sable/electron"));
+        assert!(!is_program_name("Luster Dawn", "@sable/electron"));
+        // A summary equal to the app name is the program name too.
+        assert!(is_program_name("Email", "Email"));
+        assert!(is_program_name("", "anything"));
+    }
+
+    #[test]
+    fn from_phrases_take_up_to_three_words_and_drop_trailing_punctuation() {
+        assert_eq!(
+            extract_from_phrase("New Voice from Alice").as_deref(),
+            Some("Alice")
+        );
+        assert_eq!(
+            extract_from_phrase("New message from Bob Smith").as_deref(),
+            Some("Bob Smith")
+        );
+        assert_eq!(
+            extract_from_phrase("Message from Alice!").as_deref(),
+            Some("Alice")
+        );
+
+        assert_eq!(extract_from_phrase("no sender here"), None);
+        assert_eq!(extract_from_phrase("from"), None);
+        assert_eq!(extract_from_phrase("Message from   "), None);
+        assert_eq!(extract_from_phrase("FROM Alice"), None);
     }
 }

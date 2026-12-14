@@ -60,8 +60,15 @@ impl MoonBeautyApp {
         if let moonbeauty::bar::weather::tooltip::Message::CapsulePress(id) = m {
             return self.press_module_under_tooltip(id);
         }
+        // A place from the address lookup is already written to the settings
+        // by the dropdown. Fetch its weather here too, so the bar capsule
+        // changes as soon as the address lands instead of at the next tick.
+        let set_location = matches!(
+            m,
+            moonbeauty::bar::weather::tooltip::Message::Located(Ok(_))
+        );
         let was_closing = self.in_bar_tooltip.as_ref().is_some_and(|t| t.is_closing());
-        let (cmd, should_close) = {
+        let (mut cmd, should_close) = {
             let Some(InBarTooltip::Weather(ref mut app)) = self.in_bar_tooltip else {
                 return Command::none();
             };
@@ -70,6 +77,9 @@ impl MoonBeautyApp {
                 app.shell.should_close,
             )
         };
+        if set_location {
+            cmd = Command::batch([cmd, self.handle_tick_weather()]);
+        }
         self.drop_cancelled_handover(was_closing);
         self.finish_simple_tooltip(cmd, should_close)
     }

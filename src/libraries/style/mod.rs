@@ -41,6 +41,45 @@ pub fn inset_y(inset: f32) -> iced::Padding {
     }
 }
 
+/// The same colour at `alpha` of its own opacity. A dropdown fades its whole
+/// tree at once, so every row reads this instead of writing the closure out.
+pub fn fade(alpha: f32) -> impl Fn(iced::Color) -> iced::Color + Copy {
+    move |c: iced::Color| iced::Color {
+        a: c.a * alpha,
+        ..c
+    }
+}
+
+/// Line height of a text row, as a multiple of the font size. Iced lays a line
+/// out taller than its glyph size, and the row heights here have to match it or
+/// a row is clipped by the one under it.
+pub const LINE_HEIGHT: f32 = 1.32;
+
+/// Height of `lines` lines of text at `size`.
+pub fn line_h(size: f32, lines: usize) -> f32 {
+    (size * LINE_HEIGHT).ceil() * lines as f32
+}
+
+/// Space above the first row of a dropdown and below its last one.
+pub const V_PAD: f32 = 14.0;
+/// Space between a dropdown's rows.
+pub const GAP: f32 = 8.0;
+/// Height of a dropdown's header row: one line of its title, plus its box.
+pub fn header_h(fs: u16) -> f32 {
+    fs as f32 + 16.0
+}
+
+/// Height of one line of text in a row: the line plus its box.
+pub fn text_row_h(fs: u16) -> f32 {
+    fs as f32 + 8.0
+}
+
+/// The dropdowns' small print size: two steps under the row text, but never
+/// too small to read.
+pub fn small_fs(fs: u16) -> u16 {
+    fs.saturating_sub(2).max(10)
+}
+
 /// Shell font family. Matches `fontFamily` in the QML build (Shapes.qml / Theme.qml).
 pub const SHELL_FAMILY: &str = "Fira Code";
 

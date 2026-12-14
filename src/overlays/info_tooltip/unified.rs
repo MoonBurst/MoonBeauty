@@ -1,73 +1,59 @@
 use super::*;
 
+/// Height of one module row, the characters of its status the row shows, and
+/// the width its action button is given. `size` reads all three.
+pub(super) fn row_h(fs: u16) -> f32 {
+    fs as f32 + 12.0
+}
+pub(super) const MSG_CHARS: usize = 24;
+pub(super) const BTN_SLOT: f32 = 160.0;
+
 impl App {
     pub(super) fn render_unified<'a>(
         &'a self,
         custom_items: &'a [crate::libraries::backend::unified::checks::UnifiedItemStatus],
         mut col: iced::widget::Column<'a, Message>,
         y_ref: &mut f32,
-        t: &ShellTheme,
-        settings: &ShellSettings,
-        total_h: f32,
-        slant_h: f32,
-        slant_right: bool,
-        safe: f32,
-        _w_f: f32,
-        alpha: f32,
+        ctx: TipCtx<'_>,
     ) -> iced::widget::Column<'a, Message> {
+        let TipCtx {
+            t,
+            settings,
+            spec,
+            alpha,
+            ..
+        } = ctx;
         let mut y = *y_ref;
-        let a = move |color: Color| Color {
-            a: color.a * alpha,
-            ..color
-        };
+        let a = crate::libraries::style::fade(alpha);
         let text_col = a(t.text);
         let muted = a(t.muted);
         let fs = settings.bar.tooltip_font_size;
-        let gap = 8.0_f32;
+        let gap = crate::libraries::style::GAP;
         let danger = a(t.danger);
         let success = a(t.success);
-        let surf_col = a(t.surface_alt);
-        let fs_sm = fs.saturating_sub(2).max(10);
-        let slant_side = if slant_right {
-            SlantSide::Right
-        } else {
-            SlantSide::Left
-        };
+        let fs_sm = crate::libraries::style::small_fs(fs);
+        let bubble = self.shell.bubbles();
 
-        let header_h = fs as f32 + 16.0;
+        let header_h = crate::libraries::style::header_h(fs);
         let edit_h = (header_h - 4.0).max(20.0);
-        let edit_slant = slant_h * (edit_h / total_h.max(1.0));
-        let edit_w = (3.0 * (fs_sm as f32 * 0.62) + edit_slant * 2.0 + 16.0).max(52.0);
-        let edit_btn = container(make_slanted_button_styled(
-            "+/-".into(),
+        let edit_w = (3.0 * (fs_sm as f32 * 0.62) + bubble.pad(edit_h) * 2.0 + 16.0).max(52.0);
+        let edit_btn = header_action(
+            "+/-",
             Message::UnifiedOpenEditor,
-            surf_col,
-            success,
-            success,
-            t.control_border_width,
-            edit_slant,
-            slant_side,
+            t,
+            alpha,
+            bubble,
+            edit_w,
+            edit_h,
             fs_sm,
-        ))
-        .width(Length::Fixed(edit_w))
-        .height(Length::Fixed(edit_h));
+        );
 
-        let spec = self.shell.row_spec(safe);
-        let header = row![
-            text("SYSTEM")
-                .size((fs.max(14)) as f32)
-                .bold()
-                .color(text_col),
-            iced::widget::space::horizontal(),
-            edit_btn,
-        ]
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
+        let header = header_row("SYSTEM", text_col, fs, Some(edit_btn));
+        col = spec.push(col, &mut y, header, header_h, gap);
 
-        col = spec.push(col, &mut y, header.into(), header_h, gap);
-
+        let row_h = row_h(fs);
         if custom_items.is_empty() {
-            let msg_h = fs as f32 + 8.0;
+            let msg_h = crate::libraries::style::text_row_h(fs);
             let msg: Element<'_, Message> = text("(no modules — click +/- to add)")
                 .size((fs - 2) as f32)
                 .color(muted)
@@ -75,7 +61,6 @@ impl App {
             col = spec.push(col, &mut y, msg, msg_h, gap);
         } else {
             for (idx, item) in custom_items.iter().enumerate() {
-                let row_h = fs as f32 + 12.0;
                 let dot = if item.is_ok { "●" } else { "○" };
                 let dot_color = if item.is_ok { success } else { danger };
 
@@ -87,7 +72,7 @@ impl App {
                 } else if item.message.is_empty() {
                     String::new()
                 } else {
-                    let truncated: String = item.message.chars().take(24).collect();
+                    let truncated: String = item.message.chars().take(MSG_CHARS).collect();
                     format!(" ({})", truncated)
                 };
 
@@ -116,13 +101,7 @@ impl App {
                         Message::UnifiedAction(idx, btn.button_idx),
                         t,
                         alpha,
-                        &ActionRow {
-                            row_h,
-                            total_h,
-                            slant_h,
-                            slant_side,
-                            fs,
-                        },
+                        &ActionRow { row_h, fs, bubble },
                     ));
                 }
 
@@ -144,13 +123,7 @@ impl App {
                             Message::UnifiedAction(idx, btn.button_idx),
                             t,
                             alpha,
-                            &ActionRow {
-                                row_h,
-                                total_h,
-                                slant_h,
-                                slant_side,
-                                fs,
-                            },
+                            &ActionRow { row_h, fs, bubble },
                         ));
                     }
                     col = spec.push(col, &mut y, btn_row.into(), row_h, gap);

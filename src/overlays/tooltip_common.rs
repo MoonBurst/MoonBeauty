@@ -1,6 +1,8 @@
 //! Shared tooltip rendering primitives.
 
-use crate::libraries::style::{bare_input, flat_btn};
+use crate::libraries::style::{
+    bare_input, flat_btn, ShapeBox, ShapeType, SlantAngle, SlantSide, TextExt,
+};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
 use iced::{Color, Element, Length, Point, Rectangle, Theme};
@@ -27,6 +29,31 @@ fn padded_row<'a, M: 'a>(
     .height(Length::Fixed(row_h))
     .width(Length::Fixed(total_w))
     .into()
+}
+
+/// A dropdown's header row: one bold title on the left and, where the
+/// dropdown offers one, its own control on the right. Every bar dropdown tops
+/// its body with this row, so the headers look like one set.
+pub fn header_row<'a, M: 'a>(
+    label: impl Into<String>,
+    color: Color,
+    fs: u16,
+    trailing: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let mut header = iced::widget::row![
+        iced::widget::text(label.into())
+            .size((fs.max(12)) as f32)
+            .bold()
+            .color(color)
+            .wrapping(iced::widget::text::Wrapping::None),
+        iced::widget::space::horizontal(),
+    ]
+    .align_y(iced::Alignment::Center)
+    .width(Length::Fill);
+    if let Some(trailing) = trailing {
+        header = header.push(trailing);
+    }
+    header.into()
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +125,13 @@ impl SlantedRowSpec {
         (self.w_f - 2.0 * self.safe).max(10.0)
     }
 
+    /// Slope of the body's own edge: how far it leans across one pixel of
+    /// height. A box that sits in the body leans by the same amount, so it
+    /// stays parallel to the border around it.
+    pub fn edge_slope(&self, border_width: f32) -> f32 {
+        self.slant_h / (self.total_h - border_width).max(1.0)
+    }
+
     pub fn row<'a, M: 'a>(&self, inner: Element<'a, M>, y_mid: f32, row_h: f32) -> Element<'a, M> {
         let (lp, rp) = self.row_insets(y_mid, row_h);
         padded_row(inner, lp, rp, self.surface_w, row_h)
@@ -124,31 +158,15 @@ pub struct KillButtonShape {
     /// Lean of the tooltip body this button sits in: true when the body leans
     /// right, so the button's bottom edge sits further right than its top.
     pub slant_right: bool,
-    pub background: Color,
-    pub border_color: Color,
-    pub border_width: f32,
     pub x_color: Color,
 }
 
-/// Corners of the kill button's parallelogram, clockwise from top-left. The
-/// button leans with the tooltip body so a row on either side of the bar reads
-/// as one slanted surface.
-fn kill_button_corners(w: f32, h: f32, slant: f32, half: f32, slant_right: bool) -> [Point; 4] {
-    if slant_right {
-        [
-            Point::new(half, half),
-            Point::new(w - slant - half, half),
-            Point::new(w - half, h - half),
-            Point::new(slant + half, h - half),
-        ]
-    } else {
-        [
-            Point::new(slant + half, half),
-            Point::new(w - half, half),
-            Point::new(w - slant - half, h - half),
-            Point::new(half, h - half),
-        ]
-    }
+/// Horizontal shift of the kill button's cross: it leans the same way as the
+/// module's own edge, so the glyph sits square in a slanted box.
+fn cross_lean(h: f32, slant: f32, slant_right: bool) -> f32 {
+    let r_y = (h * 0.26).max(3.0);
+    let sign = if slant_right { -1.0 } else { 1.0 };
+    sign * slant * r_y / h.max(1.0)
 }
 
 impl<Message> canvas::Program<Message> for KillButtonShape {
@@ -162,41 +180,19 @@ impl<Message> canvas::Program<Message> for KillButtonShape {
         _cursor: iced::mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
-        let half = self.border_width / 2.0;
         let w = self.w;
         let h = self.h;
         let sl = self.slant;
 
-        let [tl_p, tr_p, br_p, bl_p] = kill_button_corners(w, h, sl, half, self.slant_right);
-        let path = Path::new(|b| {
-            b.move_to(tl_p);
-            b.line_to(tr_p);
-            b.line_to(br_p);
-            b.line_to(bl_p);
-            b.close();
-        });
-
-        if self.background.a > 0.0 {
-            frame.fill(&path, self.background);
-        }
-        if self.border_width > 0.0 && self.border_color.a > 0.0 {
-            frame.stroke(
-                &path,
-                Stroke::default()
-                    .with_color(self.border_color)
-                    .with_width(self.border_width),
-            );
-        }
-
+        // Only the cross is drawn here: the box behind it is the module's own
+        // shape, so the button matches the capsule it belongs to.
         let cx = w / 2.0;
         let cy = h / 2.0;
         let r_x = (w * 0.26).max(3.0);
         let r_y = (h * 0.26).max(3.0);
         let stroke_w = (h * 0.09).max(1.5);
 
-        let inner_h = (h - 2.0 * half).max(1.0);
-        let sl_sign = if self.slant_right { -1.0 } else { 1.0 };
-        let delta = sl_sign * sl * r_y / inner_h;
+        let delta = cross_lean(h, sl, self.slant_right);
 
         let tl = Point::new(cx - r_x + delta, cy - r_y);
         let tr = Point::new(cx + r_x + delta, cy - r_y);
@@ -240,6 +236,166 @@ pub struct BarHit {
 /// box. A body that always drew the slanted parallelogram read as a different
 /// control whenever the capsule was not slanted, so the dropdown follows the
 /// module's own shape.
+/// How the boxes inside a dropdown are drawn.
+///
+/// The bar capsule, the body under it and the boxes inside that body all read
+/// one shape, so a rounded module gets rounded bubbles and a slanted one
+/// slanted bubbles, instead of each module picking its own corners.
+#[derive(Clone, Copy, Debug)]
+pub struct BubbleStyle {
+    pub shape: ShapeType,
+    /// Lean of a slanted shape, so an inner box edges over at the same angle as
+    /// the capsule and the body under it.
+    pub angle: Option<SlantAngle>,
+    pub border_width: f32,
+}
+
+impl BubbleStyle {
+    pub fn new(shape: ShapeType, angle: Option<SlantAngle>, border_width: f32) -> Self {
+        Self {
+            shape,
+            angle,
+            border_width,
+        }
+    }
+
+    /// The module's inner boxes in its own shape: a bar capsule's slanted box,
+    /// a pill's rounded one, a hexagon's chamfered one.
+    pub fn of_module(
+        shape: TooltipShape,
+        slant_l: SlantSide,
+        slant_r: SlantSide,
+        lean: f32,
+        border_width: f32,
+        corner_cut: f32,
+    ) -> Self {
+        match shape {
+            TooltipShape::Slant => Self::new(
+                ShapeType::Slant {
+                    left: slant_l,
+                    right: slant_r,
+                },
+                Some(SlantAngle::new(lean.abs())),
+                border_width,
+            ),
+            // A keystone's body is upright with chamfered corners, so its
+            // inner boxes are chamfered too rather than leaning.
+            TooltipShape::Keystone => Self::new(
+                ShapeType::Hexagon {
+                    cut: corner_cut.max(4.0) as u16,
+                },
+                None,
+                border_width,
+            ),
+            TooltipShape::Rounded { radius } => {
+                Self::new(ShapeType::Rounded(radius), None, border_width)
+            }
+            TooltipShape::Hexagon { cut } => {
+                Self::new(ShapeType::Hexagon { cut }, None, border_width)
+            }
+            TooltipShape::Flat => Self::new(ShapeType::Flat, None, border_width),
+        }
+    }
+
+    /// The shape a box `h` tall is drawn with: a rounded or chamfered corner
+    /// shrinks so a small bubble keeps its outline instead of turning into a
+    /// square.
+    pub fn for_height(&self, h: f32) -> ShapeType {
+        match self.shape {
+            ShapeType::Rounded(r) => ShapeType::Rounded(((r as f32).min(h * 0.5)) as u16),
+            ShapeType::Hexagon { cut } => ShapeType::Hexagon {
+                cut: ((cut as f32).min(h * 0.45)) as u16,
+            },
+            other => other,
+        }
+    }
+
+    /// Horizontal room a box `h` tall loses on each side to its slant.
+    pub fn pad(&self, h: f32) -> f32 {
+        self.angle
+            .map(|a| a.run((h - self.border_width).max(1.0)))
+            .unwrap_or(0.0)
+    }
+}
+
+/// A box inside a dropdown, drawn in the module's own shape.
+#[allow(clippy::too_many_arguments)]
+pub fn shaped_bubble<'a, M: 'static>(
+    style: BubbleStyle,
+    bg: Color,
+    border: Color,
+    width: f32,
+    height: f32,
+    pad_extra: f32,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    // Both sizes are exact: a shape layer that fills its parent ends up as
+    // large as the content instead of the box, which drew small boxes around
+    // short labels.
+    let width = width.max(1.0);
+    let mut bg_box = ShapeBox::new()
+        .shape(style.for_height(height))
+        .background(bg)
+        .border(border, style.border_width)
+        .size(Length::Fixed(width), Length::Fixed(height));
+    if let Some(angle) = style.angle {
+        bg_box = bg_box.slant_angle(angle);
+    }
+    // The text has to clear the slanted edge on both sides, or it runs into
+    // the border as the box narrows.
+    let pad = style.pad(height) + pad_extra;
+    let inner = container(content)
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .align_y(iced::Alignment::Center)
+        .padding(iced::Padding {
+            top: 0.0,
+            right: pad,
+            bottom: 0.0,
+            left: pad,
+        });
+    iced::widget::Stack::new()
+        .push(bg_box.view())
+        .push(inner)
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .into()
+}
+
+/// A pressable box inside a dropdown, in the module's own shape: the bubble
+/// and the hit area are one widget, so a press on the slanted corner works.
+#[allow(clippy::too_many_arguments)]
+pub fn shaped_button<'a, M: Clone + 'static>(
+    label: impl Into<String>,
+    msg: M,
+    style: BubbleStyle,
+    bg: Color,
+    fg: Color,
+    border: Color,
+    width: f32,
+    height: f32,
+    fs: u16,
+) -> Element<'a, M> {
+    let label = iced::widget::text(label.into())
+        .size(fs as f32)
+        .bold()
+        .color(fg)
+        .wrapping(iced::widget::text::Wrapping::None);
+    let btn = iced::widget::button(
+        container(label)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+    )
+    .on_press(msg)
+    .padding(0)
+    .width(Length::Fixed(width))
+    .height(Length::Fixed(height))
+    .style(flat_btn);
+    shaped_bubble(style, bg, border, width, height, 8.0, btn)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TooltipShape {
     /// Leaning body that continues a slanted capsule's own edge.
@@ -255,6 +411,42 @@ pub enum TooltipShape {
 }
 
 impl TooltipShape {
+    /// The shape a bar capsule is drawn with, read from `module_shape`.
+    ///
+    /// The bar's own box, the body under it and every box inside that body go
+    /// through here, so the string is read in one place and the three can not
+    /// drift apart.
+    pub fn of_capsule(module_shape: &str, slant_width: f32, cap_h: f32, keystone: bool) -> Self {
+        match module_shape {
+            "rounded" => Self::Rounded {
+                radius: ((slant_width * 1.5) as u16)
+                    .max(4)
+                    .min((cap_h * 0.5) as u16),
+            },
+            "hexagon" => Self::Hexagon {
+                cut: ((slant_width * 1.5) as u16)
+                    .max(4)
+                    .min((cap_h * 0.45) as u16),
+            },
+            "flat" => Self::Flat,
+            _ if keystone => Self::Keystone,
+            _ => Self::Slant,
+        }
+    }
+
+    /// The same shape as a [`ShapeType`], for a box the bar draws itself.
+    pub fn as_shape_type(self, slant_l: SlantSide, slant_r: SlantSide) -> ShapeType {
+        match self {
+            Self::Slant | Self::Keystone => ShapeType::Slant {
+                left: slant_l,
+                right: slant_r,
+            },
+            Self::Rounded { radius } => ShapeType::Rounded(radius),
+            Self::Hexagon { cut } => ShapeType::Hexagon { cut },
+            Self::Flat => ShapeType::Flat,
+        }
+    }
+
     /// Whether the panel hangs centred under the capsule rather than growing
     /// out of one of its edges.
     pub fn centered(self) -> bool {
@@ -297,7 +489,6 @@ pub struct InBarTooltipConfig {
 /// the screen middle, so a capsule on the left half grows right and one on the
 /// right half grows left.
 pub fn layer_anchor_and_margin_for(
-    _s: &crate::libraries::config::ShellSettings,
     cap_w: f32,
     cx: i32,
     sw: i32,
@@ -329,19 +520,13 @@ pub fn layer_anchor_and_margin_for(
     }
 }
 
+/// A process name, cut to the width a kill row gives it.
 pub fn truncate_proc_name(name: &str) -> String {
-    let max = 22;
-    if name.chars().count() > max {
-        let mut s: String = name.chars().take(max - 3).collect();
-        s.push_str("...");
-        s
-    } else {
-        name.to_string()
-    }
+    crate::libraries::util::truncate_tail(name, 22, "...")
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn proc_kill_row<'a, M: Clone + 'a>(
+pub fn proc_kill_row<'a, M: Clone + 'static>(
     name: String,
     metric_str: String,
     metric_w: f32,
@@ -353,6 +538,7 @@ pub fn proc_kill_row<'a, M: Clone + 'a>(
     row_h: f32,
     slant_right: bool,
     tooltip_slope: f32,
+    bubble: BubbleStyle,
 ) -> Element<'a, M> {
     let apply = |c: Color| Color {
         a: c.a * alpha,
@@ -364,19 +550,14 @@ pub fn proc_kill_row<'a, M: Clone + 'a>(
     let surface_alt = apply(t.surface_alt);
 
     let kill_w = 32.0;
-    let kill_h = 24.0;
-    let kill_border = t.control_border_width;
-    let half_k = kill_border * 0.5;
-    let x_slant = tooltip_slope * (kill_h - 2.0 * half_k);
+    let kill_h = (row_h - 4.0).max(20.0);
+    let x_slant = tooltip_slope * kill_h;
 
     let kill_shape = KillButtonShape {
         w: kill_w,
         h: kill_h,
         slant: x_slant,
         slant_right,
-        background: surface_alt,
-        border_color: danger,
-        border_width: kill_border,
         x_color: danger,
     };
 
@@ -385,11 +566,22 @@ pub fn proc_kill_row<'a, M: Clone + 'a>(
         .height(Length::Fixed(kill_h))
         .into();
 
-    let kill_btn = iced::widget::button(kill_canvas)
+    // The box behind the cross is the module's own shape, like every other
+    // bubble in the dropdown.
+    let kill_box = shaped_bubble(
+        bubble,
+        surface_alt,
+        danger,
+        kill_w + 8.0,
+        kill_h,
+        2.0,
+        container(kill_canvas)
+            .width(Length::Fill)
+            .center_x(Length::Fill),
+    );
+    let kill_btn = iced::widget::button(kill_box)
         .on_press(on_kill)
         .padding(0)
-        .width(Length::Fixed(kill_w))
-        .height(Length::Fixed(row_h))
         .style(flat_btn);
 
     let name_clip = container(
@@ -422,92 +614,84 @@ pub fn proc_kill_row<'a, M: Clone + 'a>(
         .into()
 }
 
+/// Height of a dropdown's search field, and of one row in a kill list with the
+/// gap under it. The sizer and the renderer both read these.
+pub const SEARCH_H: f32 = 40.0;
+pub const PROC_GAP: f32 = 2.0;
+
+/// Height of one process row in a kill list at `fs`.
+pub fn proc_h(fs: u16) -> f32 {
+    fs as f32 + 10.0
+}
+
+/// The dropdown's program search field, placed in the body and advanced past.
 #[allow(clippy::too_many_arguments)]
 pub fn slanted_search_bar<'a, M: Clone + 'static>(
     query: &str,
     on_input: fn(String) -> M,
     t: &crate::libraries::config::theme::ShellTheme,
-    control_border_width: f32,
     alpha: f32,
-    y: f32,
+    y: &mut f32,
     spec: SlantedRowSpec,
     fs: u16,
-    tooltip_slope: f32,
+    bubble: BubbleStyle,
     gap: f32,
-    frame_ms: u64,
-) -> (Element<'a, M>, f32) {
-    let search_h = 40.0;
-    let y_mid_search = y + search_h * 0.5;
+) -> Element<'a, M> {
+    let search_h = SEARCH_H;
+    let y_mid_search = *y + search_h * 0.5;
     let search_w = spec.inner_w().max(100.0);
-    let half_s = control_border_width * 0.5;
-    let search_slant = tooltip_slope * (search_h - 2.0 * half_s);
-
-    let search_bg = crate::overlays::tooltip_engine::ParallelogramBg {
-        w: search_w,
-        h: search_h,
-        angle: crate::libraries::style::SlantAngle::new(tooltip_slope),
-        slant_right: spec.slant_right,
-        background: Color {
-            a: t.surface_alt.a * alpha,
-            ..t.surface_alt
-        },
-        border_color: Color {
-            a: t.text.a * alpha,
-            ..t.text
-        },
-        border_width: control_border_width,
-        frame: frame_ms,
-    };
 
     let input_text_col = Color { a: 1.0, ..t.text };
     let input_muted = Color { a: 1.0, ..t.muted };
     let selection_col = Color { a: 1.0, ..t.focus };
 
+    // The field follows the module's shape too, so a rounded module's search
+    // box is not a slanted one.
     let search_input = iced::widget::text_input("Search programs...", query)
         .on_input(on_input)
         .padding(iced::Padding {
             top: 8.0,
             bottom: 8.0,
-            left: search_slant + 8.0,
-            right: search_slant + 8.0,
+            left: 0.0,
+            right: 0.0,
         })
         .size(fs as f32)
         .width(Length::Fill)
         .style(bare_input(input_muted, input_text_col, selection_col));
 
-    let search_layer: Element<'a, M> = iced::widget::Stack::new()
-        .push(search_bg.view())
-        .push(
-            container(search_input)
-                .width(Length::Fixed(search_w))
-                .height(Length::Fixed(search_h))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill),
-        )
-        .width(Length::Fixed(search_w))
-        .height(Length::Fixed(search_h))
-        .into();
+    let search_layer = shaped_bubble(
+        bubble,
+        Color {
+            a: t.surface_alt.a * alpha,
+            ..t.surface_alt
+        },
+        Color {
+            a: t.text.a * alpha,
+            ..t.text
+        },
+        search_w,
+        search_h,
+        8.0,
+        search_input,
+    );
 
     let row_el = spec.row(search_layer, y_mid_search, search_h);
-
-    (row_el, y + search_h + gap)
+    *y += search_h + gap;
+    row_el
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{kill_button_corners, SlantedRowSpec};
+    use super::{cross_lean, SlantedRowSpec};
 
     #[test]
-    fn kill_button_leans_with_the_tooltip_body() {
-        // Leaning right: the bottom edge is shifted right of the top edge.
-        let right = kill_button_corners(40.0, 24.0, 8.0, 2.0, true);
-        assert!(right[3].x > right[0].x + 1.0);
-        assert!(right[2].x > right[1].x + 1.0);
-
+    fn kill_cross_leans_with_the_tooltip_body() {
+        // Leaning right: the top of the cross shifts right of the middle.
+        assert!(cross_lean(24.0, 8.0, true) < -0.1);
         // Leaning left: mirrored, so right-side tooltips point the other way.
-        let left = kill_button_corners(40.0, 24.0, 8.0, 2.0, false);
-        assert!(left[3].x < left[0].x - 1.0);
-        assert!(left[2].x < left[1].x - 1.0);
+        assert!(cross_lean(24.0, 8.0, false) > 0.1);
+        // A box with no slant draws an upright cross.
+        assert_eq!(cross_lean(24.0, 0.0, false), 0.0);
     }
 
     #[test]

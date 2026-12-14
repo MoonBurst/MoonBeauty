@@ -2,7 +2,7 @@ use iced::widget::canvas::{self, Frame, Geometry};
 use iced::{alignment::Horizontal, Color, Element, Length, Padding, Rectangle, Theme};
 use std::sync::OnceLock;
 
-use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
+use crate::libraries::style::shape_box::{ShapeBox, SlantSide};
 use crate::libraries::style::slant::{draw_capsule_item, slant_corners, CapsuleItem};
 use crate::overlays::tooltip_common::TooltipShape;
 
@@ -163,36 +163,6 @@ pub fn capsule_item_surface_w(
         cap_w - (c.bottom_right.x - w + shear)
     };
     span.max(cap_w)
-}
-
-pub struct ParallelogramBg {
-    pub w: f32,
-    pub h: f32,
-    pub angle: crate::libraries::style::SlantAngle,
-    pub slant_right: bool,
-    pub background: Color,
-    pub border_color: Color,
-    pub border_width: f32,
-    /// Per-frame counter. Iced 0.14's reactive renderer skips repaints
-    /// when the widget tree is identical. Varying a layout widget via this
-    /// counter forces the tree to diff and the canvas to redraw at 60fps.
-    pub frame: u64,
-}
-
-impl ParallelogramBg {
-    pub fn view<Message: 'static>(self) -> Element<'static, Message> {
-        let (w, h, frame) = (self.w, self.h, self.frame);
-        let inner = TooltipBg {
-            w: self.w,
-            h: self.h,
-            angle: self.angle,
-            slant_right: self.slant_right,
-            background: self.background,
-            border_color: self.border_color,
-            border_width: self.border_width,
-        };
-        animated_canvas(inner, w, h, frame)
-    }
 }
 
 pub struct TooltipBg {
@@ -387,30 +357,14 @@ pub type BarPressHandler<'a, M> = Box<dyn Fn(Option<&str>) -> M + 'a>;
 pub struct TooltipShell {
     pub opened: std::time::Instant,
     pub last_interaction: std::time::Instant,
-    pub grow_right: bool,
+    /// The spec the dropdown opened with: the capsule's box and edges, the
+    /// surface width, the body's outline, the animation timings and the id of
+    /// the module it hangs from. The bar measures and the dropdown draws from
+    /// this one value, so a new field is added in one place.
+    pub geo: crate::overlays::tooltip_common::InBarTooltipConfig,
+    /// The body's size: the spec's, raised to the module's minimum.
     pub w: u32,
     pub h: u32,
-    pub drop_ms: f32,
-    pub expand_ms: f32,
-    /// Hold between the drop and the widening phase, from settings.
-    pub pause_ms: f32,
-    /// Bar modules the surface covers, sorted left to right.
-    pub bar_hits: Vec<crate::overlays::tooltip_common::BarHit>,
-    /// Width of the capsule's box, and the width the body starts at.
-    pub cap_w: f32,
-    /// Height of the capsule's box; the body starts exactly here.
-    pub cap_h: f32,
-    /// Width of the layer surface, which holds the capsule and the widest body.
-    pub surface_w: f32,
-    pub slant_l: SlantSide,
-    pub slant_r: SlantSide,
-    /// Outline the body draws: the module's own shape, so a rounded capsule
-    /// gets a rounded bubble rather than a slanted parallelogram.
-    pub shape: TooltipShape,
-    /// Id of the capsule this dropdown hangs from. Its outline colour is read
-    /// back from the bar each frame, so both halves of the item share one
-    /// accent even when the module's status changes while it is open.
-    pub id: String,
     pub closing_at: Option<ClosingState>,
     pub anim_frame: u64,
     pub settings: crate::libraries::config::ShellSettings,
@@ -430,20 +384,9 @@ impl TooltipShell {
         Self {
             opened: now,
             last_interaction: now,
-            grow_right: cfg.grow_right,
+            geo: cfg.clone(),
             w: cfg.w.max(min_w),
             h: cfg.h.max(min_h),
-            drop_ms: cfg.drop_ms,
-            expand_ms: cfg.expand_ms,
-            pause_ms: cfg.pause_ms,
-            bar_hits: cfg.bar_hits.clone(),
-            cap_w: cfg.cap_w,
-            cap_h: cfg.cap_h,
-            surface_w: cfg.surface_w,
-            slant_l: cfg.slant_l,
-            slant_r: cfg.slant_r,
-            shape: cfg.shape,
-            id: cfg.id.clone(),
             closing_at: None,
             anim_frame: 0,
             settings,
@@ -461,34 +404,34 @@ impl TooltipShell {
     /// is moved with it. Only the shape the drawing is based on is refreshed:
     /// the body's size (`w`/`h`) stays as it opened.
     pub fn set_geometry(&mut self, cfg: &crate::overlays::tooltip_common::InBarTooltipConfig) {
-        self.grow_right = cfg.grow_right;
-        self.cap_w = cfg.cap_w;
-        self.cap_h = cfg.cap_h;
-        self.surface_w = cfg.surface_w;
-        self.slant_l = cfg.slant_l;
-        self.slant_r = cfg.slant_r;
-        self.shape = cfg.shape;
-        self.bar_hits = cfg.bar_hits.clone();
+        self.geo = cfg.clone();
     }
 
     fn border(&self) -> f32 {
         self.theme.control_border_width
     }
 
+    /// The bar module's own edge angle: the run per pixel of height the capsule
+    /// is drawn at. The body, its rows and its bubbles all read it here, so
+    /// none of them can drift from the capsule's angle.
+    fn capsule_angle(&self) -> crate::libraries::style::SlantAngle {
+        crate::libraries::style::SlantAngle::for_capsules(
+            self.theme.slant_width,
+            self.settings.bar.bar_height.max(1) as f32,
+        )
+    }
+
     /// The capsule's own edge runs, so the item's outline uses the same corners
     /// as the bar capsule it belongs to.
     fn runs(&self) -> (f32, f32) {
-        let angle = crate::libraries::style::SlantAngle::for_capsules(
-            self.theme.slant_width,
-            self.settings.bar.bar_height.max(1) as f32,
-        );
-        let run = angle.run((self.cap_h - self.border()).max(1.0));
-        let l = if self.slant_l == SlantSide::Left {
+        let angle = self.capsule_angle();
+        let run = angle.run((self.geo.cap_h - self.border()).max(1.0));
+        let l = if self.geo.slant_l == SlantSide::Left {
             run
         } else {
             -run
         };
-        let r = if self.slant_r == SlantSide::Left {
+        let r = if self.geo.slant_r == SlantSide::Left {
             run
         } else {
             -run
@@ -497,32 +440,32 @@ impl TooltipShell {
     }
 
     fn origin(&self) -> f32 {
-        if self.shape.centered() {
+        if self.geo.shape.centered() {
             // The panel is centred on the capsule, so the capsule is centred
             // in the surface.
-            return (self.surface_w - self.cap_w) * 0.5;
+            return (self.geo.surface_w - self.geo.cap_w) * 0.5;
         }
-        if self.grow_right {
+        if self.geo.grow_right {
             0.0
         } else {
-            self.surface_w - self.cap_w
+            self.geo.surface_w - self.geo.cap_w
         }
     }
 
     fn item(&self, body_h: f32, ext: f32) -> CapsuleItem {
         let (left_run, right_run) = self.runs();
         CapsuleItem {
-            cap_w: self.cap_w,
-            cap_h: self.cap_h,
+            cap_w: self.geo.cap_w,
+            cap_h: self.geo.cap_h,
             origin: self.origin(),
             left_run,
             right_run,
-            grow_right: self.grow_right,
+            grow_right: self.geo.grow_right,
             ext,
             body_h,
             lean: self.lean(),
             border_width: self.border(),
-            keystone: matches!(self.shape, TooltipShape::Keystone),
+            keystone: matches!(self.geo.shape, TooltipShape::Keystone),
             corner_cut: self.corner_cut(),
         }
     }
@@ -530,15 +473,11 @@ impl TooltipShell {
     /// The chamfer on a keystone panel's corners: the capsule's own edge run
     /// across its box, so the panel's cuts are parallel to the module's edges.
     fn corner_cut(&self) -> (f32, f32) {
-        if !matches!(self.shape, TooltipShape::Keystone) {
+        if !matches!(self.geo.shape, TooltipShape::Keystone) {
             return (0.0, 0.0);
         }
         let run = self.runs().0.abs();
-        let slope = crate::libraries::style::SlantAngle::for_capsules(
-            self.theme.slant_width,
-            self.settings.bar.bar_height.max(1) as f32,
-        )
-        .slope();
+        let slope = self.capsule_angle().slope();
         let down = if slope > 0.0 { run / slope } else { 0.0 };
         (run, down)
     }
@@ -547,16 +486,12 @@ impl TooltipShell {
     /// same run per pixel of height the capsule is drawn at, so the body is a
     /// scaled-up copy of the module's parallelogram.
     fn lean(&self) -> f32 {
-        if self.shape.centered() {
+        if self.geo.shape.centered() {
             // Upright: the panel hangs squarely under the capsule.
             return 0.0;
         }
-        let slope = crate::libraries::style::SlantAngle::for_capsules(
-            self.theme.slant_width,
-            self.settings.bar.bar_height.max(1) as f32,
-        )
-        .slope();
-        if self.grow_right {
+        let slope = self.capsule_angle().slope();
+        if self.geo.grow_right {
             slope
         } else {
             -slope
@@ -567,16 +502,16 @@ impl TooltipShell {
     /// remaining panel width, so the widest frame is a plain rectangle. A
     /// centred panel starts at its full width instead of widening.
     pub fn ext_end(&self) -> f32 {
-        if self.shape.centered() {
-            return 0.0;
-        }
+        // A keystone panel hangs centred under the capsule, but it still has
+        // to reach the dropdown's full width: it used to stop at the capsule's
+        // own edge, which left a tall, narrow body with every row clipped.
         let base = self.item(0.0, 0.0).panel_w();
         (self.w as f32 - base).max(0.0)
     }
 
     /// How far a row has to pull in at the top and bottom of the body.
     fn body_corner_cut(&self) -> (f32, f32) {
-        match self.shape {
+        match self.geo.shape {
             TooltipShape::Keystone => self.corner_cut(),
             TooltipShape::Rounded { radius } => (radius as f32, radius as f32),
             TooltipShape::Hexagon { cut } => (cut as f32, cut as f32),
@@ -584,24 +519,38 @@ impl TooltipShell {
         }
     }
 
+    /// How the boxes inside this dropdown are drawn: the module's own shape,
+    /// so a rounded pill's bubbles are rounded and a slanted module's bubbles
+    /// lean at the bar's angle.
+    pub fn bubbles(&self) -> crate::overlays::tooltip_common::BubbleStyle {
+        crate::overlays::tooltip_common::BubbleStyle::of_module(
+            self.geo.shape,
+            self.geo.slant_l,
+            self.geo.slant_r,
+            self.lean(),
+            self.settings.bar.control_border_width,
+            self.corner_cut().0,
+        )
+    }
+
     pub fn row_spec(&self, safe: f32) -> crate::overlays::tooltip_common::SlantedRowSpec {
         let body_h = self.h as f32;
-        let (w_f, body_left, shear) = if self.shape.is_slant() {
+        let (w_f, body_left, shear) = if self.geo.shape.is_slant() {
             let item = self.item(body_h, self.ext_end());
             (item.panel_w(), item.panel_left(), self.lean() * body_h)
         } else {
             // A centred panel spans the whole surface, so rows sit at the
             // surface's own insets.
-            (self.surface_w, 0.0, 0.0)
+            (self.geo.surface_w, 0.0, 0.0)
         };
         crate::overlays::tooltip_common::SlantedRowSpec {
             total_h: body_h,
             slant_h: shear.abs(),
-            slant_right: self.grow_right,
+            slant_right: self.geo.grow_right,
             shear,
             safe,
             w_f,
-            surface_w: self.surface_w,
+            surface_w: self.geo.surface_w,
             body_left,
             corner_cut: self.body_corner_cut(),
         }
@@ -616,6 +565,17 @@ impl TooltipShell {
 
     pub fn touch(&mut self) {
         self.last_interaction = std::time::Instant::now();
+    }
+
+    /// What a dismiss press does: start the close, or pick an item that is
+    /// already closing back up from the frame on screen. Returns the frame
+    /// ticks that carry the animation, or nothing when it was fully closed.
+    pub fn dismiss_or_reopen<M: Send + 'static>(&mut self, tick: M) -> iced::Task<M> {
+        if self.dismiss() || self.reopen() {
+            Self::sleep_tick(8, tick)
+        } else {
+            iced::Task::none()
+        }
     }
 
     /// Where the open animation stands, in ms along its timeline. While
@@ -640,9 +600,9 @@ impl TooltipShell {
                 started: std::time::Instant::now(),
                 from_ms: close_start_ms(
                     self.open_ms(),
-                    self.drop_ms,
-                    self.expand_ms,
-                    self.pause_ms,
+                    self.geo.drop_ms,
+                    self.geo.expand_ms,
+                    self.geo.pause_ms,
                 ),
                 rate: 1.0,
             });
@@ -713,7 +673,8 @@ impl TooltipShell {
             return None;
         }
 
-        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) as u64 + 60;
+        let anim_end_ms =
+            open_duration_ms(self.geo.drop_ms, self.geo.expand_ms, self.geo.pause_ms) as u64 + 60;
         if elapsed_ms < anim_end_ms || self.closing_at.is_some() {
             Some(tick_ms_override().unwrap_or(8))
         } else {
@@ -730,9 +691,9 @@ impl TooltipShell {
             self.open_ms(),
             self.h as f32,
             self.ext_end(),
-            self.drop_ms,
-            self.expand_ms,
-            self.pause_ms,
+            self.geo.drop_ms,
+            self.geo.expand_ms,
+            self.geo.pause_ms,
         )
     }
 
@@ -741,13 +702,38 @@ impl TooltipShell {
     /// surface sends: `None` for the dropdown's own capsule (which dismisses
     /// it) and for the gaps, `Some(id)` for another module, so that module's
     /// dropdown takes over instead of the press being swallowed.
+    /// Draw the whole dropdown: the item, the body and `content` inside it.
+    ///
+    /// Every bar dropdown draws itself this way, so the frame, the animation
+    /// and what a press on the bar row under it sends are decided once. A
+    /// press on the dropdown's own capsule dismisses it; a press on another
+    /// module sends that module's id.
+    pub fn draw<'a, M: 'static + Clone>(
+        &self,
+        content: impl FnOnce(&Anim) -> Element<'a, M>,
+        dismiss: M,
+        capsule_press: impl Fn(String) -> M + 'a,
+    ) -> Element<'a, M> {
+        let anim = self.anim();
+        let body = content(&anim);
+        self.render_frame(
+            &anim,
+            body,
+            Some(Box::new(move |capsule: Option<&str>| match capsule {
+                Some(id) => capsule_press(id.to_string()),
+                None => dismiss.clone(),
+            })),
+        )
+    }
+
     pub fn render_frame<'a, M: 'static + Clone>(
         &self,
         anim: &Anim,
         content: Element<'a, M>,
         on_bar_press: Option<BarPressHandler<'a, M>>,
     ) -> Element<'a, M> {
-        let anim_end_ms = open_duration_ms(self.drop_ms, self.expand_ms, self.pause_ms) + 60.0;
+        let anim_end_ms =
+            open_duration_ms(self.geo.drop_ms, self.geo.expand_ms, self.geo.pause_ms) + 60.0;
         let frame = if self.closing_at.is_some()
             || (self.opened.elapsed().as_millis() as f32) < anim_end_ms
         {
@@ -763,13 +749,13 @@ impl TooltipShell {
         let body_h = anim.body_h.round();
         let ext = anim.ext.round();
         let item = self.item(body_h, ext);
-        let surface_h = self.cap_h + self.h as f32;
-        let shell_h = self.cap_h + body_h;
+        let surface_h = self.geo.cap_h + self.h as f32;
+        let shell_h = self.geo.cap_h + body_h;
         // The shell fades over the item's last few pixels whichever way it is
         // moving: a retracting body cannot end as a bright one-pixel outline
         // under the capsule, and a click mid-close fades back in from there.
         let fade = (body_h / 16.0).clamp(0.0, 1.0);
-        let accent = crate::bar::capsules::lookup_accent(&self.id).unwrap_or(self.theme.text);
+        let accent = crate::bar::capsules::lookup_accent(&self.geo.id).unwrap_or(self.theme.text);
         let bg_color = Color {
             a: self.theme.background.a * fade,
             ..self.theme.background
@@ -782,9 +768,9 @@ impl TooltipShell {
         // own sides are a continuation of the capsule's edges. Every other
         // module shape hangs a centred panel below the capsule instead, drawn
         // with the same shape the bar gives the capsule.
-        let bg_view: Element<'a, M> = if self.shape.is_slant() {
+        let bg_view: Element<'a, M> = if self.geo.shape.is_slant() {
             ItemBg {
-                surface_w: self.surface_w,
+                surface_w: self.geo.surface_w,
                 surface_h: shell_h,
                 item,
                 background: bg_color,
@@ -794,22 +780,21 @@ impl TooltipShell {
             }
             .view()
         } else {
-            let shape_type = match self.shape {
-                TooltipShape::Rounded { radius } => ShapeType::Rounded(radius),
-                TooltipShape::Hexagon { cut } => ShapeType::Hexagon { cut },
-                _ => ShapeType::Flat,
-            };
             let panel = ShapeBox::new()
-                .shape(shape_type)
+                .shape(
+                    self.geo
+                        .shape
+                        .as_shape_type(self.geo.slant_l, self.geo.slant_r),
+                )
                 .background(bg_color)
                 .border(border_color, self.border())
-                .size(Length::Fixed(self.surface_w), Length::Fixed(body_h))
+                .size(Length::Fixed(self.geo.surface_w), Length::Fixed(body_h))
                 .view();
             iced::widget::container(panel)
-                .width(Length::Fixed(self.surface_w))
+                .width(Length::Fixed(self.geo.surface_w))
                 .height(Length::Fixed(shell_h))
                 .padding(Padding {
-                    top: self.cap_h,
+                    top: self.geo.cap_h,
                     left: 0.0,
                     right: 0.0,
                     bottom: 0.0,
@@ -817,22 +802,22 @@ impl TooltipShell {
                 .into()
         };
 
-        let align = if self.shape.centered() {
+        let align = if self.geo.shape.centered() {
             Horizontal::Center
-        } else if self.grow_right {
+        } else if self.geo.grow_right {
             Horizontal::Left
         } else {
             Horizontal::Right
         };
-        let clipped = clip_content(content, self.surface_w, body_h.max(1.0), align);
+        let clipped = clip_content(content, self.geo.surface_w, body_h.max(1.0), align);
         // Content sits in the body, below the capsule. Rows place themselves
         // across the whole surface, because the body slides toward the middle
         // as it descends.
         let placed: Element<'a, M> = iced::widget::container(clipped)
-            .width(Length::Fixed(self.surface_w))
+            .width(Length::Fixed(self.geo.surface_w))
             .height(Length::Fixed(surface_h))
             .padding(Padding {
-                top: self.cap_h,
+                top: self.geo.cap_h,
                 left: 0.0,
                 right: 0.0,
                 bottom: 0.0,
@@ -845,12 +830,12 @@ impl TooltipShell {
         let mut stack = iced::widget::Stack::new().push(bg_view).push(placed);
         if let Some(on_press) = on_bar_press {
             let mut strip = iced::widget::Row::new()
-                .width(Length::Fixed(self.surface_w))
-                .height(Length::Fixed(self.cap_h));
-            for (w, capsule) in press_segments(self.surface_w, &self.bar_hits) {
+                .width(Length::Fixed(self.geo.surface_w))
+                .height(Length::Fixed(self.geo.cap_h));
+            for (w, capsule) in press_segments(self.geo.surface_w, &self.geo.bar_hits) {
                 let seg: Element<'a, M> = iced::widget::Space::new()
                     .width(Length::Fixed(w))
-                    .height(Length::Fixed(self.cap_h))
+                    .height(Length::Fixed(self.geo.cap_h))
                     .into();
                 strip = strip.push(iced::widget::MouseArea::new(seg).on_press(on_press(capsule)));
             }
@@ -858,7 +843,7 @@ impl TooltipShell {
         }
 
         iced::widget::container(stack)
-            .width(Length::Fixed(self.surface_w))
+            .width(Length::Fixed(self.geo.surface_w))
             .height(Length::Fixed(surface_h))
             .clip(true)
             .into()

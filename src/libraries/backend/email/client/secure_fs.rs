@@ -11,33 +11,27 @@
 //! already exists at 0644, mode() is a no-op -- so we also chmod
 //! explicitly after opening.  That is what `chmod_private` exists for.
 
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-
 pub(crate) fn chmod_private(path: &std::path::Path, is_dir: bool) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
     let mode = if is_dir { 0o700 } else { 0o600 };
-    let mut perms = std::fs::metadata(path)?.permissions();
-    perms.set_mode(mode);
-    std::fs::set_permissions(path, perms)
+    crate::libraries::process::chmod_mode(path, mode)
+}
+
+/// Make `path`'s parent folder, at mode 0700, before a write.
+fn prepare_parent(path: &std::path::Path) -> std::io::Result<()> {
+    let Some(parent) = path.parent() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(parent)?;
+    let _ = chmod_private(parent, true);
+    Ok(())
 }
 
 /// Overwrite `path` with `bytes` at mode 0600, creating parent dirs at
 /// 0700. Safe to call on an existing file with looser permissions: the
 /// explicit chmod after open handles that case.
 pub(crate) fn secure_write(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-        let _ = chmod_private(parent, true);
-    }
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    let _ = chmod_private(path, false);
-    f.write_all(bytes)
+    prepare_parent(path)?;
+    crate::libraries::process::private_write_file(path, bytes)
 }
 
 pub(crate) async fn secure_write_async(
@@ -45,10 +39,7 @@ pub(crate) async fn secure_write_async(
     bytes: &[u8],
 ) -> std::io::Result<()> {
     use tokio::io::AsyncWriteExt as _;
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-        let _ = chmod_private(parent, true);
-    }
+    prepare_parent(path)?;
     let mut f = tokio::fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -63,17 +54,7 @@ pub(crate) async fn secure_write_async(
 /// Append-only variant for logs (`drafts.txt`). Same permission model
 /// as secure_write.
 pub(crate) fn secure_append(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-        let _ = chmod_private(parent, true);
-    }
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(path)?;
-    let _ = chmod_private(path, false);
-    f.write_all(bytes)
+    crate::libraries::process::private_append_file(path, bytes)
 }
 
 /// Recursively chmod every directory under `root` to 0700 and every

@@ -32,12 +32,14 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
     let bar_h = settings.bar.bar_height;
     let content_h: u32 = match id {
         "weather" => {
+            // Measured where the rows are drawn: the forecast rows, or the
+            // address box that stands in when there is no forecast at all.
             let lines = telemetry
                 .weather
                 .as_ref()
-                .map(|w| w.tooltip_lines.len().min(15) as u32)
-                .unwrap_or(1);
-            lines * 24 + 40
+                .map(|w| w.tooltip_lines.len())
+                .unwrap_or(0);
+            crate::bar::weather::tooltip::dropdown_height(settings, lines)
         }
         "cpu" => telemetry.cpu.top_procs.len().min(10) as u32 * 24 + 100,
         "gpu" => telemetry.gpu.top_procs.len().min(10) as u32 * 24 + 100,
@@ -54,8 +56,6 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
     );
     total
 }
-
-// Wayland output lookup — resolve primary/focused output and screen width.
 
 struct OutputsCacheEntry {
     fetched_at: std::time::Instant,

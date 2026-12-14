@@ -36,8 +36,6 @@ pub enum ClipboardMessage {
     SelectNext,
     SelectPrev,
     CopySelected,
-    CopyEntry(u64),
-    DeleteEntry(u64),
     DeleteSelected,
     WipeAll,
     RunOcr(u64),
@@ -49,7 +47,6 @@ pub enum ClipboardMessage {
         text: String,
         image_data: Option<(u32, u32, Vec<u8>)>,
     },
-    Dismiss,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,7 +201,7 @@ impl ClipboardOverlay {
                 ClipFilter::Text => !e.is_image,
                 ClipFilter::Images => e.is_image,
             })
-            .filter(|e| q.is_empty() || e.text.to_lowercase().contains(&q))
+            .filter(|e| crate::libraries::util::contains_ignore_case(&e.text, &q))
             .map(|e| e.id)
             .collect()
     }
@@ -285,21 +282,18 @@ impl ClipboardOverlay {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        // Dedup: check the last 5 items. If the same hash exists and was
-        // inserted within the last 5 seconds, it's a race condition duplicate.
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        if items.iter().take(5).any(|t| {
-            t.content_hash.as_deref() == Some(hash.as_str()) && (now.saturating_sub(t.id)) < 5000
-        }) {
-            return None;
-        }
+        // One timestamp is both the dedup clock and the new id.
         let id = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
+        // Dedup: check the last 5 items. If the same hash exists and was
+        // inserted within the last 5 seconds, it's a race condition duplicate.
+        if items.iter().take(5).any(|t| {
+            t.content_hash.as_deref() == Some(hash.as_str()) && (id.saturating_sub(t.id)) < 5000
+        }) {
+            return None;
+        }
         let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("bin");
         let is_image = matches!(
             ext.to_ascii_lowercase().as_str(),
@@ -320,16 +314,7 @@ impl ClipboardOverlay {
         if std::fs::copy(source, &dest_path).is_err() {
             return None;
         }
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            if let Ok(meta) = std::fs::metadata(&dest_path) {
-                let mut perms = meta.permissions();
-                if perms.mode() & 0o777 != 0o600 {
-                    perms.set_mode(0o600);
-                    let _ = std::fs::set_permissions(&dest_path, perms);
-                }
-            }
-        }
+        let _ = crate::libraries::process::chmod_mode(&dest_path, 0o600);
 
         // Pre-generate the 512x512 preview using the cached copy
         if is_image {
@@ -800,7 +785,7 @@ impl ClipboardOverlay {
                     ClipFilter::Text => !e.is_image,
                     ClipFilter::Images => e.is_image,
                 })
-                .filter(|e| q.is_empty() || e.text.to_lowercase().contains(&q))
+                .filter(|e| crate::libraries::util::contains_ignore_case(&e.text, &q))
                 .position(|e| e.id == sel)
         });
         let render_limit = selected_pos.map_or(100, |p| (p + 25).max(100));
@@ -828,13 +813,11 @@ impl ClipboardOverlay {
             let border_color = if is_sel { theme.danger } else { theme.border };
             let text_color = if is_sel { theme.text } else { theme.text };
 
-            let raw_text = item.text.lines().next().unwrap_or("").to_string();
-            let display_text = if raw_text.chars().count() > 45 {
-                let truncated: String = raw_text.chars().take(42).collect();
-                format!("{}...", truncated)
-            } else {
-                raw_text
-            };
+            let display_text = crate::libraries::util::truncate_tail(
+                item.text.lines().next().unwrap_or(""),
+                45,
+                "...",
+            );
 
             let mut item_row = row![].spacing(u * 1.2).align_y(Alignment::Center);
             if item.is_image {

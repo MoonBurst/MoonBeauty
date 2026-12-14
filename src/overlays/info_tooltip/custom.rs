@@ -1,65 +1,44 @@
 use super::*;
 use iced::widget::column;
 
+/// Body lines a custom module shows, and the height of one at `fs`. The sizer
+/// reads both.
+pub(super) const MAX_LINES: usize = 12;
+/// Width of the header's Edit button. `size` reads it too.
+pub(super) const EDIT_W: f32 = 64.0;
+
 impl App {
     pub(super) fn render_custom<'a>(
         &'a self,
         mut col: iced::widget::Column<'a, Message>,
         y_ref: &mut f32,
-        t: &ShellTheme,
-        settings: &ShellSettings,
-        total_h: f32,
-        slant_h: f32,
-        slant_right: bool,
-        safe: f32,
-        _w_f: f32,
-        alpha: f32,
+        ctx: TipCtx<'_>,
     ) -> iced::widget::Column<'a, Message> {
+        let TipCtx {
+            t, spec, fs, alpha, ..
+        } = ctx;
         let mut y = *y_ref;
-        let a = move |color: Color| Color {
-            a: color.a * alpha,
-            ..color
-        };
+        let a = crate::libraries::style::fade(alpha);
         let text_col = a(t.text);
         let muted = a(t.muted);
-        let fs = settings.bar.tooltip_font_size;
-        let fs_sm = fs.saturating_sub(2).max(10);
-        let gap = 8.0_f32;
-        let slant_side = if slant_right {
-            SlantSide::Right
-        } else {
-            SlantSide::Left
-        };
+        let fs_sm = crate::libraries::style::small_fs(fs);
+        let gap = crate::libraries::style::GAP;
+        let bubble = self.shell.bubbles();
 
-        let header_h = fs as f32 + 16.0;
+        let header_h = crate::libraries::style::header_h(fs);
         let btn_h = (header_h - 4.0).max(20.0);
-        let btn_slant = slant_h * (btn_h / total_h.max(1.0));
-        let create_btn = container(make_slanted_button_styled(
-            "+ Create".into(),
+        let create_btn = header_action(
+            "+ Create",
             Message::CustomOpenEditor(None),
-            a(t.surface_alt),
-            a(t.success),
-            a(t.success),
-            t.control_border_width,
-            btn_slant,
-            slant_side,
+            t,
+            alpha,
+            bubble,
+            96.0,
+            btn_h,
             fs_sm,
-        ))
-        .width(Length::Fixed(96.0))
-        .height(Length::Fixed(btn_h));
-
-        let spec = self.shell.row_spec(safe);
-        let header = row![
-            text("CUSTOM MODULE")
-                .size((fs) as f32)
-                .bold()
-                .color(text_col),
-            iced::widget::space::horizontal(),
-            create_btn,
-        ]
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-        col = spec.push(col, &mut y, header.into(), header_h, gap);
+        );
+        let header = header_row("CUSTOM MODULE", text_col, fs, Some(create_btn));
+        col = spec.push(col, &mut y, header, header_h, gap);
         let msg = text("Create standalone capsules & overlays via + Create")
             .size((fs) as f32)
             .color(muted)
@@ -76,73 +55,50 @@ impl App {
         ok: bool,
         mut col: iced::widget::Column<'a, Message>,
         y_ref: &mut f32,
-        t: &ShellTheme,
-        settings: &ShellSettings,
-        total_h: f32,
-        slant_h: f32,
-        slant_right: bool,
-        safe: f32,
-        _w_f: f32,
-        alpha: f32,
+        ctx: TipCtx<'_>,
     ) -> iced::widget::Column<'a, Message> {
+        let TipCtx {
+            t, spec, fs, alpha, ..
+        } = ctx;
         let mut y = *y_ref;
-        let a = move |color: Color| Color {
-            a: color.a * alpha,
-            ..color
-        };
+        let a = crate::libraries::style::fade(alpha);
         let text_col = a(t.text);
         let muted = a(t.muted);
         let danger = a(t.danger);
-        let success = a(t.success);
-        let fs = settings.bar.tooltip_font_size;
-        let fs_sm = fs.saturating_sub(2).max(10);
-        let gap = 8.0_f32;
-        let slant_side = if slant_right {
-            SlantSide::Right
-        } else {
-            SlantSide::Left
-        };
+        let fs_sm = crate::libraries::style::small_fs(fs);
+        let gap = crate::libraries::style::GAP;
 
-        let header_h = fs as f32 + 16.0;
+        let header_h = crate::libraries::style::header_h(fs);
         let edit_h = (header_h - 4.0).max(20.0);
-        let edit_slant = slant_h * (edit_h / total_h.max(1.0));
-        let edit_btn = container(make_slanted_button_styled(
-            "Edit".into(),
+        let bubble = self.shell.bubbles();
+        let edit_btn = header_action(
+            "Edit",
             Message::CustomOpenEditor(Some(def.id.clone())),
-            a(t.surface_alt),
-            success,
-            success,
-            t.control_border_width,
-            edit_slant,
-            slant_side,
+            t,
+            alpha,
+            bubble,
+            EDIT_W,
+            edit_h,
             fs_sm,
-        ))
-        .width(Length::Fixed(64.0))
-        .height(Length::Fixed(edit_h));
+        );
+        let header = header_row(
+            def.name.to_uppercase(),
+            if ok { text_col } else { danger },
+            fs,
+            Some(edit_btn),
+        );
+        col = spec.push(col, &mut y, header, header_h, gap);
 
-        let spec = self.shell.row_spec(safe);
-        let header = row![
-            text(def.name.to_uppercase())
-                .size((fs.max(14)) as f32)
-                .bold()
-                .color(if ok { text_col } else { danger }),
-            iced::widget::space::horizontal(),
-            edit_btn,
-        ]
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-        col = spec.push(col, &mut y, header.into(), header_h, gap);
-
-        let lines: Vec<&str> = body.lines().take(12).collect();
+        let lines: Vec<&str> = body.lines().take(MAX_LINES).collect();
         if lines.is_empty() {
-            let msg_h = fs as f32 + 8.0;
+            let msg_h = crate::libraries::style::text_row_h(fs);
             let el: Element<'_, Message> = text("(no output)")
                 .size((fs - 2) as f32)
                 .color(muted)
                 .into();
             col = spec.push(col, &mut y, el, msg_h, gap);
         } else {
-            let line_h = fs as f32 + 8.0;
+            let line_h = crate::libraries::style::text_row_h(fs);
             let mut text_col_w = column![].spacing(2).width(Length::Fill);
             for l in lines {
                 let row_el: Element<'_, Message> = text(l)
@@ -174,13 +130,7 @@ impl App {
                     Message::CustomAction(idx),
                     t,
                     alpha,
-                    &ActionRow {
-                        row_h,
-                        total_h,
-                        slant_h,
-                        slant_side,
-                        fs,
-                    },
+                    &ActionRow { row_h, fs, bubble },
                 ));
             }
             col = spec.push(col, &mut y, btn_row.into(), row_h, gap);

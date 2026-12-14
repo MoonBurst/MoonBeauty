@@ -1,13 +1,13 @@
-use iced::widget::{column, container, row, text, text_input};
+use iced::widget::{column, row, text, text_input};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::backend::custom::CustomModuleStatus;
 use crate::libraries::config::settings::{
-    CustomExecMode, CustomModuleDef, CustomOpenMode, ReadoutSeverity, ShellSettings,
+    CustomExecMode, CustomModuleDef, CustomOpenMode, ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{bordered_box, close_button, TextExt};
-use crate::overlays::editor_shell::{self, DraftButton};
+use crate::libraries::style::TextExt;
+use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
 
@@ -153,28 +153,39 @@ impl CustomEditorOverlay {
         *self = Self::empty();
     }
 
+    /// Apply one button edit to the draft.
+    fn edit_button(&mut self, edit: ButtonEdit) {
+        editor_shell::edit_buttons(&mut self.draft_buttons, edit);
+    }
+
+    /// Move a module and save only when the order changed.
+    fn move_selection(&mut self, settings: &mut ShellSettings, idx: usize, up: bool) {
+        if editor_shell::move_item(
+            &mut settings.modules.custom_modules,
+            &mut self.editing_idx,
+            idx,
+            up,
+        ) {
+            let _ = settings.save();
+        }
+    }
+
     fn slugify_id(name: &str, existing: &[CustomModuleDef]) -> String {
+        // One pass: lower-case letters, keep `-` and `_`, map the rest to `-`.
         let slug: String = name
             .trim()
-            .to_lowercase()
             .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '-'
-                }
+            .map(|c| match c {
+                c if c.is_ascii_alphanumeric() => c.to_ascii_lowercase(),
+                '-' | '_' => c,
+                _ => '-',
             })
             .collect::<String>()
             .trim_matches('-')
             .chars()
             .take(48)
             .collect();
-        let base = if slug.is_empty() {
-            "module".to_string()
-        } else {
-            slug
-        };
+        let base = if slug.is_empty() { "module" } else { &slug };
         let mut cand = format!("custom:{}", base);
         let mut n = 2usize;
         while existing.iter().any(|m| m.id == cand) {
@@ -253,8 +264,8 @@ impl CustomEditorOverlay {
     pub fn update(&mut self, message: CustomEditorMessage, settings: &mut ShellSettings) {
         match message {
             CustomEditorMessage::SelectItem(idx) => {
-                if let Some(item) = settings.modules.custom_modules.get(idx).cloned() {
-                    self.load_item(idx, &item);
+                if let Some(item) = settings.modules.custom_modules.get(idx) {
+                    self.load_item(idx, item);
                 }
             }
             CustomEditorMessage::NewItem => self.clear_draft(),
@@ -291,49 +302,38 @@ impl CustomEditorOverlay {
             CustomEditorMessage::InputCmdChanged(s) => self.draft_input_cmd = s,
             CustomEditorMessage::ListCmdChanged(s) => self.draft_list_cmd = s,
             CustomEditorMessage::ListActionCmdChanged(s) => self.draft_list_action_cmd = s,
-            CustomEditorMessage::AddButton => self.draft_buttons.push(DraftButton::default()),
-            CustomEditorMessage::RemoveButton(idx) => {
-                if idx < self.draft_buttons.len() {
-                    self.draft_buttons.remove(idx);
-                }
-            }
+            CustomEditorMessage::AddButton => self.edit_button(ButtonEdit::Add),
+            CustomEditorMessage::RemoveButton(i) => self.edit_button(ButtonEdit::Remove(i)),
             CustomEditorMessage::ButtonLabelChanged(i, s) => {
-                if let Some(b) = self.draft_buttons.get_mut(i) {
-                    b.label = s;
-                }
+                self.edit_button(ButtonEdit::Label(i, s))
             }
             CustomEditorMessage::ButtonCmdChanged(i, s) => {
-                if let Some(b) = self.draft_buttons.get_mut(i) {
-                    b.command = s;
-                }
+                self.edit_button(ButtonEdit::Command(i, s))
             }
             CustomEditorMessage::ButtonElseChanged(i, s) => {
-                if let Some(b) = self.draft_buttons.get_mut(i) {
-                    b.else_command = s;
-                }
+                self.edit_button(ButtonEdit::Else(i, s))
             }
             CustomEditorMessage::SaveItem => {
                 match self.build_item_from_draft(&settings.modules.custom_modules) {
                     Ok(item) => {
-                        if let Some(idx) = self
-                            .editing_idx
-                            .filter(|&i| i < settings.modules.custom_modules.len())
-                        {
-                            settings.modules.custom_modules[idx] = item.clone();
-                            self.status = Some(format!("Saved \"{}\"", item.name));
+                        let new_id = item.id.clone();
+                        let (replaced, name) = editor_shell::store_item(
+                            &mut settings.modules.custom_modules,
+                            &mut self.editing_idx,
+                            item,
+                        );
+                        if replaced {
+                            self.status = Some(format!("Saved \"{name}\""));
                         } else {
-                            let id = item.id.clone();
-                            settings.modules.custom_modules.push(item.clone());
-                            self.editing_idx = Some(settings.modules.custom_modules.len() - 1);
-                            self.draft_id = id.clone();
-                            if !settings.modules.bar_left.contains(&id)
-                                && !settings.modules.bar_center.contains(&id)
-                                && !settings.modules.bar_right.contains(&id)
-                            {
-                                settings.modules.bar_right.push(id.clone());
+                            self.draft_id = new_id.clone();
+                            let in_bar = settings.modules.bar_left.contains(&new_id)
+                                || settings.modules.bar_center.contains(&new_id)
+                                || settings.modules.bar_right.contains(&new_id);
+                            if !in_bar {
+                                settings.modules.bar_right.push(new_id.clone());
                             }
-                            settings.modules.visible_capsules.insert(id, true);
-                            self.status = Some(format!("Added \"{}\" to bar", item.name));
+                            settings.modules.visible_capsules.insert(new_id, true);
+                            self.status = Some(format!("Added \"{name}\" to bar"));
                         }
                         self.error = None;
                         let _ = settings.save();
@@ -345,40 +345,25 @@ impl CustomEditorOverlay {
                 }
             }
             CustomEditorMessage::DeleteItem(idx) => {
-                if idx < settings.modules.custom_modules.len() {
-                    let removed = settings.modules.custom_modules.remove(idx);
+                if let Some((removed, clear)) = editor_shell::remove_item(
+                    &mut settings.modules.custom_modules,
+                    &mut self.editing_idx,
+                    idx,
+                ) {
                     settings.modules.bar_left.retain(|x| x != &removed.id);
                     settings.modules.bar_center.retain(|x| x != &removed.id);
                     settings.modules.bar_right.retain(|x| x != &removed.id);
                     settings.modules.visible_capsules.remove(&removed.id);
                     settings.tooltip.tooltip_sizes.remove(&removed.id);
                     let _ = settings.save();
-                    if editor_shell::after_remove(&mut self.editing_idx, idx) {
+                    if clear {
                         self.clear_draft();
                     }
                     self.status = Some(format!("Removed \"{}\"", removed.name));
                 }
             }
-            CustomEditorMessage::MoveUp(idx) => {
-                if editor_shell::move_item(
-                    &mut settings.modules.custom_modules,
-                    &mut self.editing_idx,
-                    idx,
-                    true,
-                ) {
-                    let _ = settings.save();
-                }
-            }
-            CustomEditorMessage::MoveDown(idx) => {
-                if editor_shell::move_item(
-                    &mut settings.modules.custom_modules,
-                    &mut self.editing_idx,
-                    idx,
-                    false,
-                ) {
-                    let _ = settings.save();
-                }
-            }
+            CustomEditorMessage::MoveUp(idx) => self.move_selection(settings, idx, true),
+            CustomEditorMessage::MoveDown(idx) => self.move_selection(settings, idx, false),
             CustomEditorMessage::TestResult(res) => self.test_result = Some(res),
             CustomEditorMessage::TestCurrent
             | CustomEditorMessage::Refocus
@@ -598,49 +583,25 @@ impl CustomEditorOverlay {
         );
 
         for (i, db) in self.draft_buttons.iter().enumerate() {
-            form_col = form_col.push(
-                container(
-                    column![
-                        row![
-                            text_input("Button label (e.g. Toggle or On|Off)", &db.label)
-                                .on_input(move |s| Msg::ButtonLabelChanged(i, s))
-                                .padding(6.0 * scale)
-                                .size(l.fs_xs)
-                                .width(Length::Fill),
-                            close_button(
-                                Msg::RemoveButton(i),
-                                l.fs_xs,
-                                [4.0 * scale, 8.0 * scale],
-                                l.danger,
-                            ),
-                        ]
-                        .spacing(8.0 * scale),
-                        text_input("Cmd / If OK", &db.command)
-                            .on_input(move |s| Msg::ButtonCmdChanged(i, s))
-                            .font(iced::Font::MONOSPACE)
-                            .padding(6.0 * scale)
-                            .size(l.fs_xs),
-                        text_input("Else / If Fail (optional)", &db.else_command)
-                            .on_input(move |s| Msg::ButtonElseChanged(i, s))
-                            .font(iced::Font::MONOSPACE)
-                            .padding(6.0 * scale)
-                            .size(l.fs_xs),
-                    ]
-                    .spacing(6.0 * scale),
-                )
-                .padding(8.0 * scale)
-                .width(Length::Fill)
-                .style(bordered_box(l.bg, l.border, 1.0, 6.0)),
-            );
+            form_col = form_col.push(editor_shell::button_card(
+                db,
+                move |s| Msg::ButtonLabelChanged(i, s),
+                move |s| Msg::ButtonCmdChanged(i, s),
+                move |s| Msg::ButtonElseChanged(i, s),
+                Msg::RemoveButton(i),
+                editor_shell::ButtonHints {
+                    ok_label: "Cmd / If OK:",
+                    ok_hint: "command run when the check passes",
+                    fail_label: "Else / If Fail:",
+                    fail_hint: "optional branch when the check fails",
+                },
+                None,
+                &l,
+            ));
         }
 
         if let Some(ref res) = self.test_result {
-            let sev_col = match res.severity {
-                ReadoutSeverity::Danger => l.danger,
-                ReadoutSeverity::Warning => l.warning,
-                ReadoutSeverity::Success => l.success,
-                ReadoutSeverity::Normal => l.text,
-            };
+            let sev_col = editor_shell::severity_color(res.severity, &l);
             form_col = form_col.push(
                 text(format!("Preview: {:?}", res.bar_text))
                     .size(l.fs_xs)

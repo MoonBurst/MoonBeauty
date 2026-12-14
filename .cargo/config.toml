@@ -1,3 +1,8 @@
+[build]
+# This machine has 16 threads. A rebuild uses half of them (see AGENTS.md) so
+# the rest of the machine stays responsive while it runs.
+jobs = 8
+
 [target.x86_64-unknown-linux-gnu]
 rustflags = ["-C", "link-arg=-fuse-ld=mold"]
 

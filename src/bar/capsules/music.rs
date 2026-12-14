@@ -21,7 +21,7 @@ pub(super) fn render<'a, Message: 'a>(
     } else {
         display
     };
-    let elem = label::<Message>(&[(truncated, theme.text)], theme.font_size_normal);
+    let elem = label::<Message>(vec![(truncated, theme.text)], theme.font_size_normal);
     (
         elem,
         CapsuleAction::OpenOverlay("music".into()),

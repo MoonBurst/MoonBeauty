@@ -8,7 +8,7 @@ pub mod size;
 mod unified;
 use buttons::*;
 
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Color, Element, Length, Task};
 use std::time::Instant;
 
@@ -18,13 +18,33 @@ use crate::libraries::backend::{ClockBackend, MprisTrack, SystemCollector};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::inset_y;
-use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 use chrono::Datelike as _;
 
-use crate::overlays::tooltip_common::{InBarTooltipConfig, SlantedRowSpec};
+use crate::overlays::tooltip_common::{
+    shaped_bubble, shaped_button, BubbleStyle, InBarTooltipConfig, SlantedRowSpec,
+};
 
 const AUTO_MS: u128 = 15_000;
+
+/// What every dropdown renderer reads from the shell.
+///
+/// These six values used to be passed one by one, in a different order in each
+/// renderer and with half of them unused, so a renderer could take its rows'
+/// inset for the body height and nothing would complain. They travel together
+/// now, and a renderer takes only the data it draws.
+#[derive(Clone, Copy)]
+pub(super) struct TipCtx<'a> {
+    pub t: &'a ShellTheme,
+    pub settings: &'a ShellSettings,
+    /// Row geometry: the body's width, lean and insets.
+    pub spec: SlantedRowSpec,
+    pub fs: u16,
+    pub total_h: f32,
+    pub alpha: f32,
+    /// The body's own edge slope, for the boxes that lean with it.
+    pub slope: f32,
+}
 
 #[derive(Debug, Clone)]
 pub enum InfoData {
@@ -52,7 +72,8 @@ pub enum Message {
     MusicNext,
     MusicPlayPause,
     CyclePlayer,
-    MusicSeek(f64),
+    MusicSeekPreview(f64),
+    MusicSeekCommit,
     MusicSetVolume(u8),
     MusicOpenFolder(Option<String>),
     MusicTrashConfirm,
@@ -89,6 +110,8 @@ pub struct App {
     music_search_query: String,
     music_search_results: Vec<(String, String)>,
     music_selected_idx: usize,
+    /// The value under the seek bar while the user drags it.
+    music_seek_drag: Option<f64>,
     music_sources: crate::libraries::backend::music::MusicSources,
     cal_year: i32,
     cal_month: u32,
@@ -116,6 +139,7 @@ impl App {
             music_search_query: String::new(),
             music_search_results: Vec::new(),
             music_selected_idx: 0,
+            music_seek_drag: None,
             music_sources: crate::libraries::backend::music::MusicSources::load(),
             cal_year: now.year(),
             cal_month: now.month(),
@@ -221,18 +245,22 @@ impl App {
             Message::Noop => {}
             Message::Loaded(d) => {
                 if !(self.mode == "unified" && self.unified_active_btn.is_some()) {
+                    // A drag survives the per-second poll; a new track ends it.
+                    let same_track = match (&self.data, &d) {
+                        (Some(InfoData::Music(Some(old))), InfoData::Music(Some(new))) => {
+                            old.url == new.url
+                        }
+                        _ => false,
+                    };
+                    if !same_track {
+                        self.music_seek_drag = None;
+                    }
                     self.data = Some(d);
                 }
             }
             Message::Dismiss => {
-                // `dismiss` starts the close; a press while it is closing picks
-                // the dropdown back up from the frame on screen.
-                if self.shell.dismiss() || self.shell.reopen() {
-                    return crate::overlays::tooltip_engine::TooltipShell::sleep_tick(
-                        8,
-                        Message::Tick,
-                    );
-                }
+                self.music_seek_drag = None;
+                return self.shell.dismiss_or_reopen(Message::Tick);
             }
             // The bar shell decides what a press under the dropdown opens.
             Message::CapsulePress(_) => {}
@@ -271,7 +299,16 @@ impl App {
                     Message::Loaded,
                 );
             }
-            Message::MusicSeek(secs) => {
+            // Dragging the bar only moves the label and the thumb. The player
+            // gets one seek when the user lets go, so no stale poll result can
+            // pull the thumb back while the drag is still running.
+            Message::MusicSeekPreview(secs) => {
+                self.music_seek_drag = Some(secs);
+            }
+            Message::MusicSeekCommit => {
+                let Some(secs) = self.music_seek_drag.take() else {
+                    return Task::none();
+                };
                 return Task::perform(
                     async move {
                         InfoData::Music(crate::libraries::backend::music::seek_and_poll(secs).await)
@@ -329,12 +366,7 @@ impl App {
                 self.data = Some(d);
             }
             Message::MusicToggleSource(idx) => {
-                match idx {
-                    0 => self.music_sources.local = !self.music_sources.local,
-                    1 => self.music_sources.spotify = !self.music_sources.spotify,
-                    2 => self.music_sources.browser = !self.music_sources.browser,
-                    _ => {}
-                }
+                self.music_sources.toggle(idx);
                 self.music_sources.save();
             }
             Message::MusicSearchChanged(q) => {
@@ -432,15 +464,20 @@ impl App {
                 self.trash_confirm = true;
             }
             Message::MusicTrashExecute(url) => {
+                eprintln!("[trash] music panel asked to trash {url:?}");
                 self.trash_confirm = false;
+                // Redraw with the track that plays next, so the card never
+                // keeps a track that is already in the Trash.
                 return Task::perform(
                     async move {
                         crate::libraries::backend::MprisBackend::trash_current_track(
                             url.as_deref(),
                         )
                         .await;
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        fetch_data("music".to_string()).await
                     },
-                    |_| Message::Noop,
+                    Message::Loaded,
                 );
             }
             Message::CalendarPrevMonth => {
@@ -530,22 +567,17 @@ impl App {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let anim = self.shell.anim();
-        let content = self.build_content(
-            &self.shell.theme,
-            &self.shell.settings,
-            anim.opacity,
-            self.shell.h as f32,
-        );
-        // The dropdown surface also covers the capsule it belongs to, so a
-        // press there has to close it, like clicking the bar capsule would.
-        self.shell.render_frame(
-            &anim,
-            content,
-            Some(Box::new(|capsule: Option<&str>| match capsule {
-                Some(id) => Message::CapsulePress(id.to_string()),
-                None => Message::Dismiss,
-            })),
+        self.shell.draw(
+            |anim| {
+                self.build_content(
+                    &self.shell.theme,
+                    &self.shell.settings,
+                    anim.opacity,
+                    self.shell.h as f32,
+                )
+            },
+            Message::Dismiss,
+            Message::CapsulePress,
         )
     }
 
@@ -556,22 +588,22 @@ impl App {
         alpha: f32,
         total_h: f32,
     ) -> Element<'a, Message> {
-        let a = move |c: Color| Color {
-            a: c.a * alpha,
-            ..c
-        };
+        let a = crate::libraries::style::fade(alpha);
         let muted = a(t.muted);
 
         let fs = settings.bar.tooltip_font_size;
         let spec = self.shell.row_spec(16.0);
-        let safe = spec.safe;
-        let slant_h = spec.slant_h;
-        let slant_right = spec.slant_right;
-        let w_f = spec.w_f;
-        let half_tt = settings.bar.control_border_width * 0.5;
-        let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
-        let vpad = 14.0;
-        let gap = 8.0;
+        let ctx = TipCtx {
+            t,
+            settings,
+            spec,
+            fs,
+            total_h,
+            alpha,
+            slope: spec.edge_slope(settings.bar.control_border_width),
+        };
+        let vpad = crate::libraries::style::V_PAD;
+        let gap = crate::libraries::style::GAP;
 
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
@@ -579,114 +611,35 @@ impl App {
         if let Some(d) = &self.data {
             match d {
                 InfoData::Calendar(c) => {
-                    col = self.render_calendar(
-                        c,
-                        col,
-                        &mut y,
-                        t,
-                        settings,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        total_h,
-                        alpha,
-                    );
+                    col = self.render_calendar(c, col, &mut y, ctx);
                 }
                 InfoData::Music(track_opt) => {
-                    col = self.render_music(
-                        track_opt,
-                        col,
-                        &mut y,
-                        t,
-                        settings,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        alpha,
-                    );
+                    col = self.render_music(track_opt, col, &mut y, ctx);
                 }
                 InfoData::Unified(custom_items) => {
-                    col = self.render_unified(
-                        custom_items,
-                        col,
-                        &mut y,
-                        t,
-                        settings,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        alpha,
-                    );
+                    col = self.render_unified(custom_items, col, &mut y, ctx);
                 }
                 InfoData::Net(net) => {
-                    col = self.render_net(
-                        net,
-                        col,
-                        &mut y,
-                        t,
-                        settings,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        alpha,
-                        tooltip_slope,
-                    );
+                    col = self.render_net(net, col, &mut y, ctx);
                 }
                 InfoData::Clock(cols) => {
-                    col = self.render_clock(cols, col, &mut y, t, settings, spec, alpha);
+                    col = self.render_clock(cols, col, &mut y, ctx);
                 }
                 InfoData::Custom => {
-                    col = self.render_custom(
-                        col,
-                        &mut y,
-                        t,
-                        settings,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        alpha,
-                    );
+                    col = self.render_custom(col, &mut y, ctx);
                 }
                 InfoData::CustomModule { def, body, ok } => {
-                    col = self.render_custom_module(
-                        def,
-                        body,
-                        *ok,
-                        col,
-                        &mut y,
-                        t,
-                        settings,
-                        total_h,
-                        slant_h,
-                        slant_right,
-                        safe,
-                        w_f,
-                        alpha,
-                    );
+                    col = self.render_custom_module(def, body, *ok, col, &mut y, ctx);
                 }
             }
         } else {
-            let header = row![
-                text("LOADING...").size((fs) as f32).color(muted),
-                iced::widget::space::horizontal(),
-            ]
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
-            col = col.push(spec.row(header.into(), y + 16.0, 32.0));
+            let header = header_row("LOADING...", muted, fs, None);
+            col = col.push(spec.row(header, y + 16.0, 32.0));
         }
 
         container(col)
             .padding(inset_y(vpad))
-            .width(Length::Fixed(self.shell.surface_w))
+            .width(Length::Fixed(self.shell.geo.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()

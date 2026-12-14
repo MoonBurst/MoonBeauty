@@ -192,16 +192,9 @@ impl MoonBeautyApp {
                 if self.notifs.selected_history_id.is_none() {
                     self.notifs.selected_history_id = self.notifs.history.first().map(|t| t.id);
                 }
-                after_layout(
-                    iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("history_list"),
-                        iced::widget::scrollable::AbsoluteOffset {
-                            x: 0.0,
-                            y: f32::MAX,
-                        },
-                    ),
-                    Message::Notif(NotifMessage::HistoryScrollTo(f32::MAX)),
-                )
+                // The history list is anchored to its bottom, so it opens
+                // on the newest entry without a scroll command.
+                Command::none()
             }
             OverlayTarget::Settings => {
                 self.settings_ui = SettingsOverlay::new(&self.settings);

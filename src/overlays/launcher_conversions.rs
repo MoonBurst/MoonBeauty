@@ -272,13 +272,8 @@ impl AppLauncher {
             return Some(
                 defs.iter()
                     .map(|d| {
-                        let truncated = if d.definition.chars().count() > 80 {
-                            let mut s: String = d.definition.chars().take(77).collect();
-                            s.push_str("...");
-                            s
-                        } else {
-                            d.definition.clone()
-                        };
+                        let truncated =
+                            crate::libraries::util::truncate_tail(&d.definition, 80, "...");
                         AppEntry {
                             name: format!("[{}] {}", d.part_of_speech, truncated),
                             exec: format!("dict:{}", d.definition),
@@ -375,7 +370,7 @@ impl AppLauncher {
         let keys = Self::get_pass_keys();
         let results: Vec<(String, String)> = keys
             .iter()
-            .filter(|k| filter_term.is_empty() || k.to_lowercase().contains(filter_term))
+            .filter(|k| crate::libraries::util::contains_ignore_case(k, filter_term))
             .take(30)
             .map(|k| (k.clone(), format!("pass:{}", k)))
             .collect();

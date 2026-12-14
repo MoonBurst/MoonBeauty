@@ -16,8 +16,9 @@ pub(super) fn render<'a, Message: 'a>(
             };
             (format!("{}{}°F/{}°C", prefix, w.temp_f, w.temp_c), col)
         }
+        None if telemetry.weather_failed => ("⚠️ --°F/--°C".into(), theme.warning),
         None => ("--°F/--°C".into(), theme.text),
     };
-    let elem = label::<Message>(&[(txt, col)], theme.font_size_normal);
+    let elem = label::<Message>(vec![(txt, col)], theme.font_size_normal);
     (elem, CapsuleAction::OpenOverlay("weather".into()), col)
 }

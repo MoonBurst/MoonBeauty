@@ -10,17 +10,16 @@ fn is_safe_ingest_root(path: &std::path::Path) -> bool {
         return false;
     };
     let mut roots: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(home) = dirs::home_dir() {
-        for sub in [
-            "Pictures",
-            "Downloads",
-            "Documents",
-            "Desktop",
-            "Videos",
-            "Music",
-        ] {
-            roots.push(home.join(sub));
-        }
+    let home = crate::libraries::process::home_dir();
+    for sub in [
+        "Pictures",
+        "Downloads",
+        "Documents",
+        "Desktop",
+        "Videos",
+        "Music",
+    ] {
+        roots.push(home.join(sub));
     }
     if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
         roots.push(std::path::PathBuf::from(rt).join("mbs-tmp"));

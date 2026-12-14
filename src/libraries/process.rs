@@ -135,7 +135,8 @@ fn ensure_private_dir(path: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn chmod_mode(path: &std::path::Path, mode: u32) -> std::io::Result<()> {
+/// Set `path`'s mode to `mode`, and leave it alone when it already has it.
+pub(crate) fn chmod_mode(path: &std::path::Path, mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let mut perms = std::fs::metadata(path)?.permissions();
     if perms.mode() & 0o777 != mode {
@@ -163,6 +164,23 @@ pub fn private_write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Resu
     // Flushed before the caller renames or returns: a crash after this point
     // cannot leave the new contents sitting unsaved in the page cache.
     f.sync_all()
+}
+
+/// Append `bytes` to `path` at mode 0600, creating the file and its parent dir
+/// at 0700 when they are missing.
+pub(crate) fn private_append_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    if let Some(parent) = path.parent() {
+        ensure_private_dir(parent)?;
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)?;
+    let _ = chmod_mode(path, 0o600);
+    f.write_all(bytes)
 }
 
 /// Read N bytes from /dev/urandom, falling back to a time+pid mix if unreadable.
@@ -525,6 +543,22 @@ pub fn spawn_and_reap(cmd: &mut std::process::Command) -> std::io::Result<u32> {
     Ok(pid)
 }
 
+/// End this process when its parent ends.
+///
+/// The extra bars that "All monitors" starts must not outlive the bar that
+/// started them, or a restart would leave them on screen.
+pub fn exit_with_parent() {
+    // SIGKILL is uncatchable, so a signal handler cannot delay it.
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+    }
+    // The parent can end before the call above takes effect; the signal is
+    // not sent for a parent that is already gone.
+    if unsafe { libc::getppid() } == 1 {
+        std::process::exit(0);
+    }
+}
+
 /// Resolve the current executable path, stripping the " (deleted)" suffix
 /// that `/proc/PID/exe` appends after `cargo build` replaces a running binary.
 pub fn resolve_exe() -> PathBuf {
@@ -687,14 +721,20 @@ mod sanitize_folder_tests {
     }
 }
 
+/// Mode bits of the file at `p`, without the file-type bits. Every permission
+/// test below checks the same thing, so they share this one.
+#[cfg(test)]
+pub(crate) fn test_mode(p: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::metadata(p).unwrap().permissions().mode() & 0o777
+}
+
 #[cfg(test)]
 mod runtime_dir_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt as _;
 
-    fn mode(p: &std::path::Path) -> u32 {
-        std::fs::metadata(p).unwrap().permissions().mode() & 0o777
-    }
+    use super::test_mode as mode;
 
     fn unique(tag: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("mbs-rt-{}-{}", tag, std::process::id()))
@@ -753,9 +793,7 @@ mod tighten_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt as _;
 
-    fn mode(p: &std::path::Path) -> u32 {
-        std::fs::metadata(p).unwrap().permissions().mode() & 0o777
-    }
+    use super::test_mode as mode;
 
     fn unique(tag: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("mbs-tighten-{}-{}", tag, std::process::id()))
@@ -832,11 +870,8 @@ mod tighten_tests {
 #[cfg(test)]
 mod unique_tmp_tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt as _;
 
-    fn mode(p: &std::path::Path) -> u32 {
-        std::fs::metadata(p).unwrap().permissions().mode() & 0o777
-    }
+    use super::test_mode as mode;
 
     fn scratch(tag: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("mbs-uniq-{}-{}", tag, std::process::id()));

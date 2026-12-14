@@ -11,7 +11,6 @@ use crate::libraries::style::shape_box::{themed_hex_card, AngledHexGeometry};
 pub enum CalcMessage {
     InputChanged(String),
     CopyResult(String),
-    Dismiss,
     Refocus,
 }
 

@@ -39,17 +39,10 @@ impl MoonBeautyApp {
 
     pub fn build_notif_layer_settings(&self) -> iced_layershell::reexport::NewLayerShellSettings {
         use iced_layershell::reexport::{
-            Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
+            KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
         };
-        let corner = &self.settings.notifications.notif_corner;
-        let is_top = corner.contains("top");
-        let is_right = corner.contains("right");
-        let anchor = match (is_top, is_right) {
-            (true, true) => Anchor::Top | Anchor::Right,
-            (true, false) => Anchor::Top | Anchor::Left,
-            (false, true) => Anchor::Bottom | Anchor::Right,
-            (false, false) => Anchor::Bottom | Anchor::Left,
-        };
+        let anchor =
+            moonbeauty::libraries::ui::corner_anchor(&self.settings.notifications.notif_corner);
         let target = self.settings.notifications.notif_screen_name.trim();
         let output_option = if !target.is_empty() && target != "Auto" && target != "Auto (Primary)"
         {
@@ -73,6 +66,11 @@ impl MoonBeautyApp {
     }
 
     pub(crate) fn recreate_notif_layer(&mut self) -> Command<Message> {
+        // Only the first bar shows the toasts; a second surface would put a
+        // second copy of every toast on screen.
+        if self.is_bar_sibling {
+            return Command::none();
+        }
         let mut cmds = Vec::new();
         if let Some(old_id) = self.notif_window_id.take() {
             self.closing_notif_id = Some(old_id);

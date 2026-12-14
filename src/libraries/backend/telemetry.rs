@@ -24,6 +24,9 @@ pub struct UnifiedTelemetry {
     pub mic: AudioStatus,
     pub mpris: Option<MprisTrack>,
     pub weather: Option<WeatherData>,
+    /// True after a weather fetch failed. The capsule shows a warning so the
+    /// user can tell "no data yet" from "the fetch is failing".
+    pub weather_failed: bool,
     pub borg: BorgStatus,
     pub unified_items: Vec<UnifiedItemStatus>,
     pub bar_time: String,

@@ -32,6 +32,16 @@ impl Default for MusicSources {
 }
 
 impl MusicSources {
+    /// Flip one source on or off: 0 = local, 1 = Spotify, 2 = browser.
+    pub fn toggle(&mut self, idx: usize) {
+        match idx {
+            0 => self.local = !self.local,
+            1 => self.spotify = !self.spotify,
+            2 => self.browser = !self.browser,
+            _ => {}
+        }
+    }
+
     fn path() -> std::path::PathBuf {
         crate::libraries::process::mbs_runtime_dir().join("mbs-music-sources.json")
     }
@@ -145,18 +155,8 @@ pub async fn probe_all() -> Vec<(PlayerKind, bool)> {
     }
 
     for bus in MprisBackend::list_players().await {
-        let b = bus.to_lowercase();
-        let is_spotify = b.contains("spotify");
-        let is_browser = b.contains("firefox")
-            || b.contains("chrome")
-            || b.contains("chromium")
-            || b.contains("brave")
-            || b.contains("vivaldi");
-
-        if is_spotify && !sources.spotify {
-            continue;
-        }
-        if is_browser && !sources.browser {
+        // The same source rule the auto-select poll uses.
+        if !super::mpris::bus_allowed_by_sources(&bus, &sources) {
             continue;
         }
 

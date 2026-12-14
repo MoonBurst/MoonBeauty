@@ -116,7 +116,7 @@ impl CustomModuleOverlay {
         self.list_items
             .iter()
             .enumerate()
-            .filter(|(_, s)| q.is_empty() || s.to_lowercase().contains(&q))
+            .filter(|(_, s)| crate::libraries::util::contains_ignore_case(s, &q))
             .collect()
     }
 

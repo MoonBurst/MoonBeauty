@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use super::icon_resolve::{avatar_path_for, resolve_desktop_icon, resolve_icon_name};
-use super::view::{history_icon_hex_size, history_row_height, HISTORY_ROW_GAP};
+use super::icon_resolve::{avatar_path_for, resolve_app_icon};
+use super::view::{history_row_height, HISTORY_ROW_GAP};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::AngledHexGeometry;
@@ -51,6 +51,9 @@ pub struct NotificationToast {
     pub tts_body: String,
     #[serde(default)]
     pub tts_readout: Option<String>,
+    /// Name from the friend profile that matched, said instead of a guess.
+    #[serde(default)]
+    pub tts_sender: Option<String>,
     #[serde(default)]
     pub tts_command: Option<String>,
     #[serde(default)]
@@ -78,12 +81,9 @@ pub enum NotifMessage {
     HistoryActivateSelected,
     FinishHistoryActivation,
     ClearHistory,
-    DeleteHistory(u32),
     HistorySelectNext,
     HistorySelectPrev,
     HistoryDeleteSelected,
-    HistoryScrollTo(f32),
-    DismissDrawer,
 }
 
 pub struct NotificationOverlay {
@@ -176,13 +176,13 @@ impl NotificationOverlay {
             .join("notification_history.json")
     }
 
-    /// Compute the pixel offset needed to scroll the given history
-    /// item into view, using the actual computed row heights. Result is
-    /// fed directly into iced's `scroll_to` AbsoluteOffset.
+    /// Pixel offset from the end of the list that brings the selected
+    /// history row into view, using the actual computed row heights.
     ///
-    /// Returns None if no item is selected. Result is measured from the
-    /// top of the scrollable's content; render_history uses the same
-    /// row geometry so the two always agree.
+    /// `render_history` anchors the list to its bottom, so 0 is the newest
+    /// row and larger values reach back into older rows. Returns None if no
+    /// row is selected. render_history uses the same row geometry, so the two
+    /// always agree.
     pub fn scroll_offset_for_selected(
         &self,
         theme: &ShellTheme,
@@ -199,16 +199,18 @@ impl NotificationOverlay {
         let fs_sm = fs * 0.85;
         let icon_size = settings.bar.launcher_icon_size as f32;
 
-        let mut y: f32 = 0.0;
+        // Rows render oldest first, so the newest row sits at the bottom.
+        let mut top: f32 = 0.0;
+        let mut selected_bottom: Option<f32> = None;
         for toast in self.history.iter().rev() {
+            let height = history_row_height(toast, row_w, fs, fs_sm, icon_size);
             if toast.id == id {
-                // Show a bit of context above the selected row.
-                let context = (history_icon_hex_size(icon_size)).max(80.0);
-                return Some((y - context).max(0.0));
+                selected_bottom = Some(top + height);
             }
-            y += history_row_height(toast, row_w, fs, fs_sm, icon_size) + HISTORY_ROW_GAP;
+            top += height + HISTORY_ROW_GAP;
         }
-        Some(y)
+        let total = (top - HISTORY_ROW_GAP).max(0.0);
+        Some((total - selected_bottom?).max(0.0))
     }
 
     pub fn load_history() -> Vec<NotificationToast> {
@@ -242,28 +244,8 @@ impl NotificationOverlay {
                         if item.avatar_path.is_some() {
                             continue;
                         }
-                        let lower = item.app_name.to_lowercase();
-                        let variants = [
-                            lower.clone(),
-                            lower.replace(' ', "-"),
-                            lower.replace(' ', "_"),
-                            lower.split_whitespace().next().unwrap_or("").to_string(),
-                        ];
-
-                        let mut resolved =
-                            item.desktop_entry.as_deref().and_then(resolve_desktop_icon);
-
-                        if resolved.is_none() {
-                            for v in &variants {
-                                if v.is_empty() {
-                                    continue;
-                                }
-                                if let Some(p) = resolve_icon_name(v) {
-                                    resolved = Some(p);
-                                    break;
-                                }
-                            }
-                        }
+                        let resolved =
+                            resolve_app_icon(&item.app_name, item.desktop_entry.as_deref());
 
                         if let Some(p) = resolved {
                             crate::dbg_log!(
@@ -375,9 +357,17 @@ impl NotificationOverlay {
         self.active_toasts.retain(|t| t.id != id);
         self.pending_toasts.retain(|t| t.id != id);
 
+        // Lower-case the payload once, not once per profile.
+        let summary_lc = summary.to_lowercase();
+        let app_lc = app_name.to_lowercase();
+        // An empty pattern matches every notification, so a profile with no
+        // summary would take every toast (its name, colour, sound and TTS).
+        // Skip empty patterns instead.
         let matched_profile = settings.friend_profiles.iter().find(|p| {
-            summary.to_lowercase().contains(&p.summary.to_lowercase())
-                || app_name.to_lowercase().contains(&p.name.to_lowercase())
+            let prof_summary = p.summary.trim();
+            let prof_name = p.name.trim();
+            (!prof_summary.is_empty() && summary_lc.contains(&prof_summary.to_lowercase()))
+                || (!prof_name.is_empty() && app_lc.contains(&prof_name.to_lowercase()))
         });
 
         if let Some(p) = matched_profile {
@@ -408,39 +398,51 @@ impl NotificationOverlay {
         let avatar_path: Option<String> = if let Some(p) = matched_profile {
             // Profile matches are highly specific. Resolve them every time.
             // If we cache them under "app_name", Bob will inherit Alice's avatar!
-            avatar_path_for(&p.name)
-                .or_else(|| desktop_entry.and_then(resolve_desktop_icon))
-                .or_else(|| resolve_icon_name(&app_name.to_lowercase().replace(' ', "-")))
+            avatar_path_for(&p.name).or_else(|| resolve_app_icon(app_name, desktop_entry))
         } else {
             let cache_key = format!("{}|{}", app_name, desktop_entry.unwrap_or(""));
             if let Some(cached) = self.icon_cache.get(&cache_key) {
                 cached.clone()
             } else {
-                let resolved = if let Some(p) = desktop_entry.and_then(resolve_desktop_icon) {
-                    Some(p)
-                } else {
-                    let lower = app_name.to_lowercase();
-                    let variants = [
-                        lower.clone(),
-                        lower.replace(' ', "-"),
-                        lower.replace(' ', "_"),
-                        lower.split_whitespace().next().unwrap_or("").to_string(),
-                    ];
-                    variants
-                        .iter()
-                        .filter(|v| !v.is_empty())
-                        .find_map(|v| resolve_icon_name(v))
-                };
-                // Bounded cache: evict oldest when full
+                let resolved = resolve_app_icon(app_name, desktop_entry);
+                // Bounded cache: drop one entry when full. The map keeps no
+                // order, so the entry that goes is not the oldest one.
                 if self.icon_cache.len() >= 200 {
-                    if let Some(k) = self.icon_cache.keys().next().cloned() {
-                        self.icon_cache.remove(&k);
+                    // check-ok: any entry will do, this only bounds the map.
+                    if let Some(victim) = self.icon_cache.keys().next().cloned() {
+                        self.icon_cache.remove(&victim);
                     }
                 }
                 self.icon_cache.insert(cache_key, resolved.clone());
                 resolved
             }
         };
+
+        let tts_pending = !is_test && matched_profile.map(|p| p.tts).unwrap_or(false);
+        let tts_read_body = matched_profile.map(|p| p.read_body).unwrap_or(false);
+        let tts_sender = matched_profile
+            .map(|p| p.name.trim().to_string())
+            .filter(|n| !n.is_empty());
+        let mut tts_readout = matched_profile.and_then(|p| p.default_readout.clone());
+
+        // Apply custom content rules if they match the summary or body
+        if let Some(p) = matched_profile {
+            let body_lc = body.to_lowercase();
+            for rule in &p.content_rules {
+                let pat = rule.pattern.to_lowercase();
+                if summary_lc.contains(&pat) || body_lc.contains(&pat) {
+                    tts_readout = Some(rule.readout.clone());
+                    break;
+                }
+            }
+        }
+        let tts_command = settings.notifications.tts_command.clone();
+        crate::dbg_log!(
+            "[tts-defer] app={:?} pending={} summary={:?}",
+            app_name,
+            tts_pending,
+            summary,
+        );
 
         let item = NotificationToast {
             id,
@@ -462,46 +464,17 @@ impl NotificationOverlay {
             exit_started_at: None,
             hold_reset_at: None,
             slot_shift_start: None,
-            tts_summary: String::new(),
-            tts_body: String::new(),
-            tts_readout: None,
-            tts_command: None,
-            tts_pending: false,
+            tts_summary: summary.to_string(),
+            tts_body: body.to_string(),
+            tts_readout,
+            tts_sender,
+            tts_command,
+            tts_pending,
             tts_spoken: false,
-            tts_read_body: false,
+            tts_read_body,
             daemon_pid: std::process::id(),
             closed: false,
         };
-
-        let tts_pending = !is_test && matched_profile.map(|p| p.tts).unwrap_or(false);
-        let tts_read_body = matched_profile.map(|p| p.read_body).unwrap_or(false);
-        let mut tts_readout = matched_profile.and_then(|p| p.default_readout.clone());
-
-        // Apply custom content rules if they match the summary or body
-        if let Some(p) = matched_profile {
-            for rule in &p.content_rules {
-                let pat = rule.pattern.to_lowercase();
-                if summary.to_lowercase().contains(&pat) || body.to_lowercase().contains(&pat) {
-                    tts_readout = Some(rule.readout.clone());
-                    break;
-                }
-            }
-        }
-        let tts_command = settings.notifications.tts_command.clone();
-        crate::dbg_log!(
-            "[tts-defer] app={:?} pending={} summary={:?}",
-            app_name,
-            tts_pending,
-            summary,
-        );
-
-        let mut item = item;
-        item.tts_summary = summary.to_string();
-        item.tts_body = body.to_string();
-        item.tts_readout = tts_readout;
-        item.tts_command = tts_command;
-        item.tts_pending = tts_pending;
-        item.tts_read_body = tts_read_body;
 
         if super::state::dnd_active() {
             crate::dbg_log!(
@@ -603,10 +576,10 @@ impl NotificationOverlay {
                 let Some(mut next) = self.pending_toasts.pop_front() else {
                     break;
                 };
-                next.created_at = Instant::now();
-                next.hold_reset_at = Some(Instant::now());
+                next.created_at = now;
+                next.hold_reset_at = Some(now);
                 next.exit_started_at = None;
-                next.slot_shift_start = Some(Instant::now());
+                next.slot_shift_start = Some(now);
                 eprintln!(
                     "[queue] promoting queued toast to active: {:?}",
                     next.summary
@@ -630,6 +603,7 @@ impl NotificationOverlay {
                         t.tts_summary.clone(),
                         t.tts_body.clone(),
                         t.tts_readout.clone(),
+                        t.tts_sender.clone(),
                         t.tts_command.clone(),
                         t.tts_read_body,
                     ))
@@ -639,9 +613,18 @@ impl NotificationOverlay {
             } else {
                 None
             };
-            if let Some((a, s, b, r, c, read_body)) = payload {
+            if let Some((a, s, b, r, name, c, read_body)) = payload {
                 crate::dbg_log!("[tts-fire] id={} app={:?}", fid, a);
-                super::tts::speak_tts(&a, &s, &b, r.as_deref(), c, volume, read_body);
+                super::tts::speak_tts(
+                    &a,
+                    &s,
+                    &b,
+                    r.as_deref(),
+                    name.as_deref(),
+                    c,
+                    volume,
+                    read_body,
+                );
             }
         }
     }
@@ -685,6 +668,25 @@ impl NotificationOverlay {
         }
     }
 
+    /// Move the history selection by `step` places in array order.
+    /// History is stored newest-first, so -1 is visually down (older)
+    /// and +1 is visually up (newer). A missing selection starts at the
+    /// end the step moves away from.
+    fn step_selection(&mut self, step: i32) {
+        let Some(last) = self.history.len().checked_sub(1) else {
+            return;
+        };
+        let current = self
+            .selected_history_id
+            .and_then(|id| self.history.iter().position(|t| t.id == id));
+        let pos = match current {
+            Some(i) => (i as i32 + step).clamp(0, last as i32) as usize,
+            None if step < 0 => 0,
+            None => last,
+        };
+        self.selected_history_id = Some(self.history[pos].id);
+    }
+
     pub fn update(&mut self, message: NotifMessage) {
         match message {
             NotifMessage::DismissToast(id) => {
@@ -707,40 +709,8 @@ impl NotificationOverlay {
                     g.clear();
                 }
             }
-            NotifMessage::DeleteHistory(id) => {
-                self.history.retain(|t| t.id != id);
-                if self.selected_history_id == Some(id) {
-                    self.selected_history_id = None;
-                }
-                self.save_history_immediate();
-            }
-            NotifMessage::HistorySelectNext => {
-                if self.history.is_empty() {
-                    return;
-                }
-                // history is stored newest-first (insert at index 0).
-                // Visual order is reversed (oldest top, newest bottom).
-                // Moving "down" visually = older index in the array.
-                let current_pos = self
-                    .selected_history_id
-                    .and_then(|id| self.history.iter().position(|t| t.id == id));
-                self.selected_history_id = Some(match current_pos {
-                    None => self.history[0].id,
-                    Some(i) => self.history[i.saturating_sub(1)].id,
-                });
-            }
-            NotifMessage::HistorySelectPrev => {
-                if self.history.is_empty() {
-                    return;
-                }
-                let current_pos = self
-                    .selected_history_id
-                    .and_then(|id| self.history.iter().position(|t| t.id == id));
-                self.selected_history_id = Some(match current_pos {
-                    None => self.history[self.history.len() - 1].id,
-                    Some(i) => self.history[(i + 1).min(self.history.len() - 1)].id,
-                });
-            }
+            NotifMessage::HistorySelectNext => self.step_selection(-1),
+            NotifMessage::HistorySelectPrev => self.step_selection(1),
             NotifMessage::HistoryDeleteSelected => {
                 if let Some(id) = self.selected_history_id {
                     let pos = self.history.iter().position(|t| t.id == id);
@@ -755,10 +725,7 @@ impl NotificationOverlay {
                     };
                 }
             }
-            NotifMessage::HistoryScrollTo(_)
-            | NotifMessage::HistoryActivateSelected
-            | NotifMessage::FinishHistoryActivation
-            | NotifMessage::DismissDrawer => {}
+            NotifMessage::HistoryActivateSelected | NotifMessage::FinishHistoryActivation => {}
         }
     }
 
@@ -808,6 +775,7 @@ mod tests {
             tts_summary: String::new(),
             tts_body: String::new(),
             tts_readout: None,
+            tts_sender: None,
             tts_command: None,
             tts_pending: false,
             tts_spoken: false,

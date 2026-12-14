@@ -5,7 +5,9 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Color, Element, Length};
 
-use crate::libraries::config::settings::{ShellSettings, UnifiedButton};
+use crate::libraries::config::settings::{
+    CustomModuleDef, ReadoutSeverity, ShellSettings, UnifiedButton, UnifiedItem,
+};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, themed_hex_card};
 use crate::libraries::style::{
@@ -80,10 +82,58 @@ pub fn move_item<T>(items: &mut [T], editing: &mut Option<usize>, idx: usize, up
     true
 }
 
-/// Fixes the selection after removing `idx`. Returns true when the removed
-/// item was the one being edited, so the caller can clear the draft.
-pub fn after_remove(editing: &mut Option<usize>, idx: usize) -> bool {
-    match *editing {
+/// Anything an editor keeps in an ordered, named list.
+pub trait Named {
+    fn name(&self) -> &str;
+}
+
+impl Named for CustomModuleDef {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl Named for UnifiedItem {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// Save the draft into `items`: replace the item being edited, or add the
+/// draft at the end and select it. Returns `(replaced, name)` so the caller
+/// can word its own status line.
+pub fn store_item<T: Named>(
+    items: &mut Vec<T>,
+    editing: &mut Option<usize>,
+    item: T,
+) -> (bool, String) {
+    let name = item.name().to_string();
+    match editing.filter(|&i| i < items.len()) {
+        Some(idx) => {
+            items[idx] = item;
+            (true, name)
+        }
+        None => {
+            items.push(item);
+            *editing = Some(items.len() - 1);
+            (false, name)
+        }
+    }
+}
+
+/// Remove item `idx`. Returns the removed item and whether the draft must be
+/// cleared, so the caller can drop its other references first.
+pub fn remove_item<T>(
+    items: &mut Vec<T>,
+    editing: &mut Option<usize>,
+    idx: usize,
+) -> Option<(T, bool)> {
+    if idx >= items.len() {
+        return None;
+    }
+    let removed = items.remove(idx);
+    // Fix the selection: clearing the draft, or shifting the index down.
+    let clear = match *editing {
         Some(cur) if cur == idx => {
             *editing = None;
             true
@@ -93,7 +143,112 @@ pub fn after_remove(editing: &mut Option<usize>, idx: usize) -> bool {
             false
         }
         _ => false,
+    };
+    Some((removed, clear))
+}
+
+/// One change to a draft button list.
+pub enum ButtonEdit {
+    Add,
+    Remove(usize),
+    Label(usize, String),
+    Command(usize, String),
+    Else(usize, String),
+}
+
+/// Apply one button edit. Indexes past the end are ignored.
+pub fn edit_buttons(buttons: &mut Vec<DraftButton>, edit: ButtonEdit) {
+    match edit {
+        ButtonEdit::Add => buttons.push(DraftButton::default()),
+        ButtonEdit::Remove(i) => {
+            if i < buttons.len() {
+                buttons.remove(i);
+            }
+        }
+        ButtonEdit::Label(i, s) => set_button(buttons, i, |b| b.label = s),
+        ButtonEdit::Command(i, s) => set_button(buttons, i, |b| b.command = s),
+        ButtonEdit::Else(i, s) => set_button(buttons, i, |b| b.else_command = s),
     }
+}
+
+fn set_button(buttons: &mut [DraftButton], i: usize, change: impl FnOnce(&mut DraftButton)) {
+    if let Some(b) = buttons.get_mut(i) {
+        change(b);
+    }
+}
+
+/// Colour for a readout severity pill.
+pub fn severity_color(severity: ReadoutSeverity, l: &EditorLayout<'_>) -> Color {
+    match severity {
+        ReadoutSeverity::Danger => l.danger,
+        ReadoutSeverity::Warning => l.warning,
+        ReadoutSeverity::Success => l.success,
+        ReadoutSeverity::Normal => l.text,
+    }
+}
+
+/// Wording for the two command rows of a button card.
+pub struct ButtonHints<'a> {
+    pub ok_label: &'a str,
+    pub ok_hint: &'a str,
+    pub fail_label: &'a str,
+    pub fail_hint: &'a str,
+}
+
+/// One editable button: label and remove control, then the two command rows.
+#[allow(clippy::too_many_arguments)]
+pub fn button_card<'a, M: Clone + 'a>(
+    db: &'a DraftButton,
+    on_label: impl Fn(String) -> M + 'a,
+    on_ok: impl Fn(String) -> M + 'a,
+    on_fail: impl Fn(String) -> M + 'a,
+    on_remove: M,
+    hints: ButtonHints<'a>,
+    save_on_enter: Option<M>,
+    l: &EditorLayout<'a>,
+) -> Element<'a, M> {
+    let scale = l.scale;
+    let mut label_input = text_input("Button label (e.g. Toggle or On|Off)", &db.label)
+        .on_input(on_label)
+        .padding(6.0 * scale)
+        .size(l.fs_xs)
+        .width(Length::Fill);
+    if let Some(msg) = save_on_enter.clone() {
+        label_input = label_input.on_submit(msg);
+    }
+    container(
+        column![
+            row![
+                label_input,
+                close_button(on_remove, l.fs_xs, [4.0 * scale, 8.0 * scale], l.danger),
+            ]
+            .spacing(8.0 * scale)
+            .align_y(Alignment::Center),
+            monospace_row(
+                hints.ok_label,
+                hints.ok_hint,
+                &db.command,
+                on_ok,
+                save_on_enter.clone(),
+                84.0,
+                l,
+            ),
+            monospace_row(
+                hints.fail_label,
+                hints.fail_hint,
+                &db.else_command,
+                on_fail,
+                save_on_enter,
+                84.0,
+                l,
+            ),
+        ]
+        .spacing(6.0 * scale),
+    )
+    .padding(10.0 * scale)
+    .width(Length::Fill)
+    .style(bordered_box(l.bg, l.border, 1.0, 6.0))
+    .into()
 }
 
 /// Window geometry, insets, font sizes and palette for one editor frame.
@@ -275,7 +430,7 @@ pub fn chip<'a, M: Clone + 'a>(
 }
 
 /// Borderless label + input pair, with an optional fixed label width.
-pub fn field_row<'a, M: Clone + 'a>(
+pub fn field_row<'a, M: 'a>(
     label: &'a str,
     input: Element<'a, M>,
     label_width: f32,
@@ -316,7 +471,7 @@ pub fn monospace_row<'a, M: Clone + 'a>(
 }
 
 /// Scrolling, bordered right-hand form pane.
-pub fn form_pane<'a, M: Clone + 'a>(
+pub fn form_pane<'a, M: 'a>(
     form: impl Into<Element<'a, M>>,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
@@ -329,7 +484,7 @@ pub fn form_pane<'a, M: Clone + 'a>(
 }
 
 /// Error line, else status line.
-pub fn status<'a, M: Clone + 'a>(
+pub fn status<'a, M: 'a>(
     error: Option<&'a str>,
     status: Option<&'a str>,
     l: &EditorLayout<'a>,

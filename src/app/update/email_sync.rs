@@ -2,10 +2,10 @@ use super::*;
 
 impl MoonBeautyApp {
     pub(crate) fn handle_tick_email_sync(&mut self) -> Command<Message> {
-        // Only the primary bar and the standalone email overlay
-        // sync IMAP. The notif-surface doesn't need email data and
-        // duplicating the sync doubles IMAP traffic + log noise.
-        if self.is_notif_surface {
+        // Only the primary bar and the standalone email overlay sync IMAP.
+        // The notif-surface and the extra bars show no email and duplicating
+        // the sync only multiplies IMAP traffic and log noise.
+        if self.is_notif_surface || self.is_bar_sibling {
             return Command::none();
         }
         if moonbeauty::libraries::backend::email::client::config_exists() {
@@ -111,6 +111,7 @@ impl MoonBeautyApp {
                     &env.sender,
                     &env.subject,
                     Some("New email from {sender}: {body}"),
+                    None,
                     self.settings.notifications.tts_command.clone(),
                     self.settings.notifications.notif_volume,
                     self.settings.notifications.notif_tts_read_body,

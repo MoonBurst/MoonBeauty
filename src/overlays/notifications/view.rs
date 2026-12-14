@@ -106,18 +106,20 @@ pub fn render_toasts<'a>(
     let from_right = settings.notifications.notif_corner.contains("right");
 
     let mut deck = Stack::new();
-    let ordered: Vec<(usize, &NotificationToast)> = ov.active_toasts.iter().enumerate().collect();
 
-    let strip_w = settings.notifications.notif_card_width as f32
-        + 2.0 * settings.notifications.notif_margin_x as f32
-        + 100.0;
+    let strip_w = card_w + 2.0 * settings.notifications.notif_margin_x as f32 + 100.0;
     let strip_margin = settings.notifications.notif_margin_x as f32;
+
+    // Depends only on settings, so compute it once for the whole deck.
+    let icon_size = (settings.notifications.notif_icon_size as f32).clamp(16.0, 128.0);
+    let (box_shape, box_size) =
+        notif_icon_box_shape(&settings.notifications.notif_shape, icon_size);
 
     // Iterate in reverse: newest pushed first (bottom z-order, tucked
     // behind/above), oldest pushed last (top z-order, front card in view).
     // As the oldest toast expires or is dismissed, newer toasts drop down
     // into the front slot.
-    for (i, toast) in ordered.into_iter().rev() {
+    for (i, toast) in ov.active_toasts.iter().enumerate().rev() {
         let id = toast.id;
         let border_c = hex_to_color(&toast.border_color);
 
@@ -182,21 +184,8 @@ pub fn render_toasts<'a>(
 
         let toast_text_color = hex_to_color(&toast.text_color);
         let avatar: Element<'_, NotifMessage> = if let Some(ref path) = toast.avatar_path {
-            let icon_size = (settings.notifications.notif_icon_size as f32).clamp(16.0, 128.0);
-            let (box_shape, box_size) =
-                notif_icon_box_shape(&settings.notifications.notif_shape, icon_size);
-            let icon_element: Element<'_, NotifMessage> = if path.ends_with(".svg") {
-                iced::widget::svg(iced::widget::svg::Handle::from_path(path.clone()))
-                    .width(Length::Fixed(icon_size))
-                    .height(Length::Fixed(icon_size))
-                    .into()
-            } else {
-                iced::widget::image(iced::widget::image::Handle::from_path(path.clone()))
-                    .width(Length::Fixed(icon_size))
-                    .height(Length::Fixed(icon_size))
-                    .content_fit(iced::ContentFit::Cover)
-                    .into()
-            };
+            let icon_element: Element<'_, NotifMessage> =
+                crate::libraries::ui::path_icon(path, icon_size, iced::ContentFit::Cover);
             let mut shape_box = ShapeBox::new()
                 .shape(box_shape)
                 .background(theme.background)
@@ -442,18 +431,7 @@ pub fn render_history<'a>(
             let inner_icon: Element<'a, NotifMessage> = if let Some(ref path) = toast.avatar_path {
                 if std::path::Path::new(path).exists() {
                     crate::dbg_log!("[notif-render] id={} icon=OK {}", id, path);
-                    if path.ends_with(".svg") {
-                        iced::widget::svg(iced::widget::svg::Handle::from_path(path.clone()))
-                            .width(Length::Fixed(icon_size))
-                            .height(Length::Fixed(icon_size))
-                            .into()
-                    } else {
-                        iced::widget::image(iced::widget::image::Handle::from_path(path.clone()))
-                            .width(Length::Fixed(icon_size))
-                            .height(Length::Fixed(icon_size))
-                            .content_fit(iced::ContentFit::Contain)
-                            .into()
-                    }
+                    crate::libraries::ui::path_icon(path, icon_size, iced::ContentFit::Contain)
                 } else {
                     if log_now {
                         crate::dbg_log!("[notif-render] id={} icon=MISSING {}", id, path);
@@ -501,11 +479,6 @@ pub fn render_history<'a>(
                 )
                 .into();
 
-            let time_str = toast.timestamp.clone();
-            let app_str = toast.app_name.clone();
-            let summary = toast.summary.clone();
-            let body = toast.body.clone();
-
             // Delegate to shared helper — must match scroll_offset_for_selected.
             let row_h = history_row_height(toast, row_w, fs, fs_sm, icon_size);
 
@@ -528,14 +501,17 @@ pub fn render_history<'a>(
 
             let text_col = column![
                 row![
-                    text(summary).size(fs).bold().color(theme.text),
+                    text(toast.summary.as_str())
+                        .size(fs)
+                        .bold()
+                        .color(theme.text),
                     iced::widget::space::horizontal(),
-                    text(format!("{} • {}", app_str, time_str))
+                    text(format!("{} • {}", toast.app_name, toast.timestamp))
                         .size(fs_sm)
                         .color(theme.muted),
                 ]
                 .align_y(iced::alignment::Vertical::Center),
-                text(body)
+                text(toast.body.as_str())
                     .size(fs_sm)
                     .color(theme.text)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
@@ -606,6 +582,8 @@ pub fn render_history<'a>(
     let list_container = container(
         scrollable(list_col)
             .id(iced::widget::Id::new("history_list"))
+            // The drawer opens on the newest entry, at the bottom.
+            .anchor_bottom()
             .height(Length::Fill),
     )
     .width(Length::Fill)

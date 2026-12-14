@@ -13,6 +13,29 @@ pub fn resolve_icon_name(name: &str) -> Option<String> {
     crate::libraries::process::resolve_icon_path(name).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Application directories, built once: they depend on `$HOME` and `$USER`,
+/// which do not change while the shell runs.
+fn app_dirs() -> &'static [PathBuf] {
+    static DIRS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    DIRS.get_or_init(|| {
+        let home = crate::libraries::process::home_dir();
+        let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+        // `$XDG_DATA_HOME` first, matching the launcher: a user override of a
+        // desktop entry must win over the packaged copy.
+        vec![
+            home.join(".local/share/applications"),
+            PathBuf::from("/etc/profiles/per-user")
+                .join(&user)
+                .join("share/applications"),
+            PathBuf::from("/run/current-system/sw/share/applications"),
+            PathBuf::from("/usr/share/applications"),
+            home.join(".nix-profile/share/applications"),
+            PathBuf::from("/var/lib/flatpak/exports/share/applications"),
+            home.join(".local/share/flatpak/exports/share/applications"),
+        ]
+    })
+}
+
 /// Given a desktop-entry hint (e.g. `"firefox"`, `"org.mozilla.firefox"`),
 /// find its `.desktop` file under the standard applications dirs, read
 /// the `Icon=` field from `[Desktop Entry]`, then resolve that icon name
@@ -29,21 +52,7 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
         return None;
     }
 
-    let home = dirs::home_dir()?;
-    let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
-    // `$XDG_DATA_HOME` first, matching the launcher: a user override of a
-    // desktop entry must win over the packaged copy.
-    let dirs = vec![
-        home.join(".local/share/applications"),
-        PathBuf::from("/etc/profiles/per-user")
-            .join(&user)
-            .join("share/applications"),
-        PathBuf::from("/run/current-system/sw/share/applications"),
-        PathBuf::from("/usr/share/applications"),
-        home.join(".nix-profile/share/applications"),
-        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
-        home.join(".local/share/flatpak/exports/share/applications"),
-    ];
+    let dirs = app_dirs();
 
     // Try direct filename matches first (fast path). Cover common variants:
     //   firefox             → firefox.desktop
@@ -53,7 +62,7 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
         format!("{}.desktop", clean.to_lowercase()),
     ];
 
-    for dir in &dirs {
+    for dir in dirs {
         for fname in &candidates {
             let path = dir.join(fname);
             if let Some(icon) = read_icon_from_desktop(&path) {
@@ -67,7 +76,8 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
     // stem equals `clean`. Handles cases like app_name="Mozilla Firefox"
     // matching "firefox.desktop" whose Name="Firefox".
     let lower_target = clean.to_lowercase();
-    for dir in &dirs {
+    let dotted_target = format!(".{}", lower_target);
+    for dir in dirs {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
@@ -82,8 +92,10 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
                 .unwrap_or("")
                 .to_lowercase();
             let stem_matches = stem == lower_target
-                || stem.ends_with(&format!(".{}", lower_target))
-                || lower_target.ends_with(&format!(".{}", stem));
+                || stem.ends_with(&dotted_target)
+                || lower_target
+                    .strip_suffix(&stem)
+                    .is_some_and(|head| head.ends_with('.'));
 
             // Read the Name= field from the main section
             let Ok(content) = std::fs::read_to_string(&path) else {
@@ -127,6 +139,26 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
     // Last resort: use the entry itself as an icon name (covers cases
     // where the icon exists but no .desktop file does).
     resolve_icon_name(clean)
+}
+
+/// Resolve an app icon from its display name and optional desktop-entry
+/// hint. Tries the `.desktop` file first, then common name variants
+/// ("Mozilla Firefox" → "mozilla-firefox", "mozilla_firefox", "mozilla").
+pub fn resolve_app_icon(app_name: &str, desktop_entry: Option<&str>) -> Option<String> {
+    if let Some(p) = desktop_entry.and_then(resolve_desktop_icon) {
+        return Some(p);
+    }
+    let lower = app_name.to_lowercase();
+    let first_word = lower.split_whitespace().next().unwrap_or("").to_string();
+    [
+        lower.clone(),
+        lower.replace(' ', "-"),
+        lower.replace(' ', "_"),
+        first_word,
+    ]
+    .into_iter()
+    .filter(|v| !v.is_empty())
+    .find_map(|v| resolve_icon_name(&v))
 }
 
 /// Read Icon= from a specific .desktop file's [Desktop Entry]

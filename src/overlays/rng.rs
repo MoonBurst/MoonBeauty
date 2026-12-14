@@ -41,7 +41,6 @@ pub enum RngMessage {
     CycleFieldPrev,
     CycleFieldNext,
     AdjustField(bool), // true = up, false = down
-    Dismiss,
 }
 
 pub struct RngOverlay {
@@ -244,7 +243,6 @@ impl RngOverlay {
                     _ => {}
                 }
             }
-            RngMessage::Dismiss => {}
         }
     }
 

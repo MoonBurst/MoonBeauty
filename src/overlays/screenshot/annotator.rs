@@ -77,7 +77,6 @@ pub enum AnnotatorMessage {
     ToggleReveal,
     CharacterInput(String),
     BackspacePressed,
-    ConfirmText,
     CancelText,
     FontSizeUp,
     FontSizeDown,
@@ -247,17 +246,6 @@ impl AnnotatorOverlay {
                         a.text = self.text_buffer.clone();
                     }
                 }
-            }
-            AnnotatorMessage::ConfirmText => {
-                if let Some(idx) = self.text_editing.take() {
-                    if self.text_buffer.trim().is_empty() {
-                        self.annotations.remove(idx);
-                    } else if let Some(a) = self.annotations.get_mut(idx) {
-                        a.text = self.text_buffer.clone();
-                        a.font_size = self.text_font_size;
-                    }
-                }
-                self.text_edit_original = None;
             }
             AnnotatorMessage::CancelText => {
                 if let Some(idx) = self.text_editing.take() {
@@ -1153,6 +1141,13 @@ fn find_annotation_font() -> Option<String> {
     None
 }
 
+/// The dragged box of an annotation, as `(left, top, right, bottom)` pixels.
+fn ann_bounds(a: &Annotation) -> (i32, i32, i32, i32) {
+    let (x1, y1) = (a.start.x as i32, a.start.y as i32);
+    let (x2, y2) = (a.end.x as i32, a.end.y as i32);
+    (x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2))
+}
+
 pub fn compose_annotations(
     source: &Path,
     annotations: &[Annotation],
@@ -1176,10 +1171,7 @@ pub fn compose_annotations(
     for a in annotations {
         match a.tool {
             Tool::Rect => {
-                let (x1, y1) = (a.start.x as i32, a.start.y as i32);
-                let (x2, y2) = (a.end.x as i32, a.end.y as i32);
-                let (lx, ty) = (x1.min(x2), y1.min(y2));
-                let (rx, by) = (x1.max(x2), y1.max(y2));
+                let (lx, ty, rx, by) = ann_bounds(a);
                 args.extend([
                     "-stroke".into(),
                     color_arg(a.color),
@@ -1192,10 +1184,7 @@ pub fn compose_annotations(
                 ]);
             }
             Tool::Redact => {
-                let (x1, y1) = (a.start.x as i32, a.start.y as i32);
-                let (x2, y2) = (a.end.x as i32, a.end.y as i32);
-                let (lx, ty) = (x1.min(x2), y1.min(y2));
-                let (rx, by) = (x1.max(x2), y1.max(y2));
+                let (lx, ty, rx, by) = ann_bounds(a);
                 args.extend([
                     "-fill".into(),
                     "black".into(),
@@ -1287,10 +1276,7 @@ pub fn compose_annotations(
                 ]);
             }
             Tool::Ellipse => {
-                let (x1, y1) = (a.start.x as i32, a.start.y as i32);
-                let (x2, y2) = (a.end.x as i32, a.end.y as i32);
-                let (lx, ty) = (x1.min(x2), y1.min(y2));
-                let (rx, by) = (x1.max(x2), y1.max(y2));
+                let (lx, ty, rx, by) = ann_bounds(a);
                 args.extend([
                     "-stroke".into(),
                     color_arg(a.color),
@@ -1351,8 +1337,7 @@ pub fn save_annotated_image(
     save_format: ScreenshotSaveFormat,
 ) -> Result<Vec<PathBuf>, String> {
     let save_dir = dirs::picture_dir()
-        .or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+        .unwrap_or_else(|| crate::libraries::process::home_dir().join("Pictures"))
         .join("Screenshots");
     std::fs::create_dir_all(&save_dir).map_err(|e| format!("mkdir: {e}"))?;
 

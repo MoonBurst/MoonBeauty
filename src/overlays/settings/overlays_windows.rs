@@ -16,6 +16,25 @@ impl SettingsOverlay {
                 return browser;
             }
         }
+        // One pill per preset angle; the active angle is highlighted.
+        let preset_angle = |deg: u32| {
+            let active = settings.overlay.overlay_angle == deg;
+            button(
+                text(format!("{deg}°"))
+                    .size(scale_sz(0.85) as f32)
+                    .bold()
+                    .color(if active { theme.success } else { theme.text }),
+            )
+            .on_press(SettingsMessage::OverlayAngle(deg))
+            .padding([2.0 * theme.scale, 6.0 * theme.scale])
+            .style(opt_btn(
+                Some(theme.surface_alt),
+                if active { theme.focus } else { theme.border },
+                1.0,
+                4.0,
+            ))
+        };
+
         let mut col = column![
             text("🪟 OVERLAY WINDOW SIZING & GEOMETRY")
                 .size(base_sz as f32)
@@ -83,68 +102,10 @@ impl SettingsOverlay {
                 ]
                 .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center),
-                row![
-                    button(text("30°").size(scale_sz(0.85) as f32).bold().color(
-                        if settings.overlay.overlay_angle == 30 {
-                            theme.success
-                        } else {
-                            theme.text
-                        }
-                    ))
-                    .on_press(SettingsMessage::OverlayAngle(30))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(opt_btn(
-                        Some(theme.surface_alt),
-                        if settings.overlay.overlay_angle == 30 {
-                            theme.focus
-                        } else {
-                            theme.border
-                        },
-                        1.0,
-                        4.0
-                    )),
-                    button(text("45°").size(scale_sz(0.85) as f32).bold().color(
-                        if settings.overlay.overlay_angle == 45 {
-                            theme.success
-                        } else {
-                            theme.text
-                        }
-                    ))
-                    .on_press(SettingsMessage::OverlayAngle(45))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(opt_btn(
-                        Some(theme.surface_alt),
-                        if settings.overlay.overlay_angle == 45 {
-                            theme.focus
-                        } else {
-                            theme.border
-                        },
-                        1.0,
-                        4.0
-                    )),
-                    button(text("60°").size(scale_sz(0.85) as f32).bold().color(
-                        if settings.overlay.overlay_angle == 60 {
-                            theme.success
-                        } else {
-                            theme.text
-                        }
-                    ))
-                    .on_press(SettingsMessage::OverlayAngle(60))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(opt_btn(
-                        Some(theme.surface_alt),
-                        if settings.overlay.overlay_angle == 60 {
-                            theme.focus
-                        } else {
-                            theme.border
-                        },
-                        1.0,
-                        4.0
-                    )),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center)
-                .wrap(),
+                row![preset_angle(30), preset_angle(45), preset_angle(60),]
+                    .spacing(8.0 * theme.scale)
+                    .align_y(Alignment::Center)
+                    .wrap(),
             ]
             .spacing(6.0 * theme.scale),
             theme.border,

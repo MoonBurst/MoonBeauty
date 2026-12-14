@@ -243,11 +243,13 @@ impl MoonBeautyApp {
 
         if self.in_bar_tooltip.is_some() {
             // The bar re-lays-out whenever a label's width changes, but the
-            // dropdown is its own layer surface. Re-measure its placement every
-            // frame it is open, so it moves with the module rather than a beat
-            // behind it. The reactive renderer skips the repaint when the tree
-            // is unchanged, so an idle dropdown costs no drawing.
-            subs.push(every_ms(16, |_| Message::SyncTooltipPlacement));
+            // dropdown is its own layer surface. Re-measure its placement 30
+            // times a second while it is open, so it moves with the module
+            // rather than a beat behind it. 30 Hz is under the eye's flicker
+            // limit and halves the idle wakeups. The reactive renderer skips
+            // the repaint when the tree is unchanged, so an idle dropdown
+            // costs no drawing.
+            subs.push(every_ms(33, |_| Message::SyncTooltipPlacement));
         }
 
         if matches!(
@@ -255,6 +257,15 @@ impl MoonBeautyApp {
             Some(InBarTooltip::Info(ref app)) if app.is_music_search_nav()
         ) {
             subs.push(iced::event::listen_with(handle_in_bar_music_keypress));
+        }
+
+        // The address box is a form: what the user types has to reach it even
+        // when the bar's window is the one holding the keyboard.
+        if matches!(
+            self.in_bar_tooltip,
+            Some(InBarTooltip::Weather(ref app)) if app.address_open()
+        ) {
+            subs.push(iced::event::listen_with(handle_weather_address_keypress));
         }
 
         subs.push(if self.is_standalone {

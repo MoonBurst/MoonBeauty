@@ -30,7 +30,6 @@ const TILE_HEIGHT: f32 = 320.0;
 #[derive(Debug, Clone)]
 pub enum PowerMessage {
     Select(PowerAction),
-    Confirm(PowerAction),
     MovePrev,
     MoveNext,
     Activate,
@@ -81,11 +80,6 @@ impl PowerOverlay {
     pub fn update(&mut self, message: PowerMessage) -> Option<PowerAction> {
         match message {
             PowerMessage::Select(action) => self.activate(action),
-            PowerMessage::Confirm(action) => {
-                self.confirming = None;
-                self.selected = Self::index_of(action);
-                Some(action)
-            }
             PowerMessage::MovePrev => {
                 self.selected = (self.selected + ACTIONS.len() - 1) % ACTIONS.len();
                 None

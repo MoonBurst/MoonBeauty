@@ -64,6 +64,14 @@ pub struct BarSettings {
         alias = "launcherIconSize"
     )]
     pub launcher_icon_size: u32,
+    // ── Weather location ──────────────────────────────────────────────────
+    /// Latitude for the weather capsule. Set both this and
+    /// `weather_longitude` to skip the IP lookup; the lookup sends your
+    /// address to a third party and can fail when offline.
+    #[serde(default, alias = "weatherLatitude")]
+    pub weather_latitude: Option<f64>,
+    #[serde(default, alias = "weatherLongitude")]
+    pub weather_longitude: Option<f64>,
 }
 
 impl Default for BarSettings {
@@ -86,6 +94,8 @@ impl Default for BarSettings {
             tray_timeout_sec: super::default_tray_timeout(),
             tray_icon_size: super::default_tray_icon_size(),
             launcher_icon_size: super::default_launcher_icon_size(),
+            weather_latitude: None,
+            weather_longitude: None,
         }
     }
 }

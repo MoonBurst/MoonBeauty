@@ -120,6 +120,31 @@ impl SystemCollector {
     }
 
     pub fn get_top_net_procs_bandwidth(&mut self) -> Vec<ProcessItem> {
+        /// The two per-second rates in a metric line, as bytes.
+        fn rate_sum(s: &str) -> f32 {
+            let mut parts = s.split_whitespace();
+            let p1 = parts
+                .next()
+                .unwrap_or("0")
+                .trim_start_matches('▼')
+                .trim_end_matches("/s");
+            let p2 = parts
+                .next()
+                .unwrap_or("0")
+                .trim_start_matches('▲')
+                .trim_end_matches("/s");
+            fn parse_val(v: &str) -> f32 {
+                if v.ends_with("Mb") {
+                    v.trim_end_matches("Mb").parse::<f32>().unwrap_or(0.0) * 1_000_000.0
+                } else if v.ends_with("Kb") {
+                    v.trim_end_matches("Kb").parse::<f32>().unwrap_or(0.0) * 1_000.0
+                } else {
+                    v.trim_end_matches('b').parse::<f32>().unwrap_or(0.0)
+                }
+            }
+            parse_val(p1) + parse_val(p2)
+        }
+
         let out = std::process::Command::new("ss").args(["-tunapi"]).output();
         let Ok(out) = out else {
             return Vec::new();
@@ -211,34 +236,13 @@ impl SystemCollector {
 
         self.prev_bandwidth = current_snapshot;
 
-        procs.sort_by(|a, b| {
-            let parse = |s: &str| -> f32 {
-                let parts: Vec<&str> = s.split_whitespace().collect();
-                let p1 = parts
-                    .first()
-                    .unwrap_or(&"0")
-                    .trim_start_matches('▼')
-                    .trim_end_matches("/s");
-                let p2 = parts
-                    .get(1)
-                    .unwrap_or(&"0")
-                    .trim_start_matches('▲')
-                    .trim_end_matches("/s");
-                let parse_val = |v: &str| -> f32 {
-                    if v.ends_with("Mb") {
-                        v.trim_end_matches("Mb").parse::<f32>().unwrap_or(0.0) * 1_000_000.0
-                    } else if v.ends_with("Kb") {
-                        v.trim_end_matches("Kb").parse::<f32>().unwrap_or(0.0) * 1_000.0
-                    } else {
-                        v.trim_end_matches("b").parse::<f32>().unwrap_or(0.0)
-                    }
-                };
-                parse_val(p1) + parse_val(p2)
-            };
-            let va = parse(&a.metric);
-            let vb = parse(&b.metric);
-            vb.partial_cmp(&va).unwrap_or(std::cmp::Ordering::Equal)
-        });
-        procs
+        // Parse each metric once. The old comparator split and parsed both
+        // strings again on every comparison.
+        let mut keyed: Vec<(f32, ProcessItem)> = procs
+            .into_iter()
+            .map(|p| (rate_sum(&p.metric), p))
+            .collect();
+        keyed.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        keyed.into_iter().map(|(_, p)| p).collect()
     }
 }

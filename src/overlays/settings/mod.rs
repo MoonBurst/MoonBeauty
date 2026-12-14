@@ -11,6 +11,43 @@ use crate::libraries::config::settings::{
 /// for the gap, so the switch does not flash the desktop underneath.
 fn restart_for_renderer(settings: &ShellSettings) {
     crate::bar::cover::spawn(settings);
+    restart_bar();
+}
+
+/// Move `id` one place up or down its own bar list.
+fn move_capsule(settings: &mut ShellSettings, id: &str, up: bool) {
+    let lists = [
+        &mut settings.modules.bar_left,
+        &mut settings.modules.bar_center,
+        &mut settings.modules.bar_right,
+    ];
+    for list in lists {
+        let Some(pos) = list.iter().position(|x| x == id) else {
+            continue;
+        };
+        let target = if up {
+            pos.checked_sub(1)
+        } else if pos + 1 < list.len() {
+            Some(pos + 1)
+        } else {
+            None
+        };
+        if let Some(target) = target {
+            list.swap(pos, target);
+        }
+        break;
+    }
+}
+
+/// Add `dir` to the music folders, unless it is already listed.
+fn add_music_dir(settings: &mut ShellSettings, dir: String) {
+    if !settings.media.music_dirs.contains(&dir) {
+        settings.media.music_dirs.push(dir);
+    }
+}
+
+/// Start a fresh bar process; it replaces the one on screen.
+fn restart_bar() {
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::process::Command::new(exe).arg("--restart-bar").spawn();
     }
@@ -29,6 +66,14 @@ fn min_size_for(id: &str) -> (u32, u32) {
     }
 }
 
+/// Whether the settings debug log is on. Read once, at the first message.
+fn dbg_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("MBS_DEBUG").is_some() || std::env::var_os("MBS_SETTINGS_DEBUG").is_some()
+    })
+}
+
 /// Debug log gated on MBS_DEBUG or MBS_SETTINGS_DEBUG.
 ///
 /// Written under `$XDG_RUNTIME_DIR/mbs-tmp` (0700) rather than a fixed path in
@@ -40,7 +85,7 @@ fn mbs_dbg(msg: &str) {
     use std::os::unix::fs::OpenOptionsExt as _;
     use std::sync::{Mutex, OnceLock};
 
-    if std::env::var_os("MBS_DEBUG").is_none() && std::env::var_os("MBS_SETTINGS_DEBUG").is_none() {
+    if !dbg_on() {
         return;
     }
 
@@ -343,15 +388,8 @@ pub struct SettingsOverlay {
 impl SettingsOverlay {
     pub fn new(_settings: &ShellSettings) -> Self {
         Self {
-            active_tab: SettingsTab::Notifications,
-            selected_screen: "Auto (Primary)".into(),
-            selected_profile: 0,
-            last_save: std::time::Instant::now(),
             detected_gpus: SystemCollector::list_gpus_sync(),
-            browsing_music_dir: None,
-            browse_entries: Vec::new(),
-            browse_mode: None,
-            browse_files: Vec::new(),
+            ..Self::empty()
         }
     }
 
@@ -370,10 +408,13 @@ impl SettingsOverlay {
     }
 
     pub fn update(&mut self, message: SettingsMessage, settings: &mut ShellSettings) {
-        mbs_dbg(&format!(
-            "[dbg-update-entry] {:?}",
-            std::mem::discriminant(&message)
-        ));
+        // Only build the debug line when the log is on.
+        if dbg_on() {
+            mbs_dbg(&format!(
+                "[dbg-update-entry] {:?}",
+                std::mem::discriminant(&message)
+            ));
+        }
         let should_persist = matches!(
             &message,
             SettingsMessage::Dismiss
@@ -445,9 +486,7 @@ impl SettingsOverlay {
             SettingsMessage::SelectBarMonitor(s) => {
                 settings.notifications.bar_monitor = s.clone();
                 let _ = settings.save();
-                if let Ok(exe) = std::env::current_exe() {
-                    let _ = std::process::Command::new(exe).arg("--restart-bar").spawn();
-                }
+                restart_bar();
             }
             SettingsMessage::SizeDrag { id, x_norm, y_norm } => {
                 let (min_w, min_h) = min_size_for(&id);
@@ -465,10 +504,7 @@ impl SettingsOverlay {
                 settings.tooltip.tooltip_sizes.remove(&id);
             }
             SettingsMessage::SelectTab(t) => {
-                self.browsing_music_dir = None;
-                self.browse_mode = None;
-                self.browse_entries.clear();
-                self.browse_files.clear();
+                self.close_browser();
                 self.active_tab = t;
                 if t == SettingsTab::Hardware {
                     self.detected_gpus = SystemCollector::list_gpus_sync();
@@ -716,55 +752,28 @@ impl SettingsOverlay {
                 settings.modules.bar_left.retain(|x| x != &id);
                 settings.modules.bar_center.retain(|x| x != &id);
                 settings.modules.bar_right.retain(|x| x != &id);
-                match target.as_str() {
+                let shown = match target.as_str() {
                     "left" => {
                         settings.modules.bar_left.push(id.clone());
-                        settings.modules.visible_capsules.insert(id, true);
+                        Some(true)
                     }
                     "center" => {
                         settings.modules.bar_center.push(id.clone());
-                        settings.modules.visible_capsules.insert(id, true);
+                        Some(true)
                     }
                     "right" => {
                         settings.modules.bar_right.push(id.clone());
-                        settings.modules.visible_capsules.insert(id, true);
+                        Some(true)
                     }
-                    "hidden" => {
-                        settings.modules.visible_capsules.insert(id, false);
-                    }
-                    _ => {}
+                    "hidden" => Some(false),
+                    _ => None,
+                };
+                if let Some(shown) = shown {
+                    settings.modules.visible_capsules.insert(id, shown);
                 }
             }
-            SettingsMessage::MoveCapsuleUp(id) => {
-                let lists = [
-                    &mut settings.modules.bar_left,
-                    &mut settings.modules.bar_center,
-                    &mut settings.modules.bar_right,
-                ];
-                for list in lists {
-                    if let Some(pos) = list.iter().position(|x| x == &id) {
-                        if pos > 0 {
-                            list.swap(pos, pos - 1);
-                        }
-                        break;
-                    }
-                }
-            }
-            SettingsMessage::MoveCapsuleDown(id) => {
-                let lists = [
-                    &mut settings.modules.bar_left,
-                    &mut settings.modules.bar_center,
-                    &mut settings.modules.bar_right,
-                ];
-                for list in lists {
-                    if let Some(pos) = list.iter().position(|x| x == &id) {
-                        if pos < list.len() - 1 {
-                            list.swap(pos, pos + 1);
-                        }
-                        break;
-                    }
-                }
-            }
+            SettingsMessage::MoveCapsuleUp(id) => move_capsule(settings, &id, true),
+            SettingsMessage::MoveCapsuleDown(id) => move_capsule(settings, &id, false),
 
             SettingsMessage::OverlayWidth(v) => settings.overlay.overlay_width = v.clamp(500, 3000),
             SettingsMessage::OverlayHeight(v) => {
@@ -779,7 +788,7 @@ impl SettingsOverlay {
             SettingsMessage::RescanMusicLibrary => {}
             SettingsMessage::PickMusicDir => {
                 self.browse_mode = Some(BrowseMode::MusicDir);
-                let start = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/"));
+                let start = crate::libraries::process::home_dir();
                 self.refresh_browse_dir(start);
             }
             SettingsMessage::BrowseNavigate(dir) => {
@@ -787,26 +796,12 @@ impl SettingsOverlay {
             }
             SettingsMessage::BrowseSelectCurrent => {
                 if let Some(dir) = self.browsing_music_dir.take() {
-                    let dir_str = dir.to_string_lossy().into_owned();
-                    if !settings.media.music_dirs.contains(&dir_str) {
-                        settings.media.music_dirs.push(dir_str);
-                    }
+                    add_music_dir(settings, dir.to_string_lossy().into_owned());
                 }
-                self.browse_mode = None;
-                self.browse_entries.clear();
-                self.browse_files.clear();
+                self.close_browser();
             }
-            SettingsMessage::BrowseCancel => {
-                self.browsing_music_dir = None;
-                self.browse_mode = None;
-                self.browse_entries.clear();
-                self.browse_files.clear();
-            }
-            SettingsMessage::MusicDirPicked(Some(dir)) => {
-                if !settings.media.music_dirs.contains(&dir) {
-                    settings.media.music_dirs.push(dir);
-                }
-            }
+            SettingsMessage::BrowseCancel => self.close_browser(),
+            SettingsMessage::MusicDirPicked(Some(dir)) => add_music_dir(settings, dir),
             SettingsMessage::MusicDirPicked(None) => {}
             SettingsMessage::MusicDirChanged(idx, v) => {
                 if let Some(entry) = settings.media.music_dirs.get_mut(idx) {
@@ -883,6 +878,14 @@ impl SettingsOverlay {
         }
     }
 
+    /// Close the folder browser and forget what it was showing.
+    fn close_browser(&mut self) {
+        self.browsing_music_dir = None;
+        self.browse_mode = None;
+        self.browse_entries.clear();
+        self.browse_files.clear();
+    }
+
     fn refresh_browse_dir(&mut self, dir: std::path::PathBuf) {
         let mut dirs_found = Vec::new();
         let mut files_found = Vec::new();
@@ -911,18 +914,13 @@ impl SettingsOverlay {
                 }
             }
         }
+        // Lower-case each name once, not once per comparison.
         let sort_by_name = |v: &mut Vec<std::path::PathBuf>| {
-            v.sort_by(|a, b| {
-                a.file_name()
+            v.sort_by_cached_key(|p| {
+                p.file_name()
                     .and_then(|s| s.to_str())
                     .unwrap_or("")
                     .to_lowercase()
-                    .cmp(
-                        &b.file_name()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("")
-                            .to_lowercase(),
-                    )
             });
         };
         sort_by_name(&mut dirs_found);
@@ -952,59 +950,35 @@ impl SettingsOverlay {
         let success_col = theme.success;
         let danger_col = theme.danger;
 
+        // One button that jumps the browser to a folder.
+        let nav_btn = |label: &str, target: std::path::PathBuf| {
+            button(text(label.to_string()).size(fs_lbl).bold().color(text_col))
+                .on_press(SettingsMessage::BrowseNavigate(target))
+                .padding([4.0 * theme.scale, 10.0 * theme.scale])
+                .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0))
+        };
+
         let mut nav_row = row![].spacing(8.0 * theme.scale).align_y(Alignment::Center);
 
         if let Some(parent) = current_dir.parent() {
-            let p_buf = parent.to_path_buf();
-            nav_row = nav_row.push(
-                button(text("⬆ Up").size(fs_lbl).bold().color(text_col))
-                    .on_press(SettingsMessage::BrowseNavigate(p_buf))
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
-            );
+            nav_row = nav_row.push(nav_btn("⬆ Up", parent.to_path_buf()));
         }
 
-        if let Some(home) = dirs::home_dir() {
-            nav_row = nav_row.push(
-                button(text("🏠 Home").size(fs_lbl).bold().color(text_col))
-                    .on_press(SettingsMessage::BrowseNavigate(home))
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
-            );
-        }
+        nav_row = nav_row.push(nav_btn("🏠 Home", crate::libraries::process::home_dir()));
 
         if matches!(mode, BrowseMode::AvatarImage(_)) {
-            if let Some(pics) = dirs::picture_dir() {
-                if pics.exists() {
-                    nav_row = nav_row.push(
-                        button(text("🖼 Pictures").size(fs_lbl).bold().color(text_col))
-                            .on_press(SettingsMessage::BrowseNavigate(pics))
-                            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                            .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
-                    );
-                }
+            if let Some(pics) = dirs::picture_dir().filter(|p| p.exists()) {
+                nav_row = nav_row.push(nav_btn("🖼 Pictures", pics));
             }
-            if let Some(dl) = dirs::download_dir() {
-                if dl.exists() {
-                    nav_row = nav_row.push(
-                        button(text("📥 Downloads").size(fs_lbl).bold().color(text_col))
-                            .on_press(SettingsMessage::BrowseNavigate(dl))
-                            .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                            .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
-                    );
-                }
+            if let Some(dl) = dirs::download_dir().filter(|p| p.exists()) {
+                nav_row = nav_row.push(nav_btn("📥 Downloads", dl));
             }
         }
 
         for quick in ["/", "/mnt", "/run/media"] {
             let qp = std::path::PathBuf::from(quick);
             if qp.exists() {
-                nav_row = nav_row.push(
-                    button(text(quick).size(fs_lbl).bold().color(text_col))
-                        .on_press(SettingsMessage::BrowseNavigate(qp))
-                        .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                        .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0)),
-                );
+                nav_row = nav_row.push(nav_btn(quick, qp));
             }
         }
 

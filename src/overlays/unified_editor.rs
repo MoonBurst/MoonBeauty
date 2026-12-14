@@ -8,7 +8,7 @@ use crate::libraries::config::settings::{
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::{bordered_box, close_button, solid_btn, TextExt};
-use crate::overlays::editor_shell::{self, DraftButton};
+use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
 
@@ -133,6 +133,32 @@ impl UnifiedEditorOverlay {
         self.test_result = None;
     }
 
+    /// Apply one button edit to the draft and clear the error line.
+    fn edit_button(&mut self, edit: ButtonEdit) {
+        editor_shell::edit_buttons(&mut self.draft_buttons, edit);
+        self.error = None;
+    }
+
+    /// Move a module and save only when the order changed.
+    fn move_selection(&mut self, settings: &mut ShellSettings, idx: usize, up: bool) {
+        if editor_shell::move_item(
+            &mut settings.modules.unified_items,
+            &mut self.editing_idx,
+            idx,
+            up,
+        ) {
+            let _ = settings.save();
+        }
+    }
+
+    /// Change one draft event rule and clear the error line.
+    fn edit_rule(&mut self, idx: usize, change: impl FnOnce(&mut DraftEventRule)) {
+        if let Some(rule) = self.draft_event_rules.get_mut(idx) {
+            change(rule);
+            self.error = None;
+        }
+    }
+
     fn clear_draft(&mut self) {
         self.editing_idx = None;
         self.draft_name.clear();
@@ -215,8 +241,8 @@ impl UnifiedEditorOverlay {
     pub fn update(&mut self, message: UnifiedEditorMessage, settings: &mut ShellSettings) {
         match message {
             UnifiedEditorMessage::SelectItem(idx) => {
-                if let Some(item) = settings.modules.unified_items.get(idx).cloned() {
-                    self.load_item(idx, &item);
+                if let Some(item) = settings.modules.unified_items.get(idx) {
+                    self.load_item(idx, item);
                 }
             }
             UnifiedEditorMessage::NewItem => {
@@ -239,33 +265,18 @@ impl UnifiedEditorOverlay {
                 self.error = None;
                 self.test_result = None;
             }
-            UnifiedEditorMessage::AddButton => {
-                self.draft_buttons.push(DraftButton::default());
-                self.error = None;
-            }
+            UnifiedEditorMessage::AddButton => self.edit_button(ButtonEdit::Add),
             UnifiedEditorMessage::RemoveButton(b_idx) => {
-                if b_idx < self.draft_buttons.len() {
-                    self.draft_buttons.remove(b_idx);
-                    self.error = None;
-                }
+                self.edit_button(ButtonEdit::Remove(b_idx))
             }
             UnifiedEditorMessage::ButtonLabelChanged(b_idx, s) => {
-                if let Some(b) = self.draft_buttons.get_mut(b_idx) {
-                    b.label = s;
-                    self.error = None;
-                }
+                self.edit_button(ButtonEdit::Label(b_idx, s))
             }
             UnifiedEditorMessage::ButtonCmdChanged(b_idx, s) => {
-                if let Some(b) = self.draft_buttons.get_mut(b_idx) {
-                    b.command = s;
-                    self.error = None;
-                }
+                self.edit_button(ButtonEdit::Command(b_idx, s))
             }
             UnifiedEditorMessage::ButtonElseChanged(b_idx, s) => {
-                if let Some(b) = self.draft_buttons.get_mut(b_idx) {
-                    b.else_command = s;
-                    self.error = None;
-                }
+                self.edit_button(ButtonEdit::Else(b_idx, s))
             }
             UnifiedEditorMessage::AddEventRule => {
                 self.draft_event_rules.push(DraftEventRule::default());
@@ -277,53 +288,40 @@ impl UnifiedEditorOverlay {
                     self.error = None;
                 }
             }
-            UnifiedEditorMessage::CycleRuleTrigger(r_idx) => {
-                if let Some(r) = self.draft_event_rules.get_mut(r_idx) {
-                    r.trigger = match r.trigger {
-                        ReadoutTrigger::Command => ReadoutTrigger::WhenOk,
-                        ReadoutTrigger::WhenOk => ReadoutTrigger::WhenFail,
-                        ReadoutTrigger::WhenFail => ReadoutTrigger::OutputContains,
-                        ReadoutTrigger::OutputContains => ReadoutTrigger::Command,
-                    };
-                    self.error = None;
+            UnifiedEditorMessage::CycleRuleTrigger(r_idx) => self.edit_rule(r_idx, |r| {
+                r.trigger = match r.trigger {
+                    ReadoutTrigger::Command => ReadoutTrigger::WhenOk,
+                    ReadoutTrigger::WhenOk => ReadoutTrigger::WhenFail,
+                    ReadoutTrigger::WhenFail => ReadoutTrigger::OutputContains,
+                    ReadoutTrigger::OutputContains => ReadoutTrigger::Command,
                 }
-            }
+            }),
             UnifiedEditorMessage::RuleConditionChanged(r_idx, s) => {
-                if let Some(r) = self.draft_event_rules.get_mut(r_idx) {
-                    r.condition = s;
-                    self.error = None;
-                }
+                self.edit_rule(r_idx, |r| r.condition = s)
             }
             UnifiedEditorMessage::RuleReadoutChanged(r_idx, s) => {
-                if let Some(r) = self.draft_event_rules.get_mut(r_idx) {
-                    r.readout = s;
-                    self.error = None;
-                }
+                self.edit_rule(r_idx, |r| r.readout = s)
             }
-            UnifiedEditorMessage::CycleRuleSeverity(r_idx) => {
-                if let Some(r) = self.draft_event_rules.get_mut(r_idx) {
-                    r.severity = match r.severity {
-                        ReadoutSeverity::Success => ReadoutSeverity::Warning,
-                        ReadoutSeverity::Warning => ReadoutSeverity::Danger,
-                        ReadoutSeverity::Danger => ReadoutSeverity::Normal,
-                        ReadoutSeverity::Normal => ReadoutSeverity::Success,
-                    };
-                    self.error = None;
+            UnifiedEditorMessage::CycleRuleSeverity(r_idx) => self.edit_rule(r_idx, |r| {
+                r.severity = match r.severity {
+                    ReadoutSeverity::Success => ReadoutSeverity::Warning,
+                    ReadoutSeverity::Warning => ReadoutSeverity::Danger,
+                    ReadoutSeverity::Danger => ReadoutSeverity::Normal,
+                    ReadoutSeverity::Normal => ReadoutSeverity::Success,
                 }
-            }
+            }),
             UnifiedEditorMessage::SaveItem => match self.build_item_from_draft() {
                 Ok(item) => {
-                    if let Some(idx) = self
-                        .editing_idx
-                        .filter(|&i| i < settings.modules.unified_items.len())
-                    {
-                        settings.modules.unified_items[idx] = item.clone();
-                        self.status = Some(format!("Saved \"{}\"", item.name));
+                    let (replaced, name) = editor_shell::store_item(
+                        &mut settings.modules.unified_items,
+                        &mut self.editing_idx,
+                        item,
+                    );
+                    self.status = Some(if replaced {
+                        format!("Saved \"{name}\"")
                     } else {
-                        settings.modules.unified_items.push(item.clone());
-                        self.editing_idx = Some(settings.modules.unified_items.len() - 1);
-                        self.status = Some(format!("Added \"{}\"", item.name));
-                    }
+                        format!("Added \"{name}\"")
+                    });
                     self.error = None;
                     let _ = settings.save();
                 }
@@ -333,10 +331,13 @@ impl UnifiedEditorOverlay {
                 }
             },
             UnifiedEditorMessage::DeleteItem(idx) => {
-                if idx < settings.modules.unified_items.len() {
-                    let removed = settings.modules.unified_items.remove(idx);
+                if let Some((removed, clear)) = editor_shell::remove_item(
+                    &mut settings.modules.unified_items,
+                    &mut self.editing_idx,
+                    idx,
+                ) {
                     let _ = settings.save();
-                    if editor_shell::after_remove(&mut self.editing_idx, idx) {
+                    if clear {
                         self.clear_draft();
                     }
                     self.status = Some(format!("Removed \"{}\"", removed.name));
@@ -344,26 +345,8 @@ impl UnifiedEditorOverlay {
                     self.test_result = None;
                 }
             }
-            UnifiedEditorMessage::MoveUp(idx) => {
-                if editor_shell::move_item(
-                    &mut settings.modules.unified_items,
-                    &mut self.editing_idx,
-                    idx,
-                    true,
-                ) {
-                    let _ = settings.save();
-                }
-            }
-            UnifiedEditorMessage::MoveDown(idx) => {
-                if editor_shell::move_item(
-                    &mut settings.modules.unified_items,
-                    &mut self.editing_idx,
-                    idx,
-                    false,
-                ) {
-                    let _ = settings.save();
-                }
-            }
+            UnifiedEditorMessage::MoveUp(idx) => self.move_selection(settings, idx, true),
+            UnifiedEditorMessage::MoveDown(idx) => self.move_selection(settings, idx, false),
             UnifiedEditorMessage::TestResult(res) => {
                 self.test_result = res;
             }
@@ -495,52 +478,21 @@ impl UnifiedEditorOverlay {
             );
         } else {
             for (b_idx, db) in self.draft_buttons.iter().enumerate() {
-                let btn_card = container(
-                    column![
-                        row![
-                            text(format!("Button {} Label:", b_idx + 1))
-                                .size(l.fs_xs)
-                                .color(l.muted),
-                            text_input("e.g. Umount|Mount, Open Folder, Reload", &db.label)
-                                .on_input(move |s| Msg::ButtonLabelChanged(b_idx, s))
-                                .on_submit(Msg::SaveItem)
-                                .padding(6.0 * scale)
-                                .size(l.fs_xs)
-                                .width(Length::Fill),
-                            close_button(
-                                Msg::RemoveButton(b_idx),
-                                l.fs_xs,
-                                [4.0 * scale, 8.0 * scale],
-                                l.danger,
-                            ),
-                        ]
-                        .spacing(8.0 * scale)
-                        .align_y(Alignment::Center),
-                        editor_shell::monospace_row(
-                            "Cmd / If ●:",
-                            "command or /path (leave blank for Reload)",
-                            &db.command,
-                            move |s| Msg::ButtonCmdChanged(b_idx, s),
-                            Some(Msg::SaveItem),
-                            84.0,
-                            &l,
-                        ),
-                        editor_shell::monospace_row(
-                            "Else / If ○:",
-                            "optional branch when check fails (blank = always run Cmd)",
-                            &db.else_command,
-                            move |s| Msg::ButtonElseChanged(b_idx, s),
-                            Some(Msg::SaveItem),
-                            84.0,
-                            &l,
-                        ),
-                    ]
-                    .spacing(6.0 * scale),
-                )
-                .padding(10.0 * scale)
-                .width(Length::Fill)
-                .style(bordered_box(l.bg, l.border, 1.0, 6.0));
-                form_col = form_col.push(btn_card);
+                form_col = form_col.push(editor_shell::button_card(
+                    db,
+                    move |s| Msg::ButtonLabelChanged(b_idx, s),
+                    move |s| Msg::ButtonCmdChanged(b_idx, s),
+                    move |s| Msg::ButtonElseChanged(b_idx, s),
+                    Msg::RemoveButton(b_idx),
+                    editor_shell::ButtonHints {
+                        ok_label: "Cmd / If ●:",
+                        ok_hint: "command or /path (leave blank for Reload)",
+                        fail_label: "Else / If ○:",
+                        fail_hint: "optional branch when check fails (blank = always run Cmd)",
+                    },
+                    Some(Msg::SaveItem),
+                    &l,
+                ));
             }
         }
 
@@ -674,12 +626,7 @@ impl UnifiedEditorOverlay {
                 .align_y(Alignment::Center),
             );
             if let Some((ref bar_txt, sev)) = res.bar_readout {
-                let bcol = match sev {
-                    ReadoutSeverity::Danger => l.danger,
-                    ReadoutSeverity::Warning => l.warning,
-                    ReadoutSeverity::Success => l.success,
-                    ReadoutSeverity::Normal => l.text,
-                };
+                let bcol = editor_shell::severity_color(sev, &l);
                 form_col = form_col.push(
                     text(format!("Bar Readout Preview: {}", bar_txt))
                         .size(l.fs_xs)

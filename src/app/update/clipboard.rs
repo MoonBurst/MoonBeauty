@@ -12,33 +12,6 @@ use moonbeauty::overlays::clipboard::{ClipboardMessage, ClipboardOverlay};
 impl MoonBeautyApp {
     pub(crate) fn handle_clipboard(&mut self, msg: ClipboardMessage) -> Command<Message> {
         match msg {
-            ClipboardMessage::Dismiss => return self.close_or_exit(),
-            ClipboardMessage::CopyEntry(id) => {
-                return self.run_and_close_or_exit(async move {
-                    ClipboardOverlay::copy(id).await;
-                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-                });
-            }
-            ClipboardMessage::DeleteEntry(id) => {
-                ClipboardOverlay::delete(id);
-                if self.clipboard.selected_id == Some(id) {
-                    if let Some((next_id, _)) = self.clipboard.delete_selected_in_memory() {
-                        return Command::perform(
-                            ClipboardOverlay::load_preview(next_id),
-                            move |(text, image_data)| {
-                                Message::Clipboard(ClipboardMessage::PreviewLoaded {
-                                    id: next_id,
-                                    text,
-                                    image_data,
-                                })
-                            },
-                        );
-                    }
-                } else {
-                    self.clipboard.entries.retain(|e| e.id != id);
-                }
-                return Command::none();
-            }
             ClipboardMessage::WipeAll => {
                 self.clipboard.entries.clear();
                 self.clipboard.selected_id = None;

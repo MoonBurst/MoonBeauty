@@ -50,10 +50,7 @@ pub struct NotifStateReader {
 
 impl NotifStateReader {
     pub fn new() -> Self {
-        Self {
-            last_mtime: None,
-            cached: NotifRuntimeState::default(),
-        }
+        Self::default()
     }
 
     pub fn read(&mut self) -> &NotifRuntimeState {

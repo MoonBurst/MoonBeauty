@@ -50,7 +50,6 @@ async fn execute_power_action(action: PowerAction) {
 impl MoonBeautyApp {
     pub(crate) fn handle_calc(&mut self, msg: CalcMessage) -> Command<Message> {
         match msg {
-            CalcMessage::Dismiss => return self.close_or_exit(),
             CalcMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::calc::CALC_INPUT_ID)
                     .map(Message::Calc);
@@ -67,7 +66,6 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_notes(&mut self, msg: NotesMessage) -> Command<Message> {
         match msg {
-            NotesMessage::Dismiss => return self.close_or_exit(),
             NotesMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::notes::NOTES_INPUT_ID)
                     .map(Message::Notes);
@@ -93,7 +91,6 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_todo(&mut self, msg: TodoMessage) -> Command<Message> {
         match msg {
-            TodoMessage::Dismiss => return self.close_or_exit(),
             TodoMessage::Refocus => {
                 return iced::widget::operation::focus(moonbeauty::overlays::todo::TODO_INPUT_ID)
                     .map(Message::Todo);
@@ -127,7 +124,6 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_dict(&mut self, msg: DictMessage) -> Command<Message> {
         match msg {
-            DictMessage::Dismiss => return self.close_or_exit(),
             DictMessage::Refocus => {
                 return iced::widget::operation::focus(
                     moonbeauty::overlays::dictionary::DICT_SEARCH_ID,
@@ -161,7 +157,6 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_unicode(&mut self, msg: UnicodeMessage) -> Command<Message> {
         match msg {
-            UnicodeMessage::Dismiss => return self.close_or_exit(),
             UnicodeMessage::Refocus => {
                 return iced::widget::operation::focus(
                     moonbeauty::overlays::unicode::UNICODE_INPUT_ID,
@@ -176,12 +171,11 @@ impl MoonBeautyApp {
             | UnicodeMessage::SelectNextRow
             | UnicodeMessage::SelectPrevRow => {
                 self.unicode.update(msg);
-                // Auto-scroll to selected item. Grid is 5 columns,
-                // item height = 66 + 8 gap = 74. Scroll so selected
-                // is roughly centered vertically.
+                // Scroll so the selected cell sits near the middle of the grid.
                 if let Some(idx) = self.unicode.selected_idx {
-                    let row = idx / 5;
-                    let y = (row as f32) * 74.0 - 200.0;
+                    let row = idx / moonbeauty::overlays::unicode::COLS;
+                    let row_h = moonbeauty::overlays::unicode::row_height(&self.overlay_theme);
+                    let y = (row as f32) * row_h - 200.0;
                     return iced::widget::operation::scroll_to(
                         iced::widget::Id::new("unicode_grid"),
                         iced::widget::operation::AbsoluteOffset {
@@ -235,10 +229,7 @@ impl MoonBeautyApp {
     }
 
     pub(crate) fn handle_rng(&mut self, msg: RngMessage) -> Command<Message> {
-        match msg {
-            RngMessage::Dismiss => return self.close_or_exit(),
-            _ => self.rng.update(msg),
-        }
+        self.rng.update(msg);
         Command::none()
     }
 

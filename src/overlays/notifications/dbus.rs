@@ -45,11 +45,14 @@ impl NotifServer {
         const MAX_BODY: usize = 4096;
         const MAX_ACTIONS: usize = 16;
         const MAX_ACTION_LEN: usize = 256;
-        let cap = |s: String, n: usize| -> String {
-            if s.chars().count() <= n {
-                s
-            } else {
-                s.chars().take(n).collect()
+        // Walk only up to the cap, then cut the owned string in place.
+        let cap = |mut s: String, n: usize| -> String {
+            match s.char_indices().nth(n) {
+                None => s,
+                Some((cut, _)) => {
+                    s.truncate(cut);
+                    s
+                }
             }
         };
         let app_name = cap(app_name, MAX_APP_NAME);
@@ -144,53 +147,23 @@ impl NotifServer {
 use std::sync::OnceLock;
 static DBUS_CONN: OnceLock<zbus::Connection> = OnceLock::new();
 
-async fn emit_activation_token_async(conn: &zbus::Connection, id: u32, token: &str) {
-    let body = (id, token.to_string());
+/// Emit one signal on the freedesktop notifications interface.
+async fn emit_notif_signal<B>(conn: &zbus::Connection, signal: &str, id: u32, body: &B)
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
     match conn
         .emit_signal(
             None::<&str>,
             "/org/freedesktop/Notifications",
             "org.freedesktop.Notifications",
-            "ActivationToken",
-            &body,
+            signal,
+            body,
         )
         .await
     {
-        Ok(_) => crate::dbg_log!("[activation-token] sent id={} len={}", id, token.len()),
-        Err(e) => eprintln!("[activation-token] emit failed: {e}"),
-    }
-}
-
-async fn emit_action_invoked_async(conn: &zbus::Connection, id: u32, key: &str) {
-    let body = (id, key.to_string());
-    match conn
-        .emit_signal(
-            None::<&str>,
-            "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications",
-            "ActionInvoked",
-            &body,
-        )
-        .await
-    {
-        Ok(_) => crate::dbg_log!("[action-invoked] sent id={} key={:?}", id, key),
-        Err(e) => eprintln!("[action-invoked] emit failed: {e}"),
-    }
-}
-
-async fn emit_notification_closed_async(conn: &zbus::Connection, id: u32, reason: u32) {
-    match conn
-        .emit_signal(
-            None::<&str>,
-            "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications",
-            "NotificationClosed",
-            &(id, reason),
-        )
-        .await
-    {
-        Ok(_) => crate::dbg_log!("[notif-closed] sent id={} reason={}", id, reason),
-        Err(e) => eprintln!("[notif-closed] emit failed: {e}"),
+        Ok(_) => crate::dbg_log!("[{}] sent id={}", signal, id),
+        Err(e) => eprintln!("[{}] emit failed: {e}", signal),
     }
 }
 
@@ -211,11 +184,11 @@ pub async fn emit_click_handshake(
     };
     if let Some(token) = activation_token {
         if !token.is_empty() {
-            emit_activation_token_async(&conn, id, &token).await;
+            emit_notif_signal(&conn, "ActivationToken", id, &(id, token)).await;
         }
     }
     if let Some(key) = action_key {
-        emit_action_invoked_async(&conn, id, &key).await;
+        emit_notif_signal(&conn, "ActionInvoked", id, &(id, key)).await;
         if !is_resident {
             // Give Electron/Chromium a brief window to handle ActionInvoked
             // before tearing down its notification record with NotificationClosed.
@@ -223,7 +196,7 @@ pub async fn emit_click_handshake(
         }
     }
     if !is_resident {
-        emit_notification_closed_async(&conn, id, 2).await;
+        emit_notif_signal(&conn, "NotificationClosed", id, &(id, 2u32)).await;
     }
 }
 
@@ -232,7 +205,7 @@ pub async fn emit_notification_closed(id: u32, reason: u32) {
         eprintln!("[notif-closed] daemon connection not ready");
         return;
     };
-    emit_notification_closed_async(&conn, id, reason).await;
+    emit_notif_signal(&conn, "NotificationClosed", id, &(id, reason)).await;
 }
 
 pub fn spawn_async(tx: tokio::sync::mpsc::Sender<IncomingNotification>) {
@@ -273,7 +246,7 @@ fn extract_hint_str(hints: &HashMap<String, OwnedValue>, keys: &[&str]) -> Optio
             if let zbus::zvariant::Value::Str(s) = &**val {
                 let trimmed = s.as_str().trim();
                 if !trimmed.is_empty() {
-                    return Some(trimmed.chars().take(512).collect());
+                    return Some(crate::libraries::util::truncate_chars(trimmed, 512));
                 }
             }
         }
@@ -292,11 +265,33 @@ fn is_safe_matrix_id_token(s: &str) -> bool {
 
 pub fn build_matrix_room_uri(room_id: &str, event_id: Option<&str>) -> Option<String> {
     let trimmed = room_id.trim();
+    // An already-built deep link is re-validated instead of trusted verbatim:
+    // the room_id hint comes from any D-Bus client, and the result is passed as
+    // an argv to the client, so `..` and path separators must not slip through.
     if let Some(rest) = trimmed.strip_prefix("matrix:roomid/") {
-        if rest.is_empty() || rest.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        let (room, event) = match rest.split_once("/e/") {
+            Some((room, event)) => (room, Some(event)),
+            None => (rest, None),
+        };
+        if !is_safe_matrix_id_token(room) {
             return None;
         }
-        return Some(trimmed.to_string());
+        let mut uri = format!("matrix:roomid/{}", room);
+        if let Some(ev) = event {
+            if !is_safe_matrix_id_token(ev) {
+                return None;
+            }
+            uri.push_str("/e/");
+            uri.push_str(ev);
+        }
+        return Some(uri);
+    }
+    if let Some(rest) = trimmed.strip_prefix("matrix:r/") {
+        return is_safe_matrix_id_token(rest).then(|| trimmed.to_string());
+    }
+    // Room aliases need the `matrix:r/` form; `matrix:roomid/` only takes room IDs.
+    if let Some(alias) = trimmed.strip_prefix('#') {
+        return is_safe_matrix_id_token(alias).then(|| format!("matrix:r/{}", alias));
     }
     let clean_room = trimmed.strip_prefix('!').unwrap_or(trimmed);
     if !is_safe_matrix_id_token(clean_room) {
@@ -347,6 +342,36 @@ mod tests {
         assert_eq!(build_matrix_room_uri("", None), None);
         assert_eq!(build_matrix_room_uri("!bad room", None), None);
         assert_eq!(build_matrix_room_uri("!../etc", None), None);
+    }
+
+    #[test]
+    fn rejects_unsafe_prebuilt_deep_links() {
+        assert_eq!(
+            build_matrix_room_uri("matrix:roomid/../../etc/passwd", None),
+            None
+        );
+        assert_eq!(build_matrix_room_uri("matrix:roomid/room/e/", None), None);
+        assert_eq!(
+            build_matrix_room_uri("matrix:roomid/room/e/../x", None),
+            None
+        );
+        assert_eq!(build_matrix_room_uri("matrix:r/../admin", None), None);
+    }
+
+    #[test]
+    fn keeps_events_and_uses_matrix_r_for_aliases() {
+        assert_eq!(
+            build_matrix_room_uri("matrix:roomid/room123/e/ev456", None).as_deref(),
+            Some("matrix:roomid/room123/e/ev456")
+        );
+        assert_eq!(
+            build_matrix_room_uri("#lobby:matrix.org", None).as_deref(),
+            Some("matrix:r/lobby:matrix.org")
+        );
+        assert_eq!(
+            build_matrix_room_uri("matrix:r/lobby:matrix.org", None).as_deref(),
+            Some("matrix:r/lobby:matrix.org")
+        );
     }
 
     #[test]

@@ -19,7 +19,20 @@ zeroize = "1"
 # start. ICED_BACKEND pins one of them at runtime (Settings → Hardware).
 iced = { version = "0.14", default-features = false, features = ["advanced", "tokio", "canvas", "image", "svg", "tiny-skia", "wgpu", "wayland"] }
 iced_layershell = { version = "0.14.2", default-features = false, features = ["tiny-skia", "wgpu", "fira-sans"] }
-tokio = { version = "1.38", features = ["full"] }
+# Only the pieces this shell uses. `full` also pulls in io-std and the
+# parking-lot mutex, which nothing here calls; leaving them out keeps the
+# binary smaller.
+tokio = { version = "1.38", features = [
+    "rt-multi-thread",
+    "macros",
+    "sync",
+    "time",
+    "net",
+    "process",
+    "fs",
+    "io-util",
+    "signal",
+] }
 futures-util = "0.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -47,14 +60,25 @@ lock-debug-bypass = []
 
 [profile.release]
 opt-level = 3
-# `fat` links the whole dependency graph as one unit: measurably smaller than
-# `thin` here (wgpu/naga/iced dominate the binary) at the cost of build time.
-lto = "fat"
-codegen-units = 1
+# Every profile setting applies to the dependencies too. `lto = "fat"` with
+# `codegen-units = 1` therefore made iced, wgpu and naga build one thread at a
+# time: a rebuild took ~9 min and used 1 of 16 cores. Thin LTO splits the graph
+# into modules that codegen on every build job (half the cores, see AGENTS.md).
+# Ship with `--profile ship` instead.
+lto = "thin"
+codegen-units = 16
 # Unwinding keeps a panic in one task from killing the whole shell; the bar
 # runs under Restart=always, but an abort also drops every open overlay.
 panic = "unwind"
 strip = true
+
+# Final artifact: fat LTO and one codegen unit link the whole graph as one
+# unit, which measured smaller here, at the cost of a slower build. Use
+# `cargo build --profile ship`; the output is target/ship/moonbeauty.
+[profile.ship]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
 
 [patch.crates-io]
 # Local fork: the compositor honours `MBS_RENDER_GPU` and picks the adapter

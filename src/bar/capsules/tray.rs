@@ -18,7 +18,10 @@ pub(super) fn render<'a, Message: 'a>(
         "right" => "\u{25C0}",
         _ => "\u{25BC}",
     };
-    let elem = label::<Message>(&[(arrow.to_string(), theme.text)], theme.font_size_normal);
+    let elem = label::<Message>(
+        vec![(arrow.to_string(), theme.text)],
+        theme.font_size_normal,
+    );
     (elem, CapsuleAction::ToggleTrayExpanded, theme.text)
 }
 

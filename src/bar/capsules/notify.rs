@@ -14,7 +14,7 @@ pub(super) fn render<'a, Message: 'a>(
     let border_col = if paused { base08_col } else { theme.border };
 
     let elem = label::<Message>(
-        &[
+        vec![
             ("Notifications:".to_string(), text_col),
             (format!(" {}", total_count), text_col),
         ],

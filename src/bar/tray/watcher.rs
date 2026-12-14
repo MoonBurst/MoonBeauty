@@ -366,7 +366,6 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             title = id.clone();
         }
 
-        // Skip ghost items that have no title and no icon
         if title.trim().is_empty() && icon_path.is_none() {
             crate::dbg_log!("[tray-fetch] skipping ghost item: {}", raw);
             continue;

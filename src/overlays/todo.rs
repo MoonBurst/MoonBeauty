@@ -22,7 +22,7 @@ pub struct TodoDb {
     pub todos: Vec<TodoItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TodoFilter {
     All,
     Active,
@@ -32,7 +32,6 @@ pub enum TodoFilter {
 #[derive(Debug, Clone)]
 pub enum TodoMessage {
     SelectCategory(String),
-    AddCategory(String),
     DeleteCategory(String),
     FilterChanged(TodoFilter),
     NewTaskInputChanged(String),
@@ -42,16 +41,13 @@ pub enum TodoMessage {
     CategoryPrev,
     CategoryNext,
     FilterPrev,
-    FilterNext,
     TaskSelectPrev,
     TaskSelectNext,
-    ToggleSelected,
     DeleteSelected,
     EditSelected,
     EditTask(u64),
     CancelEdit,
     Refocus,
-    Dismiss,
 }
 
 pub const TODO_INPUT_ID: &str = "todo_input";
@@ -127,6 +123,80 @@ impl TodoOverlay {
             .collect()
     }
 
+    /// Leave edit mode and clear the text its input held.
+    fn stop_editing(&mut self) {
+        self.editing_task_id = None;
+        self.new_task_text.clear();
+    }
+
+    /// Drop the keyboard selection when its task is no longer visible.
+    fn keep_selection_visible(&mut self) {
+        if let Some(id) = self.selected_task_id {
+            if !self.visible_task_ids().contains(&id) {
+                self.selected_task_id = None;
+            }
+        }
+    }
+
+    /// Flip one task's done state and keep the selection valid.
+    fn toggle_task(&mut self, id: u64) {
+        if let Some(t) = self.db.todos.iter_mut().find(|t| t.id == id) {
+            t.completed = !t.completed;
+            self.save();
+            self.keep_selection_visible();
+        }
+    }
+
+    /// Move the active category by `step` places, wrapping around.
+    /// Blocked while the user types in the task input.
+    fn step_category(&mut self, step: isize) {
+        if !self.new_task_text.is_empty() || self.editing_task_id.is_some() {
+            return;
+        }
+        let count = self.db.categories.len();
+        if count == 0 {
+            return;
+        }
+        let idx = self
+            .db
+            .categories
+            .iter()
+            .position(|c| c == &self.active_category)
+            .unwrap_or(0);
+        let next = (idx as isize + step).rem_euclid(count as isize) as usize;
+        self.active_category = self.db.categories[next].clone();
+        self.selected_task_id = None;
+    }
+
+    /// Move the filter by `step` places: All → Active → Completed → All.
+    fn step_filter(&mut self, step: isize) {
+        const ORDER: [TodoFilter; 3] = [TodoFilter::All, TodoFilter::Active, TodoFilter::Completed];
+        let idx = ORDER.iter().position(|f| *f == self.filter).unwrap_or(0);
+        self.filter = ORDER[(idx as isize + step).rem_euclid(ORDER.len() as isize) as usize];
+        self.keep_selection_visible();
+    }
+
+    /// Move the task selection by `step` places, wrapping around.
+    /// Blocked while the user types in the task input.
+    fn step_task(&mut self, step: isize) {
+        if !self.new_task_text.is_empty() || self.editing_task_id.is_some() {
+            return;
+        }
+        let visible = self.visible_task_ids();
+        let Some(last) = visible.len().checked_sub(1) else {
+            return;
+        };
+        let current = self
+            .selected_task_id
+            .and_then(|id| visible.iter().position(|v| *v == id));
+        let pos = match current {
+            Some(i) => (i as isize + step).rem_euclid(visible.len() as isize) as usize,
+            None if step < 0 => last,
+            None => 0,
+        };
+        self.selected_task_id = Some(visible[pos]);
+    }
+
     fn storage_path() -> PathBuf {
         crate::libraries::process::data_dir()
             .join("moonbeauty")
@@ -160,29 +230,7 @@ impl TodoOverlay {
             TodoMessage::SelectCategory(cat) => {
                 self.active_category = cat;
                 self.selected_task_id = None;
-                if self.editing_task_id.is_some() {
-                    self.editing_task_id = None;
-                    self.new_task_text.clear();
-                }
-            }
-            TodoMessage::AddCategory(name) => {
-                let clean = name.trim();
-                if !clean.is_empty()
-                    && !self
-                        .db
-                        .categories
-                        .iter()
-                        .any(|c| c.eq_ignore_ascii_case(clean))
-                {
-                    self.db.categories.push(clean.to_string());
-                    self.active_category = clean.to_string();
-                    self.selected_task_id = None;
-                    if self.editing_task_id.is_some() {
-                        self.editing_task_id = None;
-                        self.new_task_text.clear();
-                    }
-                    self.save();
-                }
+                self.stop_editing();
             }
             TodoMessage::DeleteCategory(name) => {
                 if name != "Inbox" {
@@ -196,11 +244,7 @@ impl TodoOverlay {
                             self.new_task_text.clear();
                         }
                     } else {
-                        if let Some(id) = self.selected_task_id {
-                            if !self.visible_task_ids().contains(&id) {
-                                self.selected_task_id = None;
-                            }
-                        }
+                        self.keep_selection_visible();
                         if let Some(id) = self.editing_task_id {
                             if !self.db.todos.iter().any(|t| t.id == id) {
                                 self.editing_task_id = None;
@@ -214,10 +258,7 @@ impl TodoOverlay {
             TodoMessage::FilterChanged(f) => {
                 self.filter = f;
                 self.selected_task_id = None;
-                if self.editing_task_id.is_some() {
-                    self.editing_task_id = None;
-                    self.new_task_text.clear();
-                }
+                self.stop_editing();
             }
             TodoMessage::NewTaskInputChanged(txt) => {
                 // 'e' / 'E' as an edit shortcut. text_input captures every
@@ -280,24 +321,10 @@ impl TodoOverlay {
                     }
                 } else if let Some(id) = self.selected_task_id {
                     // Empty input: treat Enter as "toggle selected"
-                    if let Some(t) = self.db.todos.iter_mut().find(|t| t.id == id) {
-                        t.completed = !t.completed;
-                        self.save();
-                        if !self.visible_task_ids().contains(&id) {
-                            self.selected_task_id = None;
-                        }
-                    }
+                    self.toggle_task(id);
                 }
             }
-            TodoMessage::ToggleTask(id) => {
-                if let Some(t) = self.db.todos.iter_mut().find(|t| t.id == id) {
-                    t.completed = !t.completed;
-                    self.save();
-                    if !self.visible_task_ids().contains(&id) {
-                        self.selected_task_id = None;
-                    }
-                }
-            }
+            TodoMessage::ToggleTask(id) => self.toggle_task(id),
             TodoMessage::DeleteTask(id) => {
                 self.db.todos.retain(|t| t.id != id);
                 if self.selected_task_id == Some(id) {
@@ -309,113 +336,11 @@ impl TodoOverlay {
                 }
                 self.save();
             }
-            TodoMessage::CategoryPrev => {
-                if !self.new_task_text.is_empty() || self.editing_task_id.is_some() {
-                    return;
-                }
-                let n = self.db.categories.len();
-                if n > 0 {
-                    if let Some(idx) = self
-                        .db
-                        .categories
-                        .iter()
-                        .position(|c| c == &self.active_category)
-                    {
-                        self.active_category = self.db.categories[(idx + n - 1) % n].clone();
-                        self.selected_task_id = None;
-                    }
-                }
-            }
-            TodoMessage::CategoryNext => {
-                if !self.new_task_text.is_empty() || self.editing_task_id.is_some() {
-                    return;
-                }
-                let n = self.db.categories.len();
-                if n > 0 {
-                    if let Some(idx) = self
-                        .db
-                        .categories
-                        .iter()
-                        .position(|c| c == &self.active_category)
-                    {
-                        self.active_category = self.db.categories[(idx + 1) % n].clone();
-                        self.selected_task_id = None;
-                    }
-                }
-            }
-            TodoMessage::FilterPrev => {
-                self.filter = match self.filter {
-                    TodoFilter::All => TodoFilter::Completed,
-                    TodoFilter::Active => TodoFilter::All,
-                    TodoFilter::Completed => TodoFilter::Active,
-                };
-                if let Some(id) = self.selected_task_id {
-                    if !self.visible_task_ids().contains(&id) {
-                        self.selected_task_id = None;
-                    }
-                }
-            }
-            TodoMessage::FilterNext => {
-                self.filter = match self.filter {
-                    TodoFilter::All => TodoFilter::Active,
-                    TodoFilter::Active => TodoFilter::Completed,
-                    TodoFilter::Completed => TodoFilter::All,
-                };
-                if let Some(id) = self.selected_task_id {
-                    if !self.visible_task_ids().contains(&id) {
-                        self.selected_task_id = None;
-                    }
-                }
-            }
-            TodoMessage::TaskSelectPrev => {
-                if !self.new_task_text.is_empty() || self.editing_task_id.is_some() {
-                    return;
-                }
-                let visible = self.visible_task_ids();
-                if visible.is_empty() {
-                    return;
-                }
-                let cur = self
-                    .selected_task_id
-                    .and_then(|id| visible.iter().position(|v| *v == id));
-                self.selected_task_id = Some(match cur {
-                    Some(0) | None => visible[visible.len() - 1],
-                    Some(i) => visible[i - 1],
-                });
-            }
-            TodoMessage::TaskSelectNext => {
-                if !self.new_task_text.is_empty() {
-                    return;
-                }
-                if self.editing_task_id.is_some() {
-                    return;
-                }
-                let visible = self.visible_task_ids();
-                if visible.is_empty() {
-                    return;
-                }
-                let cur = self
-                    .selected_task_id
-                    .and_then(|id| visible.iter().position(|v| *v == id));
-                self.selected_task_id = Some(match cur {
-                    None => visible[0],
-                    Some(i) => visible[(i + 1) % visible.len()],
-                });
-            }
-            TodoMessage::ToggleSelected => {
-                if !self.new_task_text.is_empty() {
-                    return;
-                }
-                if let Some(id) = self.selected_task_id {
-                    if let Some(t) = self.db.todos.iter_mut().find(|t| t.id == id) {
-                        t.completed = !t.completed;
-                        self.save();
-                        if !self.visible_task_ids().contains(&id) {
-                            self.selected_task_id = None;
-                        }
-                    }
-                }
-            }
+            TodoMessage::CategoryPrev => self.step_category(-1),
+            TodoMessage::CategoryNext => self.step_category(1),
+            TodoMessage::FilterPrev => self.step_filter(-1),
+            TodoMessage::TaskSelectPrev => self.step_task(-1),
+            TodoMessage::TaskSelectNext => self.step_task(1),
             TodoMessage::DeleteSelected => {
                 // Guard: if input has text, Delete means "delete char
                 // before/after cursor", NOT "delete selected task".
@@ -457,7 +382,6 @@ impl TodoOverlay {
                 self.new_task_text.clear();
             }
             TodoMessage::Refocus => {}
-            TodoMessage::Dismiss => {}
         }
     }
 

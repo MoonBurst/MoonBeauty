@@ -145,12 +145,7 @@ pub fn month_events_for(
         }
     }
     for list in by_day.values_mut() {
-        list.sort_by(|a, b| {
-            a.title
-                .to_lowercase()
-                .cmp(&b.title.to_lowercase())
-                .then_with(|| a.id.cmp(&b.id))
-        });
+        list.sort_by_cached_key(|e| (e.title.to_lowercase(), e.id));
     }
     by_day
 }
@@ -174,17 +169,7 @@ pub fn upcoming_events_from(
             });
         }
     }
-    out.sort_by(|a, b| {
-        a.days_until
-            .cmp(&b.days_until)
-            .then_with(|| {
-                a.event
-                    .title
-                    .to_lowercase()
-                    .cmp(&b.event.title.to_lowercase())
-            })
-            .then_with(|| a.event.id.cmp(&b.event.id))
-    });
+    out.sort_by_cached_key(|e| (e.days_until, e.event.title.to_lowercase(), e.event.id));
     out
 }
 

@@ -20,10 +20,12 @@ jobs:
       - name: Format
         run: nix develop --command cargo fmt --all -- --check
 
-      # `-D warnings` is the gate: a warning here fails CI rather than scrolling
-      # past. Keep the tree at zero warnings; fix them instead of allowing them.
-      - name: Clippy
-        run: nix develop --command cargo clippy --all-targets -- -D warnings
+      # The script runs clippy over all targets and fails on any warning, so a
+      # warning stops CI here rather than scrolling past. It also lists code
+      # that nothing calls and work that repeats. Remove this step before you
+      # add a separate clippy step: the two would do the same work twice.
+      - name: Check script
+        run: ./scripts/check.sh
 
       - name: Unit tests
         run: nix develop --command cargo test --lib

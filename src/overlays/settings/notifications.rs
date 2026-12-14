@@ -54,7 +54,6 @@ impl SettingsOverlay {
         let mut pings_list = column![].spacing(6.0 * theme.scale);
         for (idx, p) in settings.friend_profiles.iter().enumerate() {
             let p_color = hex_to_color(&p.color);
-            let p_name = p.summary.clone();
             let is_sound = p.sound;
             let is_tts = p.tts;
             let is_read_body = p.read_body;
@@ -97,7 +96,7 @@ impl SettingsOverlay {
             let capsule_content = row![
                 swatch,
                 container(
-                    text(p_name)
+                    text(p.summary.as_str())
                         .size((scale_sz(0.75)) as f32)
                         .bold()
                         .color(if is_selected {
@@ -168,32 +167,21 @@ impl SettingsOverlay {
         );
         pings_col = pings_col.push(add_btn);
 
+        let notif_on = settings.notifications.notifications_enabled;
+        let notif_col = if notif_on {
+            theme.success
+        } else {
+            theme.danger
+        };
         let active_pill = button(
-            text(if settings.notifications.notifications_enabled {
-                "ON"
-            } else {
-                "OFF"
-            })
-            .size((scale_sz(0.7)) as f32)
-            .bold()
-            .color(Color::BLACK),
+            text(if notif_on { "ON" } else { "OFF" })
+                .size((scale_sz(0.7)) as f32)
+                .bold()
+                .color(Color::BLACK),
         )
         .on_press(SettingsMessage::ToggleNotifications)
         .padding([4.0 * theme.scale, 14.0 * theme.scale])
-        .style(opt_btn(
-            Some(if settings.notifications.notifications_enabled {
-                theme.success
-            } else {
-                theme.danger
-            }),
-            if settings.notifications.notifications_enabled {
-                theme.success
-            } else {
-                theme.danger
-            },
-            1.0,
-            4.0,
-        ));
+        .style(opt_btn(Some(notif_col), notif_col, 1.0, 4.0));
 
         let test_btn = button(
             text("Test Notification")
@@ -436,225 +424,221 @@ impl SettingsOverlay {
         .spacing(8.0 * theme.scale)
         .width(Length::FillPortion(1));
 
-        let profile_inspector: Element<'a, SettingsMessage> = if let Some(p) =
-            settings.friend_profiles.get(self.selected_profile)
-        {
-            let sel_idx = self.selected_profile;
-            let p_summary = p.summary.clone();
-            let p_sound = p.sound_path.clone().unwrap_or_default();
-            let p_tts = p
-                .default_readout
-                .clone()
-                .unwrap_or_else(|| "Message from {name}".into());
+        let profile_inspector: Element<'a, SettingsMessage> =
+            if let Some(p) = settings.friend_profiles.get(self.selected_profile) {
+                let sel_idx = self.selected_profile;
 
-            let colors = [
-                "#38FEDC", "#758593", "#8be9fd", "#ED54BA", "#F5F557", "#132ED1", "#C51111",
-                "#EF7D0D", "#117F2D", "#D6E0F0", "#FFFFFF",
-            ];
-            let mut swatch_row = row![text("Tag Color:")
-                .size((scale_sz(0.72)) as f32)
-                .bold()
-                .color(theme.text)]
-            .spacing(6.0 * theme.scale)
-            .align_y(Alignment::Center);
-            for c_hex in colors {
-                let c_val = hex_to_color(c_hex);
-                let hex_str = c_hex.to_string();
-                let is_active = p.color.eq_ignore_ascii_case(c_hex);
-                let s_btn = button(
-                    container(text(""))
-                        .width(Length::Fixed(16.0 * theme.scale))
-                        .height(Length::Fixed(16.0 * theme.scale))
-                        .style(opt_box(
-                            Some(c_val),
-                            if is_active {
-                                Color::WHITE
-                            } else {
-                                Color::TRANSPARENT
-                            },
-                            if is_active { 2.0 } else { 0.0 },
-                            8.0,
-                        )),
-                )
-                .on_press(SettingsMessage::ProfileColorChanged(sel_idx, hex_str))
-                .padding(2.0 * theme.scale)
-                .style(flat_btn);
-
-                swatch_row = swatch_row.push(s_btn);
-            }
-
-            let mut rules_col = column![row![
-                text(format!("BODY RULES ({})", p.content_rules.len()))
+                let colors = [
+                    "#38FEDC", "#758593", "#8be9fd", "#ED54BA", "#F5F557", "#132ED1", "#C51111",
+                    "#EF7D0D", "#117F2D", "#D6E0F0", "#FFFFFF",
+                ];
+                let mut swatch_row = row![text("Tag Color:")
                     .size((scale_sz(0.72)) as f32)
                     .bold()
-                    .color(theme.success),
-                row![].width(Length::Fill),
-                button(
-                    text("+ Add Body Rule")
-                        .size((scale_sz(0.68)) as f32)
-                        .bold()
-                        .color(theme.success)
-                )
-                .on_press(SettingsMessage::AddContentRule(sel_idx))
-                .padding([3.0 * theme.scale, 8.0 * theme.scale])
-                .style(opt_btn(
-                    Some(Color::from_rgb8(20, 25, 20)),
-                    theme.success,
-                    1.0,
-                    4.0
-                )),
-            ]
-            .align_y(Alignment::Center),]
-            .spacing(6.0 * theme.scale);
+                    .color(theme.text)]
+                .spacing(6.0 * theme.scale)
+                .align_y(Alignment::Center);
+                for c_hex in colors {
+                    let c_val = hex_to_color(c_hex);
+                    let hex_str = c_hex.to_string();
+                    let is_active = p.color.eq_ignore_ascii_case(c_hex);
+                    let s_btn = button(
+                        container(text(""))
+                            .width(Length::Fixed(16.0 * theme.scale))
+                            .height(Length::Fixed(16.0 * theme.scale))
+                            .style(opt_box(
+                                Some(c_val),
+                                if is_active {
+                                    Color::WHITE
+                                } else {
+                                    Color::TRANSPARENT
+                                },
+                                if is_active { 2.0 } else { 0.0 },
+                                8.0,
+                            )),
+                    )
+                    .on_press(SettingsMessage::ProfileColorChanged(sel_idx, hex_str))
+                    .padding(2.0 * theme.scale)
+                    .style(flat_btn);
 
-            for (r_idx, r) in p.content_rules.iter().enumerate() {
-                let pat = r.pattern.clone();
-                let rd = r.readout.clone();
-                rules_col = rules_col.push(
-                    row![
-                        text("When contains:")
-                            .size((scale_sz(0.65)) as f32)
-                            .color(theme.text),
-                        text_input("pattern", &pat)
-                            .on_input(move |v| SettingsMessage::RulePatternChanged(
-                                sel_idx, r_idx, v
-                            ))
-                            .padding(4.0 * theme.scale)
-                            .size((scale_sz(0.68)) as f32)
-                            .width(Length::Fixed(140.0 * theme.scale)),
-                        text("TTS:").size((scale_sz(0.65)) as f32).color(theme.text),
-                        text_input("readout", &rd)
-                            .on_input(move |v| SettingsMessage::RuleReadoutChanged(
-                                sel_idx, r_idx, v
-                            ))
-                            .padding(4.0 * theme.scale)
-                            .size((scale_sz(0.68)) as f32)
-                            .width(Length::Fill),
-                        close_button(
-                            SettingsMessage::DeleteContentRule(sel_idx, r_idx),
-                            10.0 * theme.scale,
-                            [3.0 * theme.scale, 6.0 * theme.scale],
-                            theme.danger,
-                        ),
-                    ]
-                    .spacing(6.0 * theme.scale)
-                    .align_y(Alignment::Center),
-                );
-            }
+                    swatch_row = swatch_row.push(s_btn);
+                }
 
-            column![
-                row![
-                    text(format!("CONFIGURING PING: {}", p.summary.to_uppercase()))
-                        .size((scale_sz(0.8)) as f32)
+                let mut rules_col = column![row![
+                    text(format!("BODY RULES ({})", p.content_rules.len()))
+                        .size((scale_sz(0.72)) as f32)
                         .bold()
                         .color(theme.success),
                     row![].width(Length::Fill),
                     button(
-                        text("Delete Rule")
+                        text("+ Add Body Rule")
                             .size((scale_sz(0.68)) as f32)
                             .bold()
-                            .color(theme.danger)
+                            .color(theme.success)
                     )
-                    .on_press(SettingsMessage::DeleteProfile(sel_idx))
-                    .padding([3.0 * theme.scale, 10.0 * theme.scale])
+                    .on_press(SettingsMessage::AddContentRule(sel_idx))
+                    .padding([3.0 * theme.scale, 8.0 * theme.scale])
                     .style(opt_btn(
-                        Some(Color::from_rgb8(30, 15, 15)),
-                        theme.danger,
+                        Some(Color::from_rgb8(20, 25, 20)),
+                        theme.success,
                         1.0,
                         4.0
                     )),
                 ]
-                .align_y(Alignment::Center),
-                row![
-                    text("Match Tag:")
-                        .size((scale_sz(0.72)) as f32)
-                        .bold()
-                        .color(theme.text)
-                        .width(Length::Fixed(100.0 * theme.scale)),
-                    text_input("Name/Tag", &p_summary)
-                        .on_input(move |v| SettingsMessage::ProfileSummaryChanged(sel_idx, v))
-                        .padding(5.0 * theme.scale)
-                        .size((scale_sz(0.72)) as f32),
-                ]
-                .align_y(Alignment::Center)
-                .spacing(8.0 * theme.scale),
-                row![
-                    text("Base Sound:")
-                        .size((scale_sz(0.72)) as f32)
-                        .bold()
-                        .color(theme.text)
-                        .width(Length::Fixed(100.0 * theme.scale)),
-                    text_input("Sound Path (opt)", &p_sound)
-                        .on_input(move |v| SettingsMessage::ProfileSoundPathChanged(sel_idx, v))
-                        .padding(5.0 * theme.scale)
-                        .size((scale_sz(0.72)) as f32),
-                    button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
-                        .on_press(SettingsMessage::TestProfileSound(sel_idx))
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                .align_y(Alignment::Center),]
+                .spacing(6.0 * theme.scale);
+
+                for (r_idx, r) in p.content_rules.iter().enumerate() {
+                    rules_col = rules_col.push(
+                        row![
+                            text("When contains:")
+                                .size((scale_sz(0.65)) as f32)
+                                .color(theme.text),
+                            text_input("pattern", &r.pattern)
+                                .on_input(move |v| SettingsMessage::RulePatternChanged(
+                                    sel_idx, r_idx, v
+                                ))
+                                .padding(4.0 * theme.scale)
+                                .size((scale_sz(0.68)) as f32)
+                                .width(Length::Fixed(140.0 * theme.scale)),
+                            text("TTS:").size((scale_sz(0.65)) as f32).color(theme.text),
+                            text_input("readout", &r.readout)
+                                .on_input(move |v| SettingsMessage::RuleReadoutChanged(
+                                    sel_idx, r_idx, v
+                                ))
+                                .padding(4.0 * theme.scale)
+                                .size((scale_sz(0.68)) as f32)
+                                .width(Length::Fill),
+                            close_button(
+                                SettingsMessage::DeleteContentRule(sel_idx, r_idx),
+                                10.0 * theme.scale,
+                                [3.0 * theme.scale, 6.0 * theme.scale],
+                                theme.danger,
+                            ),
+                        ]
+                        .spacing(6.0 * theme.scale)
+                        .align_y(Alignment::Center),
+                    );
+                }
+
+                column![
+                    row![
+                        text(format!("CONFIGURING PING: {}", p.summary.to_uppercase()))
+                            .size((scale_sz(0.8)) as f32)
+                            .bold()
+                            .color(theme.success),
+                        row![].width(Length::Fill),
+                        button(
+                            text("Delete Rule")
+                                .size((scale_sz(0.68)) as f32)
+                                .bold()
+                                .color(theme.danger)
+                        )
+                        .on_press(SettingsMessage::DeleteProfile(sel_idx))
+                        .padding([3.0 * theme.scale, 10.0 * theme.scale])
                         .style(opt_btn(
-                            Some(Color::from_rgb8(15, 20, 15)),
-                            theme.success,
+                            Some(Color::from_rgb8(30, 15, 15)),
+                            theme.danger,
                             1.0,
                             4.0
                         )),
-                    close_button(
-                        SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()),
-                        10.0 * theme.scale,
-                        [4.0 * theme.scale, 8.0 * theme.scale],
-                        theme.danger,
-                    ),
-                ]
-                .align_y(Alignment::Center)
-                .spacing(8.0 * theme.scale),
-                row![
-                    text("Default TTS:")
-                        .size((scale_sz(0.72)) as f32)
-                        .bold()
-                        .color(theme.text)
-                        .width(Length::Fixed(100.0 * theme.scale)),
-                    text_input("Message from {name}", &p_tts)
+                    ]
+                    .align_y(Alignment::Center),
+                    row![
+                        text("Match Tag:")
+                            .size((scale_sz(0.72)) as f32)
+                            .bold()
+                            .color(theme.text)
+                            .width(Length::Fixed(100.0 * theme.scale)),
+                        text_input("Name/Tag", &p.summary)
+                            .on_input(move |v| SettingsMessage::ProfileSummaryChanged(sel_idx, v))
+                            .padding(5.0 * theme.scale)
+                            .size((scale_sz(0.72)) as f32),
+                    ]
+                    .align_y(Alignment::Center)
+                    .spacing(8.0 * theme.scale),
+                    row![
+                        text("Base Sound:")
+                            .size((scale_sz(0.72)) as f32)
+                            .bold()
+                            .color(theme.text)
+                            .width(Length::Fixed(100.0 * theme.scale)),
+                        text_input("Sound Path (opt)", p.sound_path.as_deref().unwrap_or(""))
+                            .on_input(move |v| SettingsMessage::ProfileSoundPathChanged(sel_idx, v))
+                            .padding(5.0 * theme.scale)
+                            .size((scale_sz(0.72)) as f32),
+                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
+                            .on_press(SettingsMessage::TestProfileSound(sel_idx))
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            .style(opt_btn(
+                                Some(Color::from_rgb8(15, 20, 15)),
+                                theme.success,
+                                1.0,
+                                4.0
+                            )),
+                        close_button(
+                            SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()),
+                            10.0 * theme.scale,
+                            [4.0 * theme.scale, 8.0 * theme.scale],
+                            theme.danger,
+                        ),
+                    ]
+                    .align_y(Alignment::Center)
+                    .spacing(8.0 * theme.scale),
+                    row![
+                        text("Default TTS:")
+                            .size((scale_sz(0.72)) as f32)
+                            .bold()
+                            .color(theme.text)
+                            .width(Length::Fixed(100.0 * theme.scale)),
+                        text_input(
+                            "Message from {name}",
+                            p.default_readout
+                                .as_deref()
+                                .unwrap_or("Message from {name}"),
+                        )
                         .on_input(move |v| SettingsMessage::ProfileTtsTemplateChanged(sel_idx, v))
                         .padding(5.0 * theme.scale)
                         .size((scale_sz(0.72)) as f32),
-                    button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
-                        .on_press(SettingsMessage::TestProfileTts(sel_idx))
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                        .style(opt_btn(
-                            Some(Color::from_rgb8(15, 20, 15)),
-                            theme.success,
-                            1.0,
-                            4.0
-                        )),
-                ]
-                .align_y(Alignment::Center)
-                .spacing(8.0 * theme.scale),
-                row![
-                    text("Avatar Image:")
-                        .size((scale_sz(0.72)) as f32)
-                        .bold()
-                        .color(theme.text)
-                        .width(Length::Fixed(100.0 * theme.scale)),
-                    button(
-                        container(
-                            text("📁 Pick Image & Auto-Crop")
-                                .size((scale_sz(0.72)) as f32)
-                                .color(Color::BLACK)
+                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
+                            .on_press(SettingsMessage::TestProfileTts(sel_idx))
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            .style(opt_btn(
+                                Some(Color::from_rgb8(15, 20, 15)),
+                                theme.success,
+                                1.0,
+                                4.0
+                            )),
+                    ]
+                    .align_y(Alignment::Center)
+                    .spacing(8.0 * theme.scale),
+                    row![
+                        text("Avatar Image:")
+                            .size((scale_sz(0.72)) as f32)
+                            .bold()
+                            .color(theme.text)
+                            .width(Length::Fixed(100.0 * theme.scale)),
+                        button(
+                            container(
+                                text("📁 Pick Image & Auto-Crop")
+                                    .size((scale_sz(0.72)) as f32)
+                                    .color(Color::BLACK)
+                            )
+                            .padding([5.0 * theme.scale, 10.0 * theme.scale])
                         )
-                        .padding([5.0 * theme.scale, 10.0 * theme.scale])
-                    )
-                    .on_press(SettingsMessage::PickAvatar(sel_idx))
-                    .style(solid_btn(theme.text, theme.text, 1.0, 4.0)),
+                        .on_press(SettingsMessage::PickAvatar(sel_idx))
+                        .style(solid_btn(theme.text, theme.text, 1.0, 4.0)),
+                    ]
+                    .align_y(Alignment::Center)
+                    .spacing(8.0 * theme.scale),
+                    swatch_row.wrap(),
+                    rules_col,
                 ]
-                .align_y(Alignment::Center)
-                .spacing(8.0 * theme.scale),
-                swatch_row.wrap(),
-                rules_col,
-            ]
-            .spacing(8.0 * theme.scale)
-            .into()
-        } else {
-            column![].into()
-        };
+                .spacing(8.0 * theme.scale)
+                .into()
+            } else {
+                column![].into()
+            };
 
         let controls_col = column![
             row![

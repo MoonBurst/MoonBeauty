@@ -19,12 +19,17 @@ annotator, lockscreen, …), notifications, and an Among Us tracker.
 
 ```sh
 direnv allow            # or: nix develop
-cargo build --release   # binary: target/release/moonbeauty
+cargo build             # fast rebuild: target/debug/moonbeauty
+cargo build --release   # optimised: target/release/moonbeauty
+cargo build --profile ship  # smallest binary, slow build: target/ship/moonbeauty
 cargo test --lib
 ```
 
 Builds are expected to happen inside the dev shell: `.cargo/config.toml` links
 with `mold`, and the shell supplies the Wayland, PipeWire and ALSA headers.
+`.cargo/config.toml` also sets `jobs = 8`: a build uses half of this machine's
+16 threads, so the rest of the machine stays responsive. Pass `-j` to override
+it for one build.
 
 With a NixOS/home-manager config that imports `nixosModules.default` (or
 `homeManagerModules.default`), the bar runs as `moonbeauty.service`:
@@ -48,6 +53,17 @@ moonbeauty --restart-bar   # restart via systemd when the unit is active
 
 - Settings: `$XDG_CONFIG_HOME/moonbeauty/settings.json` (2 MB cap), written
   atomically at mode `0600` by the Settings overlay.
+- Weather location: type your address in the weather dropdown, on the row
+  `⌖ Set location by address`. The bar looks it up and saves the result as
+  `weather_latitude` and `weather_longitude` in `settings.json`, so you can
+  also set those two numbers by hand. With both set, the bar does not look the
+  place up at all. With neither set, the bar asks the IP location service, which
+  is only as close as the city your provider sends traffic through. If that
+  fails, the weather capsule shows
+  `⚠️ --°F/--°C` and the dropdown opens the address box with the reason.
+- The address lookup uses Nominatim (OpenStreetMap) with `curl`: one request
+  per search, and a User-Agent that names moonbeauty. Address data
+  © OpenStreetMap contributors.
 - Friend profiles: `friend_profiles.json` next to it; it wins over the copy
   embedded in `settings.json` when it has entries.
 - A `settings.json` that exists but cannot be parsed is moved to

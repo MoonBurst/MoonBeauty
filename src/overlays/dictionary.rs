@@ -25,7 +25,6 @@ pub enum DictMessage {
     SearchWord,
     DefinitionsLoaded(String, Vec<MeaningEntry>),
     CopyDefinition(String),
-    Dismiss,
     Refocus,
 }
 

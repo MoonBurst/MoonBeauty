@@ -31,7 +31,6 @@ pub const REMINDER_WHEN_ID: &str = "rem_when";
 pub enum ReminderMessage {
     TaskInputChanged(String),
     WhenInputChanged(String),
-    QuickWhen(String),
     ScrollUp,
     ScrollDown,
     SelectFirst,
@@ -46,7 +45,6 @@ pub enum ReminderMessage {
     DeleteReminder(u64),
     ToggleSound(u64),
     ToggleSoundSelected,
-    Dismiss,
 }
 
 pub struct RemindersOverlay {
@@ -213,9 +211,6 @@ impl RemindersOverlay {
             ReminderMessage::WhenInputChanged(w) => {
                 self.when_text = w;
             }
-            ReminderMessage::QuickWhen(w) => {
-                self.when_text = w;
-            }
             ReminderMessage::AddReminder => {
                 let t = self.task_text.trim();
                 let w = self.when_text.trim();
@@ -357,7 +352,6 @@ impl RemindersOverlay {
                 }
             }
             ReminderMessage::Refocus => {}
-            ReminderMessage::Dismiss => {}
         }
     }
 

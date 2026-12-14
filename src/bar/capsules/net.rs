@@ -28,7 +28,7 @@ pub(super) fn render<'a, Message: 'a>(
         theme.text
     };
     let elem = label::<Message>(
-        &[
+        vec![
             ("NET:".to_string(), theme.success),
             (" ▼".to_string(), theme.text),
             (down.to_string(), theme.text),

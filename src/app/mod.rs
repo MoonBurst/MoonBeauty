@@ -13,7 +13,7 @@ pub mod update;
 pub mod view;
 
 // Re-exported so the `use super::*` in the submodules keeps resolving these.
-use crate::app::argv::{detect_notif_surface, detect_standalone_overlay};
+use crate::app::argv::{detect_bar_sibling, detect_notif_surface, detect_standalone_overlay};
 use moonbeauty::libraries::process::resolve_exe;
 
 use iced::widget::{container, Stack};
@@ -57,7 +57,7 @@ pub enum Message {
         Vec<moonbeauty::libraries::backend::email::client::NativeEnvelope>,
     ),
     ComposeTabPressed(bool),
-    WeatherLoaded(Option<moonbeauty::bar::weather::WeatherData>),
+    WeatherLoaded(Result<moonbeauty::bar::weather::WeatherData, String>),
     TickClock,
     IdleTick,
     TickToasts,
@@ -247,6 +247,9 @@ pub struct MoonBeautyApp {
     pub system_collector: std::sync::Arc<std::sync::Mutex<SystemCollector>>,
     pub standalone_child: Option<(OverlayTarget, std::process::Child)>,
     pub is_notif_surface: bool,
+    /// An extra bar for one more output under "All monitors". Only the first
+    /// bar may own the IPC socket, the tray name and the toast surface.
+    pub is_bar_sibling: bool,
     pub settings_json_mtime: Option<std::time::SystemTime>,
     pub notif_screen_at_startup: String,
     pub notif_surface_size: (u32, u32),

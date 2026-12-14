@@ -20,7 +20,7 @@ fn render_status<'a, Message: 'a>(
         format!("{}%", volume_pct)
     };
     let elem = label::<Message>(
-        &[
+        vec![
             (label_text.to_string(), theme.success),
             (" ".to_string(), theme.success),
             (val_str, val_col),

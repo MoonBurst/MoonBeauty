@@ -107,7 +107,7 @@ fn render_cpu<'a, Message: 'a>(
     }
     segments.push((format!("{}% {}°C", usage, telemetry.cpu.temp_c), val_col));
     (
-        label::<Message>(&segments, theme.font_size_normal),
+        label::<Message>(segments, theme.font_size_normal),
         CapsuleAction::OpenOverlay("cpu".into()),
         border_col,
     )
@@ -209,7 +209,7 @@ fn render_gpu<'a, Message: 'a>(
         val_col
     };
     (
-        label::<Message>(&segments, theme.font_size_normal),
+        label::<Message>(segments, theme.font_size_normal),
         CapsuleAction::OpenOverlay("gpu".into()),
         border_col,
     )
@@ -249,7 +249,7 @@ fn render_ram<'a, Message: 'a>(
         theme.border
     };
     (
-        label::<Message>(&segments, theme.font_size_normal),
+        label::<Message>(segments, theme.font_size_normal),
         CapsuleAction::OpenOverlay("ram".into()),
         border_col,
     )

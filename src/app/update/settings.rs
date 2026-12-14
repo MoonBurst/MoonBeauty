@@ -27,6 +27,7 @@ impl MoonBeautyApp {
                     &p.summary,
                     "Sample message body",
                     p.default_readout.as_deref(),
+                    Some(p.name.as_str()),
                     self.settings.notifications.tts_command.clone(),
                     self.settings.notifications.notif_volume,
                     p.read_body,

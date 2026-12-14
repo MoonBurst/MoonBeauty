@@ -64,31 +64,45 @@ impl Default for CalendarOverlay {
     }
 }
 
+/// Icon and colour for an event kind.
+fn kind_look(kind: CalendarEventKind, theme: &ShellTheme) -> (&'static str, iced::Color) {
+    match kind {
+        CalendarEventKind::Birthday => ("🎂", theme.warning),
+        CalendarEventKind::Holiday => ("🎉", theme.success),
+    }
+}
+
 impl CalendarOverlay {
-    pub fn empty() -> Self {
-        let now = Local::now().date_naive();
+    /// Build the overlay for one date with no events loaded from disk.
+    fn base(view_year: i32, view_month: u32, selected_day: u32) -> Self {
+        let today = Local::now().date_naive();
         Self {
-            view_year: now.year(),
-            view_month: now.month(),
-            selected_month: now.month(),
-            selected_day: now.day(),
+            view_year,
+            view_month,
+            selected_month: view_month,
+            selected_day,
             title_input: String::new(),
-            month_input: now.month().to_string(),
-            day_input: now.day().to_string(),
+            month_input: view_month.to_string(),
+            day_input: selected_day.to_string(),
             kind: CalendarEventKind::Birthday,
             notify_input: "0, 1, 7".to_string(),
             filter: CalendarFilter::All,
             error: None,
             status: None,
             view_data: ClockBackend::compute_calendar_with_events(
-                now.year(),
-                now.month(),
-                now,
+                view_year,
+                view_month,
+                today,
                 "",
                 &[],
             ),
             all_upcoming: Vec::new(),
         }
+    }
+
+    pub fn empty() -> Self {
+        let now = Local::now().date_naive();
+        Self::base(now.year(), now.month(), now.day())
     }
 
     pub fn new() -> Self {
@@ -116,22 +130,7 @@ impl CalendarOverlay {
                 }
             }
         }
-        let mut ov = Self {
-            view_year,
-            view_month,
-            selected_month: view_month,
-            selected_day: sel_day,
-            title_input: String::new(),
-            month_input: view_month.to_string(),
-            day_input: sel_day.to_string(),
-            kind: CalendarEventKind::Birthday,
-            notify_input: "0, 1, 7".to_string(),
-            filter: CalendarFilter::All,
-            error: None,
-            status: None,
-            view_data: ClockBackend::compute_calendar(view_year, view_month),
-            all_upcoming: ClockBackend::upcoming_events(366),
-        };
+        let mut ov = Self::base(view_year, view_month, sel_day);
         ov.refresh();
         ov
     }
@@ -448,14 +447,7 @@ impl CalendarOverlay {
                             .spacing(2.0 * theme.scale);
                     if let Some(evs) = day_evs {
                         for ev in evs.iter().take(2) {
-                            let icon = match ev.kind {
-                                CalendarEventKind::Birthday => "🎂",
-                                CalendarEventKind::Holiday => "🎉",
-                            };
-                            let tag_col = match ev.kind {
-                                CalendarEventKind::Birthday => theme.warning,
-                                CalendarEventKind::Holiday => theme.success,
-                            };
+                            let (icon, tag_col) = kind_look(ev.kind, theme);
                             cell_col = cell_col.push(
                                 text(format!("{} {}", icon, ev.title))
                                     .size(fs_xs)
@@ -675,14 +667,7 @@ impl CalendarOverlay {
         } else {
             for up in filtered_events {
                 let ev = &up.event;
-                let icon = match ev.kind {
-                    CalendarEventKind::Birthday => "🎂",
-                    CalendarEventKind::Holiday => "🎉",
-                };
-                let kind_col = match ev.kind {
-                    CalendarEventKind::Birthday => theme.warning,
-                    CalendarEventKind::Holiday => theme.success,
-                };
+                let (icon, kind_col) = kind_look(ev.kind, theme);
                 let when = match up.days_until {
                     0 => "Today".to_string(),
                     1 => "Tomorrow".to_string(),

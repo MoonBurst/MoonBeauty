@@ -79,6 +79,13 @@ pub fn ensure_faststart(src: &Path) -> Option<PathBuf> {
     Some(dst)
 }
 
+/// Stop the child, reap it, and remove the half-written copy.
+fn discard(child: &mut std::process::Child, tmp: &Path) {
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_file(tmp);
+}
+
 fn run_ffmpeg(src: &Path, dst: &Path) -> Option<()> {
     // ffmpeg infers the muxer from the extension, so force `mp4` on the
     // temporary `.part` name used for the atomic rename.
@@ -110,12 +117,8 @@ fn run_ffmpeg(src: &Path, dst: &Path) -> Option<()> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                if !status.success() {
-                    let _ = std::fs::remove_file(&tmp);
-                    return None;
-                }
-                if std::fs::rename(&tmp, dst).is_err() {
-                    let _ = std::fs::remove_file(&tmp);
+                if !status.success() || std::fs::rename(&tmp, dst).is_err() {
+                    discard(&mut child, &tmp);
                     return None;
                 }
                 restrict_permissions(dst);
@@ -123,17 +126,13 @@ fn run_ffmpeg(src: &Path, dst: &Path) -> Option<()> {
             }
             Ok(None) => {
                 if started.elapsed() > REMUX_TIMEOUT {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = std::fs::remove_file(&tmp);
+                    discard(&mut child, &tmp);
                     return None;
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
             Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = std::fs::remove_file(&tmp);
+                discard(&mut child, &tmp);
                 return None;
             }
         }

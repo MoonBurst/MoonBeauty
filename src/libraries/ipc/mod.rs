@@ -65,9 +65,8 @@ fn send_retrying(
 }
 
 pub fn send_ipc_sync(cmd: &IpcCommand) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-    let path = std::env::var("XDG_RUNTIME_DIR")
-        .map(|d| std::path::PathBuf::from(d).join("moonbeauty.sock"))
-        .map_err(|e| format!("XDG_RUNTIME_DIR: {e}"))?;
+    // One builder for the path, shared with the server and the async client.
+    let path = get_socket_path();
     let encoded = serde_json::to_vec(cmd)?;
     Ok(send_retrying(
         &path,

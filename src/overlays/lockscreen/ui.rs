@@ -13,7 +13,6 @@ pub enum LockMessage {
     KeyPress(iced::keyboard::Key),
     Tick,
     PollIpc,
-    AuthFailed,
     AuthSuccess,
 }
 

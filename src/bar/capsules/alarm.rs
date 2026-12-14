@@ -22,7 +22,7 @@ pub(super) fn render<'a, Message: 'a>(
         }
         None => ("No Alarm".to_string(), theme.text),
     };
-    let elem = label::<Message>(&[(txt, col)], theme.font_size_normal);
+    let elem = label::<Message>(vec![(txt, col)], theme.font_size_normal);
     (
         elem,
         CapsuleAction::OpenOverlay("alarm".into()),

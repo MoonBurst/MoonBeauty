@@ -8,10 +8,14 @@ impl MoonBeautyApp {
         let is_notif_surface = detect_notif_surface(&args);
         let is_standalone = standalone_target.is_some();
         let is_bar = !is_standalone && !is_notif_surface;
+        // A sibling bar paints the bar on one more output. The first bar keeps
+        // the work that must happen once: the IPC socket, the tray name, the
+        // clipboard watcher, the TTY watch and the toast surface.
+        let is_bar_sibling = is_bar && detect_bar_sibling(&args);
         // The bar owns shared runtime state. Child surfaces (notif surface,
         // standalone overlays) are cold-started far more often and inherit
         // already-tightened state, so they skip this per-process I/O.
-        if is_bar {
+        if is_bar && !is_bar_sibling {
             moonbeauty::libraries::process::tighten_existing_runtime_state();
             moonbeauty::libraries::process::prune_mbs_tmp();
         }
@@ -27,7 +31,7 @@ impl MoonBeautyApp {
         let (ipc_tx, ipc_rx) = tokio::sync::mpsc::unbounded_channel::<IpcCommand>();
         let _ = crate::app::subscription::IPC_RX
             .set(std::sync::Arc::new(tokio::sync::Mutex::new(ipc_rx)));
-        if standalone_target.is_none() && !is_notif_surface {
+        if standalone_target.is_none() && !is_notif_surface && !is_bar_sibling {
             std::thread::spawn(move || {
                 use std::io::Read;
                 use std::os::unix::net::UnixListener;
@@ -35,6 +39,16 @@ impl MoonBeautyApp {
                 let _ = std::fs::remove_file(&path);
                 let listener = match UnixListener::bind(&path) {
                     Ok(l) => {
+                        // The socket carries commands that change settings and
+                        // open overlays. Keep it owner-only, like the music and
+                        // lockscreen sockets.
+                        {
+                            use std::os::unix::fs::PermissionsExt as _;
+                            let _ = std::fs::set_permissions(
+                                &path,
+                                std::fs::Permissions::from_mode(0o600),
+                            );
+                        }
                         moonbeauty::dbg_log!("[ipc] listener bound (sync thread)");
                         l
                     }
@@ -87,7 +101,7 @@ impl MoonBeautyApp {
         // respawns its children independently. When the bar exits and
         // systemd restarts it, the coordinator survives as an orphan
         // and keeps the lockscreen up.
-        if !is_standalone && !is_notif_surface {
+        if !is_standalone && !is_notif_surface && !is_bar_sibling {
             std::thread::spawn(|| {
                 let read_tty = || {
                     std::fs::read_to_string("/sys/class/tty/tty0/active")
@@ -141,7 +155,7 @@ impl MoonBeautyApp {
         // "moonbeauty$", but the watcher cmdline ends with
         // "--clipboard-ingest" and so escapes it, causing duplicate
         // clipboard entries after bar restarts.
-        if standalone_target.is_none() && !is_notif_surface {
+        if standalone_target.is_none() && !is_notif_surface && !is_bar_sibling {
             let _ = std::process::Command::new("pkill")
                 .args([
                     "-f",
@@ -162,10 +176,16 @@ impl MoonBeautyApp {
             let (tx, rx) = tokio::sync::mpsc::channel(256);
             let _ = crate::app::subscription::NOTIF_RX
                 .set(std::sync::Arc::new(tokio::sync::Mutex::new(rx)));
-            moonbeauty::overlays::notifications::spawn_async(tx);
+            // Only the first bar listens on the bus: a second owner would fail
+            // and the toasts belong on its surface alone anyway.
+            if !is_bar_sibling {
+                moonbeauty::overlays::notifications::spawn_async(tx);
+            }
         }
         if is_bar {
-            moonbeauty::bar::tray::watcher::spawn();
+            if !is_bar_sibling {
+                moonbeauty::bar::tray::watcher::spawn();
+            }
             let stream_rx = moonbeauty::libraries::backend::custom::init_stream_channel();
             let _ = crate::app::subscription::CUSTOM_STREAM_RX
                 .set(std::sync::Arc::new(tokio::sync::Mutex::new(stream_rx)));
@@ -205,6 +225,7 @@ impl MoonBeautyApp {
                 mic: Default::default(),
                 mpris: None,
                 weather: None,
+                weather_failed: false,
                 borg: Default::default(),
                 unified_items: Vec::new(),
                 bar_time: ClockBackend::get_bar_time(),
@@ -234,6 +255,7 @@ impl MoonBeautyApp {
             notif_window_id: None,
             closing_notif_id: None,
             is_standalone,
+            is_bar_sibling,
             system_collector: std::sync::Arc::new(std::sync::Mutex::new(SystemCollector::new())),
             standalone_child: None,
             is_notif_surface,
@@ -325,17 +347,18 @@ impl MoonBeautyApp {
         // Bar-only init tasks. Overlays and the notif-surface don't render
         // weather/tray/email — the bar's TopBar::view is the only consumer.
         let mut init_tasks: Vec<Command<Message>> = Vec::new();
-        if is_bar {
+        if is_bar && !is_bar_sibling {
             let notif_wid = iced::window::Id::unique();
             app.notif_window_id = Some(notif_wid);
             init_tasks.push(Command::done(Message::OpenNotifLayer(
                 notif_wid,
                 app.build_notif_layer_settings(),
             )));
-            init_tasks.push(Command::done(Message::FetchTrayItems));
+        }
+        if is_bar {
             init_tasks.push(Command::done(Message::TickHardware));
             init_tasks.push(Command::perform(
-                async { moonbeauty::bar::weather::WeatherBackend::fetch().await.ok() },
+                moonbeauty::bar::weather::WeatherBackend::fetch(),
                 Message::WeatherLoaded,
             ));
         }

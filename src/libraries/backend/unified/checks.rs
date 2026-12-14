@@ -7,6 +7,7 @@ use crate::libraries::config::settings::{
     BarDisplay, ReadoutSeverity, ReadoutTrigger, UnifiedButton, UnifiedCheck, UnifiedEventRule,
     UnifiedItem, UnifiedToggle,
 };
+use crate::libraries::util::truncate_chars;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -243,14 +244,14 @@ async fn check_item(check: &UnifiedCheck, ctx: &CheckCtx) -> (bool, String, bool
                 let ok = state == "active";
                 (ok, if ok { String::new() } else { state })
             }
-            Err(e) => (false, truncate(&e, 40)),
+            Err(e) => (false, truncate_chars(&e, 40)),
         },
         UnifiedCheck::SystemdInactive { unit } => match systemd_state(unit).await {
             Ok(state) => {
                 let ok = state == "inactive" || state == "failed";
                 (ok, if ok { String::new() } else { state })
             }
-            Err(e) => (false, truncate(&e, 40)),
+            Err(e) => (false, truncate_chars(&e, 40)),
         },
         UnifiedCheck::File { path } => {
             let ok = std::path::Path::new(path).is_file();
@@ -290,20 +291,6 @@ async fn check_item(check: &UnifiedCheck, ctx: &CheckCtx) -> (bool, String, bool
     (ok, msg, true)
 }
 
-fn expand_home(raw: &str) -> String {
-    if raw == "~" {
-        return dirs::home_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| raw.to_string());
-    }
-    if let Some(rest) = raw.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(rest).to_string_lossy().into_owned();
-        }
-    }
-    raw.to_string()
-}
-
 pub async fn trigger_button(item: &UnifiedItem, button_idx: usize) -> Result<(), String> {
     if item.buttons.is_empty() {
         if button_idx == 0 && item.toggle.is_some() {
@@ -341,11 +328,19 @@ pub async fn trigger_button(item: &UnifiedItem, button_idx: usize) -> Result<(),
         btn.command.trim()
     };
 
+    run_command_target(chosen).await
+}
+
+/// Run a button command. A directory opens in the file manager, a missing
+/// path is an error, anything else goes to the shell.
+pub async fn run_command_target(chosen: &str) -> Result<(), String> {
     if chosen.is_empty() {
         return Ok(());
     }
     if chosen.starts_with('/') || chosen == "~" || chosen.starts_with("~/") {
-        let expanded = expand_home(chosen);
+        let expanded = crate::libraries::util::expand_tilde(chosen)
+            .to_string_lossy()
+            .into_owned();
         let p = std::path::Path::new(&expanded);
         if p.is_dir() {
             return open_path_target(chosen);
@@ -358,7 +353,9 @@ pub async fn trigger_button(item: &UnifiedItem, button_idx: usize) -> Result<(),
 }
 
 pub fn open_path_target(raw: &str) -> Result<(), String> {
-    let expanded = expand_home(raw);
+    let expanded = crate::libraries::util::expand_tilde(raw)
+        .to_string_lossy()
+        .into_owned();
     if !std::path::Path::new(&expanded).exists() {
         return Err(format!("not found: {}", expanded));
     }
@@ -474,20 +471,20 @@ async fn run_shell_check(command: &str) -> (bool, String, bool) {
                 } else {
                     (line, true)
                 };
-                return (ok, truncate(display, 24), override_top_bar);
+                return (ok, truncate_chars(display, 24), override_top_bar);
             }
             if !ok {
                 let err_str = String::from_utf8_lossy(&o.stderr);
                 let first_err = err_str.lines().map(str::trim).find(|l| !l.is_empty());
                 return (
                     false,
-                    first_err.map(|l| truncate(l, 24)).unwrap_or_default(),
+                    first_err.map(|l| truncate_chars(l, 24)).unwrap_or_default(),
                     true,
                 );
             }
             (true, String::new(), true)
         }
-        Ok(Err(e)) => (false, truncate(&e.to_string(), 24), true),
+        Ok(Err(e)) => (false, truncate_chars(&e.to_string(), 24), true),
         Err(_) => (false, "check timed out".to_string(), true),
     }
 }
@@ -632,9 +629,9 @@ pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
         if status.success() {
             Ok(())
         } else if !err_msg.is_empty() {
-            Err(truncate(&err_msg, 120))
+            Err(truncate_chars(&err_msg, 120))
         } else if !out_msg.is_empty() {
-            Err(truncate(&out_msg, 120))
+            Err(truncate_chars(&out_msg, 120))
         } else {
             Err(format!("exit code {:?}", status.code()))
         }
@@ -751,14 +748,6 @@ fn is_mounted(mounts: &str, path: &str) -> bool {
     mounts
         .lines()
         .any(|line| line.split_whitespace().nth(1) == Some(target))
-}
-
-fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        s.chars().take(max).collect()
-    }
 }
 
 #[cfg(test)]

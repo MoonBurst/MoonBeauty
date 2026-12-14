@@ -243,7 +243,6 @@ mod tests {
             (SlantSide::Left, SlantSide::Left, false)
         );
 
-        // Rearrange: move clock to bar_left and weather to center keystone.
         s.modules.bar_left = vec!["clock".into()];
         s.modules.bar_center = vec!["audio".into(), "weather".into(), "mic".into()];
 

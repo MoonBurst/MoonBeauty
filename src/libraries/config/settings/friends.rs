@@ -77,7 +77,7 @@ pub(super) fn migrate_friend_profiles(profiles: &mut [FriendProfile]) {
         if !p
             .content_rules
             .iter()
-            .any(|r| r.pattern.to_lowercase().contains("logged in"))
+            .any(|r| crate::libraries::util::contains_ignore_case(&r.pattern, "logged in"))
         {
             p.content_rules.push(ContentRule {
                 pattern: "logged in".into(),

@@ -21,7 +21,6 @@ impl MoonBeautyApp {
                 }
                 Command::none()
             }
-            LauncherMessage::Dismiss => self.close_or_exit(),
             LauncherMessage::ExecuteApp(cmd) => {
                 // Math result — copy to clipboard and close
                 if let Some(result) = cmd.strip_prefix("math:") {

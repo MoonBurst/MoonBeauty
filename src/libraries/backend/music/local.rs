@@ -19,7 +19,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Mutex, OnceLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -90,8 +90,8 @@ enum AudioCmd {
 
 enum ThreadMsg {
     Client(AudioCmd, mpsc::SyncSender<AudioResp>),
-    DefaultQueue(Vec<IndexedTrack>),
-    ReloadedQueue(Vec<IndexedTrack>),
+    DefaultQueue(Arc<MusicIndex>),
+    ReloadedQueue(Arc<MusicIndex>),
     Shutdown(mpsc::SyncSender<()>),
 }
 
@@ -118,22 +118,7 @@ fn default_music_dir() -> PathBuf {
     if let Some(dir) = dirs::audio_dir() {
         return dir;
     }
-    dirs::home_dir()
-        .map(|h| h.join("Music"))
-        .unwrap_or_else(|| PathBuf::from("/"))
-}
-
-fn expand_tilde(raw: &str) -> PathBuf {
-    let trimmed = raw.trim();
-    if trimmed == "~" {
-        return dirs::home_dir().unwrap_or_else(|| PathBuf::from(trimmed));
-    }
-    if let Some(rest) = trimmed.strip_prefix("~/") {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(rest);
-        }
-    }
-    PathBuf::from(trimmed)
+    crate::libraries::process::home_dir().join("Music")
 }
 
 pub fn get_music_dirs() -> Vec<PathBuf> {
@@ -145,7 +130,7 @@ pub fn get_music_dirs() -> Vec<PathBuf> {
         if t.is_empty() {
             continue;
         }
-        let p = expand_tilde(t);
+        let p = crate::libraries::util::expand_tilde(t);
         if seen.insert(p.clone()) {
             dirs_out.push(p);
         }
@@ -161,6 +146,21 @@ pub fn get_music_dir() -> PathBuf {
         .into_iter()
         .next()
         .unwrap_or_else(default_music_dir)
+}
+
+/// Write `value` as JSON to `path` at mode 0600: a temp file beside it, then a
+/// rename, so a crash never leaves half a file behind.
+fn save_json<T: serde::Serialize>(path: &std::path::Path, value: &T) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(json) = serde_json::to_vec(value) else {
+        return;
+    };
+    let tmp = path.with_extension("json.tmp");
+    if crate::libraries::process::private_write_file(&tmp, &json).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
 }
 
 fn index_cache_path() -> PathBuf {
@@ -249,13 +249,41 @@ fn scan_music_library(music_dirs: &[PathBuf]) -> Vec<IndexedTrack> {
         }
     }
 
-    tracks.sort_by_key(|a| a.title.to_lowercase());
+    tracks.sort_by_cached_key(|a| a.title.to_lowercase());
     tracks
 }
 
-type IndexMemCache = Mutex<Option<(Instant, Vec<String>, Vec<IndexedTrack>)>>;
+/// The track list plus its lowercase search keys. The keys are built once per
+/// load, so each search does not lowercase every field of every track again.
+struct MusicIndex {
+    tracks: Vec<IndexedTrack>,
+    /// Lowercase title, artist, album and path, in the same order as `tracks`.
+    search_keys: Vec<[String; 4]>,
+}
 
-fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
+impl MusicIndex {
+    fn new(tracks: Vec<IndexedTrack>) -> Self {
+        let search_keys = tracks
+            .iter()
+            .map(|t| {
+                [
+                    t.title.to_lowercase(),
+                    t.artist.to_lowercase(),
+                    t.album.to_lowercase(),
+                    t.path.to_lowercase(),
+                ]
+            })
+            .collect();
+        Self {
+            tracks,
+            search_keys,
+        }
+    }
+}
+
+type IndexMemCache = Mutex<Option<(Instant, Vec<String>, Arc<MusicIndex>)>>;
+
+fn load_or_build_index(force_rebuild: bool) -> Arc<MusicIndex> {
     static MEM_CACHE: OnceLock<IndexMemCache> = OnceLock::new();
     let mem = MEM_CACHE.get_or_init(|| Mutex::new(None));
 
@@ -267,9 +295,9 @@ fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
 
     if !force_rebuild {
         let g = mem.lock().unwrap();
-        if let Some((t, cached_dirs, tracks)) = &*g {
+        if let Some((t, cached_dirs, index)) = &*g {
             if *cached_dirs == dir_keys && t.elapsed().as_secs() < 30 {
-                return tracks.clone();
+                return Arc::clone(index);
             }
         }
     }
@@ -282,8 +310,9 @@ fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
         ) {
             let age = now_epoch_secs().saturating_sub(cached.scanned_at_epoch);
             if cached.music_dirs == dir_keys && age < CACHE_TTL_SECS {
-                *mem.lock().unwrap() = Some((Instant::now(), dir_keys, cached.tracks.clone()));
-                return cached.tracks;
+                let index = Arc::new(MusicIndex::new(cached.tracks));
+                *mem.lock().unwrap() = Some((Instant::now(), dir_keys, Arc::clone(&index)));
+                return index;
             }
         }
     }
@@ -295,18 +324,11 @@ fn load_or_build_index(force_rebuild: bool) -> Vec<IndexedTrack> {
         tracks: tracks.clone(),
     };
 
-    if let Some(parent) = cache_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_vec(&payload) {
-        let tmp = cache_path.with_extension("json.tmp");
-        if crate::libraries::process::private_write_file(&tmp, &json).is_ok() {
-            let _ = std::fs::rename(&tmp, &cache_path);
-        }
-    }
+    save_json(&cache_path, &payload);
 
-    *mem.lock().unwrap() = Some((Instant::now(), dir_keys, tracks.clone()));
-    tracks
+    let index = Arc::new(MusicIndex::new(tracks));
+    *mem.lock().unwrap() = Some((Instant::now(), dir_keys, Arc::clone(&index)));
+    index
 }
 
 fn resolve_track_from_url(raw: &str, index: &[IndexedTrack]) -> Option<IndexedTrack> {
@@ -442,6 +464,7 @@ struct PlaybackEngine {
     pending_seek_sec: Option<f64>,
     saved_current_path: Option<String>,
     last_state_save: Instant,
+    state_dirty: bool,
 }
 
 impl PlaybackEngine {
@@ -509,28 +532,50 @@ impl PlaybackEngine {
             pending_seek_sec,
             saved_current_path,
             last_state_save: Instant::now(),
+            state_dirty: false,
         }
     }
 
-    fn save_state(&mut self) {
-        self.last_state_save = Instant::now();
-        let pos = self
-            .player
+    /// Playback position in seconds; a pending seek counts before a load.
+    fn position(&self) -> f64 {
+        self.player
             .as_ref()
             .map(|p| p.get_pos().as_secs_f64())
             .or(self.pending_seek_sec)
-            .unwrap_or(0.0);
+            .unwrap_or(0.0)
+    }
+
+    /// True while audio moves: the player runs, or a resume is pending.
+    fn is_playing(&self) -> bool {
+        self.player
+            .as_ref()
+            .is_some_and(|p| !p.is_paused() && !p.empty())
+            || (self.pending_resume && !self.user_paused)
+    }
+
+    /// Pause the player and remember that the user asked for it.
+    fn pause_now(&mut self) {
+        if let Some(p) = &self.player {
+            p.pause();
+        }
+        self.pending_resume = false;
+        self.user_paused = true;
+        self.save_state();
+    }
+
+    /// Write the state now. The tick and the shutdown path both land here, so
+    /// a throttled save is never lost for good.
+    fn save_state(&mut self) {
+        self.state_dirty = false;
+        self.last_state_save = Instant::now();
+        let pos = self.position();
         let current_path = self
             .current_idx
             .and_then(|i| self.queue.get(i))
             .map(|t| t.path.clone())
             .or_else(|| self.saved_current_path.clone());
         let queue_paths: Vec<String> = self.queue.iter().map(|t| t.path.clone()).collect();
-        let is_playing = self
-            .player
-            .as_ref()
-            .is_some_and(|p| !p.is_paused() && !p.empty())
-            || (self.pending_resume && !self.user_paused);
+        let is_playing = self.is_playing();
 
         let state = SavedMusicState {
             queue_paths,
@@ -539,16 +584,17 @@ impl PlaybackEngine {
             volume_pct: self.volume_pct,
             is_playing,
         };
-        let path = music_state_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        save_json(&music_state_path(), &state);
+    }
+
+    /// A slider drag sends many seeks and volume steps. Write at most about
+    /// three of them a second and let the tick flush the rest.
+    fn save_state_throttled(&mut self) {
+        if self.last_state_save.elapsed() < Duration::from_millis(300) {
+            self.state_dirty = true;
+            return;
         }
-        if let Ok(json) = serde_json::to_vec(&state) {
-            let tmp = path.with_extension("json.tmp");
-            if crate::libraries::process::private_write_file(&tmp, &json).is_ok() {
-                let _ = std::fs::rename(&tmp, &path);
-            }
-        }
+        self.save_state();
     }
 
     fn ensure_sink(&mut self) -> bool {
@@ -574,8 +620,8 @@ impl PlaybackEngine {
         if self.queue.len() > 1 {
             return;
         }
-        let tracks = load_or_build_index(false);
-        if tracks.is_empty() {
+        let index = load_or_build_index(false);
+        if index.tracks.is_empty() {
             return;
         }
         let current_path = self
@@ -583,7 +629,7 @@ impl PlaybackEngine {
             .and_then(|i| self.queue.get(i))
             .map(|t| t.path.clone())
             .or_else(|| self.saved_current_path.clone());
-        self.queue = tracks;
+        self.queue = index.tracks.clone();
         self.current_idx = current_path
             .as_deref()
             .and_then(|p| self.queue.iter().position(|t| t.path == p))
@@ -640,12 +686,7 @@ impl PlaybackEngine {
     }
 
     fn current_state(&self) -> DaemonTrackState {
-        let pos = self
-            .player
-            .as_ref()
-            .map(|p| p.get_pos().as_secs_f64())
-            .or(self.pending_seek_sec)
-            .unwrap_or(0.0);
+        let pos = self.position();
         let playing = self
             .player
             .as_ref()
@@ -677,6 +718,9 @@ impl PlaybackEngine {
     }
 
     fn tick_auto_advance(&mut self) {
+        if self.state_dirty && self.last_state_save.elapsed() >= Duration::from_millis(300) {
+            self.save_state();
+        }
         if self.pending_resume
             && !self.user_paused
             && self.player.is_none()
@@ -730,14 +774,14 @@ impl PlaybackEngine {
                     }
                 }
                 if self.queue.is_empty() {
-                    let tracks = load_or_build_index(false);
-                    if !tracks.is_empty() {
+                    let index = load_or_build_index(false);
+                    if !index.tracks.is_empty() {
                         self.current_idx = self
                             .saved_current_path
                             .as_deref()
-                            .and_then(|cp| tracks.iter().position(|t| t.path == cp))
+                            .and_then(|cp| index.tracks.iter().position(|t| t.path == cp))
                             .or(Some(0));
-                        self.queue = tracks;
+                        self.queue = index.tracks.clone();
                     }
                 }
                 if !self.queue.is_empty() {
@@ -751,26 +795,12 @@ impl PlaybackEngine {
                 }
             }
             AudioCmd::Pause => {
-                if let Some(p) = &self.player {
-                    p.pause();
-                }
-                self.pending_resume = false;
-                self.user_paused = true;
-                self.save_state();
+                self.pause_now();
                 AudioResp::Ok
             }
             AudioCmd::TogglePlayPause => {
-                let is_playing = self
-                    .player
-                    .as_ref()
-                    .is_some_and(|p| !p.is_paused() && !p.empty());
-                if is_playing || (self.pending_resume && !self.user_paused) {
-                    if let Some(p) = &self.player {
-                        p.pause();
-                    }
-                    self.pending_resume = false;
-                    self.user_paused = true;
-                    self.save_state();
+                if self.is_playing() {
+                    self.pause_now();
                     AudioResp::Ok
                 } else {
                     self.handle_cmd(AudioCmd::Play, bg_tx)
@@ -825,7 +855,7 @@ impl PlaybackEngine {
                 } else {
                     self.pending_seek_sec = Some(target);
                 }
-                self.save_state();
+                self.save_state_throttled();
                 AudioResp::Ok
             }
             AudioCmd::SetVolume(vol) => {
@@ -833,14 +863,14 @@ impl PlaybackEngine {
                 if let Some(p) = &self.player {
                     p.set_volume(self.volume_pct as f32 / 100.0);
                 }
-                self.save_state();
+                self.save_state_throttled();
                 AudioResp::Ok
             }
             AudioCmd::PlayQueue { urls, start_index } => {
                 let index = load_or_build_index(false);
                 let tracks: Vec<IndexedTrack> = urls
                     .iter()
-                    .filter_map(|u| resolve_track_from_url(u, &index))
+                    .filter_map(|u| resolve_track_from_url(u, &index.tracks))
                     .collect();
                 if tracks.is_empty() {
                     return AudioResp::Err("no playable tracks in queue".into());
@@ -856,8 +886,8 @@ impl PlaybackEngine {
             AudioCmd::ReloadLibrary => {
                 let tx = bg_tx.clone();
                 std::thread::spawn(move || {
-                    let tracks = load_or_build_index(true);
-                    let _ = tx.send(ThreadMsg::ReloadedQueue(tracks));
+                    let index = load_or_build_index(true);
+                    let _ = tx.send(ThreadMsg::ReloadedQueue(index));
                 });
                 AudioResp::Ok
             }
@@ -876,8 +906,8 @@ fn audio_thread_loop(cmd_rx: mpsc::Receiver<ThreadMsg>, bg_tx: mpsc::Sender<Thre
     // Populate default library queue asynchronously if nothing was restored from saved state.
     let init_tx = bg_tx.clone();
     std::thread::spawn(move || {
-        let tracks = load_or_build_index(false);
-        let _ = init_tx.send(ThreadMsg::DefaultQueue(tracks));
+        let index = load_or_build_index(false);
+        let _ = init_tx.send(ThreadMsg::DefaultQueue(index));
     });
 
     loop {
@@ -893,14 +923,14 @@ fn audio_thread_loop(cmd_rx: mpsc::Receiver<ThreadMsg>, bg_tx: mpsc::Sender<Thre
                 let resp = engine.handle_cmd(cmd, &bg_tx);
                 let _ = reply_tx.send(resp);
             }
-            Ok(ThreadMsg::DefaultQueue(tracks)) => {
-                if engine.queue.is_empty() && !tracks.is_empty() {
+            Ok(ThreadMsg::DefaultQueue(index)) => {
+                if engine.queue.is_empty() && !index.tracks.is_empty() {
                     let idx = engine
                         .saved_current_path
                         .as_deref()
-                        .and_then(|cp| tracks.iter().position(|t| t.path == cp))
+                        .and_then(|cp| index.tracks.iter().position(|t| t.path == cp))
                         .or(Some(0));
-                    engine.queue = tracks;
+                    engine.queue = index.tracks.clone();
                     engine.current_idx = idx;
                     if engine.pending_resume {
                         if let Some(i) = idx {
@@ -911,7 +941,8 @@ fn audio_thread_loop(cmd_rx: mpsc::Receiver<ThreadMsg>, bg_tx: mpsc::Sender<Thre
                     }
                 }
             }
-            Ok(ThreadMsg::ReloadedQueue(tracks)) => {
+            Ok(ThreadMsg::ReloadedQueue(index)) => {
+                let tracks = index.tracks.clone();
                 let is_idle = engine.player.as_ref().is_none_or(|p| p.empty());
                 if engine.queue.is_empty() || (engine.user_paused && is_idle) {
                     let cur_path = engine
@@ -1066,7 +1097,10 @@ impl LocalMusicBackend {
     }
 
     pub async fn rescan_library() {
-        let _ = tokio::task::spawn_blocking(|| load_or_build_index(true)).await;
+        let _ = tokio::task::spawn_blocking(|| {
+            let _ = load_or_build_index(true);
+        })
+        .await;
         let _ = Self::send_cmd(AudioCmd::ReloadLibrary, false).await;
         Self::clear_cache();
     }
@@ -1107,76 +1141,70 @@ impl LocalMusicBackend {
     pub async fn search_songs(query: &str) -> Vec<(String, String)> {
         let q = query.trim().to_lowercase();
         tokio::task::spawn_blocking(move || {
-            let tracks = load_or_build_index(false);
-            tracks
-                .into_iter()
-                .filter(|t| {
-                    q.is_empty()
-                        || t.title.to_lowercase().contains(&q)
-                        || t.artist.to_lowercase().contains(&q)
-                        || t.album.to_lowercase().contains(&q)
-                        || t.path.to_lowercase().contains(&q)
-                })
-                .take(500)
-                .map(|t| {
-                    let label = if t.artist.is_empty() {
-                        t.title
-                    } else {
-                        format!("{} — {}", t.artist, t.title)
-                    };
-                    (label, t.path)
-                })
-                .collect()
+            let index = load_or_build_index(false);
+            let mut hits = Vec::new();
+            for (track, keys) in index.tracks.iter().zip(index.search_keys.iter()) {
+                if !q.is_empty() && !keys.iter().any(|k| k.contains(&q)) {
+                    continue;
+                }
+                let label = if track.artist.is_empty() {
+                    track.title.clone()
+                } else {
+                    format!("{} — {}", track.artist, track.title)
+                };
+                hits.push((label, track.path.clone()));
+                if hits.len() >= 500 {
+                    break;
+                }
+            }
+            hits
         })
         .await
         .unwrap_or_default()
     }
 
+    /// Send one command and drop the cached track, so the next poll is fresh.
+    async fn run(cmd: AudioCmd, start_if_down: bool) {
+        let _ = Self::send_cmd(cmd, start_if_down).await;
+        Self::clear_cache();
+    }
+
     pub async fn play_queue(urls: &[String], start_index: usize) {
-        let urls_owned = urls.to_vec();
-        let _ = Self::send_cmd(
+        Self::run(
             AudioCmd::PlayQueue {
-                urls: urls_owned,
+                urls: urls.to_vec(),
                 start_index,
             },
             true,
         )
         .await;
-        Self::clear_cache();
     }
 
     pub async fn play() {
-        let _ = Self::send_cmd(AudioCmd::Play, true).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::Play, true).await;
     }
 
     pub async fn pause() {
-        let _ = Self::send_cmd(AudioCmd::Pause, false).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::Pause, false).await;
     }
 
     pub async fn toggle_play_pause() {
-        let _ = Self::send_cmd(AudioCmd::TogglePlayPause, true).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::TogglePlayPause, true).await;
     }
 
     pub async fn next() {
-        let _ = Self::send_cmd(AudioCmd::Next, false).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::Next, false).await;
     }
 
     pub async fn previous() {
-        let _ = Self::send_cmd(AudioCmd::Previous, false).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::Previous, false).await;
     }
 
     pub async fn seek(secs: f64) {
-        let _ = Self::send_cmd(AudioCmd::Seek(secs), false).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::Seek(secs), false).await;
     }
 
     pub async fn set_volume(vol: u8) {
-        let _ = Self::send_cmd(AudioCmd::SetVolume(vol), true).await;
-        Self::clear_cache();
+        Self::run(AudioCmd::SetVolume(vol), true).await;
     }
 }

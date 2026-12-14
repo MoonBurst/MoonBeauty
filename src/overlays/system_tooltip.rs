@@ -1,6 +1,5 @@
-use crate::libraries::style::TextExt;
-use iced::widget::{button, column, container, row, text, Stack};
-use iced::{Alignment, Color, Element, Length, Task, Theme};
+use iced::widget::{button, column, container, text, Column, Stack};
+use iced::{Color, Element, Length, Task, Theme};
 use std::time::Instant;
 
 use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
@@ -10,7 +9,8 @@ use crate::libraries::config::ShellSettings;
 use crate::libraries::style::flat_btn;
 use crate::libraries::style::inset_y;
 use crate::overlays::tooltip_common::{
-    proc_kill_row, slanted_search_bar, truncate_proc_name, InBarTooltipConfig, SlantedRowSpec,
+    header_row, proc_kill_row, slanted_search_bar, truncate_proc_name, BubbleStyle,
+    InBarTooltipConfig, SlantedRowSpec,
 };
 use crate::overlays::tooltip_engine::TooltipShell;
 
@@ -36,6 +36,27 @@ pub enum Message {
     Scrolled(f32),
     ScrollToFraction(f32),
     CycleGpu,
+}
+
+/// The rows a system dropdown shares: the text size, the spacing, the row
+/// spec and the edge slope. Built once per frame.
+#[derive(Clone, Copy)]
+struct SysCtx {
+    alpha: f32,
+    fs: u16,
+    gap: f32,
+    vpad: f32,
+    spec: SlantedRowSpec,
+    slope: f32,
+}
+
+/// The kill list one dropdown shows: its processes and how to label them.
+struct ProcView<'a> {
+    procs: &'a [ProcessItem],
+    total_ram_gib: Option<f32>,
+    is_gpu: bool,
+    empty_msg: &'static str,
+    no_match_msg: &'static str,
 }
 
 pub struct App {
@@ -140,22 +161,7 @@ impl App {
                         .get(self.selected_gpu)
                         .cloned()
                         .unwrap_or_default();
-                    tasks.push(Task::perform(
-                        async move {
-                            match target.as_str() {
-                                "cpu" => Data::Cpu(
-                                    async { SystemCollector::collect_all().await.0 }.await,
-                                ),
-                                "gpu" => {
-                                    Data::Gpu(SystemCollector::collect_gpu_by_info(&gpu_info).await)
-                                }
-                                _ => Data::Ram(
-                                    async { SystemCollector::collect_all_pss().await.1 }.await,
-                                ),
-                            }
-                        },
-                        Message::Loaded,
-                    ));
+                    tasks.push(Task::perform(collect(target, gpu_info), Message::Loaded));
                 }
                 tasks.push(TooltipShell::sleep_tick(next_ms, Message::Tick));
                 return Task::batch(tasks);
@@ -185,13 +191,7 @@ impl App {
             Message::Loaded(d) => {
                 self.data = Some(d);
             }
-            Message::Dismiss => {
-                // `dismiss` starts the close; a press while it is closing picks
-                // the dropdown back up from the frame on screen.
-                if self.shell.dismiss() || self.shell.reopen() {
-                    return TooltipShell::sleep_tick(8, Message::Tick);
-                }
-            }
+            Message::Dismiss => return self.shell.dismiss_or_reopen(Message::Tick),
             // The bar shell decides what a press under the dropdown opens.
             Message::CapsulePress(_) => {}
             Message::KillProcess(pid) => {
@@ -206,17 +206,7 @@ impl App {
                     Task::perform(
                         async move {
                             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                            match target.as_str() {
-                                "cpu" => Data::Cpu(
-                                    async { SystemCollector::collect_all().await.0 }.await,
-                                ),
-                                "gpu" => {
-                                    Data::Gpu(SystemCollector::collect_gpu_by_info(&gpu_info).await)
-                                }
-                                _ => Data::Ram(
-                                    async { SystemCollector::collect_all_pss().await.1 }.await,
-                                ),
-                            }
+                            collect(target, gpu_info).await
                         },
                         Message::Loaded,
                     ),
@@ -240,17 +230,10 @@ impl App {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let anim = self.shell.anim();
-        let content = self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity);
-        // The dropdown surface also covers the capsule it belongs to, so a
-        // press there has to close it, like clicking the bar capsule would.
-        self.shell.render_frame(
-            &anim,
-            content,
-            Some(Box::new(|capsule: Option<&str>| match capsule {
-                Some(id) => Message::CapsulePress(id.to_string()),
-                None => Message::Dismiss,
-            })),
+        self.shell.draw(
+            |anim| self.build_content(&self.shell.theme, &self.shell.settings, anim.opacity),
+            Message::Dismiss,
+            Message::CapsulePress,
         )
     }
 }
@@ -266,6 +249,7 @@ fn render_proc_row(
     row_h: f32,
     slant_right: bool,
     tooltip_slope: f32,
+    bubble: BubbleStyle,
 ) -> Element<'static, Message> {
     let metric_str = if is_gpu {
         p.metric.clone()
@@ -293,7 +277,18 @@ fn render_proc_row(
         row_h,
         slant_right,
         tooltip_slope,
+        bubble,
     )
+}
+
+/// One dropdown's numbers, fetched the same way whether the tick asked for
+/// them or a kill is being refreshed.
+async fn collect(target: String, gpu_info: GpuInfo) -> Data {
+    match target.as_str() {
+        "cpu" => Data::Cpu(SystemCollector::collect_all().await.0),
+        "gpu" => Data::Gpu(SystemCollector::collect_gpu_by_info(&gpu_info).await),
+        _ => Data::Ram(SystemCollector::collect_all_pss().await.1),
+    }
 }
 
 fn leading_number(s: &str) -> f64 {
@@ -427,6 +422,17 @@ impl iced::widget::canvas::Program<Message> for DiagonalScrollbar {
 }
 
 impl App {
+    /// The processes whose name holds the search text, in the order the bar
+    /// collected them. The header's tally, the list and the scroll length all
+    /// count these same rows.
+    fn matching<'a>(&self, procs: &'a [ProcessItem]) -> Vec<&'a ProcessItem> {
+        let q = self.search_query.to_lowercase();
+        procs
+            .iter()
+            .filter(|p| crate::libraries::util::contains_ignore_case(&p.name, &q))
+            .collect()
+    }
+
     fn max_scroll(&self) -> f32 {
         let Some(d) = &self.data else {
             return 0.0;
@@ -436,83 +442,74 @@ impl App {
             Data::Gpu(g) => &g.top_procs,
             Data::Ram(r) => &r.top_procs,
         };
-        let q = self.search_query.to_lowercase();
-        let count = raw
-            .iter()
-            .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
-            .count();
+        let count = self.matching(raw).len();
         let fs = self.shell.settings.bar.tooltip_font_size;
-        let proc_h = fs as f32 + 10.0;
-        let proc_gap = 2.0;
-        let vpad = 14.0;
-        let gap = 8.0;
-        let header_h = fs as f32 + 16.0;
-        let search_h = 40.0;
+        let proc_h = crate::overlays::tooltip_common::proc_h(fs);
+        let proc_gap = crate::overlays::tooltip_common::PROC_GAP;
+        let vpad = crate::libraries::style::V_PAD;
+        let gap = crate::libraries::style::GAP;
+        let header_h = crate::libraries::style::header_h(fs);
+        let search_h = crate::overlays::tooltip_common::SEARCH_H;
         let y = vpad + header_h + gap + search_h + gap;
         let list_h = (self.shell.h as f32 - vpad - y).max(60.0);
         let content_h = (count as f32) * proc_h + (count.saturating_sub(1) as f32) * proc_gap;
         (content_h - list_h).max(0.0)
     }
 
-    fn render_search_bar<'a>(
+    /// Add the program search field to the column and step past it.
+    fn push_search<'a>(
         &'a self,
+        col: Column<'a, Message>,
         t: &ShellTheme,
-        settings: &ShellSettings,
-        alpha: f32,
-        y: f32,
-        spec: SlantedRowSpec,
-        fs: u16,
-        tooltip_slope: f32,
-        gap: f32,
-    ) -> (Element<'a, Message>, f32) {
-        slanted_search_bar(
+        ctx: SysCtx,
+        y: &mut f32,
+    ) -> Column<'a, Message> {
+        col.push(slanted_search_bar(
             &self.search_query,
             Message::SearchChanged,
             t,
-            settings.bar.control_border_width,
-            alpha,
+            ctx.alpha,
             y,
-            spec,
-            fs,
-            tooltip_slope,
-            gap,
-            self.shell.opened.elapsed().as_millis() as u64,
-        )
+            ctx.spec,
+            ctx.fs,
+            self.shell.bubbles(),
+            ctx.gap,
+        ))
     }
 
     fn render_proc_list<'a>(
         &'a self,
-        raw_procs: &'a [ProcessItem],
-        total_ram_gib: Option<f32>,
-        is_gpu: bool,
-        empty_msg: &'static str,
-        no_match_msg: &'static str,
         t: &ShellTheme,
-        fs: u16,
-        alpha: f32,
+        sys: SysCtx,
+        view: ProcView<'a>,
         y: f32,
-        vpad: f32,
-        spec: SlantedRowSpec,
-        tooltip_slope: f32,
     ) -> Element<'a, Message> {
+        let ProcView {
+            procs: raw_procs,
+            total_ram_gib,
+            is_gpu,
+            empty_msg,
+            no_match_msg,
+        } = view;
+        let (fs, alpha, vpad, spec, tooltip_slope) =
+            (sys.fs, sys.alpha, sys.vpad, sys.spec, sys.slope);
         let muted = Color {
             a: t.muted.a * alpha,
             ..t.muted
         };
         let total_h = spec.total_h;
         let w_f = spec.w_f;
-        let proc_h = fs as f32 + 10.0;
-        let proc_gap = 2.0;
-        let q = self.search_query.to_lowercase();
-        let mut items: Vec<&ProcessItem> = raw_procs
-            .iter()
-            .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
+        let proc_h = crate::overlays::tooltip_common::proc_h(fs);
+        let proc_gap = crate::overlays::tooltip_common::PROC_GAP;
+        // Parse each metric once. The old comparator parsed both sides again
+        // on every comparison.
+        let mut keyed: Vec<(f64, &ProcessItem)> = self
+            .matching(raw_procs)
+            .into_iter()
+            .map(|p| (leading_number(&p.metric), p))
             .collect();
-        items.sort_by(|a, b| {
-            leading_number(&b.metric)
-                .partial_cmp(&leading_number(&a.metric))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        keyed.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        let items: Vec<&ProcessItem> = keyed.into_iter().map(|(_, p)| p).collect();
 
         if items.is_empty() {
             let msg = if raw_procs.is_empty() {
@@ -549,6 +546,7 @@ impl App {
                 proc_h,
                 spec.slant_right,
                 tooltip_slope,
+                self.shell.bubbles(),
             );
             procs_col = procs_col.push(spec.row(proc_row, screen_y, proc_h));
         }
@@ -597,16 +595,31 @@ impl App {
             .height(Length::Fixed(list_h))
             .into()
     }
+    /// Draw the header, the search field and the kill list. Every system
+    /// dropdown shows these three rows; only the header and the list differ.
+    fn render_metrics<'a>(
+        &'a self,
+        col: Column<'a, Message>,
+        t: &ShellTheme,
+        ctx: SysCtx,
+        y: &mut f32,
+        header: Element<'a, Message>,
+        view: ProcView<'a>,
+    ) -> Column<'a, Message> {
+        let header_h = crate::libraries::style::header_h(ctx.fs);
+        let col = ctx.spec.push(col, y, header, header_h, ctx.gap);
+        let col = self.push_search(col, t, ctx, y);
+        let list = self.render_proc_list(t, ctx, view, *y);
+        col.push(list)
+    }
+
     fn build_content<'a>(
         &'a self,
         t: &ShellTheme,
         settings: &ShellSettings,
         alpha: f32,
     ) -> Element<'a, Message> {
-        let a = move |c: Color| Color {
-            a: c.a * alpha,
-            ..c
-        };
+        let a = crate::libraries::style::fade(alpha);
         let text_col = a(t.text);
         let muted = a(t.muted);
 
@@ -614,9 +627,9 @@ impl App {
         let spec = self.shell.row_spec(16.0);
         let total_h = spec.total_h;
         let slant_h = spec.slant_h;
-        let half_tt = settings.bar.control_border_width * 0.5;
-        // The tooltip's actual edge slope: slant measured over the path height (h - 2 * half_border)
-        let tooltip_slope = slant_h / (total_h - 2.0 * half_tt);
+        // The tooltip's actual edge slope: slant measured over the path height
+        // (h - border).
+        let tooltip_slope = spec.edge_slope(settings.bar.control_border_width);
         // One-time diagnostic
         {
             use std::sync::atomic::{AtomicBool, Ordering};
@@ -628,8 +641,16 @@ impl App {
                 );
             }
         }
-        let vpad = 14.0;
-        let gap = 8.0;
+        let vpad = crate::libraries::style::V_PAD;
+        let gap = crate::libraries::style::GAP;
+        let ctx = SysCtx {
+            alpha,
+            fs,
+            gap,
+            vpad,
+            spec,
+            slope: tooltip_slope,
+        };
 
         let mut y = vpad;
         let mut col = column![].spacing(gap).width(Length::Fill);
@@ -637,65 +658,38 @@ impl App {
         if let Some(d) = &self.data {
             match d {
                 Data::Cpu(c) => {
-                    let q = self.search_query.to_lowercase();
-                    let header_title = if q.is_empty() {
+                    let header_title = if self.search_query.is_empty() {
                         format!("CPU METRICS · {}%", c.usage_pct)
                     } else {
-                        let sum_pct: f64 = c
-                            .top_procs
+                        let sum_pct: f64 = self
+                            .matching(&c.top_procs)
                             .iter()
-                            .filter(|p| p.name.to_lowercase().contains(&q))
                             .map(|p| leading_number(&p.metric))
                             .sum();
                         format!("CPU METRICS · {:.1}%", sum_pct)
                     };
-
-                    let header_h = fs as f32 + 16.0;
-                    let header: Element<'_, Message> = row![
-                        text(header_title)
-                            .size((fs.max(12)) as f32)
-                            .bold()
-                            .color(text_col)
-                            .wrapping(iced::widget::text::Wrapping::None),
-                        iced::widget::space::horizontal(),
-                    ]
-                    .align_y(Alignment::Center)
-                    .width(Length::Fill)
-                    .into();
-                    col = spec.push(col, &mut y, header, header_h, gap);
-
-                    let (search_el, new_y) =
-                        self.render_search_bar(t, settings, alpha, y, spec, fs, tooltip_slope, gap);
-                    col = col.push(search_el);
-                    y = new_y;
-
-                    col = col.push(self.render_proc_list(
-                        &c.top_procs,
-                        None,
-                        false,
-                        "(no CPU processes tracked)",
-                        "(no match)",
+                    let header = header_row(header_title, text_col, fs, None);
+                    col = self.render_metrics(
+                        col,
                         t,
-                        fs,
-                        alpha,
-                        y,
-                        vpad,
-                        spec,
-                        tooltip_slope,
-                    ));
+                        ctx,
+                        &mut y,
+                        header,
+                        ProcView {
+                            procs: &c.top_procs,
+                            total_ram_gib: None,
+                            is_gpu: false,
+                            empty_msg: "(no CPU processes tracked)",
+                            no_match_msg: "(no match)",
+                        },
+                    );
                 }
                 Data::Gpu(g) => {
-                    let header_h = fs as f32 + 16.0;
                     let multi = self.gpu_list.len() > 1;
-                    let q = self.search_query.to_lowercase();
-                    let usage_label = if q.is_empty() {
+                    let usage_label = if self.search_query.is_empty() {
                         format!("{}%", g.usage_pct)
                     } else {
-                        let matching: Vec<&ProcessItem> = g
-                            .top_procs
-                            .iter()
-                            .filter(|p| p.name.to_lowercase().contains(&q))
-                            .collect();
+                        let matching = self.matching(&g.top_procs);
                         let has_pct = matching.iter().any(|p| p.metric.contains('%'));
                         let has_mib = matching.iter().any(|p| p.metric.contains("MiB"));
                         if has_pct || !has_mib {
@@ -718,69 +712,39 @@ impl App {
                     };
 
                     let header_el: Element<'_, Message> = if multi {
-                        button(
-                            row![
-                                text(header_label)
-                                    .size((fs.max(12)) as f32)
-                                    .bold()
-                                    .color(text_col)
-                                    .wrapping(iced::widget::text::Wrapping::None),
-                                iced::widget::space::horizontal(),
-                            ]
-                            .align_y(Alignment::Center)
-                            .width(Length::Fill),
-                        )
-                        .on_press(Message::CycleGpu)
-                        .padding(0)
-                        .width(Length::Fill)
-                        .style(flat_btn)
-                        .into()
+                        button(header_row(header_label, text_col, fs, None))
+                            .on_press(Message::CycleGpu)
+                            .padding(0)
+                            .width(Length::Fill)
+                            .style(flat_btn)
+                            .into()
                     } else {
-                        row![
-                            text(header_label)
-                                .size((fs.max(12)) as f32)
-                                .bold()
-                                .color(text_col)
-                                .wrapping(iced::widget::text::Wrapping::None),
-                            iced::widget::space::horizontal(),
-                        ]
-                        .align_y(Alignment::Center)
-                        .width(Length::Fill)
-                        .into()
+                        header_row(header_label, text_col, fs, None)
                     };
-                    col = spec.push(col, &mut y, header_el, header_h, gap);
-
-                    let (search_el, new_y) =
-                        self.render_search_bar(t, settings, alpha, y, spec, fs, tooltip_slope, gap);
-                    col = col.push(search_el);
-                    y = new_y;
-
-                    col = col.push(self.render_proc_list(
-                        &g.top_procs,
-                        Some(g.vram_total_gib as f32),
-                        true,
-                        "(no GPU processes tracked)",
-                        "(no match)",
+                    col = self.render_metrics(
+                        col,
                         t,
-                        fs,
-                        alpha,
-                        y,
-                        vpad,
-                        spec,
-                        tooltip_slope,
-                    ));
+                        ctx,
+                        &mut y,
+                        header_el,
+                        ProcView {
+                            procs: &g.top_procs,
+                            total_ram_gib: Some(g.vram_total_gib as f32),
+                            is_gpu: true,
+                            empty_msg: "(no GPU processes tracked)",
+                            no_match_msg: "(no match)",
+                        },
+                    );
                 }
                 Data::Ram(r) => {
                     let total = r.total_gib.max(0.01);
-                    let q = self.search_query.to_lowercase();
-                    let header_title = if q.is_empty() {
+                    let header_title = if self.search_query.is_empty() {
                         let used_gib = (r.total_gib - r.available_gib).max(0.0);
                         format!("RAM USAGE · {:.1}/{:.1}G", used_gib, r.total_gib)
                     } else {
-                        let sum_mib: f64 = r
-                            .top_procs
+                        let sum_mib: f64 = self
+                            .matching(&r.top_procs)
                             .iter()
-                            .filter(|p| p.name.to_lowercase().contains(&q))
                             .map(|p| leading_number(&p.metric))
                             .sum();
                         if sum_mib >= 1024.0 {
@@ -789,60 +753,32 @@ impl App {
                             format!("RAM USAGE · {:.0}M", sum_mib)
                         }
                     };
-
-                    let header_h = fs as f32 + 16.0;
-                    let header: Element<'_, Message> = row![
-                        text(header_title)
-                            .size((fs.max(12)) as f32)
-                            .bold()
-                            .color(text_col)
-                            .wrapping(iced::widget::text::Wrapping::None),
-                        iced::widget::space::horizontal(),
-                    ]
-                    .align_y(Alignment::Center)
-                    .width(Length::Fill)
-                    .into();
-                    col = spec.push(col, &mut y, header, header_h, gap);
-
-                    let (search_el, new_y) =
-                        self.render_search_bar(t, settings, alpha, y, spec, fs, tooltip_slope, gap);
-                    col = col.push(search_el);
-                    y = new_y;
-
-                    col = col.push(self.render_proc_list(
-                        &r.top_procs,
-                        Some(total),
-                        false,
-                        "(no RAM processes tracked)",
-                        "(no match)",
+                    let header = header_row(header_title, text_col, fs, None);
+                    col = self.render_metrics(
+                        col,
                         t,
-                        fs,
-                        alpha,
-                        y,
-                        vpad,
-                        spec,
-                        tooltip_slope,
-                    ));
+                        ctx,
+                        &mut y,
+                        header,
+                        ProcView {
+                            procs: &r.top_procs,
+                            total_ram_gib: Some(total),
+                            is_gpu: false,
+                            empty_msg: "(no RAM processes tracked)",
+                            no_match_msg: "(no match)",
+                        },
+                    );
                 }
             }
         } else {
-            let header_h = fs as f32 + 16.0;
-            let header: Element<'_, Message> = row![
-                text("LOADING METRICS...")
-                    .size((fs.max(12)) as f32)
-                    .color(muted)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                iced::widget::space::horizontal(),
-            ]
-            .align_y(Alignment::Center)
-            .width(Length::Fill)
-            .into();
+            let header_h = crate::libraries::style::header_h(fs);
+            let header = header_row("LOADING METRICS...", muted, fs, None);
             col = col.push(spec.row(header, y + header_h * 0.5, header_h));
         }
 
         container(col)
             .padding(inset_y(vpad))
-            .width(Length::Fixed(self.shell.surface_w))
+            .width(Length::Fixed(self.shell.geo.surface_w))
             .height(Length::Fixed(self.shell.h as f32))
             .clip(true)
             .into()

@@ -1,5 +1,5 @@
 use super::*;
-use crate::libraries::style::{flat_btn, opt_btn, solid_btn};
+use crate::libraries::style::flat_btn;
 
 /// What the calendar body needs for one month.
 ///
@@ -11,6 +11,15 @@ pub struct CalendarSize {
     pub h: u32,
 }
 
+/// Height of the month-navigation row and of the weekday row. The renderer and
+/// the sizer both read these.
+fn month_h(fs: u16) -> f32 {
+    fs as f32 + 12.0
+}
+fn dow_h(fs: u16) -> f32 {
+    fs as f32 + 4.0
+}
+
 /// Week rows a month needs in the calendar grid.
 pub fn month_rows(c: &crate::libraries::backend::CalendarViewData) -> usize {
     (c.first_day_offset + c.days_in_month as usize)
@@ -20,38 +29,35 @@ pub fn month_rows(c: &crate::libraries::backend::CalendarViewData) -> usize {
 
 pub fn body_size(
     settings: &ShellSettings,
-    theme: &ShellTheme,
     c: &crate::libraries::backend::CalendarViewData,
 ) -> CalendarSize {
     let fs = settings.bar.tooltip_font_size;
-    let fs_sm = fs.saturating_sub(2).max(10) as f32;
-    let vpad = 14.0;
-    let gap = 8.0;
-    let safe = 16.0;
-    let header_h = fs as f32 + 16.0;
-    let month_h = fs as f32 + 12.0;
-    let dow_h = fs as f32 + 4.0;
+    let fs_sm = crate::libraries::style::small_fs(fs) as f32;
     let cell_h = fs as f32 + 10.0;
     let cell_w = (fs as f32 * 3.0).max(36.0);
     let rows = month_rows(c);
     let grid_h = rows as f32 * cell_h + rows.saturating_sub(1) as f32 * 2.0;
     let upcoming = c.upcoming_events.len().min(4);
-    // Header, month, weekday row and the grid, plus the upcoming section and
-    // one line per event. The column spaces every child by `gap`.
-    let mut children = 4usize;
-    let mut stacked_h = header_h + month_h + dow_h + grid_h;
+    // Header, month, weekday row and the grid, then the upcoming section with
+    // one line per event. The panel adds the column's gaps and padding.
+    let mut stack = size::Stack::new()
+        .row(crate::libraries::style::header_h(fs))
+        .row(month_h(fs))
+        .row(dow_h(fs))
+        .row(grid_h);
     if upcoming > 0 {
-        children += 1 + upcoming;
-        stacked_h += (fs_sm + 4.0) + upcoming as f32 * (fs_sm + 6.0);
+        stack = stack.row(fs_sm + 4.0);
+        for _ in 0..upcoming {
+            stack = stack.row(fs_sm + 6.0);
+        }
     }
-    let h = 2.0 * vpad + stacked_h + gap * (children.saturating_sub(1) as f32) + 4.0;
     // The body's width is the row width: its lean only moves the rows, it does
-    // not narrow them (see `SlantedRowSpec::row_insets`).
-    let w = 7.0 * cell_w + 2.0 * safe + 2.0 * theme.control_border_width;
+    // not narrow them (see `SlantedRowSpec::row_insets`). A few pixels of
+    // slack, because the rows add their own rounding.
+    let panel = size::panel(7.0 * cell_w, size::SAFE, settings, stack.height() + 8.0);
     CalendarSize {
-        // A few pixels of slack: the rows add their own rounding.
-        w: w.ceil() as u32,
-        h: (h + 4.0).ceil() as u32,
+        w: panel.w,
+        h: panel.h,
     }
 }
 
@@ -61,20 +67,19 @@ impl App {
         c: &'a crate::libraries::backend::CalendarViewData,
         mut col: iced::widget::Column<'a, Message>,
         y_ref: &mut f32,
-        t: &ShellTheme,
-        settings: &ShellSettings,
-        _slant_h: f32,
-        _slant_right: bool,
-        safe: f32,
-        w_f: f32,
-        total_h: f32,
-        alpha: f32,
+        ctx: TipCtx<'_>,
     ) -> iced::widget::Column<'a, Message> {
+        let TipCtx {
+            t,
+            settings,
+            spec,
+            total_h,
+            alpha,
+            ..
+        } = ctx;
+        let (safe, w_f) = (spec.safe, spec.w_f);
         let mut y = *y_ref;
-        let a = move |color: Color| Color {
-            a: color.a * alpha,
-            ..color
-        };
+        let a = crate::libraries::style::fade(alpha);
         let text_col = a(t.text);
         let surf_col = a(t.surface_alt);
         let muted = a(t.muted);
@@ -83,42 +88,42 @@ impl App {
         let success = a(t.success);
         let border = a(t.border);
         let fs = settings.bar.tooltip_font_size;
-        let fs_sm = fs.saturating_sub(2).max(10) as f32;
-        let gap = 8.0_f32;
+        let fs_sm = crate::libraries::style::small_fs(fs) as f32;
+        let gap = crate::libraries::style::GAP;
 
-        let header_h = fs as f32 + 16.0;
-        let add_btn = button(
-            text("+ Add / Edit")
-                .size(fs_sm)
-                .bold()
-                .color(success)
-                .wrapping(iced::widget::text::Wrapping::None),
-        )
-        .on_press(Message::CalendarOpenEditor(None))
-        .padding([3, 8])
-        .style(solid_btn(surf_col, success, 1.0, 4.0));
-        let spec = self.shell.row_spec(safe);
-        let header = row![
-            text("CALENDAR")
-                .size((fs.max(14)) as f32)
-                .bold()
-                .color(text_col)
-                .wrapping(iced::widget::text::Wrapping::None),
-            iced::widget::space::horizontal(),
-            add_btn,
-        ]
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-        col = spec.push(col, &mut y, header.into(), header_h, gap);
+        let header_h = crate::libraries::style::header_h(fs);
+        // The day cells and the buttons are boxes in the module's own shape,
+        // like the capsule and the body they sit in.
+        let bubble = self.shell.bubbles();
+        let add_h = (header_h - 6.0).max(18.0);
+        let add_w = (12.0 * (fs_sm * 0.62) + bubble.pad(add_h) * 2.0 + 16.0).max(90.0);
+        let add_btn = header_action(
+            "+ Add / Edit",
+            Message::CalendarOpenEditor(None),
+            t,
+            alpha,
+            bubble,
+            add_w,
+            add_h,
+            crate::libraries::style::small_fs(fs),
+        );
+        let header = header_row("CALENDAR", text_col, fs, Some(add_btn));
+        col = spec.push(col, &mut y, header, header_h, gap);
 
         // Month navigation
-        let month_h = fs as f32 + 12.0;
+        let month_h = month_h(fs);
         let nav_btn = |lbl: &'static str, msg: Message| -> Element<'a, Message> {
-            button(text(lbl).size(fs as f32).bold().color(text_col))
-                .on_press(msg)
-                .padding([2, 10])
-                .style(solid_btn(surf_col, border, 1.0, 4.0))
-                .into()
+            shaped_button(
+                lbl.to_string(),
+                msg,
+                bubble,
+                surf_col,
+                text_col,
+                border,
+                32.0,
+                (month_h - 4.0).max(18.0),
+                fs,
+            )
         };
         let month_btn = button(
             text(&c.month_label)
@@ -153,17 +158,20 @@ impl App {
         let upcoming = c.upcoming_events.len().min(4);
         let mut children = 4usize;
         // (the weekday row's height, `dow_h`, is set below)
-        let mut other_h = header_h + month_h + (fs as f32 + 4.0);
+        let mut other_h = header_h + month_h + dow_h(fs);
         if upcoming > 0 {
             children += 1 + upcoming;
             other_h += (fs_sm + 4.0) + upcoming as f32 * (fs_sm + 6.0);
         }
-        let grid_h = total_h - 2.0 * 14.0 - other_h - gap * (children.saturating_sub(1) as f32);
+        let grid_h = total_h
+            - 2.0 * crate::libraries::style::V_PAD
+            - other_h
+            - gap * (children.saturating_sub(1) as f32);
         let cell_h =
             ((grid_h - (rows - 1.0) * 2.0) / rows).clamp(fs as f32 + 6.0, fs as f32 + 26.0);
 
         // Days of week
-        let dow_h = fs as f32 + 4.0;
+        let dow_h = dow_h(fs);
         let mut dow_row = row![].spacing(0);
         for day_name in ["S", "M", "T", "W", "T", "F", "S"] {
             dow_row = dow_row.push(
@@ -196,29 +204,24 @@ impl App {
                     });
                     let has_event = has_birthday || has_holiday;
 
-                    let fg = if is_today {
-                        danger
+                    // Today and a marked day share one colour: it tints the
+                    // text and the box around it. A plain day has no box.
+                    let accent = if is_today {
+                        Some(danger)
                     } else if has_birthday {
-                        warning
+                        Some(warning)
                     } else if has_holiday {
-                        success
+                        Some(success)
                     } else {
-                        text_col
+                        None
                     };
+                    let fg = accent.unwrap_or(text_col);
                     let cell_bg = if is_today || has_event {
                         Some(surf_col)
                     } else {
                         None
                     };
-                    let cell_border = if is_today {
-                        danger
-                    } else if has_birthday {
-                        warning
-                    } else if has_holiday {
-                        success
-                    } else {
-                        Color::TRANSPARENT
-                    };
+                    let cell_border = accent.unwrap_or(Color::TRANSPARENT);
                     let bw = if is_today {
                         1.5
                     } else if has_event {
@@ -235,18 +238,30 @@ impl App {
                     }
                     .wrapping(iced::widget::text::Wrapping::None);
 
-                    let cell = button(
-                        container(txt)
-                            .width(Length::Fill)
-                            .height(Length::Fill)
-                            .center_x(Length::Fill)
-                            .center_y(Length::Fill),
-                    )
-                    .on_press(Message::CalendarOpenEditor(Some((c.year, c.month, d))))
-                    .padding(0)
-                    .width(Length::Fixed(cell_w))
-                    .height(Length::Fixed(cell_h))
-                    .style(opt_btn(cell_bg, cell_border, bw, 4.0));
+                    let cell_style = BubbleStyle {
+                        border_width: bw,
+                        ..bubble
+                    };
+                    let cell = shaped_bubble(
+                        cell_style,
+                        cell_bg.unwrap_or(Color::TRANSPARENT),
+                        cell_border,
+                        cell_w,
+                        cell_h,
+                        2.0,
+                        button(
+                            container(txt)
+                                .width(Length::Fill)
+                                .height(Length::Fill)
+                                .center_x(Length::Fill)
+                                .center_y(Length::Fill),
+                        )
+                        .on_press(Message::CalendarOpenEditor(Some((c.year, c.month, d))))
+                        .padding(0)
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .style(flat_btn),
+                    );
 
                     row_widgets = row_widgets.push(cell);
                     day += 1;

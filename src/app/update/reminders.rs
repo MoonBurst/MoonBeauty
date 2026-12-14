@@ -128,7 +128,6 @@ pub(crate) fn check_calendar_alerts_at(
 impl MoonBeautyApp {
     pub(crate) fn handle_reminders(&mut self, msg: ReminderMessage) -> Command<Message> {
         match msg {
-            ReminderMessage::Dismiss => self.close_or_exit(),
             ReminderMessage::InitialFocus => {
                 iced::widget::operation::focus(moonbeauty::overlays::reminders::REMINDER_TASK_ID)
                     .map(Message::Reminders)

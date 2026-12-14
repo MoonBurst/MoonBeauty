@@ -7,7 +7,7 @@ mod cli;
 pub mod debug;
 
 use moonbeauty::app;
-use moonbeauty::app::argv::{detect_notif_surface, detect_standalone_overlay};
+use moonbeauty::app::argv::{detect_bar_sibling, detect_notif_surface, detect_standalone_overlay};
 use moonbeauty::app::render_env::apply_renderer_env;
 use moonbeauty::app::MoonBeautyApp;
 
@@ -23,6 +23,20 @@ fn start_mode(output: Option<String>) -> iced_layershell::settings::StartMode {
     output
         .map(iced_layershell::settings::StartMode::TargetScreen)
         .unwrap_or(iced_layershell::settings::StartMode::Active)
+}
+
+/// Start one bar process per extra output. "All monitors" cannot use one
+/// process: iced_layershell makes one bar surface per process.
+fn spawn_extra_bars(outputs: &[String]) {
+    let exe = moonbeauty::libraries::process::resolve_exe();
+    for name in outputs {
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.arg("--bar-sibling").env("MBS_OUTPUT", name);
+        match moonbeauty::libraries::process::spawn_and_reap(&mut cmd) {
+            Ok(pid) => moonbeauty::dbg_log!("[bar] extra bar on {} (pid {})", name, pid),
+            Err(e) => eprintln!("[bar] extra bar on {} failed: {}", name, e),
+        }
+    }
 }
 
 fn app_theme(_state: &MoonBeautyApp) -> iced::Theme {
@@ -65,6 +79,11 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     cli::validate_overlay_target(&args);
 
     let is_notif_surface = detect_notif_surface(&args);
+    let is_bar_sibling = detect_bar_sibling(&args);
+    if is_bar_sibling {
+        // The bar that started this one is gone once it restarts.
+        moonbeauty::libraries::process::exit_with_parent();
+    }
     let settings = ShellSettings::load();
 
     // notif-surface reads its target monitor directly from settings.json,
@@ -102,7 +121,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     apply_renderer_env(&settings);
     // Eager spawn: D-Bus cold-start takes ~800-1500ms, so keeping notif-surface
     // warm avoids late toast delivery while keeping D-Bus activation as fallback.
-    if !is_notif_surface && standalone_target.is_none() {
+    if !is_notif_surface && standalone_target.is_none() && !is_bar_sibling {
         // SIGKILL, not SIGTERM: the previous notif-surface may never
         // poll was_sigterm_signaled(). SIGKILL is uncatchable.
         let _ = std::process::Command::new("pkill")
@@ -145,15 +164,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         );
     }
     let layer_settings = if is_notif_surface {
-        let corner = &settings.notifications.notif_corner;
-        let is_top = corner.contains("top");
-        let is_right = corner.contains("right");
-        let anchor = match (is_top, is_right) {
-            (true, true) => Anchor::Top | Anchor::Right,
-            (true, false) => Anchor::Top | Anchor::Left,
-            (false, true) => Anchor::Bottom | Anchor::Right,
-            (false, false) => Anchor::Bottom | Anchor::Left,
-        };
+        let anchor = moonbeauty::libraries::ui::corner_anchor(&settings.notifications.notif_corner);
         LayerShellSettings {
             size: Some((1, 1)),
             exclusive_zone: -1,
@@ -223,6 +234,27 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             ..Default::default()
         }
     } else {
+        // "All" gives every active output a bar. This process takes the first
+        // output and starts one more process for each of the others; a sibling
+        // takes the output its parent put in `MBS_OUTPUT`.
+        let all_monitors = !is_bar_sibling && settings.notifications.bar_monitor == "All";
+        let bar_targets: Vec<String> = if all_monitors {
+            moonbeauty::libraries::compositor::list_outputs()
+                .into_iter()
+                .filter(|o| o.active)
+                .map(|o| o.name)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if all_monitors {
+            spawn_extra_bars(bar_targets.get(1..).unwrap_or(&[]));
+        }
+        let bar_target = if is_bar_sibling {
+            bound_output_name.clone()
+        } else {
+            bar_targets.first().cloned()
+        };
         LayerShellSettings {
             size: Some((0, settings.bar.bar_height)),
             exclusive_zone: settings.bar.bar_height as i32,
@@ -230,9 +262,14 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             layer: Layer::Top,
             keyboard_interactivity: KeyboardInteractivity::None,
             events_transparent: false,
-            start_mode: match settings.notifications.bar_monitor.as_str() {
-                "All" | "" => iced_layershell::settings::StartMode::Active,
-                n => iced_layershell::settings::StartMode::TargetScreen(n.to_string()),
+            start_mode: match bar_target {
+                Some(name) => iced_layershell::settings::StartMode::TargetScreen(name),
+                None => match settings.notifications.bar_monitor.as_str() {
+                    // A sibling without an output name, or "All" with no
+                    // outputs listed, must still start somewhere.
+                    "" | "All" => iced_layershell::settings::StartMode::Active,
+                    n => iced_layershell::settings::StartMode::TargetScreen(n.to_string()),
+                },
             },
             ..Default::default()
         }

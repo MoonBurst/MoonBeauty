@@ -45,8 +45,8 @@ struct HourlyMeteo {
 pub struct WeatherBackend;
 
 impl WeatherBackend {
-    pub async fn fetch() -> Result<WeatherData, Box<dyn std::error::Error>> {
-        let (lat, lon) = Self::detect_coords().await;
+    pub async fn fetch() -> Result<WeatherData, String> {
+        let (lat, lon) = Self::detect_coords().await?;
         let url = format!(
             "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m&forecast_days=2&timezone=auto",
             lat, lon
@@ -55,19 +55,28 @@ impl WeatherBackend {
         let output = Command::new("curl")
             .args(["-s", "--max-time", "6", &url])
             .output()
-            .await?;
+            .await
+            .map_err(|e| format!("could not run curl: {e}"))?;
 
         if !output.status.success() {
-            return Err("curl failed".into());
+            return Err("weather request failed (curl error)".into());
+        }
+        if output.stdout.is_empty() {
+            return Err("weather request returned no data".into());
         }
 
-        let res: OpenMeteoResponse = serde_json::from_slice(&output.stdout)?;
-        let cur = res.current.ok_or("No current")?;
-        let hourly = res.hourly.ok_or("No hourly")?;
+        let res: OpenMeteoResponse =
+            serde_json::from_slice(&output.stdout).map_err(|e| format!("bad weather data: {e}"))?;
+        let cur = res.current.ok_or("weather data has no current section")?;
+        let hourly = res.hourly.ok_or("weather data has no hourly section")?;
 
-        let cur_c = cur.temperature_2m.unwrap_or(20.0).round() as i32;
+        let cur_c = cur
+            .temperature_2m
+            .ok_or("weather data has no temperature")?
+            .round() as i32;
         let cur_f = (cur_c as f32 * 9.0 / 5.0 + 32.0).round() as i32;
-        let (cur_desc, cur_icon) = Self::wmo_info(cur.weather_code.unwrap_or(0));
+        let cur_code = cur.weather_code.ok_or("weather data has no weather code")?;
+        let (cur_desc, cur_icon) = Self::wmo_info(cur_code);
         let cur_wind = cur.wind_speed_10m.unwrap_or(0.0) as i32;
 
         let now_iso = cur
@@ -86,7 +95,6 @@ impl WeatherBackend {
         let mut alert = WeatherAlert::None;
         let mut lines = Vec::new();
 
-        // Format "Now" line
         lines.push(format!(
             "Now:      {} {}°F / {}°C, {} (Wind {}km/h)",
             cur_icon, cur_f, cur_c, cur_desc, cur_wind
@@ -99,14 +107,14 @@ impl WeatherBackend {
                 break;
             }
 
-            let tc = hourly
-                .temperature_2m
-                .get(idx)
-                .copied()
-                .unwrap_or(20.0)
-                .round() as i32;
+            let Some(temp) = hourly.temperature_2m.get(idx).copied() else {
+                break;
+            };
+            let Some(code) = hourly.weather_code.get(idx).copied() else {
+                break;
+            };
+            let tc = temp.round() as i32;
             let tf = (tc as f32 * 9.0 / 5.0 + 32.0).round() as i32;
-            let code = hourly.weather_code.get(idx).copied().unwrap_or(0);
             let (desc, icon) = Self::wmo_info(code);
             let prob = hourly
                 .precipitation_probability
@@ -164,29 +172,42 @@ impl WeatherBackend {
         })
     }
 
-    async fn detect_coords() -> (String, String) {
+    /// Coordinates from settings, or from the IP lookup.
+    ///
+    /// The address the user saves in the weather dropdown wins: it works
+    /// offline and keeps the address away from a third party. The network
+    /// lookup is the fallback, and it is only as close as the city that your
+    /// provider sends traffic through. There is no fallback location beyond
+    /// those: a guessed city would show wrong weather that looks real. A
+    /// failure is returned so the bar can say that it has no data.
+    async fn detect_coords() -> Result<(String, String), String> {
+        let settings = crate::libraries::config::ShellSettings::load();
+        if let (Some(lat), Some(lon)) = (
+            settings.bar.weather_latitude,
+            settings.bar.weather_longitude,
+        ) {
+            return Ok((lat.to_string(), lon.to_string()));
+        }
         static CACHE: std::sync::OnceLock<tokio::sync::Mutex<Option<(String, String)>>> =
             std::sync::OnceLock::new();
         let lock = CACHE.get_or_init(|| tokio::sync::Mutex::new(None));
         if let Some(cached) = lock.lock().await.clone() {
-            return cached;
+            return Ok(cached);
         }
-        if let Ok(out) = Command::new("curl")
+
+        let out = Command::new("curl")
             .args(["-s", "--max-time", "3", "https://ipapi.co/json/"])
             .output()
             .await
-        {
-            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
-                if let (Some(lat), Some(lon)) =
-                    (val["latitude"].as_f64(), val["longitude"].as_f64())
-                {
-                    let coords = (lat.to_string(), lon.to_string());
-                    *lock.lock().await = Some(coords.clone());
-                    return coords;
-                }
-            }
-        }
-        ("40.7128".into(), "-74.0060".into())
+            .map_err(|e| format!("no location ({e})"))?;
+        let val: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .map_err(|_| "no location (a bad network answer)".to_string())?;
+        let (Some(lat), Some(lon)) = (val["latitude"].as_f64(), val["longitude"].as_f64()) else {
+            return Err("no location (no coordinates)".to_string());
+        };
+        let coords = (lat.to_string(), lon.to_string());
+        *lock.lock().await = Some(coords.clone());
+        Ok(coords)
     }
 
     fn evaluate_hazard(

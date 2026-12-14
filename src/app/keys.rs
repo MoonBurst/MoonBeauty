@@ -411,6 +411,52 @@ pub fn handle_custom_overlay_keypress(
     }
 }
 
+/// Keys for the weather dropdown's address box.
+///
+/// The dropdown is its own layer surface, and its text field does not always
+/// hold the keyboard: the bar's window can see the press instead. Passing the
+/// typing on to the field keeps it working either way — `status` says when the
+/// field already took the key, and then nothing is typed twice.
+pub fn handle_weather_address_keypress(
+    event: iced::Event,
+    status: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
+    use moonbeauty::bar::weather::tooltip::Message as Tip;
+    let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+        modified_key,
+        text,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    if modifiers.control() || modifiers.alt() || modifiers.logo() {
+        return None;
+    }
+    // Escape is the global dismiss, and a key the field took is already in.
+    let field_took_it = status == iced::event::Status::Captured;
+    match modified_key {
+        // A focused field sends its own submit; a second one would run the
+        // same lookup twice.
+        Key::Named(Named::Enter) if !field_took_it => {
+            Some(Message::InBarWeatherTip(Tip::AddressSubmit))
+        }
+        Key::Named(Named::Backspace) if !field_took_it => {
+            Some(Message::InBarWeatherTip(Tip::AddressBackspace))
+        }
+        Key::Named(_) => None,
+        Key::Character(_) if field_took_it => None,
+        _ => {
+            let typed = text.filter(|t| !t.is_empty() && !t.chars().any(|c| c.is_control()))?;
+            Some(Message::InBarWeatherTip(Tip::AddressTyped(
+                typed.to_string(),
+            )))
+        }
+    }
+}
+
 pub fn handle_in_bar_music_keypress(
     event: iced::Event,
     _: iced::event::Status,

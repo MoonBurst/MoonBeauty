@@ -206,30 +206,7 @@ pub async fn trigger_custom_button(
         btn.command.trim()
     };
 
-    if chosen.is_empty() {
-        return Ok(());
-    }
-    if chosen.starts_with('/') || chosen == "~" || chosen.starts_with("~/") {
-        let expanded = if chosen == "~" {
-            dirs::home_dir()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|| chosen.to_string())
-        } else if let Some(rest) = chosen.strip_prefix("~/") {
-            dirs::home_dir()
-                .map(|h| h.join(rest).to_string_lossy().into_owned())
-                .unwrap_or_else(|| chosen.to_string())
-        } else {
-            chosen.to_string()
-        };
-        let p = std::path::Path::new(&expanded);
-        if p.is_dir() {
-            return crate::libraries::backend::unified::checks::open_path_target(chosen);
-        }
-        if !p.exists() && !chosen.contains(char::is_whitespace) {
-            return Err(format!("not found: {}", expanded));
-        }
-    }
-    crate::libraries::backend::unified::checks::run_shell_toggle(chosen).await
+    crate::libraries::backend::unified::checks::run_command_target(chosen).await
 }
 
 pub async fn poll_due_modules(defs: Vec<CustomModuleDef>) -> HashMap<String, CustomModuleStatus> {

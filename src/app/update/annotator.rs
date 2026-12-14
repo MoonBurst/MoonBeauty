@@ -47,8 +47,10 @@ impl MoonBeautyApp {
                             async move {
                                 tokio::task::spawn_blocking(move || {
                                     let save_dir = dirs::picture_dir()
-                                        .or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
-                                        .unwrap_or_else(|| std::path::PathBuf::from("/tmp"))
+                                        .unwrap_or_else(|| {
+                                            moonbeauty::libraries::process::home_dir()
+                                                .join("Pictures")
+                                        })
                                         .join("Screenshots");
                                     std::fs::create_dir_all(&save_dir)
                                         .map_err(|e| format!("Reveal save failed: {e}"))?;

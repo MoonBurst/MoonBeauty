@@ -89,7 +89,7 @@ impl PassOverlay {
                 self.filtered_keys = self
                     .all_keys
                     .iter()
-                    .filter(|k| k.to_lowercase().contains(&lower))
+                    .filter(|k| crate::libraries::util::contains_ignore_case(k, &lower))
                     .cloned()
                     .collect();
             }

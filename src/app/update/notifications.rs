@@ -36,21 +36,27 @@ fn is_notif_surface_pid_alive(pid: u32) -> bool {
 
 fn find_sable_bin() -> std::path::PathBuf {
     let mut fallbacks = vec!["/run/current-system/sw/bin/sable".to_string()];
-    if let Some(home) = dirs::home_dir() {
-        fallbacks.push(
-            home.join(".nix-profile/bin/sable")
-                .to_string_lossy()
-                .into_owned(),
-        );
-    }
+    fallbacks.push(
+        moonbeauty::libraries::process::home_dir()
+            .join(".nix-profile/bin/sable")
+            .to_string_lossy()
+            .into_owned(),
+    );
     let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
     moonbeauty::libraries::process::find_bin("sable", &refs)
         .unwrap_or_else(|| std::path::PathBuf::from("sable"))
 }
 
 fn is_sable_notification(app_name: &str, desktop_entry: Option<&str>) -> bool {
-    app_name.to_ascii_lowercase().contains("sable")
-        || desktop_entry.is_some_and(|e| e.to_ascii_lowercase().contains("sable"))
+    // Match the Sable app itself, not any name that merely contains "sable".
+    let is_sable = |s: &str| {
+        let s = s.trim().to_ascii_lowercase();
+        s == "sable"
+            || s.starts_with("sable ")
+            || s.ends_with(" sable")
+            || s.split(['.', '-', '_']).any(|part| part == "sable")
+    };
+    is_sable(app_name) || desktop_entry.is_some_and(is_sable)
 }
 
 fn extract_matrix_uri(
@@ -62,11 +68,20 @@ fn extract_matrix_uri(
             moonbeauty::overlays::notifications::build_matrix_room_uri(rid, t.event_id.as_deref())
         })
         .or_else(|| {
+            // A client may smuggle a deep link in as an action key; treat it as
+            // untrusted input and validate it exactly like a room_id hint.
             t.actions
                 .iter()
                 .step_by(2)
-                .find(|k| k.starts_with("matrix:roomid/"))
-                .cloned()
+                .find(|k| k.starts_with("matrix:roomid/") || k.starts_with("matrix:r/"))
+                .and_then(|k| {
+                    let event = if k.contains("/e/") {
+                        None
+                    } else {
+                        t.event_id.as_deref()
+                    };
+                    moonbeauty::overlays::notifications::build_matrix_room_uri(k, event)
+                })
         })
 }
 
@@ -110,17 +125,22 @@ impl MoonBeautyApp {
                 )
                 .await;
 
-                // Future-proofing: if room_id / matrix:roomid URI was supplied over D-Bus,
-                // invoke sable directly with the matrix:roomid/... deep-link URI.
+                // Future-proofing: if a Matrix deep link was supplied over D-Bus,
+                // invoke sable directly with it. Only for open-style clicks: a custom
+                // action ("mute", "mark read", ...) should not also spawn Sable.
                 if let Some(uri) = matrix_uri {
-                    if is_sable_notification(
-                        &app_name_for_focus,
-                        desktop_entry_for_focus.as_deref(),
-                    ) {
+                    if force_focus
+                        && is_sable_notification(
+                            &app_name_for_focus,
+                            desktop_entry_for_focus.as_deref(),
+                        )
+                    {
                         let sable_bin = find_sable_bin();
-                        let _ = moonbeauty::libraries::process::spawn_and_reap(
+                        if let Err(e) = moonbeauty::libraries::process::spawn_and_reap(
                             std::process::Command::new(&sable_bin).arg(&uri),
-                        );
+                        ) {
+                            crate::dbg_log!("[matrix] sable deep link failed: {e}");
+                        }
                     }
                 }
 
@@ -154,13 +174,6 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_notif(&mut self, msg: NotifMessage) -> Command<Message> {
         match msg {
-            NotifMessage::DismissDrawer => return self.close_or_exit(),
-            NotifMessage::HistoryScrollTo(y) => {
-                return iced::widget::operation::scroll_to(
-                    iced::widget::Id::new("history_list"),
-                    iced::widget::operation::AbsoluteOffset { x: 0.0, y },
-                );
-            }
             NotifMessage::HistorySelectNext | NotifMessage::HistorySelectPrev => {
                 self.notifs.update(msg);
                 if let Some(y) = self
@@ -319,9 +332,11 @@ impl MoonBeautyApp {
                         if let Some(uri) = extract_matrix_uri(&t) {
                             if is_sable_notification(&t.app_name, t.desktop_entry.as_deref()) {
                                 let sable_bin = find_sable_bin();
-                                let _ = moonbeauty::libraries::process::spawn_and_reap(
+                                if let Err(e) = moonbeauty::libraries::process::spawn_and_reap(
                                     std::process::Command::new(&sable_bin).arg(&uri),
-                                );
+                                ) {
+                                    crate::dbg_log!("[matrix] sable deep link failed: {e}");
+                                }
                             }
                         }
 

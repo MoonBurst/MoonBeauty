@@ -207,15 +207,27 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_weather_loaded(
         &mut self,
-        w: Option<moonbeauty::bar::weather::WeatherData>,
+        w: Result<moonbeauty::bar::weather::WeatherData, String>,
     ) -> Command<Message> {
-        self.telemetry.weather = w;
+        match w {
+            Ok(data) => {
+                self.telemetry.weather = Some(data);
+                self.telemetry.weather_failed = false;
+            }
+            Err(e) => {
+                // No guessed values: clear the data and let the capsule show
+                // that the fetch is failing.
+                crate::dbg_log!("[weather] fetch failed: {}", e);
+                self.telemetry.weather = None;
+                self.telemetry.weather_failed = true;
+            }
+        }
         Command::none()
     }
 
     pub(crate) fn handle_tick_weather(&mut self) -> Command<Message> {
         Command::perform(
-            async { moonbeauty::bar::weather::WeatherBackend::fetch().await.ok() },
+            moonbeauty::bar::weather::WeatherBackend::fetch(),
             Message::WeatherLoaded,
         )
     }

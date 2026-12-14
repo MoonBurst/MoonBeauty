@@ -64,7 +64,7 @@ async fn session_conn() -> Option<Connection> {
         .cloned()
 }
 
-fn bus_allowed_by_sources(bus: &str, sources: &super::cycle::MusicSources) -> bool {
+pub(super) fn bus_allowed_by_sources(bus: &str, sources: &super::cycle::MusicSources) -> bool {
     let b = bus.to_lowercase();
     let is_spotify = b.contains("spotify");
     let is_browser = b.contains("firefox")
@@ -375,11 +375,9 @@ impl MprisBackend {
         crate::dbg_log!("[open-folder] RECEIVED URL: {:?}", url_opt);
 
         if let Some(url) = url_opt {
-            let mut clean_url = url;
-            if clean_url.starts_with("file://") {
-                clean_url = &clean_url[7..];
-            }
-            let decoded = clean_url
+            let decoded = url
+                .strip_prefix("file://")
+                .unwrap_or(url)
                 .replace("%20", " ")
                 .replace("%5B", "[")
                 .replace("%5D", "]")
@@ -437,18 +435,41 @@ impl MprisBackend {
     pub async fn trash_current_track(url_opt: Option<&str>) -> bool {
         // Only trash validated absolute media paths so untrusted xesam:url
         // values cannot destroy arbitrary user files.
-        if let Some(path) = url_opt.and_then(safe_mpris_file_path) {
-            let status = Command::new("gio")
-                .args(["trash"])
-                .arg(&path)
-                .status()
-                .await;
-            if status.map(|s| s.success()).unwrap_or(false) {
-                Self::next().await;
-                return true;
+        // Some players report no url at all: ask the backends which track
+        // plays instead of dropping the request on the floor.
+        let owned_url = match url_opt {
+            Some(url) => Some(url.to_string()),
+            None => super::poll_track().await.0.and_then(|t| t.url),
+        };
+        let Some(raw) = owned_url.as_deref() else {
+            eprintln!("[trash] no track url to trash");
+            return false;
+        };
+        let Some(path) = safe_mpris_file_path(raw) else {
+            eprintln!("[trash] refused url {raw:?}");
+            return false;
+        };
+        match Command::new("gio")
+            .args(["trash"])
+            .arg(&path)
+            .status()
+            .await
+        {
+            Ok(status) if status.success() => {
+                // The file may have come from the local player, which has no
+                // MPRIS handle: skip on the backend that owns playback now.
+                super::next_track().await;
+                true
+            }
+            Ok(status) => {
+                eprintln!("[trash] gio trash failed for {path:?}: {status}");
+                false
+            }
+            Err(e) => {
+                eprintln!("[trash] could not run gio for {path:?}: {e}");
+                false
             }
         }
-        false
     }
 }
 

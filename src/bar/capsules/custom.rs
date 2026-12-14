@@ -8,7 +8,7 @@ pub(super) fn render<'a, Message: 'a>(
     theme: &ShellTheme,
 ) -> (Element<'a, Message>, CapsuleAction, Color) {
     let col = theme.text;
-    let elem = label::<Message>(&[("Custom".to_string(), col)], theme.font_size_normal);
+    let elem = label::<Message>(vec![("Custom".to_string(), col)], theme.font_size_normal);
     (elem, CapsuleAction::OpenOverlay("custom".into()), col)
 }
 
@@ -32,7 +32,7 @@ pub(super) fn render_user<'a, Message: 'a>(
         ReadoutSeverity::Success => (theme.success, theme.border),
         ReadoutSeverity::Normal => (theme.text, theme.border),
     };
-    let elem = label::<Message>(&[(txt, fg)], theme.font_size_normal);
+    let elem = label::<Message>(vec![(txt, fg)], theme.font_size_normal);
     (elem, CapsuleAction::OpenOverlay(def.id.clone()), border)
 }
 
@@ -40,7 +40,10 @@ pub(super) fn fallback<'a, Message: 'a>(
     id: &str,
     theme: &ShellTheme,
 ) -> (Element<'a, Message>, CapsuleAction, Color) {
-    let elem = label::<Message>(&[(id.to_uppercase(), theme.text)], theme.font_size_normal);
+    let elem = label::<Message>(
+        vec![(id.to_uppercase(), theme.text)],
+        theme.font_size_normal,
+    );
     (
         elem,
         CapsuleAction::OpenOverlay(id.to_string()),

@@ -166,7 +166,6 @@ impl MoonBeautyApp {
         }
 
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
-            &self.settings,
             spec.cap_w,
             spec.cx,
             spec.sw as i32,
@@ -244,7 +243,6 @@ impl MoonBeautyApp {
         let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry);
         let cfg = self.tooltip_config(&id, &spec);
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
-            &self.settings,
             spec.cap_w,
             spec.cx,
             spec.sw as i32,

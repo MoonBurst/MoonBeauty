@@ -369,20 +369,15 @@ impl SystemCollector {
                 is_highlight: false,
             });
         }
-        procs.sort_by(|a, b| {
-            let na = a
-                .metric
-                .split_whitespace()
-                .next()
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(0);
-            let nb = b
-                .metric
-                .split_whitespace()
-                .next()
-                .and_then(|s| s.parse::<u64>().ok())
-                .unwrap_or(0);
-            nb.cmp(&na)
+        // Parse the MiB number once per process, not once per comparison.
+        procs.sort_by_cached_key(|p| {
+            std::cmp::Reverse(
+                p.metric
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(0),
+            )
         });
         procs.truncate(15);
         procs

@@ -63,7 +63,6 @@ pub struct AmogusOverlay {
     pub is_scanning: bool,
 }
 
-// ── Canvas Drawing for the Crewmate ──────────────────────────────
 struct CrewmateCanvas {
     color: Color,
     dead: bool,
