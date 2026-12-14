@@ -1,4 +1,3 @@
-#![allow(clippy::collapsible_match)]
 use super::*;
 
 mod annotator;

@@ -5,8 +5,6 @@
 //! Larger overlays (music, notifications, reminders, email, lockscreen,
 //! clipboard, settings) have their own files.
 
-#![allow(clippy::collapsible_match)]
-
 use super::*;
 
 async fn copy_pass_key(key: String) {
