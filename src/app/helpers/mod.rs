@@ -2,7 +2,7 @@ use super::*;
 
 mod capsule;
 mod notif;
-mod overlay;
+pub(super) mod overlay;
 mod tooltip;
 mod tray;
 

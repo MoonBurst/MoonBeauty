@@ -110,7 +110,6 @@ pub fn draw_slanted_box(
     if border_width <= 0.0 || border_color.a <= 0.0 {
         return;
     }
-    let half = border_width / 2.0;
     let top_w = (c.top_right.x - c.top_left.x).max(1.0);
     frame.fill_rectangle(
         Point::new(c.top_left.x, top),
@@ -136,7 +135,6 @@ pub fn draw_slanted_box(
     });
     frame.stroke(&left_edge, stroke);
     frame.stroke(&right_edge, stroke);
-    let _ = half;
 }
 
 /// A bar capsule with the dropdown that hangs from it, as **one closed

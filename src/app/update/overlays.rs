@@ -344,16 +344,7 @@ impl MoonBeautyApp {
             CustomOverlayMessage::Refresh => {
                 self.custom_overlay.update(CustomOverlayMessage::Refresh);
                 if let Some(def) = self.custom_overlay.def.clone() {
-                    return Command::perform(
-                        moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
-                        |(body, items, err)| {
-                            Message::CustomOverlay(CustomOverlayMessage::Loaded {
-                                body,
-                                items,
-                                err,
-                            })
-                        },
-                    );
+                    return crate::app::helpers::overlay::custom_overlay_reload(def);
                 }
             }
             CustomOverlayMessage::InputSubmit => {
@@ -426,16 +417,7 @@ impl MoonBeautyApp {
                 if let Some(def) = self.custom_overlay.def.clone() {
                     return Command::batch([
                         Command::done(Message::TickHardware),
-                        Command::perform(
-                            moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
-                            |(body, items, err)| {
-                                Message::CustomOverlay(CustomOverlayMessage::Loaded {
-                                    body,
-                                    items,
-                                    err,
-                                })
-                            },
-                        ),
+                        crate::app::helpers::overlay::custom_overlay_reload(def),
                     ]);
                 }
             }

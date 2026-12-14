@@ -211,7 +211,7 @@ impl TopBar {
         if tray_expanded || tray_anim_width > settings.bar.tray_width as f32 + 0.5 {
             let (sl, sr, _) =
                 region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
-            let pill = CapsuleRenderer::render_tray_expanded(
+            let pill = crate::bar::capsules::tray::render_expanded(
                 tray_items,
                 theme,
                 settings,

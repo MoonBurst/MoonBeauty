@@ -8,8 +8,7 @@ impl SettingsOverlay {
         settings: &'a ShellSettings,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
-        let base_sz = theme.font_size_overlay;
-        let scale_sz = |factor: f32| -> u16 { ((base_sz as f32) * factor).round().max(9.0) as u16 };
+        let scale_sz = font_scaler(theme);
         let all_capsules = [
             "calendar", "music", "alarm", "weather", "unified", "notify", "audio", "clock", "mic",
             "custom", "net", "cpu", "gpu", "ram", "battery", "tray",

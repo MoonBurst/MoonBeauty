@@ -8,8 +8,7 @@ impl SettingsOverlay {
         settings: &'a ShellSettings,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
-        let base_sz = theme.font_size_overlay;
-        let scale_sz = |factor: f32| -> u16 { ((base_sz as f32) * factor).round().max(9.0) as u16 };
+        let scale_sz = font_scaler(theme);
 
         if matches!(self.browse_mode, Some(BrowseMode::MusicDir)) {
             if let Some(browser) = self.view_in_app_browser(settings, theme) {
@@ -37,7 +36,7 @@ impl SettingsOverlay {
 
         let mut col = column![
             text("🪟 OVERLAY WINDOW SIZING & GEOMETRY")
-                .size(base_sz as f32)
+                .size(theme.font_size_overlay as f32)
                 .bold()
                 .color(theme.success),
             text("Global dimensions apply to all overlays (unless individually overridden).")

@@ -25,7 +25,7 @@ pub(super) fn render<'a, Message: 'a>(
     (elem, CapsuleAction::ToggleTrayExpanded, theme.text)
 }
 
-pub(super) fn render_expanded<'a, Message: 'static + Clone>(
+pub(crate) fn render_expanded<'a, Message: 'static + Clone>(
     items: &[crate::bar::tray::TrayItem],
     theme: &ShellTheme,
     settings: &ShellSettings,

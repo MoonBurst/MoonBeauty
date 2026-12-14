@@ -1,5 +1,18 @@
 use super::*;
 
+/// Ask the custom module to run its commands again and hand the new body,
+/// list items and error back as one `Loaded` message.
+pub(crate) fn custom_overlay_reload(
+    def: crate::libraries::config::settings::CustomModuleDef,
+) -> Command<Message> {
+    Command::perform(
+        moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
+        |(body, items, err)| {
+            Message::CustomOverlay(CustomOverlayMessage::Loaded { body, items, err })
+        },
+    )
+}
+
 impl MoonBeautyApp {
     pub(crate) fn reset_overlay_state(&mut self) {
         self.launcher = AppLauncher::new_empty();
@@ -139,16 +152,7 @@ impl MoonBeautyApp {
                     ));
                 }
                 if let Some(def) = self.settings.custom_module(id).cloned() {
-                    cmds.push(Command::perform(
-                        moonbeauty::libraries::backend::custom::load_custom_overlay_data(def),
-                        |(body, items, err)| {
-                            Message::CustomOverlay(CustomOverlayMessage::Loaded {
-                                body,
-                                items,
-                                err,
-                            })
-                        },
-                    ));
+                    cmds.push(custom_overlay_reload(def));
                 }
                 Command::batch(cmds)
             }

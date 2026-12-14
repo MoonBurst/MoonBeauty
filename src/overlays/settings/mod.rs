@@ -126,6 +126,11 @@ pub(super) fn scale_sz(theme: &ShellTheme, factor: f32) -> u16 {
     ((theme.font_size_overlay as f32) * factor).round().max(9.0) as u16
 }
 
+/// The same scale, bound to one theme, for the views that use it many times.
+pub(super) fn font_scaler(theme: &ShellTheme) -> impl Fn(f32) -> u16 + Copy + '_ {
+    move |factor| scale_sz(theme, factor)
+}
+
 pub(super) fn labeled_slider<'a>(
     label: &'a str,
     val_str: String,
@@ -939,8 +944,7 @@ impl SettingsOverlay {
         let current_dir = self.browsing_music_dir.as_ref()?;
         let mode = self.browse_mode?;
 
-        let base_sz = theme.font_size_overlay;
-        let scale_sz = |factor: f32| -> u16 { ((base_sz as f32) * factor).round().max(9.0) as u16 };
+        let scale_sz = font_scaler(theme);
         let fs_lbl = scale_sz(0.85) as f32;
 
         let text_col = theme.text;
@@ -1092,7 +1096,10 @@ impl SettingsOverlay {
         Some(
             container(
                 column![
-                    text(heading).size(base_sz as f32).bold().color(success_col),
+                    text(heading)
+                        .size(theme.font_size_overlay as f32)
+                        .bold()
+                        .color(success_col),
                     text(current_dir.to_string_lossy().into_owned())
                         .size(fs_lbl)
                         .bold()
@@ -1133,8 +1140,7 @@ impl SettingsOverlay {
         let tab_inset = hex.inset_at(55.0, 14.0);
         let footer_inset = hex.inset_at(24.0, 18.0);
 
-        let base_sz = theme.font_size_overlay;
-        let scale_sz = |factor: f32| -> u16 { ((base_sz as f32) * factor).round().max(9.0) as u16 };
+        let scale_sz = font_scaler(theme);
 
         let tabs = [
             (SettingsTab::Notifications, "Notifications"),

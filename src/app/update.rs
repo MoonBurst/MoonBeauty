@@ -23,11 +23,9 @@ mod window;
 impl MoonBeautyApp {
     pub fn update(&mut self, message: Message) -> Command<Message> {
         match message {
-            Message::ResizeNotifSurface(id, w, h) => {
-                // Intercepted by `try_into`; never reached. Arm kept only
-                // to keep the match exhaustive.
-                let _ = (id, w, h);
-            }
+            // Intercepted by `try_into`; never reached. Arm kept only to
+            // keep the match exhaustive.
+            Message::ResizeNotifSurface(..) => {}
             Message::IdleTick => return self.handle_idle_tick(),
 
             Message::PollNotifs => return self.handle_poll_notifs(),

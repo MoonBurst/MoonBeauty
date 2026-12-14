@@ -21,7 +21,7 @@ mod music;
 mod net;
 mod notify;
 pub mod system;
-mod tray;
+pub(super) mod tray;
 mod unified;
 mod weather;
 
@@ -538,27 +538,5 @@ impl CapsuleRenderer {
         } else {
             action_btn.into()
         }
-    }
-
-    pub fn render_tray_expanded<'a, Message: 'static + Clone>(
-        items: &[crate::bar::tray::TrayItem],
-        theme: &ShellTheme,
-        settings: &ShellSettings,
-        slant_left: SlantSide,
-        slant_right: SlantSide,
-        region: &str,
-        display_width: f32,
-        on_action: impl Fn(CapsuleAction) -> Message + 'static + Copy,
-    ) -> Element<'a, Message> {
-        tray::render_expanded(
-            items,
-            theme,
-            settings,
-            slant_left,
-            slant_right,
-            region,
-            display_width,
-            on_action,
-        )
     }
 }

@@ -7,8 +7,7 @@ impl SettingsOverlay {
         settings: &'a ShellSettings,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
-        let base_sz = theme.font_size_overlay;
-        let scale_sz = |factor: f32| -> u16 { ((base_sz as f32) * factor).round().max(9.0) as u16 };
+        let scale_sz = font_scaler(theme);
         let mut gpu_col = column![text("🎮 GPU ALERT THRESHOLDS & MONITORING")
             .size((scale_sz(0.95)) as f32)
             .bold()
