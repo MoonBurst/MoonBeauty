@@ -35,9 +35,8 @@ impl MoonBeautyApp {
     /// Start the systemd-managed lockscreen coordinator. Idempotent:
     /// `systemctl --user start` is a no-op when already active. Never
     /// stop from here — unlocking requires password auth handled by
-    /// the coordinator; the only exit path is the coordinator's own
-    /// SIGTERM handler after successful auth (exit 0, which systemd's
-    /// Restart=on-failure honors).
+    /// the coordinator. Signals are ignored and the unit keeps the lock
+    /// windows as blockers, so a stop or kill does not unlock.
     ///
     /// Non-blocking: `.spawn()` forks systemctl without waiting for
     /// the unit to be up. The coordinator becomes visible within

@@ -256,6 +256,10 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
                   ExecStart = "${cfg.package}/bin/moonbeauty --lockscreen";
                   Restart = "on-failure";
                   RestartSec = "500ms";
+                  # A stop signals only the coordinator. The lock windows stay on
+                  # screen as blockers, so stopping the unit cannot unlock.
+                  KillMode = "process";
+                  TimeoutStopSec = "5s";
                   Environment = [ "RUST_BACKTRACE=1" ];
                   UnsetEnvironment = lib.optionals cfg.harden [
                     "MBS_DEBUG"
@@ -353,6 +357,10 @@ export NIX_RPATH_PATHS="${pkgs.lib.makeLibraryPath (linkLibs pkgs)}:/run/opengl-
                   ExecStart = "${cfg.package}/bin/moonbeauty --lockscreen";
                   Restart = "on-failure";
                   RestartSec = "500ms";
+                  # A stop signals only the coordinator. The lock windows stay on
+                  # screen as blockers, so stopping the unit cannot unlock.
+                  KillMode = "process";
+                  TimeoutStopSec = "5s";
                   Environment = [ "RUST_BACKTRACE=1" ];
                   UnsetEnvironment = lib.optionals cfg.harden [
                     "MBS_DEBUG"

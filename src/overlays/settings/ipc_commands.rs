@@ -97,10 +97,6 @@ impl SettingsOverlay {
                         "moonbeauty --restart-bar",
                     ),
                     ("Test IMAP/SMTP email connection", "moonbeauty --test-email"),
-                    (
-                        "Test lockscreen password authentication",
-                        "moonbeauty --test-lock-auth",
-                    ),
                 ],
             ),
             (

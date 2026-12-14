@@ -59,12 +59,6 @@ const COMMANDS: &[Command] = &[
         run: Run::Terminal(moonbeauty::overlays::clipboard::cli::run),
     },
     Command {
-        name: "lock auth test",
-        flags: "--test-lock-auth",
-        hidden: true,
-        run: Run::Terminal(crate::debug::lock_auth::run),
-    },
-    Command {
         name: "email test",
         flags: "--test-email",
         hidden: true,

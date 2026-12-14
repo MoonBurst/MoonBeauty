@@ -69,15 +69,6 @@ fn resolve_user() -> String {
         .clone()
 }
 
-/// First 8 hex chars of SHA-256(input) for debug logging without logging plaintext.
-fn sha256_prefix(s: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(s.as_bytes());
-    let r = h.finalize();
-    format!("{:02x}{:02x}{:02x}{:02x}", r[0], r[1], r[2], r[3])
-}
-
 /// Locate a binary reliably even when PATH is empty. NixOS puts most tools
 /// in /run/current-system/sw/bin, wrappers in /run/wrappers/bin, and user
 /// nix profile in ~/.nix-profile/bin. Fall back to PATH last.
@@ -144,22 +135,6 @@ fn sweep_stale_lockscreen_sockets(runtime_dir: &str, current_pid: u32) {
     }
 }
 
-/// Kill all children, wait for them, remove the socket file. Called from
-/// the SIGTERM/SIGINT handler before std::process::exit(0).
-fn shutdown_lockscreen_children(
-    children: &Arc<Mutex<HashMap<String, Child>>>,
-    socket_path: &std::path::Path,
-) {
-    if let Ok(mut g) = children.lock() {
-        for (_, mut child) in g.drain() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-    let _ = std::fs::remove_file(socket_path);
-    eprintln!("[lock-coord] shutdown complete");
-}
-
 fn sudo_is_nopasswd() -> bool {
     // Detect whether `sudo` requires a password on this host.
     //
@@ -187,84 +162,6 @@ fn sudo_is_nopasswd() -> bool {
 pub struct LockCoordinator;
 
 impl LockCoordinator {
-    /// Interactive auth test — run with `--test-lock-auth`. Reads password
-    /// from stdin (masked), runs every strategy, reports results.
-    pub fn run_auth_test() {
-        use std::io::{stdin, BufRead};
-
-        eprintln!("=== Lock auth test ===");
-        eprintln!("This bypasses the lock screen and tests the auth logic directly.");
-        eprintln!();
-
-        let rt = match tokio::runtime::Runtime::new() {
-            Ok(rt) => rt,
-            Err(e) => {
-                eprintln!("=== Lock auth test aborted: runtime: {e} ===");
-                return;
-            }
-        };
-        rt.block_on(async {
-            // Test sudo availability
-            eprintln!("── Environment ──");
-            eprintln!("USER = {:?}", std::env::var("USER"));
-            match tokio::process::Command::new("which")
-                .arg("sudo")
-                .output()
-                .await
-            {
-                Ok(out) => eprintln!("sudo = {:?}", String::from_utf8_lossy(&out.stdout).trim()),
-                Err(_) => eprintln!("sudo = NOT FOUND"),
-            }
-            match tokio::process::Command::new("which")
-                .arg("pamtester")
-                .output()
-                .await
-            {
-                Ok(out) => {
-                    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                    if p.is_empty() {
-                        eprintln!("pamtester = not installed");
-                    } else {
-                        eprintln!("pamtester = {:?}", p);
-                    }
-                }
-                Err(_) => eprintln!("pamtester = not installed"),
-            }
-            eprintln!();
-
-            // Prompt for password
-            eprintln!("── Input ──");
-            eprint!("Enter password (visible for debugging): ");
-            use std::io::Write;
-            std::io::stderr().flush().ok();
-            let mut input = String::new();
-            stdin().lock().read_line(&mut input).ok();
-            let mut password = Zeroizing::new(input.trim_end_matches(['\r', '\n']).to_string());
-            input.zeroize();
-            eprintln!(
-                "len={} first={:?} last={:?}",
-                password.chars().count(),
-                password.chars().next(),
-                password.chars().last()
-            );
-            eprintln!();
-
-            // Run authenticate with full logging
-            eprintln!("── Running strategies ──");
-            let ok = Self::authenticate(&password).await;
-            eprintln!();
-            if ok {
-                eprintln!("RESULT: ✓ auth succeeded");
-                password.zeroize();
-                std::process::exit(0);
-            } else {
-                eprintln!("RESULT: ✗ all strategies failed");
-                password.zeroize();
-                std::process::exit(1);
-            }
-        });
-    }
-
     pub fn spawn() -> ! {
         let runtime_dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| {
             eprintln!("[lock-coord] FATAL: XDG_RUNTIME_DIR is not set; refusing to place lockscreen socket in shared /tmp");
@@ -624,10 +521,8 @@ impl LockCoordinator {
             });
 
             // ── Signal handlers ──
-            // Ignore SIGUSR1/USR2/SIGHUP so session events don't kill the
-            // coordinator and orphan lockscreen children.
-            let children_sig = children.clone();
-            let socket_path_sig = socket_path.clone();
+            // Ignore signals on the coordinator too: a session event or a
+            // stray kill must not remove the lock. Only password auth unlocks.
             tokio::spawn(async move {
                 use tokio::signal::unix::{signal, SignalKind};
                 let Ok(mut usr1) = signal(SignalKind::user_defined1()) else { return; };
@@ -640,16 +535,8 @@ impl LockCoordinator {
                         _ = usr1.recv() => eprintln!("[lock-coord] SIGUSR1 ignored"),
                         _ = usr2.recv() => eprintln!("[lock-coord] SIGUSR2 ignored"),
                         _ = hup.recv()  => eprintln!("[lock-coord] SIGHUP ignored"),
-                        _ = term.recv() => {
-                            eprintln!("[lock-coord] SIGTERM received — shutting down cleanly");
-                            shutdown_lockscreen_children(&children_sig, &socket_path_sig);
-                            std::process::exit(0);
-                        },
-                        _ = intr.recv() => {
-                            eprintln!("[lock-coord] SIGINT received — shutting down cleanly");
-                            shutdown_lockscreen_children(&children_sig, &socket_path_sig);
-                            std::process::exit(0);
-                        },
+                        _ = term.recv() => eprintln!("[lock-coord] SIGTERM ignored — unlock needs the password"),
+                        _ = intr.recv() => eprintln!("[lock-coord] SIGINT ignored — unlock needs the password"),
                     }
                 }
             });
@@ -812,6 +699,27 @@ impl LockCoordinator {
         if !output.is_empty() {
             cmd.arg(output).env("MBS_LOCK_OUTPUT", output);
         }
+        // A signal must not take a lock window off the screen. SIG_IGN stays
+        // ignored after exec, so the child keeps ignoring these signals.
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::process::CommandExt as _;
+            #[allow(unsafe_code)]
+            unsafe {
+                cmd.pre_exec(|| {
+                    for sig in [
+                        libc::SIGTERM,
+                        libc::SIGINT,
+                        libc::SIGHUP,
+                        libc::SIGUSR1,
+                        libc::SIGUSR2,
+                    ] {
+                        libc::signal(sig, libc::SIG_IGN);
+                    }
+                    Ok(())
+                });
+            }
+        }
         match cmd.spawn() {
             Ok(child) => {
                 crate::dbg_log!(
@@ -853,13 +761,7 @@ impl LockCoordinator {
             }
         }
 
-        if std::env::var_os("MBS_LOCK_DEBUG").is_some() {
-            eprintln!(
-                "[lock-coord] auth attempt: len={} sha256_prefix={}",
-                clean.chars().count(),
-                sha256_prefix(clean),
-            );
-        } else if crate::debug_enabled() {
+        if std::env::var_os("MBS_LOCK_DEBUG").is_some() || crate::debug_enabled() {
             eprintln!("[lock-coord] auth attempt: len={}", clean.chars().count());
         }
 
@@ -948,6 +850,14 @@ impl LockCoordinator {
                                 stderr.trim().chars().take(200).collect::<String>()
                             );
                             if success {
+                                // `sudo -v` renews the cached timestamp. Clear it so
+                                // no later process rides the unlock password.
+                                let _ = tokio::process::Command::new(&sudo_bin)
+                                    .arg("-k")
+                                    .stdout(Stdio::null())
+                                    .stderr(Stdio::null())
+                                    .status()
+                                    .await;
                                 return true;
                             }
                         }
