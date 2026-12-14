@@ -2,8 +2,6 @@
 //!
 //! Covers `Message::Email(msg)` — the entire email overlay dispatch.
 
-#![allow(clippy::collapsible_match)]
-
 use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
 use moonbeauty::overlays::email::{EmailEffect, EmailMessage};

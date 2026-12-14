@@ -2,8 +2,6 @@
 //!
 //! Covers `Message::Settings(msg)` — the entire settings overlay dispatch.
 
-#![allow(clippy::collapsible_match)]
-
 use super::*;
 
 impl MoonBeautyApp {

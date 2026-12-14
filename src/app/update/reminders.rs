@@ -5,8 +5,6 @@
 //!   - `Message::TickClock` reminder-alert block — background one-shot
 //!     that fires when a reminder's `target_epoch` passes
 
-#![allow(clippy::collapsible_match)]
-
 use super::*;
 
 use chrono::Datelike as _;

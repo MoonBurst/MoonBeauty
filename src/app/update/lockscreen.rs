@@ -10,8 +10,6 @@
 //! bar-side watchdog. Auth success exits the coordinator with code 0,
 //! which Restart=on-failure correctly does NOT restart.
 
-#![allow(clippy::collapsible_match)]
-
 use super::*;
 
 use moonbeauty::overlays::lockscreen::LockMessage;
@@ -24,11 +22,9 @@ impl MoonBeautyApp {
                 Command::none()
             }
             LockMessage::PollIpc => {
-                if let Some(effect) = self.lockscreen.drain_ipc() {
-                    if let LockMessage::AuthSuccess = effect {
-                        eprintln!("[lock] coordinator signaled success — exiting");
-                        std::process::exit(0);
-                    }
+                if let Some(LockMessage::AuthSuccess) = self.lockscreen.drain_ipc() {
+                    eprintln!("[lock] coordinator signaled success — exiting");
+                    std::process::exit(0);
                 }
                 Command::none()
             }

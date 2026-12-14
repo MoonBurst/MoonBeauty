@@ -3,8 +3,6 @@
 //! Covers `Message::Clipboard(msg)` — the entire clipboard overlay dispatch,
 //! including image preview (JXL via `handle_for_path`), OCR, and reveal.
 
-#![allow(clippy::collapsible_match)]
-
 use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
 use moonbeauty::overlays::clipboard::{ClipboardMessage, ClipboardOverlay};

@@ -7,8 +7,6 @@
 //!   - `IpcCommand::{DismissLatestNotif, JumpToLatestNotif, ToggleHistory, TestNotification}`
 //!   - `CapsuleAction::ToggleNotificationDnd`
 
-#![allow(clippy::collapsible_match)]
-
 use super::*;
 use crate::app::keys::focus_notification_app;
 use moonbeauty::overlays::notifications::state::{

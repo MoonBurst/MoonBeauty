@@ -7,8 +7,6 @@
 //! Both paths run identical async bodies; the only difference is the
 //! completion Message (`TopBarMessage::Noop` vs `Message::TickHardware`).
 
-#![allow(clippy::collapsible_match)]
-
 use crate::app::{Message, MoonBeautyApp};
 
 use iced::Task as Command;
