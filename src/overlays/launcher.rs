@@ -135,13 +135,23 @@ impl AppLauncher {
     }
 
     pub fn new_empty() -> Self {
+        Self::blank(Vec::new(), false, std::collections::HashMap::new())
+    }
+
+    /// Every field except the app list, the focus flag and the definition
+    /// cache, which the two constructors fill in their own way.
+    fn blank(
+        all_apps: Vec<AppEntry>,
+        focus_requested: bool,
+        dict_cache: std::collections::HashMap<String, Vec<MeaningEntry>>,
+    ) -> Self {
         Self {
             search_query: String::new(),
-            all_apps: Vec::new(),
-            filtered_apps: Vec::new(),
-            focus_requested: false,
+            filtered_apps: all_apps.clone(),
+            all_apps,
+            focus_requested,
             selected_index: 0,
-            dict_cache: std::collections::HashMap::new(),
+            dict_cache,
             dict_pending: None,
             music_state: None,
             music_search_query: String::new(),
@@ -228,22 +238,7 @@ impl AppLauncher {
         }
         all_apps.extend(Self::scan_desktop_files_cached());
 
-        Self {
-            search_query: String::new(),
-            filtered_apps: all_apps.clone(),
-            all_apps,
-            focus_requested: true,
-            selected_index: 0,
-            dict_cache: DictionaryOverlay::load_cache(),
-            dict_pending: None,
-            music_state: None,
-            music_search_query: String::new(),
-            music_search_results: Vec::new(),
-            music_selected_idx: 0,
-            music_sources: MusicSources::load(),
-            trash_confirm: false,
-            music_focus_idx: 0,
-        }
+        Self::blank(all_apps, true, DictionaryOverlay::load_cache())
     }
 
     /// Every `.desktop` file in XDG precedence order, parsed once and shared

@@ -238,6 +238,17 @@ impl AppLauncher {
         let q = query.trim_start();
         let lower = q.to_lowercase();
 
+        // The same hint answers both an empty word and a word too short to
+        // look up.
+        let hint = || {
+            Some(vec![AppEntry {
+                name: "Dictionary — type a word after 'def '".to_string(),
+                exec: "dict:__hint__".to_string(),
+                icon: ">".to_string(),
+                icon_path: None,
+            }])
+        };
+
         let word_part = if let Some(rest) = lower.strip_prefix("def ") {
             rest
         } else if let Some(rest) = lower.strip_prefix("define ") {
@@ -247,25 +258,14 @@ impl AppLauncher {
         } else if let Some(rest) = lower.strip_prefix("dictionary ") {
             rest
         } else if lower == "def" || lower == "define" || lower == "dict" || lower == "dictionary" {
-            // Show hint
-            return Some(vec![AppEntry {
-                name: "Dictionary — type a word after 'def '".to_string(),
-                exec: "dict:__hint__".to_string(),
-                icon: ">".to_string(),
-                icon_path: None,
-            }]);
+            return hint();
         } else {
             return None;
         };
 
         let word = word_part.split_whitespace().next().unwrap_or("");
         if word.len() < 2 {
-            return Some(vec![AppEntry {
-                name: "Dictionary — type a word after 'def '".to_string(),
-                exec: "dict:__hint__".to_string(),
-                icon: ">".to_string(),
-                icon_path: None,
-            }]);
+            return hint();
         }
 
         if let Some(defs) = self.dict_cache.get(word) {

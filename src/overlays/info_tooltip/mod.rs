@@ -427,15 +427,7 @@ impl App {
                         .map(|(_, u)| u.clone())
                         .collect();
                     let idx = self.music_selected_idx;
-                    return Task::perform(
-                        async move {
-                            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx)
-                                .await;
-                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                            fetch_data("music".to_string()).await
-                        },
-                        Message::Loaded,
-                    );
+                    return play_queue_task(urls, idx);
                 }
             }
             Message::MusicPlaySong(url) => {
@@ -449,15 +441,7 @@ impl App {
                         .iter()
                         .map(|(_, u)| u.clone())
                         .collect();
-                    return Task::perform(
-                        async move {
-                            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx)
-                                .await;
-                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                            fetch_data("music".to_string()).await
-                        },
-                        Message::Loaded,
-                    );
+                    return play_queue_task(urls, idx);
                 }
             }
             Message::MusicTrashConfirm => {
@@ -644,6 +628,18 @@ impl App {
             .clip(true)
             .into()
     }
+}
+
+/// Play the queue at `idx`, then reload the panel once the player has it.
+fn play_queue_task(urls: Vec<String>, idx: usize) -> Task<Message> {
+    Task::perform(
+        async move {
+            crate::libraries::backend::LocalMusicBackend::play_queue(&urls, idx).await;
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            fetch_data("music".to_string()).await
+        },
+        Message::Loaded,
+    )
 }
 
 async fn fetch_data(mode: String) -> InfoData {

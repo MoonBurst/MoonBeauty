@@ -428,6 +428,16 @@ pub fn render_history<'a>(
             let hist_min_cut = ((icon_hex_size - icon_size) as u16).saturating_add(1);
             let icon_hex_cut: u16 = ((icon_hex_size * 0.25) as u16).max(hist_min_cut).max(8);
 
+            // The bell stands in wherever there is no icon to draw.
+            let bell = || -> Element<'a, NotifMessage> {
+                container(text("🔔").size(icon_size * 0.7))
+                    .width(Length::Fixed(icon_size))
+                    .height(Length::Fixed(icon_size))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .into()
+            };
+
             let inner_icon: Element<'a, NotifMessage> = if let Some(ref path) = toast.avatar_path {
                 if std::path::Path::new(path).exists() {
                     crate::dbg_log!("[notif-render] id={} icon=OK {}", id, path);
@@ -436,23 +446,13 @@ pub fn render_history<'a>(
                     if log_now {
                         crate::dbg_log!("[notif-render] id={} icon=MISSING {}", id, path);
                     }
-                    container(text("🔔").size(icon_size * 0.7))
-                        .width(Length::Fixed(icon_size))
-                        .height(Length::Fixed(icon_size))
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .into()
+                    bell()
                 }
             } else {
                 if log_now {
                     crate::dbg_log!("[notif-render] id={} icon=NONE", id);
                 }
-                container(text("🔔").size(icon_size * 0.7))
-                    .width(Length::Fixed(icon_size))
-                    .height(Length::Fixed(icon_size))
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill)
-                    .into()
+                bell()
             };
 
             let icon_hex_bg = ShapeBox::new()

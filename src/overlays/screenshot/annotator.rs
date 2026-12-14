@@ -1148,6 +1148,21 @@ fn ann_bounds(a: &Annotation) -> (i32, i32, i32, i32) {
     (x1.min(x2), y1.min(y2), x1.max(x2), y1.max(y2))
 }
 
+/// Outline a shape: `-stroke` in `color` at `width`, no fill, then `-draw`
+/// the shape.
+fn push_outline(args: &mut Vec<String>, color: &str, width: f32, shape: String) {
+    args.extend([
+        "-stroke".into(),
+        color.to_string(),
+        "-strokewidth".into(),
+        format!("{}", width as i32),
+        "-fill".into(),
+        "none".into(),
+        "-draw".into(),
+        shape,
+    ]);
+}
+
 pub fn compose_annotations(
     source: &Path,
     annotations: &[Annotation],
@@ -1172,16 +1187,12 @@ pub fn compose_annotations(
         match a.tool {
             Tool::Rect => {
                 let (lx, ty, rx, by) = ann_bounds(a);
-                args.extend([
-                    "-stroke".into(),
-                    color_arg(a.color),
-                    "-strokewidth".into(),
-                    format!("{}", a.width as i32),
-                    "-fill".into(),
-                    "none".into(),
-                    "-draw".into(),
+                push_outline(
+                    &mut args,
+                    &color_arg(a.color),
+                    a.width,
                     format!("rectangle {},{} {},{}", lx, ty, rx, by),
-                ]);
+                );
             }
             Tool::Redact => {
                 let (lx, ty, rx, by) = ann_bounds(a);
@@ -1277,14 +1288,10 @@ pub fn compose_annotations(
             }
             Tool::Ellipse => {
                 let (lx, ty, rx, by) = ann_bounds(a);
-                args.extend([
-                    "-stroke".into(),
-                    color_arg(a.color),
-                    "-strokewidth".into(),
-                    format!("{}", a.width as i32),
-                    "-fill".into(),
-                    "none".into(),
-                    "-draw".into(),
+                push_outline(
+                    &mut args,
+                    &color_arg(a.color),
+                    a.width,
                     format!(
                         "ellipse {},{} {},{} 0,360",
                         (lx + rx) / 2,
@@ -1292,7 +1299,7 @@ pub fn compose_annotations(
                         (rx - lx) / 2,
                         (by - ty) / 2
                     ),
-                ]);
+                );
             }
             Tool::Pen => {
                 if a.points.len() < 2 {
@@ -1303,16 +1310,12 @@ pub fn compose_annotations(
                     .iter()
                     .map(|p| format!("{},{}", p.x as i32, p.y as i32))
                     .collect();
-                args.extend([
-                    "-stroke".into(),
-                    color_arg(a.color),
-                    "-strokewidth".into(),
-                    format!("{}", a.width as i32),
-                    "-fill".into(),
-                    "none".into(),
-                    "-draw".into(),
+                push_outline(
+                    &mut args,
+                    &color_arg(a.color),
+                    a.width,
                     format!("polyline {}", pts.join(" ")),
-                ]);
+                );
             }
         }
     }

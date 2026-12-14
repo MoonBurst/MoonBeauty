@@ -97,41 +97,18 @@ pub fn resolve_desktop_icon(entry: &str) -> Option<String> {
                     .strip_suffix(&stem)
                     .is_some_and(|head| head.ends_with('.'));
 
-            // Read the Name= field from the main section
-            let Ok(content) = std::fs::read_to_string(&path) else {
+            let Some((names, icon_line)) = desktop_fields(&path) else {
                 continue;
             };
-            let mut name_match = false;
-            let mut in_main = false;
-            let mut icon_line: Option<String> = None;
-            for line in content.lines() {
-                let line = line.trim();
-                if line.starts_with('[') {
-                    in_main = line.eq_ignore_ascii_case("[Desktop Entry]");
-                    continue;
-                }
-                if !in_main {
-                    continue;
-                }
-                if let Some(v) = line.strip_prefix("Name=") {
-                    let n = v.trim().to_lowercase();
-                    if n == lower_target || lower_target.contains(&n) || n.contains(&lower_target) {
-                        name_match = true;
-                    }
-                }
-                if let Some(v) = line.strip_prefix("Icon=") {
-                    if icon_line.is_none() {
-                        icon_line = Some(v.trim().to_string());
-                    }
-                }
-            }
+            let name_match = names.iter().any(|name| {
+                let n = name.to_lowercase();
+                n == lower_target || lower_target.contains(&n) || n.contains(&lower_target)
+            });
             if !(stem_matches || name_match) {
                 continue;
             }
-            if let Some(icon_name) = icon_line {
-                if let Some(p) = resolve_icon_name(&icon_name) {
-                    return Some(p);
-                }
+            if let Some(p) = icon_line.and_then(|name| resolve_icon_name(&name)) {
+                return Some(p);
             }
         }
     }
@@ -164,7 +141,16 @@ pub fn resolve_app_icon(app_name: &str, desktop_entry: Option<&str>) -> Option<S
 /// Read Icon= from a specific .desktop file's [Desktop Entry]
 /// section, then resolve the icon name to a path.
 fn read_icon_from_desktop(path: &std::path::Path) -> Option<String> {
+    let (_, icon) = desktop_fields(path)?;
+    resolve_icon_name(&icon?)
+}
+
+/// Every `Name=` and the first `Icon=` in a `.desktop` file's `[Desktop
+/// Entry]` section. `None` when the file cannot be read.
+fn desktop_fields(path: &std::path::Path) -> Option<(Vec<String>, Option<String>)> {
     let content = std::fs::read_to_string(path).ok()?;
+    let mut names = Vec::new();
+    let mut icon: Option<String> = None;
     let mut in_main = false;
     for line in content.lines() {
         let line = line.trim();
@@ -175,15 +161,18 @@ fn read_icon_from_desktop(path: &std::path::Path) -> Option<String> {
         if !in_main {
             continue;
         }
-        if let Some(v) = line.strip_prefix("Icon=") {
-            let icon_name = v.trim();
-            if icon_name.is_empty() {
-                continue;
+        if let Some(v) = line.strip_prefix("Name=") {
+            names.push(v.trim().to_string());
+        }
+        if icon.is_none() {
+            if let Some(v) = line.strip_prefix("Icon=") {
+                if !v.trim().is_empty() {
+                    icon = Some(v.trim().to_string());
+                }
             }
-            return resolve_icon_name(icon_name);
         }
     }
-    None
+    Some((names, icon))
 }
 
 /// $XDG_DATA_HOME/moonbeauty/avatars (created if missing).
