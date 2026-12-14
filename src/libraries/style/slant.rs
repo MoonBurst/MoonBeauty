@@ -28,10 +28,6 @@ impl SlantAngle {
         Self::new(slant_width / crate::bar::geometry::capsule_height(bar_height))
     }
 
-    pub fn flat() -> Self {
-        Self(0.0)
-    }
-
     /// Horizontal run of this edge over a box `height` px tall.
     pub fn run(self, height: f32) -> f32 {
         self.0 * height.max(0.0)

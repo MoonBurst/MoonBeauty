@@ -988,10 +988,6 @@ impl LocalMusicBackend {
         get_music_dir()
     }
 
-    pub fn get_music_dirs() -> Vec<PathBuf> {
-        get_music_dirs()
-    }
-
     fn cache() -> &'static Mutex<Option<(Instant, Option<MprisTrack>)>> {
         type TrackMemCache = Mutex<Option<(Instant, Option<MprisTrack>)>>;
         static CACHE: OnceLock<TrackMemCache> = OnceLock::new();

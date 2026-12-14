@@ -309,35 +309,6 @@ impl NotificationOverlay {
             .cloned()
     }
 
-    pub fn push_notification(
-        &mut self,
-        id: u32,
-        app_name: &str,
-        summary: &str,
-        body: &str,
-        is_urgent: bool,
-        is_resident: bool,
-        is_test: bool,
-        desktop_entry: Option<&str>,
-        actions: Vec<String>,
-        settings: &ShellSettings,
-    ) {
-        self.push_notification_with_meta(
-            id,
-            app_name,
-            summary,
-            body,
-            is_urgent,
-            is_resident,
-            is_test,
-            desktop_entry,
-            actions,
-            None,
-            None,
-            settings,
-        );
-    }
-
     pub fn push_notification_with_meta(
         &mut self,
         id: u32,
