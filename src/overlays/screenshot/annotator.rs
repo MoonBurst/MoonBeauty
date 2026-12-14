@@ -1440,10 +1440,19 @@ pub fn save_annotated_image(
             ScreenshotSaveFormat::JxlFast => ("jxl", true, 3u8),
             ScreenshotSaveFormat::JxlBest => ("jxl", true, 7u8),
         };
-        let out = save_dir.join(format!(
-            "{} {} {}.{}",
-            safe_name, date_str, time_str, out_ext
-        ));
+        // The label may already carry the date; do not print it twice.
+        let stem = if safe_name.contains(&date_str) {
+            format!("{} {}", safe_name, time_str)
+        } else {
+            format!("{} {} {}", safe_name, date_str, time_str)
+        };
+        // Two saves in the same minute must not overwrite each other.
+        let mut out = save_dir.join(format!("{stem}.{out_ext}"));
+        let mut dup = 2;
+        while out.exists() {
+            out = save_dir.join(format!("{stem}-{dup}.{out_ext}"));
+            dup += 1;
+        }
 
         let png_bytes = if plate {
             match crate::overlays::screenshot::watermark::add_plate_watermark(&composed_bytes, name)

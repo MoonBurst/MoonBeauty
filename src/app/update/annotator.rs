@@ -55,8 +55,16 @@ impl MoonBeautyApp {
                                     std::fs::create_dir_all(&save_dir)
                                         .map_err(|e| format!("Reveal save failed: {e}"))?;
                                     let time_str =
-                                        chrono::Local::now().format("%Y-%m-%d %H-%M").to_string();
-                                    let out = save_dir.join(format!("Revealed {}.jxl", time_str));
+                                        chrono::Local::now().format("%Y-%m-%d %H-%M-%S").to_string();
+                                    let stem = format!("Revealed {time_str}");
+                                    // Two saves in the same second must not overwrite
+                                    // each other.
+                                    let mut out = save_dir.join(format!("{stem}.jxl"));
+                                    let mut dup = 2;
+                                    while out.exists() {
+                                        out = save_dir.join(format!("{stem}-{dup}.jxl"));
+                                        dup += 1;
+                                    }
 
                                     // reveal() emits PNG bytes; encode to JXL for disk.
                                     let tmp_reveal = save_dir.join(format!(
