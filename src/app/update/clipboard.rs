@@ -5,11 +5,57 @@
 
 use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
-use moonbeauty::overlays::clipboard::{ClipboardMessage, ClipboardOverlay};
+use moonbeauty::overlays::clipboard::{
+    list_scroll_y, window_size, ClipFilter, ClipTab, ClipboardMessage, ClipboardOverlay,
+    CLIPBOARD_SEARCH_ID,
+};
 
 impl MoonBeautyApp {
+    fn clipboard_focus_cmd(&self) -> Command<Message> {
+        iced::widget::operation::focus(CLIPBOARD_SEARCH_ID).map(Message::Clipboard)
+    }
+
+    fn clipboard_select_cmd(&self, id: u64, pos: usize) -> Command<Message> {
+        let (_, win_h) = window_size(&self.settings);
+        Command::batch([
+            Command::perform(
+                ClipboardOverlay::load_preview(id),
+                move |(text, image_data)| {
+                    Message::Clipboard(ClipboardMessage::PreviewLoaded {
+                        id,
+                        text,
+                        image_data,
+                    })
+                },
+            ),
+            iced::widget::operation::scroll_to(
+                iced::widget::Id::new("clip_list"),
+                iced::widget::scrollable::AbsoluteOffset {
+                    x: 0.0,
+                    y: list_scroll_y(win_h, pos),
+                },
+            ),
+        ])
+    }
+
+    /// Select the first visible entry after a filter or query change, or
+    /// clear the preview when nothing matches.
+    fn clipboard_select_first_cmd(&mut self) -> Command<Message> {
+        let ids = self.clipboard.filtered_ids();
+        if let Some(&first_id) = ids.first() {
+            self.clipboard.selected_id = Some(first_id);
+            self.clipboard_select_cmd(first_id, 0)
+        } else {
+            self.clipboard.selected_id = None;
+            self.clipboard.preview_text.clear();
+            self.clipboard.preview_image = None;
+            Command::none()
+        }
+    }
+
     pub(crate) fn handle_clipboard(&mut self, msg: ClipboardMessage) -> Command<Message> {
         match msg {
+            ClipboardMessage::Refocus => return self.clipboard_focus_cmd(),
             ClipboardMessage::WipeAll => {
                 self.clipboard.entries.clear();
                 self.clipboard.selected_id = None;
@@ -23,13 +69,45 @@ impl MoonBeautyApp {
                 );
             }
             ClipboardMessage::SetFilter(f) => {
+                self.clipboard.focused_tab = None;
                 self.clipboard.filter = f;
-                self.clipboard.selected_id = None;
-                self.clipboard.preview_text.clear();
-                self.clipboard.preview_image = None;
-                return Command::none();
+                let select = self.clipboard_select_first_cmd();
+                let focus = self.clipboard_focus_cmd();
+                return Command::batch([focus, select]);
             }
+            ClipboardMessage::CycleTab(backward) => {
+                let tab = self.clipboard.cycle_tab(backward);
+                let focus = self.clipboard_focus_cmd();
+                if let Some(filter) = tab.filter() {
+                    self.clipboard.filter = filter;
+                    let select = self.clipboard_select_first_cmd();
+                    return Command::batch([focus, select]);
+                }
+                return focus;
+            }
+            ClipboardMessage::Confirm => match self.clipboard.focused_tab {
+                Some(ClipTab::Text) => {
+                    return self.handle_clipboard(ClipboardMessage::SetFilter(ClipFilter::Text))
+                }
+                Some(ClipTab::Images) => {
+                    return self.handle_clipboard(ClipboardMessage::SetFilter(ClipFilter::Images))
+                }
+                Some(ClipTab::Reveal) => {
+                    if let Some(id) = self.clipboard.selected_id {
+                        let is_image = self
+                            .clipboard
+                            .entries
+                            .iter()
+                            .any(|e| e.id == id && e.is_image);
+                        if is_image {
+                            return self.handle_clipboard(ClipboardMessage::RevealImage(id));
+                        }
+                    }
+                }
+                None => return self.handle_clipboard(ClipboardMessage::CopySelected),
+            },
             ClipboardMessage::SearchChanged(q) => {
+                self.clipboard.focused_tab = None;
                 self.clipboard.search_query = q;
                 let vis = self.clipboard.filtered_ids();
                 if let Some(&first_id) = vis.first() {
@@ -39,16 +117,7 @@ impl MoonBeautyApp {
                         .is_none_or(|id| !vis.contains(&id))
                     {
                         self.clipboard.selected_id = Some(first_id);
-                        return Command::perform(
-                            ClipboardOverlay::load_preview(first_id),
-                            move |(text, image_data)| {
-                                Message::Clipboard(ClipboardMessage::PreviewLoaded {
-                                    id: first_id,
-                                    text,
-                                    image_data,
-                                })
-                            },
-                        );
+                        return self.clipboard_select_cmd(first_id, 0);
                     }
                 } else {
                     self.clipboard.selected_id = None;
@@ -58,8 +127,16 @@ impl MoonBeautyApp {
             }
             ClipboardMessage::Reloaded(entries) => {
                 self.clipboard.entries = entries;
+                let has_selected = self
+                    .clipboard
+                    .selected_id
+                    .is_some_and(|id| self.clipboard.entries.iter().any(|e| e.id == id));
+                if !has_selected {
+                    return self.clipboard_select_first_cmd();
+                }
             }
             ClipboardMessage::SelectNext => {
+                self.clipboard.focused_tab = None;
                 let ids = self.clipboard.filtered_ids();
                 if ids.is_empty() {
                     return Command::none();
@@ -71,33 +148,11 @@ impl MoonBeautyApp {
                     .map(|p| (p + 1) % ids.len())
                     .unwrap_or(0);
                 let next_id = ids[next_idx];
-                moonbeauty::dbg_log!(
-                    "[debug-nav] Down pressed. next_idx: {}, next_id: {}",
-                    next_idx,
-                    next_id
-                );
                 self.clipboard.selected_id = Some(next_id);
-                return Command::batch([
-                    Command::perform(
-                        ClipboardOverlay::load_preview(next_id),
-                        move |(text, image_data)| {
-                            Message::Clipboard(ClipboardMessage::PreviewLoaded {
-                                id: next_id,
-                                text,
-                                image_data,
-                            })
-                        },
-                    ),
-                    iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("clip_list"),
-                        iced::widget::scrollable::AbsoluteOffset {
-                            x: 0.0,
-                            y: (next_idx as f32 * 64.0 - 200.0).max(0.0),
-                        },
-                    ),
-                ]);
+                return self.clipboard_select_cmd(next_id, next_idx);
             }
             ClipboardMessage::SelectPrev => {
+                self.clipboard.focused_tab = None;
                 let ids = self.clipboard.filtered_ids();
                 if ids.is_empty() {
                     return Command::none();
@@ -109,59 +164,20 @@ impl MoonBeautyApp {
                     .map(|p| (p + ids.len() - 1) % ids.len())
                     .unwrap_or(0);
                 let prev_id = ids[prev_idx];
-                moonbeauty::dbg_log!(
-                    "[debug-nav] Up pressed. prev_idx: {}, prev_id: {}",
-                    prev_idx,
-                    prev_id
-                );
                 self.clipboard.selected_id = Some(prev_id);
-                return Command::batch([
-                    Command::perform(
-                        ClipboardOverlay::load_preview(prev_id),
-                        move |(text, image_data)| {
-                            Message::Clipboard(ClipboardMessage::PreviewLoaded {
-                                id: prev_id,
-                                text,
-                                image_data,
-                            })
-                        },
-                    ),
-                    iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("clip_list"),
-                        iced::widget::scrollable::AbsoluteOffset {
-                            x: 0.0,
-                            y: (prev_idx as f32 * 64.0 - 200.0).max(0.0),
-                        },
-                    ),
-                ]);
+                return self.clipboard_select_cmd(prev_id, prev_idx);
             }
             ClipboardMessage::DeleteSelected => {
-                moonbeauty::dbg_log!(
-                    "[clip] Delete key pressed. Selected ID: {:?}",
-                    self.clipboard.selected_id
-                );
+                self.clipboard.focused_tab = None;
+                // Delete in a focused search field edits the query; it must
+                // not remove a saved entry while the query has text.
+                if !self.clipboard.search_query.is_empty() {
+                    return Command::none();
+                }
                 if let Some(id) = self.clipboard.selected_id {
                     ClipboardOverlay::delete(id);
                     if let Some((next_id, next_pos)) = self.clipboard.delete_selected_in_memory() {
-                        return Command::batch([
-                            Command::perform(
-                                ClipboardOverlay::load_preview(next_id),
-                                move |(text, image_data)| {
-                                    Message::Clipboard(ClipboardMessage::PreviewLoaded {
-                                        id: next_id,
-                                        text,
-                                        image_data,
-                                    })
-                                },
-                            ),
-                            iced::widget::operation::scroll_to(
-                                iced::widget::Id::new("clip_list"),
-                                iced::widget::scrollable::AbsoluteOffset {
-                                    x: 0.0,
-                                    y: (next_pos as f32 * 64.0 - 200.0).max(0.0),
-                                },
-                            ),
-                        ]);
+                        return self.clipboard_select_cmd(next_id, next_pos);
                     }
                 }
                 return Command::none();
@@ -282,6 +298,7 @@ impl MoonBeautyApp {
                 }
             }
             ClipboardMessage::SelectEntry(id) => {
+                self.clipboard.focused_tab = None;
                 // Only reset the preview if we're actually switching to a different item.
                 // This prevents the UI from flashing "Loading..." when clicking the same image.
                 if self.clipboard.selected_id != Some(id) {

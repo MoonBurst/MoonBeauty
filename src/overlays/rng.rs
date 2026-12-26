@@ -9,8 +9,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    bordered_box, flat_btn, inset_top_bottom, inset_x, opt_btn_text, overlay_scroll_style,
-    solid_btn,
+    box_cut, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll_style,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +256,7 @@ impl RngOverlay {
 
         let fs = theme.font_size_overlay as f32;
         let fs_sm = fs * 0.85;
+        let cut = box_cut(theme.scale);
 
         // Stepper helper
         let stepper =
@@ -267,45 +267,55 @@ impl RngOverlay {
                 } else {
                     theme.background
                 };
+                let stepper_row = container(
+                    row![
+                        button(text("−").size(fs).color(theme.text))
+                            .on_press(if idx == 0 {
+                                RngMessage::SetDiceCount((val - 1).max(1) as u32)
+                            } else if idx == 1 {
+                                RngMessage::SetStrength(val - 1)
+                            } else if idx == 2 {
+                                RngMessage::SetFlatMod(val - 1)
+                            } else {
+                                RngMessage::SetKeepN((val - 1).max(1) as u32)
+                            })
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            .style(flat_btn),
+                        container(text(val.to_string()).size(fs).bold().color(theme.text))
+                            .width(Length::Fill)
+                            .center_x(Length::Fill),
+                        button(text("+").size(fs).color(theme.text))
+                            .on_press(if idx == 0 {
+                                RngMessage::SetDiceCount((val + 1).min(100) as u32)
+                            } else if idx == 1 {
+                                RngMessage::SetStrength(val + 1)
+                            } else if idx == 2 {
+                                RngMessage::SetFlatMod(val + 1)
+                            } else {
+                                RngMessage::SetKeepN(
+                                    (val + 1).min(self.dice_count as i32) as u32
+                                )
+                            })
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            .style(flat_btn),
+                    ]
+                    .align_y(Alignment::Center),
+                )
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_y(Alignment::Center);
                 column![
                     text(label).size(fs_sm).bold().color(theme.text),
-                    container(
-                        row![
-                            button(text("−").size(fs).color(theme.text))
-                                .on_press(if idx == 0 {
-                                    RngMessage::SetDiceCount((val - 1).max(1) as u32)
-                                } else if idx == 1 {
-                                    RngMessage::SetStrength(val - 1)
-                                } else if idx == 2 {
-                                    RngMessage::SetFlatMod(val - 1)
-                                } else {
-                                    RngMessage::SetKeepN((val - 1).max(1) as u32)
-                                })
-                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                                .style(flat_btn),
-                            container(text(val.to_string()).size(fs).bold().color(theme.text))
-                                .width(Length::Fill)
-                                .center_x(Length::Fill),
-                            button(text("+").size(fs).color(theme.text))
-                                .on_press(if idx == 0 {
-                                    RngMessage::SetDiceCount((val + 1).min(100) as u32)
-                                } else if idx == 1 {
-                                    RngMessage::SetStrength(val + 1)
-                                } else if idx == 2 {
-                                    RngMessage::SetFlatMod(val + 1)
-                                } else {
-                                    RngMessage::SetKeepN(
-                                        (val + 1).min(self.dice_count as i32) as u32
-                                    )
-                                })
-                                .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                                .style(flat_btn),
-                        ]
-                        .align_y(Alignment::Center)
+                    hex_box(
+                        stepper_row,
+                        bg,
+                        border,
+                        1.5,
+                        cut,
+                        Padding::from([0.0, 0.0]),
+                        Length::Fill,
+                        Length::Fixed(36.0 * theme.scale),
                     )
-                    .height(Length::Fixed(36.0 * theme.scale))
-                    .width(Length::Fill)
-                    .style(bordered_box(bg, border, 1.5, 4.0))
                 ]
                 .spacing(4.0 * theme.scale)
                 .width(Length::Fill)
@@ -341,12 +351,16 @@ impl RngOverlay {
                 theme.background
             };
             let border = if is_sel { theme.text } else { theme.border };
-            button(text(label).size(fs_sm).bold().color(theme.text))
-                .on_press(RngMessage::SetKeepMode(m))
-                .padding([8.0 * theme.scale, 12.0 * theme.scale])
-                .width(Length::FillPortion(1))
-                .style(solid_btn(bg, border, 1.0, 4.0))
-                .into()
+            hex_button(
+                text(label).size(fs_sm).bold().color(theme.text),
+                Some(RngMessage::SetKeepMode(m)),
+                bg,
+                border,
+                1.0,
+                cut,
+                Padding::from([8.0 * theme.scale, 12.0 * theme.scale]),
+                Length::FillPortion(1),
+            )
         };
 
         let mode_row = row![
@@ -380,11 +394,16 @@ impl RngOverlay {
                 let border = if is_sel { theme.text } else { theme.border };
                 let col = if is_sel { theme.text } else { theme.success };
                 r = r.push(
-                    button(text(label).size(fs).bold().color(col))
-                        .on_press(RngMessage::SelectSides(sides))
-                        .padding([8.0 * theme.scale, 0.0 * theme.scale])
-                        .width(Length::FillPortion(1))
-                        .style(solid_btn(bg, border, 1.0, 4.0)),
+                    hex_button(
+                        text(label).size(fs).bold().color(col),
+                        Some(RngMessage::SelectSides(sides)),
+                        bg,
+                        border,
+                        1.0,
+                        cut,
+                        Padding::from([8.0 * theme.scale, 0.0]),
+                        Length::FillPortion(1),
+                    ),
                 );
             }
             // Fill missing columns
@@ -394,22 +413,19 @@ impl RngOverlay {
             dice_grid = dice_grid.push(r);
         }
 
-        let roll_btn = button(
+        let roll_btn = hex_button(
             text("🎲 ROLL OUTCOME")
                 .size(fs * 1.2)
                 .bold()
                 .color(theme.success),
-        )
-        .on_press(RngMessage::ExecuteRoll)
-        .padding(12.0 * theme.scale)
-        .width(Length::Fill)
-        .style(opt_btn_text(
-            Some(theme.background),
+            Some(RngMessage::ExecuteRoll),
+            theme.background,
             theme.success,
             2.0,
-            6.0,
-            theme.success,
-        ));
+            cut,
+            Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Fill,
+        );
 
         // Results view
         let results_ui: Element<'a, RngMessage> = if self.last_rolls.is_empty() {
@@ -455,11 +471,16 @@ impl RngOverlay {
                     };
                     let border = if *kept { theme.success } else { theme.muted };
                     let col = if *kept { theme.text } else { theme.muted };
-                    r = r.push(
-                        container(text(val).size(fs).bold().color(col))
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(bordered_box(bg, border, 1.0, 4.0)),
-                    );
+                    r = r.push(hex_box(
+                        text(val).size(fs).bold().color(col),
+                        bg,
+                        border,
+                        1.0,
+                        cut,
+                        Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                        Length::Shrink,
+                        Length::Shrink,
+                    ));
                 }
                 flow = flow.push(r);
             }
@@ -478,24 +499,23 @@ impl RngOverlay {
         let history_ui: Element<'a, RngMessage> = {
             let mut h_col = column![].spacing(6.0 * theme.scale);
             for item in &self.history {
-                h_col = h_col.push(
-                    container(row![
+                h_col = h_col.push(hex_box(
+                    row![
                         text(format!("{} • {}", item.time_str, item.type_str))
                             .size(fs_sm)
                             .bold()
                             .color(theme.text),
                         iced::widget::space::horizontal(),
                         text(&item.summary).size(fs_sm).color(theme.success).bold()
-                    ])
-                    .padding([8.0 * theme.scale, 12.0 * theme.scale])
-                    .width(Length::Fill)
-                    .style(bordered_box(
-                        theme.background,
-                        theme.border,
-                        1.0,
-                        4.0,
-                    )),
-                );
+                    ],
+                    theme.background,
+                    theme.border,
+                    1.0,
+                    cut,
+                    Padding::from([8.0 * theme.scale, 12.0 * theme.scale]),
+                    Length::Fill,
+                    Length::Shrink,
+                ));
             }
             if self.history.is_empty() {
                 h_col = h_col.push(
@@ -514,11 +534,16 @@ impl RngOverlay {
         };
 
         let header_btn = |label: String| -> Element<'a, RngMessage> {
-            button(text(label).size(fs_sm).bold().color(theme.text))
-                .on_press(RngMessage::ToggleHistory)
-                .padding([6.0 * theme.scale, 12.0 * theme.scale])
-                .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0))
-                .into()
+            hex_button(
+                text(label).size(fs_sm).bold().color(theme.text),
+                Some(RngMessage::ToggleHistory),
+                theme.surface_alt,
+                theme.border,
+                1.0,
+                cut,
+                Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+                Length::Shrink,
+            )
         };
 
         let header_row = inset_row(

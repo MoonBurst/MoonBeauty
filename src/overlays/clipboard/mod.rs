@@ -5,8 +5,35 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    bare_input, flat_btn, inset_x, inset_y, overlay_scroll_style,
+    flat_btn, inset_x, inset_y, overlay_input_padding, overlay_input_style, overlay_scroll_style,
+    shell_font,
 };
+
+pub const CLIPBOARD_SEARCH_ID: &str = "clipboard_search";
+
+/// Row height and gap as fractions of the overlay height. The list view and
+/// the keyboard scroll use the same numbers so the highlight stays in step
+/// with the rendered rows.
+const LIST_ITEM_FRACTION: f32 = 0.056;
+const LIST_GAP_FRACTION: f32 = 0.008;
+
+pub fn window_size(settings: &ShellSettings) -> (f32, f32) {
+    settings.get_window_size("clipboard", 1000, 700)
+}
+
+pub fn list_item_height(win_h: f32) -> f32 {
+    win_h * LIST_ITEM_FRACTION
+}
+
+pub fn list_item_gap(win_h: f32) -> f32 {
+    win_h * LIST_GAP_FRACTION
+}
+
+/// Scroll offset that keeps `row` in view with a little lead above it.
+pub fn list_scroll_y(win_h: f32, row: usize) -> f32 {
+    let pitch = list_item_height(win_h) + list_item_gap(win_h);
+    (row as f32 * pitch - win_h * 0.35).max(0.0)
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ClipItem {
@@ -34,6 +61,7 @@ pub struct ClipItem {
 #[derive(Debug, Clone)]
 pub enum ClipboardMessage {
     SearchChanged(String),
+    Refocus,
     SelectEntry(u64),
     SelectNext,
     SelectPrev,
@@ -42,6 +70,8 @@ pub enum ClipboardMessage {
     WipeAll,
     RunOcr(u64),
     SetFilter(ClipFilter),
+    CycleTab(bool),
+    Confirm,
     RevealImage(u64),
     Reloaded(Vec<ClipItem>),
     PreviewLoaded {
@@ -56,6 +86,40 @@ pub enum ClipFilter {
     All,
     Text,
     Images,
+}
+
+/// The three controls in the clipboard's bottom row, in display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipTab {
+    Text,
+    Images,
+    Reveal,
+}
+
+impl ClipTab {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Text => Self::Images,
+            Self::Images => Self::Reveal,
+            Self::Reveal => Self::Text,
+        }
+    }
+
+    pub fn prev(self) -> Self {
+        match self {
+            Self::Text => Self::Reveal,
+            Self::Images => Self::Text,
+            Self::Reveal => Self::Images,
+        }
+    }
+
+    pub fn filter(self) -> Option<ClipFilter> {
+        match self {
+            Self::Text => Some(ClipFilter::Text),
+            Self::Images => Some(ClipFilter::Images),
+            Self::Reveal => None,
+        }
+    }
 }
 
 // ── Payload dispatch ───────────────────────────────────────────────
@@ -185,6 +249,7 @@ pub struct ClipboardOverlay {
     pub preview_text: String,
     pub preview_image: Option<iced::widget::image::Handle>,
     pub filter: ClipFilter,
+    pub focused_tab: Option<ClipTab>,
 }
 
 impl Default for ClipboardOverlay {
@@ -231,6 +296,24 @@ impl ClipboardOverlay {
         }
     }
 
+    /// Move the tab highlight one step and return the new tab. With no
+    /// highlight, start from the active filter so Tab continues from there.
+    pub fn cycle_tab(&mut self, backward: bool) -> ClipTab {
+        let current = self.focused_tab.or(match self.filter {
+            ClipFilter::Text => Some(ClipTab::Text),
+            ClipFilter::Images => Some(ClipTab::Images),
+            ClipFilter::All => None,
+        });
+        let next = match current {
+            Some(tab) if backward => tab.prev(),
+            Some(tab) => tab.next(),
+            None if backward => ClipTab::Reveal,
+            None => ClipTab::Text,
+        };
+        self.focused_tab = Some(next);
+        next
+    }
+
     pub fn clipboard_dir() -> std::path::PathBuf {
         dirs::data_dir()
             .unwrap_or_else(std::env::temp_dir)
@@ -246,6 +329,7 @@ impl ClipboardOverlay {
             preview_text: String::new(),
             preview_image: None,
             filter: ClipFilter::All,
+            focused_tab: None,
         }
     }
 
@@ -613,7 +697,7 @@ impl ClipboardOverlay {
             .map(|e| e.is_image)
             .unwrap_or(false);
 
-        let (win_w, win_h) = settings.get_window_size("clipboard", 1000, 700);
+        let (win_w, win_h) = window_size(settings);
         let cut = theme.overlay_cut as u16;
 
         // Control heights, row spacing and type are all expressed against the
@@ -622,7 +706,8 @@ impl ClipboardOverlay {
         let u = win_h / 100.0; // 1% of the overlay height: 10 px at 1000
         let fs = u / 10.0; // type scale: 1.0 at a 1000 px tall overlay
         let row_h = u * 4.8;
-        let item_h = u * 5.6;
+        let item_h = list_item_height(win_h);
+        let row_gap = list_item_gap(win_h);
         let pad_x = u * 2.4;
         let font = |px: u16| (px as f32) * fs;
 
@@ -641,25 +726,15 @@ impl ClipboardOverlay {
 
         // Top Row
         let search_input = text_input("Search clipboard...", &self.search_query)
+            .id(CLIPBOARD_SEARCH_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(ClipboardMessage::SearchChanged)
-            .padding(Padding {
-                top: u * 1.2,
-                right: pad_x,
-                bottom: u * 1.2,
-                left: pad_x,
-            })
+            .padding(overlay_input_padding(theme))
             .size(font(theme.font_size_overlay))
             .width(Length::Fill)
-            .style(bare_input(theme.muted, theme.text, theme.surface_alt));
+            .style(overlay_input_style(theme));
 
-        let search_bg = ShapeBox::new()
-            .shape(ShapeType::Hexagon { cut })
-            .background(theme.background)
-            .border(theme.border, theme.control_border_width)
-            .size(Length::Fill, Length::Fixed(row_h));
-
-        let search_bar = container(Stack::new().push(search_bg.view()).push(search_input))
-            .height(Length::Fixed(row_h));
+        let search_bar = container(search_input).width(Length::Fill);
 
         let wipe_btn = button(
             container(
@@ -730,14 +805,24 @@ impl ClipboardOverlay {
             .padding(inset_x(search_inward));
 
         // Bottom Row
-        let mk_tab = |label: &'static str, filter: ClipFilter| -> Element<'a, ClipboardMessage> {
+        let mk_tab = |label: &'static str,
+                      filter: ClipFilter,
+                      tab: ClipTab|
+         -> Element<'a, ClipboardMessage> {
             let is_active = self.filter == filter;
-            let bg = if is_active {
+            let is_focused = self.focused_tab == Some(tab);
+            let bg = if is_active || is_focused {
                 theme.surface_alt
             } else {
                 theme.background
             };
-            let border = if is_active { theme.text } else { theme.border };
+            let border = if is_focused {
+                theme.danger
+            } else if is_active {
+                theme.text
+            } else {
+                theme.border
+            };
             let text_w = label.chars().count() as f32 * font(theme.font_size_overlay) * 0.6;
             let w = (text_w + (cut as f32 * 2.0) + pad_x).max(u * 8.0);
             let shape = ShapeBox::new()
@@ -764,12 +849,15 @@ impl ClipboardOverlay {
             .into()
         };
 
-        let reveal_bg_col = if is_image_selected {
+        let reveal_focused = self.focused_tab == Some(ClipTab::Reveal);
+        let reveal_bg_col = if is_image_selected || reveal_focused {
             theme.surface_alt
         } else {
             theme.background
         };
-        let reveal_border_col = if is_image_selected {
+        let reveal_border_col = if reveal_focused {
+            theme.danger
+        } else if is_image_selected {
             theme.text
         } else {
             theme.border
@@ -810,8 +898,8 @@ impl ClipboardOverlay {
             .width(Length::Fixed(reveal_w));
 
         let mut bot_row = Row::new().spacing(u * 1.2).align_y(Alignment::Center);
-        bot_row = bot_row.push(mk_tab("Text", ClipFilter::Text));
-        bot_row = bot_row.push(mk_tab("Images", ClipFilter::Images));
+        bot_row = bot_row.push(mk_tab("Text", ClipFilter::Text, ClipTab::Text));
+        bot_row = bot_row.push(mk_tab("Images", ClipFilter::Images, ClipTab::Images));
         bot_row = bot_row.push(reveal_bar);
 
         let filter_row = container(bot_row).width(Length::Fill).padding(Padding {
@@ -822,7 +910,7 @@ impl ClipboardOverlay {
         });
 
         // Left Pane (List)
-        let mut list_col = column![].spacing(u * 0.8);
+        let mut list_col = column![].spacing(row_gap);
         let q = self.search_query.as_str();
         let selected_pos = self.selected_id.and_then(|sel| {
             self.entries
@@ -1029,7 +1117,7 @@ pub mod cli;
 
 #[cfg(test)]
 mod tests {
-    use super::{ClipFilter, ClipItem, ClipboardOverlay, Payload};
+    use super::{ClipFilter, ClipItem, ClipTab, ClipboardOverlay, Payload};
 
     fn item(id: u64, text: &str, is_image: bool) -> ClipItem {
         ClipItem {
@@ -1086,6 +1174,45 @@ mod tests {
         std::fs::write(&path, b"not json").unwrap();
         assert!(ClipboardOverlay::load_index_for_update(&path).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_scroll_tracks_the_rendered_row_pitch() {
+        let win_h = 700.0;
+        let pitch = super::list_item_height(win_h) + super::list_item_gap(win_h);
+        let row = 12usize;
+        let y = super::list_scroll_y(win_h, row);
+        let row_top = row as f32 * pitch;
+        assert!(y <= row_top);
+        assert!((row_top - y - win_h * 0.35).abs() < f32::EPSILON);
+        assert_eq!(super::list_scroll_y(win_h, 0), 0.0);
+    }
+
+    #[test]
+    fn tab_cycles_through_text_images_and_reveal() {
+        let mut ov = ClipboardOverlay::new();
+        assert_eq!(ov.cycle_tab(false), ClipTab::Text);
+        assert_eq!(ov.cycle_tab(false), ClipTab::Images);
+        assert_eq!(ov.cycle_tab(false), ClipTab::Reveal);
+        assert_eq!(ov.cycle_tab(false), ClipTab::Text);
+        assert_eq!(ov.cycle_tab(true), ClipTab::Reveal);
+        assert_eq!(ov.cycle_tab(true), ClipTab::Images);
+        assert_eq!(ClipTab::Text.filter(), Some(ClipFilter::Text));
+        assert_eq!(ClipTab::Images.filter(), Some(ClipFilter::Images));
+        assert_eq!(ClipTab::Reveal.filter(), None);
+    }
+
+    #[test]
+    fn tab_starts_after_the_active_filter() {
+        let mut ov = ClipboardOverlay::new();
+        ov.filter = ClipFilter::Images;
+        assert_eq!(ov.cycle_tab(false), ClipTab::Reveal);
+        ov.focused_tab = None;
+        ov.filter = ClipFilter::Text;
+        assert_eq!(ov.cycle_tab(false), ClipTab::Images);
+        ov.focused_tab = None;
+        ov.filter = ClipFilter::All;
+        assert_eq!(ov.cycle_tab(true), ClipTab::Reveal);
     }
 
     #[test]

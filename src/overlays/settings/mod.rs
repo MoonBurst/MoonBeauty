@@ -336,10 +336,12 @@ fn mbs_dbg(msg: &str) {
     let _ = crate::libraries::process::private_append_file(&path, line.as_bytes());
 }
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{
+    box_cut, hex_box, hex_button, inset_row, themed_hex_card, AngledHexGeometry,
+};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    bordered_box, flat_btn, hover_btn, inset_x, opt_btn, overlay_scroll_style, solid_btn,
+    flat_btn, inset_x, overlay_input_style, overlay_scroll_style, shell_font,
 };
 
 /// A labeled slider that fills the row width.
@@ -432,11 +434,16 @@ pub(super) fn select_pill<'a>(
         Color::TRANSPARENT
     };
     let bc = if selected { theme.text } else { theme.border };
-    button(text(label.into()).size(sz).bold().color(fg))
-        .on_press(msg)
-        .padding(pad)
-        .style(solid_btn(bg, bc, 1.0, 4.0))
-        .into()
+    hex_button(
+        text(label.into()).size(sz).bold().color(fg),
+        Some(msg),
+        bg,
+        bc,
+        1.0,
+        box_cut(theme.scale),
+        Padding::from([pad[0] as f32, pad[1] as f32]),
+        Length::Shrink,
+    )
 }
 
 /// The scrolling body of a settings tab: fills the overlay, keeps the frame's
@@ -473,17 +480,18 @@ pub(super) fn tab_scroll<'a>(
 
 pub(super) fn settings_card<'a>(
     content: impl Into<Element<'a, SettingsMessage>>,
-    border_col: Color,
+    theme: &ShellTheme,
 ) -> Element<'a, SettingsMessage> {
-    container(content)
-        .padding([10.0, 14.0])
-        .style(bordered_box(
-            Color::from_rgb8(18, 20, 26),
-            border_col,
-            1.5,
-            6.0,
-        ))
-        .into()
+    hex_box(
+        content,
+        Color::from_rgb8(18, 20, 26),
+        theme.border,
+        1.5,
+        box_cut(theme.scale),
+        Padding::from([10.0, 14.0]),
+        Length::Fill,
+        Length::Shrink,
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1478,13 +1486,20 @@ impl SettingsOverlay {
         let border_col = theme.border;
         let success_col = theme.success;
         let danger_col = theme.danger;
+        let cut = box_cut(theme.scale);
 
         // One button that jumps the browser to a folder.
         let nav_btn = |label: &str, target: std::path::PathBuf| {
-            button(text(label.to_string()).size(fs_lbl).bold().color(text_col))
-                .on_press(SettingsMessage::BrowseNavigate(target))
-                .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                .style(opt_btn(Some(surf_col), border_col, 1.0, 4.0))
+            hex_button(
+                text(label.to_string()).size(fs_lbl).bold().color(text_col),
+                Some(SettingsMessage::BrowseNavigate(target)),
+                surf_col,
+                border_col,
+                1.0,
+                cut,
+                Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
+                Length::Shrink,
+            )
         };
 
         let mut nav_row = row![].spacing(8.0 * theme.scale).align_y(Alignment::Center);
@@ -1514,20 +1529,28 @@ impl SettingsOverlay {
         nav_row = nav_row.push(row![].width(Length::Fill));
 
         if matches!(mode, BrowseMode::MusicDir) {
-            nav_row = nav_row.push(
-                button(text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col))
-                    .on_press(SettingsMessage::BrowseSelectCurrent)
-                    .padding([5.0 * theme.scale, 12.0 * theme.scale])
-                    .style(opt_btn(Some(success_col), success_col, 1.0, 4.0)),
-            );
+            nav_row = nav_row.push(hex_button(
+                text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col),
+                Some(SettingsMessage::BrowseSelectCurrent),
+                success_col,
+                success_col,
+                1.0,
+                cut,
+                Padding::from([5.0 * theme.scale, 12.0 * theme.scale]),
+                Length::Shrink,
+            ));
         }
 
-        nav_row = nav_row.push(
-            button(text("✕ Cancel").size(fs_lbl).bold().color(danger_col))
-                .on_press(SettingsMessage::BrowseCancel)
-                .padding([5.0 * theme.scale, 12.0 * theme.scale])
-                .style(opt_btn(Some(surf_col), danger_col, 1.0, 4.0)),
-        );
+        nav_row = nav_row.push(hex_button(
+            text("✕ Cancel").size(fs_lbl).bold().color(danger_col),
+            Some(SettingsMessage::BrowseCancel),
+            surf_col,
+            danger_col,
+            1.0,
+            cut,
+            Padding::from([5.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Shrink,
+        ));
 
         let mut list_col = column![].spacing(6.0 * theme.scale);
 
@@ -1540,29 +1563,32 @@ impl SettingsOverlay {
             let nav_target = entry.clone();
             let mut row_item =
                 row![
-                    button(text(format!("📁 {}", name)).size(fs_lbl).color(text_col))
-                        .on_press(SettingsMessage::BrowseNavigate(nav_target))
-                        .padding([6.0 * theme.scale, 10.0 * theme.scale])
-                        .width(Length::Fill)
-                        .style(hover_btn(
-                            Some(Color::from_rgb8(18, 20, 26)),
-                            Some(surf_col),
-                            border_col,
-                            1.0,
-                            4.0
-                        )),
+                    hex_button(
+                        text(format!("📁 {}", name)).size(fs_lbl).color(text_col),
+                        Some(SettingsMessage::BrowseNavigate(nav_target)),
+                        Color::from_rgb8(18, 20, 26),
+                        border_col,
+                        1.0,
+                        cut,
+                        Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
+                        Length::Fill,
+                    ),
                 ]
                 .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center);
 
             if matches!(mode, BrowseMode::MusicDir) {
                 let add_str = entry.to_string_lossy().into_owned();
-                row_item = row_item.push(
-                    button(text("+ Add").size(fs_lbl).bold().color(success_col))
-                        .on_press(SettingsMessage::MusicDirPicked(Some(add_str)))
-                        .padding([6.0 * theme.scale, 10.0 * theme.scale])
-                        .style(opt_btn(Some(surf_col), success_col, 1.0, 4.0)),
-                );
+                row_item = row_item.push(hex_button(
+                    text("+ Add").size(fs_lbl).bold().color(success_col),
+                    Some(SettingsMessage::MusicDirPicked(Some(add_str))),
+                    surf_col,
+                    success_col,
+                    1.0,
+                    cut,
+                    Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
+                    Length::Shrink,
+                ));
             }
             list_col = list_col.push(row_item);
         }
@@ -1575,28 +1601,23 @@ impl SettingsOverlay {
                     .unwrap_or("")
                     .to_string();
                 let img_path = img.clone();
-                list_col = list_col.push(
-                    button(
-                        row![
-                            text(format!("🖼 {}", name)).size(fs_lbl).color(success_col),
-                            row![].width(Length::Fill),
-                            text("Click to Pick & Auto-Crop")
-                                .size(fs_lbl)
-                                .color(text_col),
-                        ]
-                        .align_y(Alignment::Center),
-                    )
-                    .on_press(SettingsMessage::AvatarFilePicked(profile_idx, img_path))
-                    .padding([6.0 * theme.scale, 10.0 * theme.scale])
-                    .width(Length::Fill)
-                    .style(hover_btn(
-                        Some(Color::from_rgb8(18, 20, 26)),
-                        Some(surf_col),
-                        success_col,
-                        1.0,
-                        4.0,
-                    )),
-                );
+                list_col = list_col.push(hex_button(
+                    row![
+                        text(format!("🖼 {}", name)).size(fs_lbl).color(success_col),
+                        row![].width(Length::Fill),
+                        text("Click to Pick & Auto-Crop")
+                            .size(fs_lbl)
+                            .color(text_col),
+                    ]
+                    .align_y(Alignment::Center),
+                    Some(SettingsMessage::AvatarFilePicked(profile_idx, img_path)),
+                    Color::from_rgb8(18, 20, 26),
+                    success_col,
+                    1.0,
+                    cut,
+                    Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
+                    Length::Fill,
+                ));
             }
             if self.browse_entries.is_empty() && self.browse_files.is_empty() {
                 list_col = list_col.push(
@@ -1631,6 +1652,7 @@ impl SettingsOverlay {
                         .color(text_col),
                     nav_row,
                     scrollable(list_col)
+                        .style(overlay_scroll_style(theme))
                         .height(Length::Fill)
                         .width(Length::Fill),
                 ]
@@ -1666,6 +1688,7 @@ impl SettingsOverlay {
         let footer_inset = hex.inset_at(24.0, 18.0);
 
         let scale_sz = font_scaler(theme);
+        let cut = box_cut(theme.scale);
 
         let tabs = [
             (SettingsTab::Notifications, "Notifications"),
@@ -1686,16 +1709,20 @@ impl SettingsOverlay {
                 Color::TRANSPARENT
             };
 
-            let btn_item = button(
+            let btn_item = hex_button(
                 text(label)
                     .size((scale_sz(0.78)) as f32)
                     .bold()
                     .color(col)
                     .align_x(Alignment::Center),
-            )
-            .on_press(SettingsMessage::SelectTab(tab))
-            .padding([8.0 * theme.scale, 10.0 * theme.scale])
-            .style(solid_btn(bg_col, theme.text, 1.5, 4.0));
+                Some(SettingsMessage::SelectTab(tab)),
+                bg_col,
+                theme.text,
+                1.5,
+                cut,
+                Padding::from([8.0 * theme.scale, 10.0 * theme.scale]),
+                Length::Shrink,
+            );
 
             tab_row = tab_row.push(btn_item);
         }

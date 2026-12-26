@@ -11,7 +11,8 @@ use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    close_button, flat_btn, inset_top_bottom, inset_x, opt_btn_text, overlay_scroll_style,
+    box_cut, close_button, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_input_padding,
+    overlay_input_style, overlay_scroll_style, shell_font,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -232,15 +233,12 @@ impl NotesOverlay {
 
         let input = text_input("Type note to save [Enter to add]...", &self.input_text)
             .id(NOTES_INPUT_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(NotesMessage::SearchOrNewChanged)
             .on_submit(NotesMessage::AddNote)
-            .padding(Padding {
-                top: 18.0,
-                bottom: 18.0,
-                left: 20.0,
-                right: 20.0,
-            })
-            .size(theme.font_size_overlay as f32);
+            .padding(overlay_input_padding(theme))
+            .size(theme.font_size_overlay as f32)
+            .style(overlay_input_style(theme));
 
         let visible_ids = self.visible_notes();
         let mut list_col = column![].spacing(8.0 * theme.scale);
@@ -291,7 +289,7 @@ impl NotesOverlay {
                 .width(Length::Fill);
             let row_bg = ShapeBox::new()
                 .shape(ShapeType::Hexagon {
-                    cut: (16.0 * theme.scale).round() as u16,
+                    cut: box_cut(theme.scale),
                 })
                 .background(bg)
                 .border(border_col, border_w)
@@ -312,20 +310,18 @@ impl NotesOverlay {
             }));
         }
 
-        let sort_btn = button(
+        let sort_btn = hex_button(
             text(format!("Sort: {}", self.sort_mode.label()))
                 .size((theme.font_size_overlay as f32) * 0.85)
                 .color(theme.text),
-        )
-        .on_press(NotesMessage::CycleSortMode)
-        .padding([6.0 * theme.scale, 12.0 * theme.scale])
-        .style(opt_btn_text(
-            Some(theme.surface_alt),
+            Some(NotesMessage::CycleSortMode),
+            theme.surface_alt,
             theme.border,
             1.0,
-            4.0,
-            theme.text,
-        ));
+            box_cut(theme.scale),
+            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Shrink,
+        );
 
         let header_row = inset_row(
             row![

@@ -1,13 +1,13 @@
 use iced::widget::{button, checkbox, container, row, scrollable, text, text_input, Stack};
-use iced::{Color, Element, Length};
+use iced::{Element, Length, Padding};
 use std::collections::HashMap;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    bordered_box, close_button, flat_btn, inset_top_bottom, opt_btn, overlay_scroll_style, solid_btn,
-    TextExt,
+    box_cut, close_button, flat_btn, hex_box, hex_button, inset_top_bottom, overlay_input_padding,
+    overlay_input_style, overlay_scroll_style, shell_font, TextExt,
 };
 
 pub const COMPOSE_TO_ID: &str = "compose_to";

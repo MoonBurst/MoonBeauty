@@ -2,8 +2,8 @@ pub mod shape_box;
 pub mod slant;
 
 pub use shape_box::{
-    angled_hex_card, hex_insets, hex_search_insets, themed_hex_card, AngledHexGeometry, ShapeBox,
-    ShapeType, SlantSide,
+    angled_hex_card, box_cut, hex_box, hex_button, hex_insets, hex_search_insets, themed_hex_card,
+    AngledHexGeometry, ShapeBox, ShapeType, SlantSide,
 };
 pub use slant::{
     draw_capsule_item, slant_corners, slanted_path, CapsuleItem, SlantAngle, SlantCorners,
@@ -25,7 +25,7 @@ pub fn overlay_scroll_style(
     theme: &crate::libraries::config::theme::ShellTheme,
 ) -> impl Fn(&iced::Theme, iced::widget::scrollable::Status) -> iced::widget::scrollable::Style + 'static
 {
-    let rail_col = iced::Color::from_rgb8(15, 15, 15);
+    let rail_col = theme.background;
     let edge = theme.border;
     let lit = crate::libraries::config::theme::hex_to_color(&theme.palette.base0d);
     let tip = theme.text;
@@ -200,26 +200,6 @@ fn btn_style(
     style
 }
 
-pub fn opt_btn(
-    bg: Option<iced::Color>,
-    border: iced::Color,
-    width: f32,
-    radius: f32,
-) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
-    move |_t, _s| btn_style(bg, border, width, radius, None)
-}
-
-/// Like [`opt_btn`], but also sets the button's text colour.
-pub fn opt_btn_text(
-    bg: Option<iced::Color>,
-    border: iced::Color,
-    width: f32,
-    radius: f32,
-    text: iced::Color,
-) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
-    move |_t, _s| btn_style(bg, border, width, radius, Some(text))
-}
-
 fn status_style(
     bg: Option<iced::Color>,
     hover_bg: Option<iced::Color>,
@@ -277,15 +257,6 @@ pub fn hover_btn_text(
     }
 }
 
-pub fn solid_btn(
-    bg: iced::Color,
-    border: iced::Color,
-    width: f32,
-    radius: f32,
-) -> impl Fn(&iced::Theme, iced::widget::button::Status) -> iced::widget::button::Style {
-    opt_btn(Some(bg), border, width, radius)
-}
-
 fn box_style(
     bg: Option<iced::Color>,
     border: iced::Color,
@@ -303,23 +274,13 @@ fn box_style(
     }
 }
 
-/// Container with an optional fill, a border, and rounded corners.
-pub fn opt_box(
-    bg: Option<iced::Color>,
-    border: iced::Color,
-    width: f32,
-    radius: f32,
-) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
-    move |_t| box_style(bg, border, width, radius)
-}
-
 pub fn bordered_box(
     bg: iced::Color,
     border: iced::Color,
     width: f32,
     radius: f32,
 ) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
-    opt_box(Some(bg), border, width, radius)
+    move |_t| box_style(Some(bg), border, width, radius)
 }
 
 /// Borderless filled container; `radius` still rounds the fill.
@@ -327,16 +288,7 @@ pub fn fill_box(
     bg: iced::Color,
     radius: f32,
 ) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
-    opt_box(Some(bg), iced::Color::TRANSPARENT, 0.0, radius)
-}
-
-/// Transparent container with just a border outline.
-pub fn border_box(
-    border: iced::Color,
-    width: f32,
-    radius: f32,
-) -> impl Fn(&iced::Theme) -> iced::widget::container::Style {
-    opt_box(None, border, width, radius)
+    move |_t| box_style(Some(bg), iced::Color::TRANSPARENT, 0.0, radius)
 }
 
 /// Text input with a border that thickens and takes the accent colour when focused.
@@ -366,6 +318,30 @@ pub fn framed_input(
             selection,
         }
     }
+}
+
+/// Framed input style shared by all full-size overlay text fields.
+pub fn overlay_input_style(
+    theme: &crate::libraries::config::theme::ShellTheme,
+) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style + 'static {
+    framed_input(
+        theme.surface_alt,
+        theme.border,
+        theme.focus,
+        theme.control_border_width,
+        theme.control_border_width + 0.5,
+        8.0,
+        theme.muted,
+        theme.text,
+        theme.focus,
+    )
+}
+
+/// Inner spacing shared by the full-size overlay input fields.
+pub fn overlay_input_padding(
+    theme: &crate::libraries::config::theme::ShellTheme,
+) -> iced::Padding {
+    iced::Padding::from([14.0 * theme.scale, 20.0 * theme.scale])
 }
 
 /// Transparent, borderless text input meant to sit on a shaped background.

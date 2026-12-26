@@ -4,7 +4,7 @@ use iced::{Alignment, Element, Length};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::flat_btn;
-use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{box_cut, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +105,7 @@ impl PowerOverlay {
         settings: &ShellSettings,
     ) -> Element<'a, PowerMessage> {
         let (win_w, win_h) = settings.get_window_size("power", 680, 520);
+        let cut = box_cut(theme.scale);
         let actions = [
             (
                 PowerAction::Lock,
@@ -173,7 +174,7 @@ impl PowerOverlay {
             };
 
             let tile_bg = ShapeBox::new()
-                .shape(ShapeType::Rounded(12))
+                .shape(ShapeType::Hexagon { cut })
                 .background(bg)
                 .border(border, theme.border_width)
                 .size(Length::Fill, Length::Fill);
@@ -224,7 +225,7 @@ impl PowerOverlay {
         .center_x(Length::Fill);
 
         let card_bg = ShapeBox::new()
-            .shape(ShapeType::Rounded(12))
+            .shape(ShapeType::Hexagon { cut })
             .background(theme.background)
             .border(theme.border, theme.border_width);
 

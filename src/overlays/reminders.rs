@@ -11,7 +11,8 @@ use crate::libraries::style::shape_box::{
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    close_button, flat_btn, inset_top_bottom, inset_x, overlay_scroll_style, solid_btn,
+    box_cut, close_button, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_input_padding,
+    overlay_input_style, overlay_scroll_style, shell_font,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -455,27 +456,35 @@ impl RemindersOverlay {
 
         let task_input = text_input("What to be reminded of...", &self.task_text)
             .id(REMINDER_TASK_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(ReminderMessage::TaskInputChanged)
             .on_submit(ReminderMessage::Refocus) // Jumps to When field on Enter
-            .padding(14.0 * theme.scale)
-            .size(fs);
+            .padding(overlay_input_padding(theme))
+            .size(fs)
+            .style(overlay_input_style(theme));
 
         let when_input = text_input(
             "When (e.g. 15m, 1h 30m, 5pm, tomorrow 9am)...",
             &self.when_text,
         )
         .id(REMINDER_WHEN_ID)
+        .font(shell_font(iced::font::Weight::Normal))
         .on_input(ReminderMessage::WhenInputChanged)
         .on_submit(ReminderMessage::AddReminder)
-        .padding(14.0 * theme.scale)
-        .size(fs);
+        .padding(overlay_input_padding(theme))
+        .size(fs)
+        .style(overlay_input_style(theme));
 
-        let sched_btn = button(
-            container(text("+ Schedule").size(fs_sm).bold().color(theme.success))
-                .padding([14.0 * theme.scale, 20.0 * theme.scale]),
-        )
-        .on_press(ReminderMessage::AddReminder)
-        .style(solid_btn(theme.surface_alt, theme.success, 1.5, 6.0));
+        let sched_btn = hex_button(
+            text("+ Schedule").size(fs_sm).bold().color(theme.success),
+            Some(ReminderMessage::AddReminder),
+            theme.surface_alt,
+            theme.success,
+            1.5,
+            box_cut(theme.scale),
+            Padding::from([14.0 * theme.scale, 20.0 * theme.scale]),
+            Length::Shrink,
+        );
 
         let now = Local::now().timestamp();
         let mut list_col = column![].spacing(8.0 * theme.scale);
@@ -548,7 +557,7 @@ impl RemindersOverlay {
                 .width(Length::Fill);
             let row_shape = ShapeBox::new()
                 .shape(ShapeType::Hexagon {
-                    cut: (16.0 * theme.scale).round() as u16,
+                    cut: box_cut(theme.scale),
                 })
                 .background(row_bg)
                 .border(row_border, row_border_w)

@@ -3,7 +3,9 @@ use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::inset_x;
+use crate::libraries::style::{
+    inset_x, overlay_input_padding, overlay_input_style, shell_font,
+};
 use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
 
 #[derive(Debug, Clone)]
@@ -195,10 +197,12 @@ impl CalculatorOverlay {
             &self.input_text,
         )
         .id(CALC_INPUT_ID)
+        .font(shell_font(iced::font::Weight::Normal))
         .on_input(CalcMessage::InputChanged)
         .on_submit(CalcMessage::CopyResult(self.result_text.clone()))
-        .padding(14.0 * theme.scale)
-        .size((theme.font_size_overlay) as f32);
+        .padding(overlay_input_padding(theme))
+        .size((theme.font_size_overlay) as f32)
+        .style(overlay_input_style(theme));
 
         let input_row = container(input)
             .width(Length::Fill)

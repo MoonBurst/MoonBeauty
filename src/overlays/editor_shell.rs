@@ -3,16 +3,16 @@
 //! the right, inside the angled hex card with a header and footer row.
 
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Color, Element, Length};
+use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::libraries::config::settings::{
     CustomModuleDef, ReadoutSeverity, ShellSettings, UnifiedButton, UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{box_cut, hex_box, hex_button, hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
-    bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, overlay_scroll_style, solid_btn,
-    TextExt,
+    close_button, flat_btn, inset_top_bottom, inset_x, overlay_input_style, overlay_scroll_style,
+    shell_font, TextExt,
 };
 
 /// Button draft shared by both editors.
@@ -227,7 +227,7 @@ pub struct ButtonHints<'a> {
 
 /// One editable button: label and remove control, then the two command rows.
 #[allow(clippy::too_many_arguments)]
-pub fn button_card<'a, M: Clone + 'a>(
+pub fn button_card<'a, M: Clone + 'a + 'static>(
     db: &'a DraftButton,
     on_label: impl Fn(String) -> M + 'a,
     on_ok: impl Fn(String) -> M + 'a,
@@ -239,14 +239,16 @@ pub fn button_card<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let scale = l.scale;
     let mut label_input = text_input("Button label (e.g. Toggle or On|Off)", &db.label)
+        .font(shell_font(iced::font::Weight::Normal))
         .on_input(on_label)
         .padding(6.0 * scale)
         .size(l.fs_xs)
-        .width(Length::Fill);
+        .width(Length::Fill)
+        .style(overlay_input_style(l.theme));
     if let Some(msg) = save_on_enter.clone() {
         label_input = label_input.on_submit(msg);
     }
-    container(
+    hex_box(
         column![
             row![
                 label_input,
@@ -274,11 +276,14 @@ pub fn button_card<'a, M: Clone + 'a>(
             ),
         ]
         .spacing(6.0 * scale),
+        l.bg,
+        l.border,
+        1.0,
+        box_cut(scale),
+        Padding::from([10.0 * scale, 10.0 * scale]),
+        Length::Fill,
+        Length::Shrink,
     )
-    .padding(10.0 * scale)
-    .width(Length::Fill)
-    .style(bordered_box(l.bg, l.border, 1.0, 6.0))
-    .into()
 }
 
 /// Window geometry, insets, font sizes and palette for one editor frame.
@@ -345,7 +350,7 @@ impl<'a> EditorLayout<'a> {
 }
 
 /// Title, "+ New Module" and close buttons on the angled top edge.
-pub fn header<'a, M: Clone + 'a>(
+pub fn header<'a, M: Clone + 'a + 'static>(
     title: impl Into<String>,
     new_msg: M,
     dismiss_msg: M,
@@ -378,7 +383,7 @@ pub struct DraftRow<'a, M> {
 }
 
 /// Left pane: heading, scrollable draft rows with up/down/delete controls.
-pub fn draft_list<'a, M: Clone + 'a>(
+pub fn draft_list<'a, M: Clone + 'a + 'static>(
     heading: impl Into<String>,
     empty_text: &'a str,
     rows: Vec<DraftRow<'a, M>>,
@@ -405,7 +410,7 @@ pub fn draft_list<'a, M: Clone + 'a>(
             } else {
                 (l.bg, l.border, 1.0)
             };
-            let row_btn = button(
+            let row_btn = hex_button(
                 row![
                     r.info,
                     button(text("▲").size(l.fs_xs).color(l.text))
@@ -421,11 +426,14 @@ pub fn draft_list<'a, M: Clone + 'a>(
                 .spacing(4.0 * scale)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
-            )
-            .on_press(r.select)
-            .padding([8.0 * scale, 12.0 * scale])
-            .width(Length::Fill)
-            .style(solid_btn(item_bg, item_bc, item_bw, 6.0));
+                Some(r.select),
+                item_bg,
+                item_bc,
+                item_bw,
+                box_cut(scale),
+                Padding::from([8.0 * scale, 12.0 * scale]),
+                Length::Fill,
+            );
             list_col = list_col.push(row_btn);
         }
     }
@@ -446,22 +454,27 @@ pub fn draft_list<'a, M: Clone + 'a>(
 }
 
 /// Small pill button used for the editors' toggles and "+ Add" actions.
-pub fn chip<'a, M: Clone + 'a>(
+pub fn chip<'a, M: Clone + 'a + 'static>(
     label: impl Into<String>,
     msg: M,
     color: Color,
     border: Color,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
-    button(text(label.into()).size(l.fs_xs).bold().color(color))
-        .on_press(msg)
-        .padding([4.0 * l.scale, 10.0 * l.scale])
-        .style(solid_btn(l.bg, border, 1.0, 4.0))
-        .into()
+    hex_button(
+        text(label.into()).size(l.fs_xs).bold().color(color),
+        Some(msg),
+        l.bg,
+        border,
+        1.0,
+        box_cut(l.scale),
+        Padding::from([4.0 * l.scale, 10.0 * l.scale]),
+        Length::Shrink,
+    )
 }
 
 /// A section title with a count and a "+ Add" chip on the right.
-pub fn add_section<'a, M: Clone + 'a>(
+pub fn add_section<'a, M: Clone + 'a + 'static>(
     title: impl Into<String>,
     add_label: &'a str,
     add_msg: M,
@@ -510,7 +523,8 @@ pub fn monospace_row<'a, M: Clone + 'a>(
         .font(iced::Font::MONOSPACE)
         .padding(6.0 * l.scale)
         .size(l.fs_xs)
-        .width(Length::Fill);
+        .width(Length::Fill)
+        .style(overlay_input_style(l.theme));
     if let Some(msg) = on_submit {
         input = input.on_submit(msg);
     }
@@ -518,21 +532,23 @@ pub fn monospace_row<'a, M: Clone + 'a>(
 }
 
 /// Scrolling, bordered right-hand form pane.
-pub fn form_pane<'a, M: 'a>(
+pub fn form_pane<'a, M: 'a + 'static>(
     form: impl Into<Element<'a, M>>,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
-    container(
+    hex_box(
         scrollable(form)
             .style(overlay_scroll_style(l.theme))
             .height(Length::Fill)
             .width(Length::Fill),
+        l.surf,
+        l.border,
+        1.5,
+        box_cut(l.scale),
+        Padding::from([16.0 * l.scale, 16.0 * l.scale]),
+        Length::FillPortion(6),
+        Length::Fill,
     )
-        .padding(16.0 * l.scale)
-        .width(Length::FillPortion(6))
-        .height(Length::Fill)
-        .style(bordered_box(l.surf, l.border, 1.5, 6.0))
-        .into()
 }
 
 /// Error line, else status line.
@@ -549,7 +565,7 @@ pub fn status<'a, M: 'a>(
 }
 
 /// Test button, any extra actions, then the save button.
-pub fn action_row<'a, M: Clone + 'a>(
+pub fn action_row<'a, M: Clone + 'a + 'static>(
     test_label: &'a str,
     test_msg: M,
     extras: Vec<Element<'a, M>>,
@@ -559,10 +575,16 @@ pub fn action_row<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let scale = l.scale;
     let mut btn_row = row![
-        button(text(test_label).size(l.fs_sm).bold().color(l.text))
-            .on_press(test_msg)
-            .padding([6.0 * scale, 12.0 * scale])
-            .style(solid_btn(l.bg, l.border, 1.0, 4.0)),
+        hex_button(
+            text(test_label).size(l.fs_sm).bold().color(l.text),
+            Some(test_msg),
+            l.bg,
+            l.border,
+            1.0,
+            box_cut(scale),
+            Padding::from([6.0 * scale, 12.0 * scale]),
+            Length::Shrink,
+        ),
         iced::widget::space::horizontal(),
     ]
     .spacing(8.0 * scale)
@@ -573,12 +595,16 @@ pub fn action_row<'a, M: Clone + 'a>(
     }
 
     btn_row
-        .push(
-            button(text(save_label).size(l.fs_sm).bold().color(l.bg))
-                .on_press(save_msg)
-                .padding([6.0 * scale, 16.0 * scale])
-                .style(solid_btn(l.success, l.success, 1.0, 4.0)),
-        )
+        .push(hex_button(
+            text(save_label).size(l.fs_sm).bold().color(l.bg),
+            Some(save_msg),
+            l.success,
+            l.success,
+            1.0,
+            box_cut(scale),
+            Padding::from([6.0 * scale, 16.0 * scale]),
+            Length::Shrink,
+        ))
         .into()
 }
 

@@ -1,5 +1,6 @@
 use super::*;
-use crate::libraries::style::{border_box, bordered_box, hover_btn_text};
+use crate::libraries::style::flat_btn;
+use crate::libraries::style::shape_box::{box_cut, hex_box};
 use iced::widget::column;
 
 impl SettingsOverlay {
@@ -12,6 +13,7 @@ impl SettingsOverlay {
         let fs_desc = scale_sz(0.72) as f32;
         let fs_cmd = scale_sz(0.75) as f32;
         let fs_head = scale_sz(0.85) as f32;
+        let cut = box_cut(theme.scale);
 
         // (title, [(description, command), ...])
         let sections: &[(&str, &[(&str, &str)])] = &[
@@ -128,16 +130,18 @@ impl SettingsOverlay {
 
         let mut col = column![].spacing(20.0 * theme.scale).width(Length::Fill);
 
-        col = col.push(
-            container(
-                text("Click COPY to copy a command. Paste into a sway keybind, shell alias, or terminal.")
-                    .size(fs_desc)
-                    .color(theme.text),
-            )
-            .padding([10.0 * theme.scale, 14.0 * theme.scale])
-            .width(Length::Fill)
-            .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0)),
-        );
+        col = col.push(hex_box(
+            text("Click COPY to copy a command. Paste into a sway keybind, shell alias, or terminal.")
+                .size(fs_desc)
+                .color(theme.text),
+            theme.surface_alt,
+            theme.border,
+            1.0,
+            cut,
+            iced::Padding::from([10.0 * theme.scale, 14.0 * theme.scale]),
+            Length::Fill,
+            Length::Shrink,
+        ));
 
         for (title, entries) in sections {
             col = col.push(text(*title).size(fs_head).bold().color(theme.success));
@@ -154,28 +158,27 @@ impl SettingsOverlay {
                     .color(theme.text)
                     .wrapping(iced::widget::text::Wrapping::None);
 
-                let copy_btn = button(
-                    container(text("COPY").size(10.0 * theme.scale).bold())
+                let copy_btn = button(hex_box(
+                    container(text("COPY").size(10.0 * theme.scale).bold().color(theme.text))
                         .width(Length::Fill)
                         .height(Length::Fill)
                         .center_x(Length::Fill)
                         .center_y(Length::Fill),
-                )
+                    theme.background,
+                    theme.text,
+                    1.0,
+                    cut,
+                    iced::Padding::from([0.0, 0.0]),
+                    Length::Fill,
+                    Length::Fill,
+                ))
                 .on_press(SettingsMessage::CopyIpc(cmd_clone))
                 .padding(0.0 * theme.scale)
                 .width(Length::Fixed(40.0 * theme.scale))
                 .height(Length::Fixed(32.0 * theme.scale))
-                .style(hover_btn_text(
-                    Some(theme.background),
-                    Some(theme.surface_alt),
-                    theme.text,
-                    1.0,
-                    4.0,
-                    theme.text,
-                    theme.text,
-                ));
+                .style(flat_btn);
 
-                let row = container(
+                let row = hex_box(
                     row![
                         column![desc_el, cmd_el]
                             .spacing(2.0 * theme.scale)
@@ -185,10 +188,14 @@ impl SettingsOverlay {
                     .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center)
                     .width(Length::Fill),
-                )
-                .padding([6.0 * theme.scale, 10.0 * theme.scale])
-                .width(Length::Fill)
-                .style(border_box(theme.border, 1.0, 4.0));
+                    theme.background,
+                    theme.border,
+                    1.0,
+                    cut,
+                    iced::Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
+                    Length::Fill,
+                    Length::Shrink,
+                );
 
                 section_col = section_col.push(row);
             }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::libraries::style::bordered_box;
+use crate::libraries::style::shape_box::{box_cut, hex_box};
 use iced::widget::column;
 
 /// Compact card used on the Hardware tab so every section fits one screen.
@@ -7,15 +7,16 @@ fn hw_card<'a>(
     content: impl Into<Element<'a, SettingsMessage>>,
     theme: &ShellTheme,
 ) -> Element<'a, SettingsMessage> {
-    container(content)
-        .padding([7.0 * theme.scale, 12.0 * theme.scale])
-        .style(bordered_box(
-            Color::from_rgb8(18, 20, 26),
-            theme.border,
-            1.5,
-            6.0,
-        ))
-        .into()
+    hex_box(
+        content,
+        Color::from_rgb8(18, 20, 26),
+        theme.border,
+        1.5,
+        box_cut(theme.scale),
+        iced::Padding::from([7.0 * theme.scale, 12.0 * theme.scale]),
+        iced::Length::Fill,
+        iced::Length::Shrink,
+    )
 }
 
 impl SettingsOverlay {

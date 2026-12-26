@@ -1,5 +1,5 @@
 use super::*;
-use crate::libraries::style::{bare_input, slider_style};
+use crate::libraries::style::{bare_input, overlay_scroll_style, slider_style};
 use iced::widget::column;
 
 /// Row heights the music dropdown draws. `size` reads these same numbers, so
@@ -277,6 +277,7 @@ impl App {
             }
             let scroll_results = scrollable(results_col)
                 .id(iced::widget::Id::new("music_scroll"))
+                .style(overlay_scroll_style(t))
                 .height(Length::Fixed(RESULTS_H));
 
             col = spec.push(col, &mut y, scroll_results.into(), RESULTS_H, gap);

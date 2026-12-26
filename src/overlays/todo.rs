@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, overlay_scroll_style};
+use crate::libraries::style::{
+    flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
+    overlay_scroll_style, shell_font,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -418,10 +421,12 @@ impl TodoOverlay {
 
         let input = text_input("Add a task and press [Enter]...", &self.new_task_text)
             .id(TODO_INPUT_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(TodoMessage::NewTaskInputChanged)
             .on_submit(TodoMessage::AddTask)
-            .padding(14.0 * theme.scale)
-            .size(theme.font_size_overlay as f32);
+            .padding(overlay_input_padding(theme))
+            .size(theme.font_size_overlay as f32)
+            .style(overlay_input_style(theme));
 
         let mut list_col = column![].spacing(6.0 * theme.scale);
         for item in self.db.todos.iter().filter(|t| {

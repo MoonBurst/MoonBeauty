@@ -1,8 +1,8 @@
 use crate::bar::tray::watcher::TrayMenuItem;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
-use crate::libraries::style::{fill_box, hover_btn};
+use crate::libraries::style::shape_box::{box_cut, ShapeBox, ShapeType};
+use crate::libraries::style::{fill_box, hover_btn, overlay_scroll_style};
 use iced::widget::{button, column, container, scrollable, text, Stack};
 use iced::{Element, Length, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
@@ -119,14 +119,19 @@ impl App {
         }
 
         let bg_shape = ShapeBox::new()
-            .shape(ShapeType::Hexagon { cut: 16 })
+            .shape(ShapeType::Hexagon { cut: box_cut(theme.scale) })
             .background(theme.background)
             .border(theme.text, 1.5)
             .size(Length::Fill, Length::Fill);
 
         let content = Stack::new()
             .push(bg_shape.view())
-            .push(scrollable(col).width(Length::Fill).height(Length::Fill));
+            .push(
+                scrollable(col)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(overlay_scroll_style(theme)),
+            );
         container(content)
             .width(Length::Fill)
             .height(Length::Fill)

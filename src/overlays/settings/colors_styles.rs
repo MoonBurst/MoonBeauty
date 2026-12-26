@@ -1,5 +1,6 @@
 use super::*;
-use crate::libraries::style::{bordered_box, flat_btn, opt_box};
+use crate::libraries::style::flat_btn;
+use crate::libraries::style::shape_box::{box_cut, hex_box};
 use iced::widget::column;
 
 impl SettingsOverlay {
@@ -9,6 +10,7 @@ impl SettingsOverlay {
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
         let scale_sz = font_scaler(theme);
+        let cut = box_cut(theme.scale);
         let slots = [
             (
                 "base00",
@@ -88,12 +90,16 @@ impl SettingsOverlay {
             };
             let swatch_width = if is_active { 2.5 } else { 1.5 };
 
-            let swatch_box = button(
-                container(text(""))
-                    .width(Length::Fixed(26.0 * theme.scale))
-                    .height(Length::Fixed(26.0 * theme.scale))
-                    .style(bordered_box(swatch_col, swatch_border, swatch_width, 4.0)),
-            )
+            let swatch_box = button(hex_box(
+                text(""),
+                swatch_col,
+                swatch_border,
+                swatch_width,
+                cut,
+                iced::Padding::from([0.0, 0.0]),
+                Length::Fixed(26.0 * theme.scale),
+                Length::Fixed(26.0 * theme.scale),
+            ))
             .on_press(SettingsMessage::PaletteSelect(idx))
             .padding(0.0)
             .style(flat_btn);
@@ -106,22 +112,28 @@ impl SettingsOverlay {
                 .map(|(_, draft)| draft.as_str())
                 .unwrap_or(current_hex);
             let input = text_input("#ffffff", input_hex)
+                .font(shell_font(iced::font::Weight::Normal))
                 .on_input(move |h| SettingsMessage::ColorChanged(slot_for_input.clone(), h))
                 .padding(5.0 * theme.scale)
                 .size((scale_sz(0.68)) as f32)
-                .width(Length::Fixed(110.0 * theme.scale));
+                .width(Length::Fixed(110.0 * theme.scale))
+                .style(overlay_input_style(theme));
 
             let mut swatches_row = row![].spacing(3.0 * theme.scale).align_y(Alignment::Center);
             for p_hex in preset_colors {
                 let p_val = hex_to_color(p_hex);
                 let p_str = p_hex.to_string();
                 let s_clone = slot.clone();
-                let p_btn = button(
-                    container(text(""))
-                        .width(Length::Fixed(14.0 * theme.scale))
-                        .height(Length::Fixed(14.0 * theme.scale))
-                        .style(opt_box(Some(p_val), Color::TRANSPARENT, 0.0, 3.0)),
-                )
+                let p_btn = button(hex_box(
+                    text(""),
+                    p_val,
+                    Color::TRANSPARENT,
+                    0.0,
+                    cut,
+                    iced::Padding::from([0.0, 0.0]),
+                    Length::Fixed(14.0 * theme.scale),
+                    Length::Fixed(14.0 * theme.scale),
+                ))
                 .on_press(SettingsMessage::ColorChanged(s_clone, p_str))
                 .padding(1.5 * theme.scale)
                 .style(flat_btn);
@@ -144,19 +156,20 @@ impl SettingsOverlay {
             .spacing(10.0 * theme.scale)
             .align_y(Alignment::Center);
 
-            let row_card = container(row_content)
-                .padding(Padding::from([6.0 * theme.scale, 10.0 * theme.scale]))
-                .width(Length::Fill)
-                .style(bordered_box(
-                    Color::from_rgb8(18, 20, 26),
-                    if is_active {
-                        theme.success
-                    } else {
-                        theme.border
-                    },
-                    if is_active { 2.5 } else { 1.5 },
-                    6.0,
-                ));
+            let row_card = hex_box(
+                row_content,
+                Color::from_rgb8(18, 20, 26),
+                if is_active {
+                    theme.success
+                } else {
+                    theme.border
+                },
+                if is_active { 2.5 } else { 1.5 },
+                cut,
+                Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
+                Length::Fill,
+                Length::Shrink,
+            );
 
             palette_col = palette_col.push(row_card);
         }
@@ -176,10 +189,16 @@ impl SettingsOverlay {
             border: theme.border,
         };
 
-        let preview = container(text(""))
-            .width(Length::Fixed(40.0 * theme.scale))
-            .height(Length::Fixed(40.0 * theme.scale))
-            .style(bordered_box(sel_col, theme.success, 2.5, 5.0));
+        let preview = hex_box(
+            text(""),
+            sel_col,
+            theme.success,
+            2.5,
+            cut,
+            iced::Padding::from([0.0, 0.0]),
+            Length::Fixed(40.0 * theme.scale),
+            Length::Fixed(40.0 * theme.scale),
+        );
 
         let sel_slot_for_input = sel_slot.clone();
         let sel_input_hex = self
@@ -189,10 +208,12 @@ impl SettingsOverlay {
             .map(|(_, draft)| draft.as_str())
             .unwrap_or(sel_hex);
         let sel_input = text_input("#ffffff", sel_input_hex)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(move |h| SettingsMessage::ColorChanged(sel_slot_for_input.clone(), h))
             .padding(5.0 * theme.scale)
             .size((scale_sz(0.72)) as f32)
-            .width(Length::Fixed(140.0 * theme.scale));
+            .width(Length::Fixed(140.0 * theme.scale))
+            .style(overlay_input_style(theme));
 
         let mut sel_presets = column![text("Presets:")
             .size((scale_sz(0.65)) as f32)
@@ -206,25 +227,24 @@ impl SettingsOverlay {
                 let p_val = hex_to_color(p_hex);
                 let p_str = p_hex.to_string();
                 let s_clone = sel_slot.clone();
-                let p_btn: Element<'a, SettingsMessage> = button(
-                    container(text(""))
-                        .width(Length::Fixed(20.0 * theme.scale))
-                        .height(Length::Fixed(20.0 * theme.scale))
-                        .style(opt_box(
-                            Some(p_val),
-                            if p_hex.eq_ignore_ascii_case("#0f0f0f") {
-                                Color::WHITE
-                            } else {
-                                Color::TRANSPARENT
-                            },
-                            if p_hex.eq_ignore_ascii_case("#0f0f0f") {
-                                1.0
-                            } else {
-                                0.0
-                            },
-                            3.0,
-                        )),
-                )
+                let p_btn: Element<'a, SettingsMessage> = button(hex_box(
+                    text(""),
+                    p_val,
+                    if p_hex.eq_ignore_ascii_case("#0f0f0f") {
+                        Color::WHITE
+                    } else {
+                        Color::TRANSPARENT
+                    },
+                    if p_hex.eq_ignore_ascii_case("#0f0f0f") {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                    cut,
+                    iced::Padding::from([0.0, 0.0]),
+                    Length::Fixed(20.0 * theme.scale),
+                    Length::Fixed(20.0 * theme.scale),
+                ))
                 .on_press(SettingsMessage::ColorChanged(s_clone, p_str))
                 .padding(1.5 * theme.scale)
                 .style(flat_btn)
@@ -271,7 +291,7 @@ impl SettingsOverlay {
             ]
             .spacing(8.0 * theme.scale)
             .width(Length::Fill),
-            theme.border,
+            theme,
         );
 
         let border_card = settings_card(
@@ -301,7 +321,7 @@ impl SettingsOverlay {
             ]
             .spacing(10.0 * theme.scale)
             .width(Length::Fill),
-            theme.border,
+            theme,
         );
 
         let right_col = column![selected_card, border_card]

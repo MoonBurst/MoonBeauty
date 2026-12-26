@@ -6,7 +6,7 @@ use crate::libraries::config::settings::{
     CustomExecMode, CustomModuleDef, CustomOpenMode, ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::TextExt;
+use crate::libraries::style::{overlay_input_style, shell_font, TextExt};
 use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
@@ -461,10 +461,12 @@ impl CustomEditorOverlay {
             text("Name:").size(l.fs_xs).color(l.muted),
             text_input("e.g. VPN Status, Audio Bars, Updates", &self.draft_name)
                 .id(CUSTOM_EDITOR_NAME_ID)
+                .font(shell_font(iced::font::Weight::Normal))
                 .on_input(Msg::NameChanged)
                 .on_submit(Msg::SaveItem)
                 .padding(8.0 * scale)
-                .size(l.fs_sm),
+                .size(l.fs_sm)
+                .style(overlay_input_style(l.theme)),
             text("Bar Command (stdout lines for Stream; stdout/JSON for Poll):")
                 .size(l.fs_xs)
                 .color(l.muted),
@@ -476,20 +478,25 @@ impl CustomEditorOverlay {
             .on_submit(Msg::SaveItem)
             .font(iced::Font::MONOSPACE)
             .padding(8.0 * scale)
-            .size(l.fs_sm),
+            .size(l.fs_sm)
+            .style(overlay_input_style(l.theme)),
             row![
                 text("Poll (ms):").size(l.fs_xs).color(l.muted),
                 text_input("2000", &self.draft_poll_ms)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(Msg::PollMsChanged)
                     .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .width(Length::Fixed(90.0 * scale)),
+                    .width(Length::Fixed(90.0 * scale))
+                    .style(overlay_input_style(l.theme)),
                 text("Fixed Width (px):").size(l.fs_xs).color(l.muted),
                 text_input("auto", &self.draft_fixed_width)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(Msg::FixedWidthChanged)
                     .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .width(Length::Fixed(80.0 * scale)),
+                    .width(Length::Fixed(80.0 * scale))
+                    .style(overlay_input_style(l.theme)),
             ]
             .spacing(8.0 * scale)
             .align_y(Alignment::Center),
@@ -533,9 +540,11 @@ impl CustomEditorOverlay {
                         "optional search/input placeholder",
                         &self.draft_input_prompt,
                     )
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(Msg::InputPromptChanged)
                     .padding(6.0 * scale)
                     .size(l.fs_xs)
+                    .style(overlay_input_style(l.theme))
                     .width(Length::Fill)
                     .into(),
                     110.0,

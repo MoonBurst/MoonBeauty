@@ -1,14 +1,17 @@
 use iced::widget::{
     button, column, container, row, scrollable, text, text_input, tooltip, Stack,
 };
-use iced::{Alignment, Element, Length, Padding};
+use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, overlay_scroll_style};
+use crate::libraries::style::{
+    flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
+    overlay_scroll_style, shell_font,
+};
 use crate::libraries::util::truncate_tail;
 
 #[derive(Debug, Clone)]
@@ -496,14 +499,11 @@ impl UnicodeOverlay {
 
         let input = text_input("Search unicode glyphs and symbols...", &self.search_query)
             .id(UNICODE_INPUT_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(UnicodeMessage::SearchChanged)
-            .padding(Padding {
-                top: 18.0,
-                bottom: 18.0,
-                left: 20.0,
-                right: 20.0,
-            })
-            .size(theme.font_size_overlay as f32);
+            .padding(overlay_input_padding(theme))
+            .size(theme.font_size_overlay as f32)
+            .style(overlay_input_style(theme));
 
         let filtered = self.filtered();
         let per_row = COLS;

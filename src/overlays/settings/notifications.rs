@@ -1,6 +1,7 @@
 use super::*;
 use crate::libraries::style::{
-    bordered_box, close_button, fill_box, flat_btn, opt_box, opt_btn, solid_btn,
+    close_button, fill_box, flat_btn,
+    shape_box::{box_cut, hex_box, hex_button},
 };
 use iced::widget::column;
 
@@ -11,6 +12,7 @@ impl SettingsOverlay {
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
         let scale_sz = font_scaler(theme);
+        let cut = box_cut(theme.scale);
         if matches!(self.browse_mode, Some(BrowseMode::AvatarImage(_))) {
             if let Some(browser) = self.view_in_app_browser(settings, theme) {
                 return browser;
@@ -74,10 +76,16 @@ impl SettingsOverlay {
                 } else {
                     Color::from_rgb8(60, 60, 80)
                 };
-                button(text(lbl).size((scale_sz(0.5)) as f32).bold().color(fg))
-                    .on_press(msg)
-                    .padding([1.5 * theme.scale, 3.0 * theme.scale])
-                    .style(opt_btn(Some(bg), bc, 1.0, 3.0))
+                hex_button(
+                    text(lbl).size((scale_sz(0.5)) as f32).bold().color(fg),
+                    Some(msg),
+                    bg,
+                    bc,
+                    1.0,
+                    cut,
+                    Padding::from([1.5 * theme.scale, 3.0 * theme.scale]),
+                    Length::Shrink,
+                )
             };
             let sound_btn = flag_btn("Sound", is_sound, SettingsMessage::ToggleProfileSound(idx));
             let tts_btn = flag_btn("TTS", is_tts, SettingsMessage::ToggleProfileTts(idx));
@@ -87,10 +95,16 @@ impl SettingsOverlay {
                 SettingsMessage::ToggleProfileReadBody(idx),
             );
 
-            let swatch = container(text(""))
-                .width(Length::Fixed(14.0 * theme.scale))
-                .height(Length::Fixed(14.0 * theme.scale))
-                .style(bordered_box(p_color, Color::WHITE, 1.0, 7.0));
+            let swatch = hex_box(
+                text(""),
+                p_color,
+                Color::WHITE,
+                1.0,
+                cut,
+                Padding::from([0.0, 0.0]),
+                Length::Fixed(14.0 * theme.scale),
+                Length::Fixed(14.0 * theme.scale),
+            );
 
             let capsule_content = row![
                 swatch,
@@ -116,40 +130,38 @@ impl SettingsOverlay {
             .spacing(5.0 * theme.scale)
             .align_y(Alignment::Center);
 
-            let card_btn = button(capsule_content)
-                .on_press(SettingsMessage::SelectProfile(idx))
-                .padding([3.0 * theme.scale, 6.0 * theme.scale])
-                .width(Length::Fill)
-                .style(opt_btn(
-                    Some(if is_selected {
-                        Color::from_rgb8(34, 38, 50)
-                    } else {
-                        Color::from_rgb8(18, 20, 26)
-                    }),
-                    p_color,
-                    if is_selected { 2.0 } else { 1.5 },
-                    6.0,
-                ));
+            let card_btn = hex_button(
+                capsule_content,
+                Some(SettingsMessage::SelectProfile(idx)),
+                if is_selected {
+                    Color::from_rgb8(34, 38, 50)
+                } else {
+                    Color::from_rgb8(18, 20, 26)
+                },
+                p_color,
+                if is_selected { 2.0 } else { 1.5 },
+                cut,
+                Padding::from([3.0 * theme.scale, 6.0 * theme.scale]),
+                Length::Fill,
+            );
 
             pings_list = pings_list.push(card_btn);
         }
 
-        let add_btn = button(
+        let add_btn = hex_button(
             text("+ Add User / Word")
                 .size((scale_sz(0.72)) as f32)
                 .bold()
                 .color(theme.success)
                 .align_x(Alignment::Center),
-        )
-        .on_press(SettingsMessage::AddNewProfile)
-        .padding([6.0 * theme.scale, 12.0 * theme.scale])
-        .width(Length::Fill)
-        .style(solid_btn(
+            Some(SettingsMessage::AddNewProfile),
             Color::from_rgb8(15, 20, 15),
             theme.success,
             1.5,
-            6.0,
-        ));
+            cut,
+            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Fill,
+        );
 
         pings_col = pings_col.push(
             scrollable(container(pings_list).padding(Padding {
@@ -167,7 +179,7 @@ impl SettingsOverlay {
         );
         pings_col = pings_col.push(add_btn);
         let pings_col =
-            container(settings_card(pings_col, theme.border)).width(if card_w < 860.0 {
+            container(settings_card(pings_col, theme)).width(if card_w < 860.0 {
                 Length::Fill
             } else {
                 Length::Shrink
@@ -179,30 +191,33 @@ impl SettingsOverlay {
         } else {
             theme.danger
         };
-        let active_pill = button(
+        let active_pill = hex_button(
             text(if notif_on { "ON" } else { "OFF" })
                 .size((scale_sz(0.7)) as f32)
                 .bold()
                 .color(Color::BLACK),
-        )
-        .on_press(SettingsMessage::ToggleNotifications)
-        .padding([4.0 * theme.scale, 14.0 * theme.scale])
-        .style(opt_btn(Some(notif_col), notif_col, 1.0, 4.0));
+            Some(SettingsMessage::ToggleNotifications),
+            notif_col,
+            notif_col,
+            1.0,
+            cut,
+            Padding::from([4.0 * theme.scale, 14.0 * theme.scale]),
+            Length::Shrink,
+        );
 
-        let test_btn = button(
+        let test_btn = hex_button(
             text("Test Notification")
                 .size((scale_sz(0.72)) as f32)
                 .bold()
                 .color(theme.text),
-        )
-        .on_press(SettingsMessage::TestNotification)
-        .padding([6.0 * theme.scale, 16.0 * theme.scale])
-        .style(solid_btn(
+            Some(SettingsMessage::TestNotification),
             Color::from_rgb8(20, 22, 28),
             theme.text,
             1.5,
-            6.0,
-        ));
+            cut,
+            Padding::from([6.0 * theme.scale, 16.0 * theme.scale]),
+            Length::Shrink,
+        );
 
         let pill_sz = scale_sz(0.65) as f32;
         let mut scr_row = row![text("Screen:")
@@ -411,21 +426,20 @@ impl SettingsOverlay {
                     let c_val = hex_to_color(c_hex);
                     let hex_str = c_hex.to_string();
                     let is_active = p.color.eq_ignore_ascii_case(c_hex);
-                    let s_btn = button(
-                        container(text(""))
-                            .width(Length::Fixed(16.0 * theme.scale))
-                            .height(Length::Fixed(16.0 * theme.scale))
-                            .style(opt_box(
-                                Some(c_val),
-                                if is_active {
-                                    Color::WHITE
-                                } else {
-                                    Color::TRANSPARENT
-                                },
-                                if is_active { 2.0 } else { 0.0 },
-                                8.0,
-                            )),
-                    )
+                    let s_btn = button(hex_box(
+                        text(""),
+                        c_val,
+                        if is_active {
+                            Color::WHITE
+                        } else {
+                            Color::TRANSPARENT
+                        },
+                        if is_active { 2.0 } else { 0.0 },
+                        cut,
+                        Padding::from([0.0, 0.0]),
+                        Length::Fixed(16.0 * theme.scale),
+                        Length::Fixed(16.0 * theme.scale),
+                    ))
                     .on_press(SettingsMessage::ProfileColorChanged(sel_idx, hex_str))
                     .padding(2.0 * theme.scale)
                     .style(flat_btn);
@@ -439,10 +453,16 @@ impl SettingsOverlay {
                     Some((draft_idx, text)) if *draft_idx == sel_idx => text.clone(),
                     _ => p.color.clone(),
                 };
-                let preview = container(text(""))
-                    .width(Length::Fixed(22.0 * theme.scale))
-                    .height(Length::Fixed(22.0 * theme.scale))
-                    .style(bordered_box(p_color, Color::WHITE, 1.0, 4.0));
+                let preview = hex_box(
+                    text(""),
+                    p_color,
+                    Color::WHITE,
+                    1.0,
+                    cut,
+                    Padding::from([0.0, 0.0]),
+                    Length::Fixed(22.0 * theme.scale),
+                    Length::Fixed(22.0 * theme.scale),
+                );
                 let picker = super::color_picker::ColorPicker {
                     target: super::color_picker::PickerTarget::Profile(sel_idx),
                     hue: self.tag_picker_hue,
@@ -457,20 +477,19 @@ impl SettingsOverlay {
                         .bold()
                         .color(theme.success),
                     row![].width(Length::Fill),
-                    button(
+                    hex_button(
                         text("+ Add Body Rule")
                             .size((scale_sz(0.68)) as f32)
                             .bold()
-                            .color(theme.success)
-                    )
-                    .on_press(SettingsMessage::AddContentRule(sel_idx))
-                    .padding([3.0 * theme.scale, 8.0 * theme.scale])
-                    .style(opt_btn(
-                        Some(Color::from_rgb8(20, 25, 20)),
+                            .color(theme.success),
+                        Some(SettingsMessage::AddContentRule(sel_idx)),
+                        Color::from_rgb8(20, 25, 20),
                         theme.success,
                         1.0,
-                        4.0
-                    )),
+                        cut,
+                        Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
+                        Length::Shrink,
+                    ),
                 ]
                 .align_y(Alignment::Center),]
                 .spacing(6.0 * theme.scale)
@@ -483,20 +502,24 @@ impl SettingsOverlay {
                                 .size((scale_sz(0.65)) as f32)
                                 .color(theme.text),
                             text_input("pattern", &r.pattern)
+                                .font(shell_font(iced::font::Weight::Normal))
                                 .on_input(move |v| SettingsMessage::RulePatternChanged(
                                     sel_idx, r_idx, v
                                 ))
                                 .padding(4.0 * theme.scale)
                                 .size((scale_sz(0.68)) as f32)
-                                .width(Length::Fixed(140.0 * theme.scale)),
+                                .width(Length::Fixed(140.0 * theme.scale))
+                                .style(overlay_input_style(theme)),
                             text("TTS:").size((scale_sz(0.65)) as f32).color(theme.text),
                             text_input("readout", &r.readout)
+                                .font(shell_font(iced::font::Weight::Normal))
                                 .on_input(move |v| SettingsMessage::RuleReadoutChanged(
                                     sel_idx, r_idx, v
                                 ))
                                 .padding(4.0 * theme.scale)
                                 .size((scale_sz(0.68)) as f32)
-                                .width(Length::Fill),
+                                .width(Length::Fill)
+                                .style(overlay_input_style(theme)),
                             close_button(
                                 SettingsMessage::DeleteContentRule(sel_idx, r_idx),
                                 10.0 * theme.scale,
@@ -521,9 +544,11 @@ impl SettingsOverlay {
                             .color(theme.text)
                             .width(label_w),
                         text_input("Name/Tag", &p.summary)
+                            .font(shell_font(iced::font::Weight::Normal))
                             .on_input(move |v| SettingsMessage::ProfileSummaryChanged(sel_idx, v))
                             .padding(5.0 * theme.scale)
-                            .size(label_sz),
+                            .size(label_sz)
+                            .style(overlay_input_style(theme)),
                     ]
                     .spacing(field_gap)
                     .align_y(Alignment::Center),
@@ -534,18 +559,21 @@ impl SettingsOverlay {
                             .color(theme.text)
                             .width(label_w),
                         text_input("Sound Path (opt)", p.sound_path.as_deref().unwrap_or(""))
+                            .font(shell_font(iced::font::Weight::Normal))
                             .on_input(move |v| SettingsMessage::ProfileSoundPathChanged(sel_idx, v))
                             .padding(5.0 * theme.scale)
-                            .size(label_sz),
-                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
-                            .on_press(SettingsMessage::TestProfileSound(sel_idx))
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(opt_btn(
-                                Some(Color::from_rgb8(15, 20, 15)),
-                                theme.success,
-                                1.0,
-                                4.0
-                            )),
+                            .size(label_sz)
+                            .style(overlay_input_style(theme)),
+                        hex_button(
+                            text("▶").size((scale_sz(0.7)) as f32).color(theme.success),
+                            Some(SettingsMessage::TestProfileSound(sel_idx)),
+                            Color::from_rgb8(15, 20, 15),
+                            theme.success,
+                            1.0,
+                            cut,
+                            Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                            Length::Shrink,
+                        ),
                         close_button(
                             SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()),
                             10.0 * theme.scale,
@@ -567,18 +595,21 @@ impl SettingsOverlay {
                                 .as_deref()
                                 .unwrap_or("Message from {name}"),
                         )
+                        .font(shell_font(iced::font::Weight::Normal))
                         .on_input(move |v| SettingsMessage::ProfileTtsTemplateChanged(sel_idx, v))
                         .padding(5.0 * theme.scale)
-                        .size(label_sz),
-                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
-                            .on_press(SettingsMessage::TestProfileTts(sel_idx))
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(opt_btn(
-                                Some(Color::from_rgb8(15, 20, 15)),
-                                theme.success,
-                                1.0,
-                                4.0
-                            )),
+                        .size(label_sz)
+                        .style(overlay_input_style(theme)),
+                        hex_button(
+                            text("▶").size((scale_sz(0.7)) as f32).color(theme.success),
+                            Some(SettingsMessage::TestProfileTts(sel_idx)),
+                            Color::from_rgb8(15, 20, 15),
+                            theme.success,
+                            1.0,
+                            cut,
+                            Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                            Length::Shrink,
+                        ),
                     ]
                     .spacing(field_gap)
                     .align_y(Alignment::Center),
@@ -588,16 +619,18 @@ impl SettingsOverlay {
                             .bold()
                             .color(theme.text)
                             .width(label_w),
-                        button(
-                            container(
-                                text("📁 Pick Image & Auto-Crop")
-                                    .size(label_sz)
-                                    .color(Color::BLACK)
-                            )
-                            .padding([5.0 * theme.scale, 10.0 * theme.scale])
-                        )
-                        .on_press(SettingsMessage::PickAvatar(sel_idx))
-                        .style(solid_btn(theme.text, theme.text, 1.0, 4.0)),
+                        hex_button(
+                            text("📁 Pick Image & Auto-Crop")
+                                .size(label_sz)
+                                .color(Color::BLACK),
+                            Some(SettingsMessage::PickAvatar(sel_idx)),
+                            theme.text,
+                            theme.text,
+                            1.0,
+                            cut,
+                            Padding::from([5.0 * theme.scale, 10.0 * theme.scale]),
+                            Length::Shrink,
+                        ),
                     ]
                     .spacing(field_gap)
                     .align_y(Alignment::Center),
@@ -610,10 +643,12 @@ impl SettingsOverlay {
                         text("Tag Color:").size(label_sz).bold().color(theme.text),
                         preview,
                         text_input("#RRGGBB", &hex_display)
+                            .font(shell_font(iced::font::Weight::Normal))
                             .on_input(move |v| SettingsMessage::ProfileColorHexInput(sel_idx, v))
                             .padding(5.0 * theme.scale)
                             .size(label_sz)
-                            .width(Length::Fixed(140.0 * theme.scale)),
+                            .width(Length::Fixed(140.0 * theme.scale))
+                            .style(overlay_input_style(theme)),
                     ]
                     .spacing(field_gap)
                     .align_y(Alignment::Center),
@@ -633,20 +668,19 @@ impl SettingsOverlay {
                             .bold()
                             .color(theme.success),
                         row![].width(Length::Fill),
-                        button(
+                        hex_button(
                             text("Delete Rule")
                                 .size((scale_sz(0.68)) as f32)
                                 .bold()
-                                .color(theme.danger)
-                        )
-                        .on_press(SettingsMessage::DeleteProfile(sel_idx))
-                        .padding([3.0 * theme.scale, 10.0 * theme.scale])
-                        .style(opt_btn(
-                            Some(Color::from_rgb8(30, 15, 15)),
+                                .color(theme.danger),
+                            Some(SettingsMessage::DeleteProfile(sel_idx)),
+                            Color::from_rgb8(30, 15, 15),
                             theme.danger,
                             1.0,
-                            4.0
-                        )),
+                            cut,
+                            Padding::from([3.0 * theme.scale, 10.0 * theme.scale]),
+                            Length::Shrink,
+                        ),
                     ]
                     .align_y(Alignment::Center),
                     row![left_fields, color_col]
@@ -693,17 +727,19 @@ impl SettingsOverlay {
                     .bold()
                     .color(theme.text),
                 text_input("greenclip, copyq", &settings.notifications.notif_excluded)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(SettingsMessage::NotifExcludedChanged)
                     .padding(6.0 * theme.scale)
-                    .size((scale_sz(0.75)) as f32),
+                    .size((scale_sz(0.75)) as f32)
+                    .style(overlay_input_style(theme)),
             ]
             .spacing(4.0 * theme.scale),
         ]
         .spacing(7.0 * theme.scale)
         .width(Length::Fill);
 
-        let controls_col = settings_card(controls_col, theme.border);
-        let inspector_col = settings_card(profile_inspector, theme.border);
+        let controls_col = settings_card(controls_col, theme);
+        let inspector_col = settings_card(profile_inspector, theme);
 
         if card_w < 860.0 {
             let stacked = column![pings_col, controls_col, inspector_col]

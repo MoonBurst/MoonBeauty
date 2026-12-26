@@ -8,10 +8,11 @@ use iced::{Alignment, Element, Length, Padding};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{
-    hex_search_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide,
+    hex_search_insets, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    flat_btn, framed_input, inset_top_bottom, inset_x, overlay_scroll_style,
+    box_cut, flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
+    overlay_scroll_style, shell_font,
 };
 
 /// Window geometry and edge insets for one list overlay.
@@ -78,27 +79,13 @@ impl ListFrame {
 
         let input = text_input(search.placeholder, search.value)
             .id(search.id)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(on_input)
             .on_submit(search.on_submit)
-            .padding(Padding {
-                top: 12.0,
-                right: 24.0,
-                bottom: 12.0,
-                left: 24.0,
-            })
+            .padding(overlay_input_padding(theme))
             .size(theme.font_size_overlay as f32)
             .width(Length::Fill)
-            .style(framed_input(
-                theme.surface_alt,
-                theme.border,
-                theme.focus,
-                theme.control_border_width,
-                theme.control_border_width,
-                8.0,
-                theme.muted,
-                theme.text,
-                theme.focus,
-            ));
+            .style(overlay_input_style(theme));
 
         let input_row = container(input)
             .width(Length::Fill)
@@ -107,13 +94,11 @@ impl ListFrame {
         let mut list_col = column![].spacing(6.0 * scale).width(Length::Fill);
         for item in rows {
             let bg = ShapeBox::new()
-                .shape(ShapeType::Slant {
-                    left: SlantSide::Left,
-                    right: SlantSide::Left,
+                .shape(ShapeType::Hexagon {
+                    cut: box_cut(scale),
                 })
                 .background(theme.background)
                 .border(theme.border, theme.control_border_width)
-                .slant_width(8.0)
                 .size(Length::Fill, Length::Fixed(item.height));
 
             let content = container(item.content)

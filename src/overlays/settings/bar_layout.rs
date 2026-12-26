@@ -1,6 +1,7 @@
 use super::*;
 use crate::libraries::config::settings::{BURN_IN_MAX_COLOR_SHIFT_DEG, BURN_IN_MAX_SHIFT_PX};
-use crate::libraries::style::{border_box, flat_btn, opt_box, opt_btn, opt_btn_text, solid_btn};
+use crate::libraries::style::flat_btn;
+use crate::libraries::style::shape_box::{box_cut, hex_box, hex_button};
 use iced::mouse;
 use iced::widget::{column, MouseArea};
 
@@ -13,6 +14,7 @@ impl SettingsOverlay {
         let scale = theme.scale;
         let scale_sz = font_scaler(theme);
         let cut = (settings.overlay.overlay_cut as f32) + 16.0;
+        let hcut = box_cut(scale);
 
         let pane_btn = |label: &'static str, active: bool, msg: SettingsMessage| {
             let fg = if active { theme.success } else { theme.text };
@@ -22,10 +24,16 @@ impl SettingsOverlay {
                 theme.surface_alt
             };
             let bc = if active { theme.success } else { theme.border };
-            button(text(label).size((scale_sz(0.82)) as f32).bold().color(fg))
-                .on_press(msg)
-                .padding([5.0 * scale, 12.0 * scale])
-                .style(opt_btn(Some(bg), bc, 1.5, 4.0))
+            hex_button(
+                text(label).size((scale_sz(0.82)) as f32).bold().color(fg),
+                Some(msg),
+                bg,
+                bc,
+                1.5,
+                hcut,
+                Padding::from([5.0 * scale, 12.0 * scale]),
+                Length::Shrink,
+            )
         };
 
         let subbar = container(
@@ -79,6 +87,7 @@ impl SettingsOverlay {
     ) -> Element<'a, SettingsMessage> {
         let scale = theme.scale;
         let scale_sz = font_scaler(theme);
+        let hcut = box_cut(scale);
 
         let selected = self
             .selected_capsule
@@ -157,14 +166,19 @@ impl SettingsOverlay {
                 theme.text
             };
             let fg = if is_sel { theme.text } else { theme.background };
-            let boxed = container(
+            let boxed = hex_box(
                 text(capsule_display_name(settings, id).to_uppercase())
                     .size((scale_sz(0.5)) as f32)
                     .bold()
                     .color(fg),
-            )
-            .padding([4.0 * scale, 6.0 * scale])
-            .style(opt_box(Some(bg), theme.text, 1.0, 2.0));
+                bg,
+                theme.text,
+                1.0,
+                hcut,
+                Padding::from([4.0 * scale, 6.0 * scale]),
+                Length::Shrink,
+                Length::Shrink,
+            );
             MouseArea::new(boxed)
                 .on_press(SettingsMessage::StartCapsuleDrag(id.to_string()))
                 .on_release(SettingsMessage::DropOnCapsule(id.to_string()))
@@ -200,15 +214,20 @@ impl SettingsOverlay {
             } else {
                 theme.border
             };
-            MouseArea::new(
+            MouseArea::new(hex_box(
                 container(r)
-                    .width(Length::FillPortion(1))
-                    .height(Length::Fixed(34.0 * scale))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
                     .align_x(align_x)
-                    .align_y(Alignment::Center)
-                    .padding([2.0 * scale, 4.0 * scale])
-                    .style(opt_box(Some(theme.background), border, 1.0, 3.0)),
-            )
+                    .align_y(Alignment::Center),
+                theme.background,
+                border,
+                1.0,
+                hcut,
+                Padding::from([2.0 * scale, 4.0 * scale]),
+                Length::FillPortion(1),
+                Length::Fixed(34.0 * scale),
+            ))
             .on_release(drop_msg(key))
             .into()
         };
@@ -228,7 +247,7 @@ impl SettingsOverlay {
         .spacing(4.0 * scale)
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        let preview = container(
+        let preview = hex_box(
             column![
                 row![
                     text("BAR PREVIEW")
@@ -245,10 +264,14 @@ impl SettingsOverlay {
             ]
             .spacing(4.0 * scale)
             .width(Length::Fill),
-        )
-        .padding(Padding::from([7.0 * scale, 10.0 * scale]))
-        .width(Length::Fill)
-        .style(opt_box(Some(theme.background), theme.border, 1.0, 5.0));
+            theme.background,
+            theme.border,
+            1.0,
+            hcut,
+            Padding::from([7.0 * scale, 10.0 * scale]),
+            Length::Fill,
+            Length::Shrink,
+        );
 
         // ── One chip ──────────────────────────────────────────────────
         let chip = |id: &str, shown: bool| -> Element<'a, SettingsMessage> {
@@ -278,9 +301,16 @@ impl SettingsOverlay {
             ]
             .spacing(6.0 * scale)
             .align_y(Alignment::Center);
-            let boxed = container(chip_row)
-                .padding(Padding::from([4.0 * scale, 8.0 * scale]))
-                .style(opt_box(Some(bg), border, 1.5, 5.0));
+            let boxed = hex_box(
+                chip_row,
+                bg,
+                border,
+                1.5,
+                hcut,
+                Padding::from([4.0 * scale, 8.0 * scale]),
+                Length::Shrink,
+                Length::Shrink,
+            );
             MouseArea::new(boxed)
                 .on_press(SettingsMessage::StartCapsuleDrag(id.to_string()))
                 .on_release(SettingsMessage::DropOnCapsule(id.to_string()))
@@ -306,11 +336,17 @@ impl SettingsOverlay {
                 .align_y(Alignment::Center),
             )
             .padding(Padding::from([5.0 * scale, 10.0 * scale]))
-            .width(Length::Fill)
-            .style(opt_box(Some(theme.background), col, 1.0, 0.0));
-            let inner = container(column![header, content].width(Length::Fill))
-                .width(Length::Fill)
-                .style(opt_box(Some(theme.background), col, 1.0, 5.0));
+            .width(Length::Fill);
+            let inner = hex_box(
+                column![header, content].width(Length::Fill),
+                theme.background,
+                col,
+                1.0,
+                hcut,
+                Padding::from([0.0, 0.0]),
+                Length::Fill,
+                Length::Shrink,
+            );
             MouseArea::new(inner)
                 .on_release(SettingsMessage::DropOnRow(drop_row.to_string()))
                 .into()
@@ -344,15 +380,19 @@ impl SettingsOverlay {
             hidden_content,
         );
 
-        let new_custom_btn = button(
+        let new_custom_btn = hex_button(
             text("+ Create Custom Bar / Overlay Module")
                 .size((scale_sz(0.72)) as f32)
                 .bold()
                 .color(theme.success),
-        )
-        .on_press(SettingsMessage::OpenCustomEditor(None))
-        .padding([6.0 * scale, 12.0 * scale])
-        .style(solid_btn(theme.background, theme.success, 1.5, 4.0));
+            Some(SettingsMessage::OpenCustomEditor(None)),
+            theme.background,
+            theme.success,
+            1.5,
+            hcut,
+            Padding::from([6.0 * scale, 12.0 * scale]),
+            Length::Shrink,
+        );
 
         let left_col = column![preview, hidden_sec, new_custom_btn,]
             .spacing(10.0 * scale)
@@ -382,24 +422,28 @@ impl SettingsOverlay {
     ) -> Element<'a, SettingsMessage> {
         let scale = theme.scale;
         let scale_sz = font_scaler(theme);
+        let hcut = box_cut(scale);
 
         let Some(id) = selected else {
-            return container(
+            return hex_box(
                 text("Select a module chip to edit its row, visibility, and size.")
                     .size((scale_sz(0.75)) as f32)
                     .color(theme.text),
-            )
-            .padding(Padding::from([14.0 * scale, 14.0 * scale]))
-            .width(Length::Fill)
-            .style(opt_box(Some(theme.background), theme.text, 1.5, 8.0))
-            .into();
+                theme.background,
+                theme.text,
+                1.5,
+                hcut,
+                Padding::from([14.0 * scale, 14.0 * scale]),
+                Length::Fill,
+                Length::Shrink,
+            );
         };
 
         let is_shown = settings.capsule_enabled(id) && capsule_row(settings, id).is_some();
         let current_row = capsule_row(settings, id);
         let name = capsule_display_name(settings, id);
 
-        let badge = container(
+        let badge = hex_box(
             text(if is_shown { "SHOWN" } else { "HIDDEN" })
                 .size((scale_sz(0.52)) as f32)
                 .bold()
@@ -408,17 +452,18 @@ impl SettingsOverlay {
                 } else {
                     theme.danger
                 }),
-        )
-        .padding(Padding::from([2.0 * scale, 7.0 * scale]))
-        .style(border_box(
+            theme.background,
             if is_shown {
                 theme.success
             } else {
                 theme.danger
             },
             1.0,
-            20.0,
-        ));
+            hcut,
+            Padding::from([2.0 * scale, 7.0 * scale]),
+            Length::Shrink,
+            Length::Shrink,
+        );
 
         let head = row![
             text(name)
@@ -446,62 +491,54 @@ impl SettingsOverlay {
         let mut row_btns = row![].spacing(4.0 * scale).align_y(Alignment::Center);
         for (row_id, label) in [("first", "First"), ("second", "Second")] {
             let active = current_row.is_some() && ((row_id == "second") == is_second);
-            row_btns = row_btns.push(
-                button(
-                    text(label)
-                        .size((scale_sz(0.6)) as f32)
-                        .bold()
-                        .color(if active { theme.success } else { theme.text }),
-                )
-                .on_press(SettingsMessage::SetCapsulePlacement(
+            row_btns = row_btns.push(hex_button(
+                text(label)
+                    .size((scale_sz(0.6)) as f32)
+                    .bold()
+                    .color(if active { theme.success } else { theme.text }),
+                Some(SettingsMessage::SetCapsulePlacement(
                     id.to_string(),
                     row_id.to_string(),
                     chosen_place.to_string(),
-                ))
-                .padding([5.0 * scale, 2.0 * scale])
-                .width(Length::FillPortion(1))
-                .style(opt_btn(
-                    Some(if active {
-                        theme.background
-                    } else {
-                        theme.surface_alt
-                    }),
-                    if active { theme.success } else { theme.border },
-                    1.0,
-                    4.0,
                 )),
-            );
+                if active {
+                    theme.background
+                } else {
+                    theme.surface_alt
+                },
+                if active { theme.success } else { theme.border },
+                1.0,
+                hcut,
+                Padding::from([5.0 * scale, 2.0 * scale]),
+                Length::FillPortion(1),
+            ));
         }
 
         let target_row = if is_second { "second" } else { "first" };
         let mut place_btns = row![].spacing(4.0 * scale).align_y(Alignment::Center);
         for (place_id, label) in [("left", "Left"), ("center", "Center"), ("right", "Right")] {
             let active = active_placement == place_id;
-            place_btns = place_btns.push(
-                button(
-                    text(label)
-                        .size((scale_sz(0.6)) as f32)
-                        .bold()
-                        .color(if active { theme.success } else { theme.text }),
-                )
-                .on_press(SettingsMessage::SetCapsulePlacement(
+            place_btns = place_btns.push(hex_button(
+                text(label)
+                    .size((scale_sz(0.6)) as f32)
+                    .bold()
+                    .color(if active { theme.success } else { theme.text }),
+                Some(SettingsMessage::SetCapsulePlacement(
                     id.to_string(),
                     target_row.to_string(),
                     place_id.to_string(),
-                ))
-                .padding([5.0 * scale, 2.0 * scale])
-                .width(Length::FillPortion(1))
-                .style(opt_btn(
-                    Some(if active {
-                        theme.background
-                    } else {
-                        theme.surface_alt
-                    }),
-                    if active { theme.success } else { theme.border },
-                    1.0,
-                    4.0,
                 )),
-            );
+                if active {
+                    theme.background
+                } else {
+                    theme.surface_alt
+                },
+                if active { theme.success } else { theme.border },
+                1.0,
+                hcut,
+                Padding::from([5.0 * scale, 2.0 * scale]),
+                Length::FillPortion(1),
+            ));
         }
 
         let row_section = column![
@@ -560,14 +597,20 @@ impl SettingsOverlay {
             )
         };
         let small_btn = |label: &'static str, enabled: bool, msg: SettingsMessage| {
-            button(text(label).size((scale_sz(0.65)) as f32).color(if enabled {
-                theme.text
-            } else {
-                theme.border
-            }))
-            .on_press_maybe(if enabled { Some(msg) } else { None })
-            .padding([2.0 * scale, 6.0 * scale])
-            .style(opt_btn(Some(theme.surface_alt), theme.border, 1.0, 3.0))
+            hex_button(
+                text(label).size((scale_sz(0.65)) as f32).color(if enabled {
+                    theme.text
+                } else {
+                    theme.border
+                }),
+                if enabled { Some(msg) } else { None },
+                theme.surface_alt,
+                theme.border,
+                1.0,
+                hcut,
+                Padding::from([2.0 * scale, 6.0 * scale]),
+                Length::Shrink,
+            )
         };
         let pos_row = row![
             text(pos_txt)
@@ -585,7 +628,7 @@ impl SettingsOverlay {
         .align_y(Alignment::Center);
 
         // Visibility
-        let vis_btn = button(
+        let vis_btn = hex_button(
             row![
                 text("Show on bar")
                     .size((scale_sz(0.72)) as f32)
@@ -597,11 +640,14 @@ impl SettingsOverlay {
                     .color(if is_shown { theme.success } else { theme.text }),
             ]
             .align_y(Alignment::Center),
-        )
-        .on_press(SettingsMessage::ToggleCapsuleVisible(id.to_string()))
-        .padding(Padding::from([6.0 * scale, 9.0 * scale]))
-        .width(Length::Fill)
-        .style(opt_btn(Some(theme.surface_alt), theme.border, 1.5, 4.0));
+            Some(SettingsMessage::ToggleCapsuleVisible(id.to_string())),
+            theme.surface_alt,
+            theme.border,
+            1.5,
+            hcut,
+            Padding::from([6.0 * scale, 9.0 * scale]),
+            Length::Fill,
+        );
         let vis_section = column![
             text("VISIBILITY")
                 .size((scale_sz(0.52)) as f32)
@@ -631,21 +677,18 @@ impl SettingsOverlay {
             ]
             .align_y(Alignment::Center);
             if has_override {
-                r = r.push(
-                    button(
-                        text("↺ Reset")
-                            .size((scale_sz(0.6)) as f32)
-                            .color(theme.text),
-                    )
-                    .on_press(SettingsMessage::ResetTooltipSize(id.to_string()))
-                    .padding([2.0 * scale, 6.0 * scale])
-                    .style(opt_btn(
-                        Some(theme.surface_alt),
-                        theme.text,
-                        1.0,
-                        3.0,
-                    )),
-                );
+                r = r.push(hex_button(
+                    text("↺ Reset")
+                        .size((scale_sz(0.6)) as f32)
+                        .color(theme.text),
+                    Some(SettingsMessage::ResetTooltipSize(id.to_string())),
+                    theme.surface_alt,
+                    theme.text,
+                    1.0,
+                    hcut,
+                    Padding::from([2.0 * scale, 6.0 * scale]),
+                    Length::Shrink,
+                ));
             }
             size_col = size_col.push(r);
         } else {
@@ -663,12 +706,16 @@ impl SettingsOverlay {
             ]
             .align_y(Alignment::Center);
             if has_override {
-                info = info.push(
-                    button(text("↺").size((scale_sz(0.68)) as f32).color(theme.text))
-                        .on_press(SettingsMessage::ResetTooltipSize(id.to_string()))
-                        .padding([1.0 * scale, 5.0 * scale])
-                        .style(opt_btn(Some(theme.surface_alt), theme.text, 1.0, 3.0)),
-                );
+                info = info.push(hex_button(
+                    text("↺").size((scale_sz(0.68)) as f32).color(theme.text),
+                    Some(SettingsMessage::ResetTooltipSize(id.to_string())),
+                    theme.surface_alt,
+                    theme.text,
+                    1.0,
+                    hcut,
+                    Padding::from([1.0 * scale, 5.0 * scale]),
+                    Length::Shrink,
+                ));
             }
             let resizer = crate::overlays::size_resizer::SizeResizer {
                 id: id.to_string(),
@@ -763,41 +810,41 @@ impl SettingsOverlay {
                     "filename.mp3",
                     settings.notifications.alarm_sound.as_deref().unwrap_or(""),
                 )
+                .font(shell_font(iced::font::Weight::Normal))
                 .on_input(SettingsMessage::AlarmSoundChanged)
                 .padding(4.0 * scale)
                 .size((scale_sz(0.65)) as f32)
-                .width(Length::Fill),
+                .width(Length::Fill)
+                .style(overlay_input_style(theme)),
             );
             extras = extras.push(
                 row![
-                    button(
+                    hex_button(
                         text("Import")
                             .size((scale_sz(0.62)) as f32)
                             .bold()
-                            .color(theme.text)
-                    )
-                    .on_press(SettingsMessage::ImportAlarmSound)
-                    .padding([4.0 * scale, 8.0 * scale])
-                    .style(opt_btn(
-                        Some(theme.background),
+                            .color(theme.text),
+                        Some(SettingsMessage::ImportAlarmSound),
+                        theme.background,
                         theme.text,
                         1.0,
-                        4.0
-                    )),
-                    button(
+                        hcut,
+                        Padding::from([4.0 * scale, 8.0 * scale]),
+                        Length::Shrink,
+                    ),
+                    hex_button(
                         text("Test")
                             .size((scale_sz(0.62)) as f32)
                             .bold()
-                            .color(theme.text)
-                    )
-                    .on_press(SettingsMessage::TestAlarmSound)
-                    .padding([4.0 * scale, 8.0 * scale])
-                    .style(opt_btn(
-                        Some(theme.background),
+                            .color(theme.text),
+                        Some(SettingsMessage::TestAlarmSound),
+                        theme.background,
                         theme.text,
                         1.0,
-                        4.0
-                    )),
+                        hcut,
+                        Padding::from([4.0 * scale, 8.0 * scale]),
+                        Length::Shrink,
+                    ),
                 ]
                 .spacing(6.0 * scale),
             );
@@ -841,20 +888,19 @@ impl SettingsOverlay {
                     .size((scale_sz(0.65)) as f32)
                     .color(theme.text),
                     row![].width(Length::Fill),
-                    button(
+                    hex_button(
                         text("Edit modules")
                             .size((scale_sz(0.62)) as f32)
                             .bold()
                             .color(theme.success),
-                    )
-                    .on_press(SettingsMessage::OpenUnifiedEditor)
-                    .padding([4.0 * scale, 8.0 * scale])
-                    .style(solid_btn(
+                        Some(SettingsMessage::OpenUnifiedEditor),
                         theme.background,
                         theme.success,
                         1.0,
-                        4.0
-                    )),
+                        hcut,
+                        Padding::from([4.0 * scale, 8.0 * scale]),
+                        Length::Shrink,
+                    ),
                 ]
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
@@ -868,44 +914,50 @@ impl SettingsOverlay {
                         .size((scale_sz(0.62)) as f32)
                         .color(theme.text),
                     row![].width(Length::Fill),
-                    button(
+                    hex_button(
                         text("Edit")
                             .size((scale_sz(0.62)) as f32)
                             .bold()
                             .color(theme.success),
-                    )
-                    .on_press(SettingsMessage::OpenCustomEditor(Some(cm.id.clone())))
-                    .padding([4.0 * scale, 8.0 * scale])
-                    .style(solid_btn(
+                        Some(SettingsMessage::OpenCustomEditor(Some(cm.id.clone()))),
                         theme.background,
                         theme.success,
                         1.0,
-                        4.0
-                    )),
-                    button(
+                        hcut,
+                        Padding::from([4.0 * scale, 8.0 * scale]),
+                        Length::Shrink,
+                    ),
+                    hex_button(
                         text("Delete")
                             .size((scale_sz(0.62)) as f32)
                             .bold()
                             .color(theme.danger),
-                    )
-                    .on_press(SettingsMessage::DeleteCustomModule(cm.id.clone()))
-                    .padding([4.0 * scale, 8.0 * scale])
-                    .style(solid_btn(theme.background, theme.danger, 1.0, 4.0)),
+                        Some(SettingsMessage::DeleteCustomModule(cm.id.clone())),
+                        theme.background,
+                        theme.danger,
+                        1.0,
+                        hcut,
+                        Padding::from([4.0 * scale, 8.0 * scale]),
+                        Length::Shrink,
+                    ),
                 ]
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
             );
         }
 
-        container(
+        hex_box(
             column![head, row_section, pos_row, vis_section, size_col, extras]
                 .spacing(14.0 * scale)
                 .width(Length::Fill),
+            theme.background,
+            theme.text,
+            1.5,
+            hcut,
+            Padding::from([12.0 * scale, 12.0 * scale]),
+            Length::Fill,
+            Length::Shrink,
         )
-        .padding(Padding::from([12.0 * scale, 12.0 * scale]))
-        .width(Length::Fill)
-        .style(opt_box(Some(theme.background), theme.text, 1.5, 8.0))
-        .into()
     }
 
     fn view_bar_layout_style<'a>(
@@ -915,6 +967,7 @@ impl SettingsOverlay {
     ) -> Element<'a, SettingsMessage> {
         let scale = theme.scale;
         let scale_sz = font_scaler(theme);
+        let hcut = box_cut(scale);
 
         let mk_toggle = move |label: &'static str, active: bool, msg: SettingsMessage| {
             let bg = if active {
@@ -924,10 +977,16 @@ impl SettingsOverlay {
             };
             let fg = if active { Color::BLACK } else { theme.text };
             let border = if active { theme.success } else { theme.text };
-            button(text(label).size((scale_sz(0.7)) as f32).bold().color(fg))
-                .on_press(msg)
-                .padding([4.0 * scale, 10.0 * scale])
-                .style(solid_btn(bg, border, 1.0, 4.0))
+            hex_button(
+                text(label).size((scale_sz(0.7)) as f32).bold().color(fg),
+                Some(msg),
+                bg,
+                border,
+                1.0,
+                hcut,
+                Padding::from([4.0 * scale, 10.0 * scale]),
+                Length::Shrink,
+            )
         };
 
         // ── Monitor picker ────────────────────────────────
@@ -1056,7 +1115,7 @@ impl SettingsOverlay {
             .bar
             .burn_in_color_shift
             .clamp(0, BURN_IN_MAX_COLOR_SHIFT_DEG);
-        let burn_in_card: Element<'a, SettingsMessage> = container(
+        let burn_in_card: Element<'a, SettingsMessage> = hex_box(
             column![
                 row![
                     text("ANTI-BURN-IN")
@@ -1124,15 +1183,14 @@ impl SettingsOverlay {
             ]
             .spacing(10.0 * scale)
             .width(Length::Fill),
-        )
-        .padding([10.0 * scale, 14.0 * scale])
-        .style(opt_box(
-            Some(Color::from_rgb8(18, 20, 26)),
+            Color::from_rgb8(18, 20, 26),
             theme.border,
             1.5,
-            6.0,
-        ))
-        .into();
+            hcut,
+            Padding::from([10.0 * scale, 14.0 * scale]),
+            Length::Fill,
+            Length::Shrink,
+        );
 
         let top_sliders: Element<'a, SettingsMessage> = column![
             row![
@@ -1222,16 +1280,26 @@ impl SettingsOverlay {
                         .size((scale_sz(0.8)) as f32)
                         .bold()
                         .color(theme.text),
-                    button(text(if auto { " " } else { "↺" }).size(11.0 * scale))
-                        .on_press_maybe(if auto { None } else { Some(on_reset) })
-                        .padding([2.0 * scale, 6.0 * scale])
-                        .style(opt_btn_text(
-                            if auto { None } else { Some(theme.surface_alt) },
-                            theme.warning,
-                            if auto { 0.0 } else { 1.0 },
-                            3.0,
-                            if auto { theme.text } else { theme.warning }
-                        )),
+                    hex_button(
+                        text(if auto { " " } else { "↺" })
+                            .size(11.0 * scale)
+                            .color(if auto { theme.text } else { theme.warning }),
+                        if auto { None } else { Some(on_reset) },
+                        if auto {
+                            Color::TRANSPARENT
+                        } else {
+                            theme.surface_alt
+                        },
+                        if auto {
+                            Color::TRANSPARENT
+                        } else {
+                            theme.warning
+                        },
+                        if auto { 0.0 } else { 1.0 },
+                        hcut,
+                        Padding::from([2.0 * scale, 6.0 * scale]),
+                        Length::Shrink,
+                    ),
                 ]
                 .spacing(4.0 * scale)
                 .align_y(Alignment::Center),

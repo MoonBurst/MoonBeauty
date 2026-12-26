@@ -1,5 +1,5 @@
 use super::*;
-use crate::libraries::style::opt_btn;
+use crate::libraries::style::shape_box::{box_cut, hex_button};
 use iced::widget::column;
 
 impl SettingsOverlay {
@@ -9,6 +9,7 @@ impl SettingsOverlay {
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
         let scale_sz = font_scaler(theme);
+        let cut = box_cut(theme.scale);
 
         if matches!(self.browse_mode, Some(BrowseMode::MusicDir)) {
             if let Some(browser) = self.view_in_app_browser(settings, theme) {
@@ -18,20 +19,19 @@ impl SettingsOverlay {
         // One pill per preset angle; the active angle is highlighted.
         let preset_angle = |deg: u32| {
             let active = settings.overlay.overlay_angle == deg;
-            button(
+            hex_button(
                 text(format!("{deg}°"))
                     .size(scale_sz(0.85) as f32)
                     .bold()
                     .color(if active { theme.success } else { theme.text }),
-            )
-            .on_press(SettingsMessage::OverlayAngle(deg))
-            .padding([2.0 * theme.scale, 6.0 * theme.scale])
-            .style(opt_btn(
-                Some(theme.surface_alt),
+                Some(SettingsMessage::OverlayAngle(deg)),
+                theme.surface_alt,
                 if active { theme.focus } else { theme.border },
                 1.0,
-                4.0,
-            ))
+                cut,
+                iced::Padding::from([2.0 * theme.scale, 6.0 * theme.scale]),
+                Length::Shrink,
+            )
         };
 
         let mut col = column![
@@ -55,7 +55,7 @@ impl SettingsOverlay {
                 settings.bar.overlay_font_size as u32,
                 |v| SettingsMessage::OverlayFontSize(v as u16),
             ),
-            theme.border,
+            theme,
         ));
 
         col = col.push(settings_card(
@@ -110,7 +110,7 @@ impl SettingsOverlay {
                     .wrap(),
             ]
             .spacing(6.0 * theme.scale),
-            theme.border,
+            theme,
         ));
 
         col = col.push(settings_card(
@@ -126,13 +126,15 @@ impl SettingsOverlay {
                     "Default (~/Downloads)",
                     &settings.email.attachment_download_dir
                 )
+                .font(shell_font(iced::font::Weight::Normal))
                 .on_input(SettingsMessage::AttachmentDownloadDirChanged)
                 .padding(8.0 * theme.scale)
                 .size(scale_sz(0.85) as f32)
-                .width(Length::Fill),
+                .width(Length::Fill)
+                .style(overlay_input_style(theme)),
             ]
             .spacing(8.0 * theme.scale),
-            theme.border,
+            theme,
         ));
 
         let mut music_dirs_col = column![
@@ -141,18 +143,36 @@ impl SettingsOverlay {
                     .size(scale_sz(0.8) as f32)
                     .bold()
                     .color(theme.success),
-                button(text("📁 Browse…").size(scale_sz(0.85) as f32).bold().color(theme.background))
-                    .on_press(SettingsMessage::PickMusicDir)
-                    .padding([3.0 * theme.scale, 8.0 * theme.scale])
-                    .style(opt_btn(Some(theme.text), theme.text, 1.0, 4.0)),
-                button(text("+ Add").size(scale_sz(0.85) as f32).bold().color(theme.success))
-                    .on_press(SettingsMessage::AddMusicDir)
-                    .padding([3.0 * theme.scale, 8.0 * theme.scale])
-                    .style(opt_btn(Some(theme.surface_alt), theme.success, 1.0, 4.0)),
-                button(text("↻ Rescan").size(scale_sz(0.85) as f32).bold().color(theme.text))
-                    .on_press(SettingsMessage::RescanMusicLibrary)
-                    .padding([3.0 * theme.scale, 8.0 * theme.scale])
-                    .style(opt_btn(Some(theme.surface_alt), theme.border, 1.0, 4.0)),
+                hex_button(
+                    text("📁 Browse…").size(scale_sz(0.85) as f32).bold().color(theme.background),
+                    Some(SettingsMessage::PickMusicDir),
+                    theme.text,
+                    theme.text,
+                    1.0,
+                    cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
+                    Length::Shrink,
+                ),
+                hex_button(
+                    text("+ Add").size(scale_sz(0.85) as f32).bold().color(theme.success),
+                    Some(SettingsMessage::AddMusicDir),
+                    theme.surface_alt,
+                    theme.success,
+                    1.0,
+                    cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
+                    Length::Shrink,
+                ),
+                hex_button(
+                    text("↻ Rescan").size(scale_sz(0.85) as f32).bold().color(theme.text),
+                    Some(SettingsMessage::RescanMusicLibrary),
+                    theme.surface_alt,
+                    theme.border,
+                    1.0,
+                    cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
+                    Length::Shrink,
+                ),
             ]
             .spacing(6.0 * theme.scale)
             .align_y(Alignment::Center)
@@ -174,24 +194,25 @@ impl SettingsOverlay {
                 music_dirs_col = music_dirs_col.push(
                     row![
                         text_input("/path/to/music", dir)
+                            .font(shell_font(iced::font::Weight::Normal))
                             .on_input(move |v| SettingsMessage::MusicDirChanged(idx, v))
                             .padding(6.0 * theme.scale)
                             .size(scale_sz(0.85) as f32)
-                            .width(Length::Fill),
-                        button(
+                            .width(Length::Fill)
+                            .style(overlay_input_style(theme)),
+                        hex_button(
                             text("✕")
                                 .size(scale_sz(0.85) as f32)
                                 .bold()
-                                .color(theme.danger)
-                        )
-                        .on_press(SettingsMessage::RemoveMusicDir(idx))
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                        .style(opt_btn(
-                            Some(theme.surface_alt),
+                                .color(theme.danger),
+                            Some(SettingsMessage::RemoveMusicDir(idx)),
+                            theme.surface_alt,
                             theme.danger,
                             1.0,
-                            4.0
-                        )),
+                            cut,
+                            iced::Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                            Length::Shrink,
+                        ),
                     ]
                     .spacing(6.0 * theme.scale)
                     .align_y(Alignment::Center),
@@ -199,7 +220,7 @@ impl SettingsOverlay {
             }
         }
 
-        col = col.push(settings_card(music_dirs_col, theme.border));
+        col = col.push(settings_card(music_dirs_col, theme));
 
         col = col.push(settings_card(
             column![
@@ -271,7 +292,7 @@ impl SettingsOverlay {
                 .align_y(Alignment::Center),
             ]
             .spacing(8.0 * theme.scale),
-            theme.border,
+            theme,
         ));
 
         // ── Magnifier lens ───────────────────────────────────
@@ -311,20 +332,24 @@ impl SettingsOverlay {
                     .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                 ),
-                row![button(
+                row![hex_button(
                     text("↺ Reset to 2.0x / 140px")
                         .size(scale_sz(0.85) as f32)
                         .bold()
                         .color(theme.text),
-                )
-                .on_press(SettingsMessage::ResetMagnifier)
-                .padding([3.0 * theme.scale, 8.0 * theme.scale])
-                .style(opt_btn(Some(theme.surface_alt), theme.border, 1.0, 4.0)),]
+                    Some(SettingsMessage::ResetMagnifier),
+                    theme.surface_alt,
+                    theme.border,
+                    1.0,
+                    cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
+                    Length::Shrink,
+                ),]
                 .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center),
             ]
             .spacing(6.0 * theme.scale),
-            theme.border,
+            theme,
         ));
 
         // ── Screenshot Save Format ─────────────────────────────
@@ -362,7 +387,7 @@ impl SettingsOverlay {
                 .wrap(),
             ]
             .spacing(8.0 * theme.scale),
-            theme.border,
+            theme,
         ));
 
         tab_scroll(col, settings, theme)

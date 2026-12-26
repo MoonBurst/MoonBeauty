@@ -31,20 +31,10 @@ impl AppLauncher {
         .font(shell_font(iced::font::Weight::Normal))
         .on_input(LauncherMessage::SearchChanged)
         .on_submit(LauncherMessage::EnterPressed)
-        .padding(us * 14.0)
+        .padding(overlay_input_padding(theme))
         .size((theme.font_size_overlay) as f32)
         .width(Length::Fill)
-        .style(framed_input(
-            theme.surface_alt,
-            theme.border,
-            theme.focus,
-            theme.control_border_width,
-            theme.control_border_width + 0.5,
-            8.0,
-            theme.muted,
-            theme.text,
-            theme.focus,
-        ));
+        .style(overlay_input_style(theme));
 
         let input_row = container(input)
             .width(Length::Fill)
@@ -109,62 +99,65 @@ impl AppLauncher {
                             2.0,
                         ));
 
-                let btn_style = move |idx: usize| {
-                    opt_btn_text(Some(focus_bg(idx)), focus_border(idx), 2.0, 4.0, theme.text)
+                let chip_cut = box_cut(us);
+                let btn = |label: String, msg: LauncherMessage, idx: usize| -> Element<'_, LauncherMessage> {
+                    hex_button(
+                        text(label).size(us * 14.0).color(theme.text),
+                        Some(msg),
+                        focus_bg(idx),
+                        focus_border(idx),
+                        2.0,
+                        chip_cut,
+                        Padding::from([6.0, 12.0]),
+                        Length::Fill,
+                    )
                 };
 
                 let controls = row![
-                    button(text("< Prev").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicPrev)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(3)),
-                    button(text(playing_btn).size(us * 14.0))
-                        .on_press(LauncherMessage::MusicPlayPause)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(4)),
-                    button(text("Next >").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicNext)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(5)),
-                    button(text("Cycle").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicCycle)
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(6)),
+                    btn("< Prev".to_string(), LauncherMessage::MusicPrev, 3),
+                    btn(playing_btn.to_string(), LauncherMessage::MusicPlayPause, 4),
+                    btn("Next >".to_string(), LauncherMessage::MusicNext, 5),
+                    btn("Cycle".to_string(), LauncherMessage::MusicCycle, 6),
                 ]
                 .spacing(10)
                 .width(Length::Fill);
 
+                let trash_label = if self.trash_confirm {
+                    "Confirm?"
+                } else {
+                    "Trash"
+                };
+                let trash_col = if self.trash_confirm {
+                    theme.danger
+                } else {
+                    theme.text
+                };
+                let trash_msg = if self.trash_confirm {
+                    LauncherMessage::MusicTrashExecute(m.url.clone())
+                } else {
+                    LauncherMessage::MusicTrashConfirm
+                };
                 let act_row = row![
-                    button(text("Folder").size(us * 14.0))
-                        .on_press(LauncherMessage::MusicOpenFolder(m.url.clone()))
-                        .padding([6, 12])
-                        .width(Length::Fill)
-                        .style(btn_style(7)),
-                    button(
-                        text(if self.trash_confirm {
-                            "Confirm?"
-                        } else {
-                            "Trash"
-                        })
-                        .size(us * 14.0)
-                        .color(if self.trash_confirm {
-                            theme.danger
-                        } else {
-                            theme.text
-                        })
-                    )
-                    .on_press(if self.trash_confirm {
-                        LauncherMessage::MusicTrashExecute(m.url.clone())
-                    } else {
-                        LauncherMessage::MusicTrashConfirm
-                    })
-                    .padding([6, 12])
-                    .width(Length::Fill)
-                    .style(btn_style(8)),
+                    hex_button(
+                        text("Folder").size(us * 14.0).color(theme.text),
+                        Some(LauncherMessage::MusicOpenFolder(m.url.clone())),
+                        focus_bg(7),
+                        focus_border(7),
+                        2.0,
+                        chip_cut,
+                        Padding::from([6.0, 12.0]),
+                        Length::Fill,
+                    ),
+                    hex_button(
+                        text(trash_label).size(us * 14.0).color(trash_col),
+                        Some(trash_msg),
+                        focus_bg(8),
+                        focus_border(8),
+                        2.0,
+                        chip_cut,
+                        Padding::from([6.0, 12.0]),
+                        Length::Fill,
+                    ),
                 ]
                 .spacing(10)
                 .width(Length::Fill);
@@ -193,18 +186,16 @@ impl AppLauncher {
                         theme.text
                     };
 
-                    button(text(label).size(us * 12.0).bold().color(fg))
-                        .on_press(LauncherMessage::MusicToggleSource(idx))
-                        .padding([4, 10])
-                        .width(Length::Fill)
-                        .style(opt_btn_text(
-                            Some(bg),
-                            if focused { theme.focus } else { theme.border },
-                            if focused { 3.0 } else { 1.0 },
-                            4.0,
-                            fg,
-                        ))
-                        .into()
+                    hex_button(
+                        text(label).size(us * 12.0).bold().color(fg),
+                        Some(LauncherMessage::MusicToggleSource(idx)),
+                        bg,
+                        if focused { theme.focus } else { theme.border },
+                        if focused { 3.0 } else { 1.0 },
+                        chip_cut,
+                        Padding::from([4.0, 10.0]),
+                        Length::Fill,
+                    )
                 };
 
                 let src_row = row![
@@ -220,21 +211,13 @@ impl AppLauncher {
 
                 let search_input = text_input("Search local music...", &self.music_search_query)
                     .id(MUSIC_SEARCH_ID)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(LauncherMessage::MusicSearchChanged)
                     .on_submit(LauncherMessage::MusicSearchSubmit)
-                    .padding(8)
-                    .size(us * 14.0)
-                    .style(framed_input(
-                        focus_bg(0),
-                        focus_border(0),
-                        focus_border(0),
-                        2.0,
-                        2.0,
-                        4.0,
-                        theme.text,
-                        theme.text,
-                        theme.text,
-                    ));
+                    .padding(overlay_input_padding(theme))
+                    .size(theme.font_size_overlay as f32)
+                    .width(Length::Fill)
+                    .style(overlay_input_style(theme));
 
                 let mut results_col = column![].spacing(2);
                 for (i, (title, url)) in self.music_search_results.iter().enumerate() {
@@ -243,24 +226,34 @@ impl AppLauncher {
                     let bg = if is_sel { theme.text } else { theme.background };
                     let fg = if is_sel { theme.background } else { theme.text };
 
-                    let btn = button(text(title).size(us * 12.0).color(fg))
-                        .on_press(LauncherMessage::MusicPlaySong(url_clone))
-                        .padding(6)
-                        .width(Length::Fill)
-                        .style(opt_btn(
-                            Some(bg),
-                            if is_sel && self.music_focus_idx == 12 {
-                                theme.focus
-                            } else {
-                                theme.text
-                            },
-                            if is_sel && self.music_focus_idx == 12 {
-                                2.0
-                            } else {
-                                1.0
-                            },
-                            4.0,
-                        ));
+                    let border_c = if is_sel && self.music_focus_idx == 12 {
+                        theme.focus
+                    } else {
+                        theme.text
+                    };
+                    let border_w = if is_sel && self.music_focus_idx == 12 {
+                        2.0
+                    } else {
+                        1.0
+                    };
+                    let row_shape = ShapeBox::new()
+                        .shape(ShapeType::Hexagon { cut: chip_cut })
+                        .background(bg)
+                        .border(border_c, border_w)
+                        .size(Length::Fill, Length::Fill);
+                    let btn = button(
+                        Stack::new()
+                            .push(
+                                container(text(title).size(us * 12.0).color(fg))
+                                    .padding(6)
+                                    .width(Length::Fill),
+                            )
+                            .push_under(row_shape.view()),
+                    )
+                    .on_press(LauncherMessage::MusicPlaySong(url_clone))
+                    .padding(0)
+                    .width(Length::Fill)
+                    .style(flat_btn);
                     results_col = results_col.push(btn);
                 }
 

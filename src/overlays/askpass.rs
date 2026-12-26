@@ -1,4 +1,4 @@
-use iced::widget::{button, column, row, text, text_input};
+use iced::widget::{column, row, text, text_input};
 use iced::{Alignment, Element, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
@@ -6,10 +6,11 @@ use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::inset_top_bottom;
 use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
-use crate::libraries::style::solid_btn;
-use crate::libraries::style::TextExt;
+use crate::libraries::style::{
+    box_cut, hex_button, inset_top_bottom, overlay_input_padding, overlay_input_style, shell_font,
+    TextExt,
+};
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
 
@@ -122,21 +123,36 @@ impl AskpassApp {
 
         let input = text_input("Password...", &self.password)
             .id(ASKPASS_INPUT_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .secure(true)
             .on_input(Message::InputChanged)
             .on_submit(Message::Submit)
-            .padding(10.0 * theme.scale)
-            .size(fs);
+            .padding(overlay_input_padding(theme))
+            .size(fs)
+            .style(overlay_input_style(theme));
 
-        let cancel_btn = button(text("Cancel").size(fs_sm).bold().color(danger_col))
-            .on_press(Message::Cancel)
-            .padding([6.0 * theme.scale, 14.0 * theme.scale])
-            .style(solid_btn(surf_col, danger_col, 1.0, 4.0));
+        let cut = box_cut(theme.scale);
+        let cancel_btn = hex_button(
+            text("Cancel").size(fs_sm).bold().color(danger_col),
+            Some(Message::Cancel),
+            surf_col,
+            danger_col,
+            1.0,
+            cut,
+            iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
+            iced::Length::Shrink,
+        );
 
-        let ok_btn = button(text("Authenticate").size(fs_sm).bold().color(bg_col))
-            .on_press(Message::Submit)
-            .padding([6.0 * theme.scale, 16.0 * theme.scale])
-            .style(solid_btn(suc_col, suc_col, 1.0, 4.0));
+        let ok_btn = hex_button(
+            text("Authenticate").size(fs_sm).bold().color(bg_col),
+            Some(Message::Submit),
+            suc_col,
+            suc_col,
+            1.0,
+            cut,
+            iced::Padding::from([6.0 * theme.scale, 16.0 * theme.scale]),
+            iced::Length::Shrink,
+        );
 
         let body = inset_row(
             column![

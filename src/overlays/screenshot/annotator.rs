@@ -8,7 +8,10 @@
 
 use super::magick_or_convert;
 use crate::libraries::config::settings::ScreenshotSaveFormat;
-use crate::libraries::style::{bordered_box, fill_box, opt_btn, opt_btn_text};
+use crate::libraries::style::{
+    fill_box, flat_btn, framed_input,
+    shape_box::{box_cut, hex_box, hex_button},
+};
 use iced::widget::canvas::{self, Canvas, Frame, Geometry};
 use iced::widget::{button, container, text, text_input, Column, Row, Stack};
 use iced::{mouse, Alignment, Color, Element, Length, Point, Rectangle, Size};
@@ -509,6 +512,7 @@ impl AnnotatorOverlay {
     }
 
     pub fn view<'a>(&'a self) -> Element<'a, AnnotatorMessage> {
+        let cut = box_cut(1.0);
         if self.handle.is_none() {
             return container(text(self.status.clone()).size(18).color(Color::WHITE))
                 .width(Length::Fill)
@@ -554,25 +558,26 @@ impl AnnotatorOverlay {
         let reveal_banner: Element<'a, AnnotatorMessage> =
             if self.reveal_mode && self.reveal_text.is_some() {
                 let txt = self.reveal_text.clone().unwrap_or_default();
-                container(
-                    text(txt)
-                        .size(56)
-                        .color(Color::from_rgb(0.2, 1.0, 0.3))
-                        .font(iced::Font {
-                            weight: iced::font::Weight::Bold,
-                            ..Default::default()
-                        }),
-                )
-                .width(Length::Fill)
-                .padding([32, 20])
-                .center_x(Length::Fill)
-                .style(bordered_box(
+                hex_box(
+                    container(
+                        text(txt)
+                            .size(56)
+                            .color(Color::from_rgb(0.2, 1.0, 0.3))
+                            .font(iced::Font {
+                                weight: iced::font::Weight::Bold,
+                                ..Default::default()
+                            }),
+                    )
+                    .width(Length::Fill)
+                    .center_x(Length::Fill),
                     Color::from_rgba(0.0, 0.0, 0.0, 0.88),
                     Color::WHITE,
                     2.0,
-                    8.0,
-                ))
-                .into()
+                    cut,
+                    iced::Padding::from([32.0, 20.0]),
+                    Length::Fill,
+                    Length::Shrink,
+                )
             } else if self.reveal_mode {
                 // Plate case: amplified image is the reveal. No banner.
                 container(text(""))
@@ -609,20 +614,20 @@ impl AnnotatorOverlay {
         for t in Tool::all() {
             let active = self.tool == t;
             tool_row = tool_row.push(
-                button(text(t.glyph()).size(20))
-                    .on_press(AnnotatorMessage::SetTool(t))
-                    .padding([6, 12])
-                    .style(opt_btn_text(
-                        Some(if active {
-                            Color::from_rgb(0.04, 0.52, 1.0)
-                        } else {
-                            Color::from_rgba(0.15, 0.15, 0.20, 0.9)
-                        }),
-                        Color::WHITE,
-                        1.0,
-                        4.0,
-                        Color::WHITE,
-                    )),
+                hex_button(
+                    text(t.glyph()).size(20).color(Color::WHITE),
+                    Some(AnnotatorMessage::SetTool(t)),
+                    if active {
+                        Color::from_rgb(0.04, 0.52, 1.0)
+                    } else {
+                        Color::from_rgba(0.15, 0.15, 0.20, 0.9)
+                    },
+                    Color::WHITE,
+                    1.0,
+                    cut,
+                    iced::Padding::from([6.0, 12.0]),
+                    Length::Shrink,
+                ),
             );
         }
 
@@ -630,21 +635,25 @@ impl AnnotatorOverlay {
         for c in PALETTE {
             let active = self.color == c;
             color_row = color_row.push(
-                button(text("").size(1))
-                    .on_press(AnnotatorMessage::SetColor(c))
-                    .width(Length::Fixed(24.0))
-                    .height(Length::Fixed(24.0))
-                    .padding(0)
-                    .style(opt_btn(
-                        Some(c),
-                        if active {
-                            Color::WHITE
-                        } else {
-                            Color::from_rgb(0.3, 0.3, 0.4)
-                        },
-                        if active { 2.5 } else { 1.0 },
-                        12.0,
-                    )),
+                button(hex_box(
+                    text(""),
+                    c,
+                    if active {
+                        Color::WHITE
+                    } else {
+                        Color::from_rgb(0.3, 0.3, 0.4)
+                    },
+                    if active { 2.5 } else { 1.0 },
+                    cut,
+                    iced::Padding::from([0.0, 0.0]),
+                    Length::Fixed(24.0),
+                    Length::Fixed(24.0),
+                ))
+                .on_press(AnnotatorMessage::SetColor(c))
+                .width(Length::Fixed(24.0))
+                .height(Length::Fixed(24.0))
+                .padding(0)
+                .style(flat_btn),
             );
         }
 
@@ -653,61 +662,82 @@ impl AnnotatorOverlay {
             .on_submit(AnnotatorMessage::Save)
             .padding([6, 10])
             .size(13)
-            .width(Length::Fixed(220.0));
+            .width(Length::Fixed(220.0))
+            .style(framed_input(
+                Color::from_rgb(0.15, 0.15, 0.20),
+                Color::from_rgb(0.3, 0.3, 0.4),
+                Color::from_rgb(0.04, 0.52, 1.0),
+                1.0,
+                1.5,
+                8.0,
+                Color::from_rgb(0.7, 0.7, 0.75),
+                Color::WHITE,
+                Color::from_rgb(0.04, 0.52, 1.0),
+            ));
 
         let reveal_label = if self.reveal_mode {
             "◀ Exit Reveal"
         } else {
             "👁 Reveal"
         };
-        let reveal_btn = button(text(reveal_label).size(13))
-            .on_press(AnnotatorMessage::ToggleReveal)
-            .padding([6, 12])
-            .style(opt_btn_text(
-                Some(if self.reveal_mode {
-                    Color::from_rgb(0.45, 0.25, 0.85)
-                } else {
-                    Color::from_rgb(0.04, 0.52, 1.0)
-                }),
-                Color::WHITE,
-                1.0,
-                4.0,
-                Color::WHITE,
-            ));
+        let reveal_btn = hex_button(
+            text(reveal_label).size(13).color(Color::WHITE),
+            Some(AnnotatorMessage::ToggleReveal),
+            if self.reveal_mode {
+                Color::from_rgb(0.45, 0.25, 0.85)
+            } else {
+                Color::from_rgb(0.04, 0.52, 1.0)
+            },
+            Color::WHITE,
+            1.0,
+            cut,
+            iced::Padding::from([6.0, 12.0]),
+            Length::Shrink,
+        );
 
         let mk = |lbl: &'static str, msg: AnnotatorMessage| {
-            button(text(lbl).size(13))
-                .on_press(msg)
-                .padding([6, 12])
-                .style(opt_btn_text(
-                    Some(Color::from_rgba(0.15, 0.15, 0.20, 0.9)),
-                    Color::WHITE,
-                    1.0,
-                    4.0,
-                    Color::WHITE,
-                ))
+            hex_button(
+                text(lbl).size(13).color(Color::WHITE),
+                Some(msg),
+                Color::from_rgba(0.15, 0.15, 0.20, 0.9),
+                Color::WHITE,
+                1.0,
+                cut,
+                iced::Padding::from([6.0, 12.0]),
+                Length::Shrink,
+            )
         };
 
         let mut font_controls = Row::new().spacing(6).align_y(Alignment::Center);
         if self.text_editing.is_some() {
             font_controls = font_controls
                 .push(text(" | Font:").size(13).color(Color::WHITE))
-                .push(
-                    button(text("-").size(16))
-                        .on_press(AnnotatorMessage::FontSizeDown)
-                        .padding([2, 8]),
-                )
+                .push(hex_button(
+                    text("-").size(16).color(Color::WHITE),
+                    Some(AnnotatorMessage::FontSizeDown),
+                    Color::from_rgba(0.15, 0.15, 0.20, 0.9),
+                    Color::WHITE,
+                    1.0,
+                    cut,
+                    iced::Padding::from([2.0, 8.0]),
+                    Length::Shrink,
+                ))
                 .push(
                     text(format!("{:.0}px", self.text_font_size))
                         .size(14)
                         .color(Color::WHITE)
                         .width(Length::Fixed(45.0)),
                 )
-                .push(
-                    button(text("+").size(16))
-                        .on_press(AnnotatorMessage::FontSizeUp)
-                        .padding([2, 8]),
-                );
+                .push(hex_button(
+                    text("+").size(16).color(Color::WHITE),
+                    Some(AnnotatorMessage::FontSizeUp),
+                    Color::from_rgba(0.15, 0.15, 0.20, 0.9),
+                    Color::WHITE,
+                    1.0,
+                    cut,
+                    iced::Padding::from([2.0, 8.0]),
+                    Length::Shrink,
+                ));
         }
 
         let toolbar = container(

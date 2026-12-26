@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{column, container, row, scrollable, text};
 use iced::{Alignment, Color, Element, Length, Rectangle};
 use tokio::process::Command;
 
@@ -6,8 +6,8 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
-    bordered_box, close_button, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text,
-    overlay_scroll_style, TextExt,
+    box_cut, close_button, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll_style,
+    TextExt,
 };
 
 /// Every crewmate colour, in the game's own order. Used to build the tracker
@@ -372,6 +372,7 @@ impl AmogusOverlay {
         let name_fs = fs * 0.85;
         let btn_fs = fs * 0.72;
         let footer_fs = fs * 0.75;
+        let cut = box_cut(theme.scale);
 
         let per_row = 6;
         let gap = 12.0;
@@ -403,28 +404,19 @@ impl AmogusOverlay {
                                color: Color,
                                msg: AmogusMessage|
                  -> Element<'a, AmogusMessage> {
-                    button(
+                    hex_button(
                         text(label)
                             .size(btn_fs)
                             .color(if active { Color::BLACK } else { color })
-                            .align_x(Alignment::Center)
-                            .width(Length::Fill),
-                    )
-                    .on_press(msg)
-                    .padding([4.0 * theme.scale, 2.0 * theme.scale])
-                    .width(Length::Fill)
-                    .height(Length::Fixed(26.0 * theme.scale))
-                    .style(opt_btn(
-                        if active {
-                            Some(color)
-                        } else {
-                            Some(theme.surface_alt)
-                        },
+                            .align_x(Alignment::Center),
+                        Some(msg),
+                        if active { color } else { theme.surface_alt },
                         if active { color } else { theme.border },
                         1.0,
-                        3.0,
-                    ))
-                    .into()
+                        cut,
+                        iced::Padding::from([4.0 * theme.scale, 2.0 * theme.scale]),
+                        Length::Fill,
+                    )
                 };
 
                 let canvas = iced::widget::canvas::Canvas::new(CrewmateCanvas {
@@ -475,9 +467,16 @@ impl AmogusOverlay {
                 }
 
                 if has_badges {
-                    let badge_box = container(badge_col)
-                        .padding([2.0 * theme.scale, 4.0 * theme.scale])
-                        .style(bordered_box(theme.background, theme.text, 1.0, 4.0));
+                    let badge_box = hex_box(
+                        badge_col,
+                        theme.background,
+                        theme.text,
+                        1.0,
+                        cut,
+                        iced::Padding::from([2.0 * theme.scale, 4.0 * theme.scale]),
+                        Length::Shrink,
+                        Length::Shrink,
+                    );
 
                     bean_stack = bean_stack.push(
                         container(badge_box)
@@ -585,13 +584,21 @@ impl AmogusOverlay {
                 .align_x(Alignment::Center)
                 .width(Length::Fill);
 
-                let tile_btn = container(card_item)
-                    .padding([8.0 * theme.scale, 4.0 * theme.scale])
-                    .width(Length::FillPortion(1))
-                    .height(Length::Fixed(245.0 * theme.scale))
+                let card_item = container(card_item)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
                     .align_x(iced::alignment::Horizontal::Center)
-                    .align_y(iced::alignment::Vertical::Center)
-                    .style(opt_box(tile_bg, tile_border, tile_border_w, 6.0));
+                    .align_y(iced::alignment::Vertical::Center);
+                let tile_btn = hex_box(
+                    card_item,
+                    tile_bg.unwrap_or(theme.background),
+                    tile_border,
+                    tile_border_w,
+                    cut,
+                    iced::Padding::from([8.0 * theme.scale, 4.0 * theme.scale]),
+                    Length::FillPortion(1),
+                    Length::Fixed(245.0 * theme.scale),
+                );
 
                 grid_row = grid_row.push(tile_btn);
                 actual_count += 1;
@@ -607,29 +614,29 @@ impl AmogusOverlay {
             grid_col = grid_col.push(grid_row);
         }
 
-        let reset_btn = button(text("↺ Reset").size(fs * 0.85).color(theme.warning))
-            .on_press(AmogusMessage::ResetAll)
-            .padding([6.0 * theme.scale, 12.0 * theme.scale])
-            .style(opt_btn_text(
-                Some(theme.surface_alt),
-                theme.warning,
-                1.0,
-                4.0,
-                theme.warning,
-            ));
+        let reset_btn = hex_button(
+            text("↺ Reset").size(fs * 0.85).color(theme.warning),
+            Some(AmogusMessage::ResetAll),
+            theme.surface_alt,
+            theme.warning,
+            1.0,
+            cut,
+            iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Shrink,
+        );
 
         // The whole view is blanked while `is_scanning` (see above), so this
         // label is never on screen during a scan and needs no second state.
-        let scan_btn = button(text("Scan").size(fs * 0.85).color(theme.success))
-            .on_press(AmogusMessage::TriggerScan)
-            .padding([6.0 * theme.scale, 12.0 * theme.scale])
-            .style(opt_btn_text(
-                Some(theme.surface_alt),
-                theme.success,
-                1.0,
-                4.0,
-                theme.success,
-            ));
+        let scan_btn = hex_button(
+            text("Scan").size(fs * 0.85).color(theme.success),
+            Some(AmogusMessage::TriggerScan),
+            theme.surface_alt,
+            theme.success,
+            1.0,
+            cut,
+            iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Shrink,
+        );
 
         let header_row = inset_row(
             row![

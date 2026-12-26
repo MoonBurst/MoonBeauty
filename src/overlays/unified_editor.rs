@@ -1,5 +1,5 @@
-use iced::widget::{button, column, container, row, text, text_input};
-use iced::{Alignment, Element, Length};
+use iced::widget::{column, row, text, text_input};
+use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::backend::unified::checks::{effective_buttons, UnifiedItemStatus};
 use crate::libraries::config::settings::{
@@ -7,7 +7,9 @@ use crate::libraries::config::settings::{
     UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{bordered_box, close_button, solid_btn, TextExt};
+use crate::libraries::style::{
+    box_cut, close_button, hex_box, hex_button, overlay_input_style, shell_font, TextExt,
+};
 use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
@@ -442,10 +444,12 @@ impl UnifiedEditorOverlay {
             text("Name:").size(l.fs_xs).color(l.muted),
             text_input("e.g. Borg Backup", &self.draft_name)
                 .id(UNIFIED_NAME_ID)
+                .font(shell_font(iced::font::Weight::Normal))
                 .on_input(Msg::NameChanged)
                 .on_submit(Msg::SaveItem)
                 .padding(8.0 * scale)
-                .size(l.fs_sm),
+                .size(l.fs_sm)
+                .style(overlay_input_style(l.theme)),
             text("Check Command (exit 0 = ●, non-zero = ○; stdout = status label):")
                 .size(l.fs_xs)
                 .color(l.muted),
@@ -457,7 +461,8 @@ impl UnifiedEditorOverlay {
             .on_submit(Msg::SaveItem)
             .font(iced::Font::MONOSPACE)
             .padding(8.0 * scale)
-            .size(l.fs_sm),
+            .size(l.fs_sm)
+            .style(overlay_input_style(l.theme)),
             editor_shell::add_section(
                 format!("BUTTONS ({})", self.draft_buttons.len()),
                 "+ Add Button",
@@ -529,17 +534,29 @@ impl UnifiedEditorOverlay {
                         "optional output substring filter (leave blank for always)"
                     }
                 };
-                let rule_card = container(
+                let rule_card = hex_box(
                     column![
                         row![
-                            button(text(trig_lbl).size(l.fs_xs).bold().color(l.text))
-                                .on_press(Msg::CycleRuleTrigger(r_idx))
-                                .padding([4.0 * scale, 8.0 * scale])
-                                .style(solid_btn(l.surf, l.border, 1.0, 4.0)),
-                            button(text(sev_lbl).size(l.fs_xs).bold().color(sev_col))
-                                .on_press(Msg::CycleRuleSeverity(r_idx))
-                                .padding([4.0 * scale, 8.0 * scale])
-                                .style(solid_btn(l.surf, sev_col, 1.0, 4.0)),
+                            hex_button(
+                                text(trig_lbl).size(l.fs_xs).bold().color(l.text),
+                                Some(Msg::CycleRuleTrigger(r_idx)),
+                                l.surf,
+                                l.border,
+                                1.0,
+                                box_cut(scale),
+                                Padding::from([4.0 * scale, 8.0 * scale]),
+                                Length::Shrink,
+                            ),
+                            hex_button(
+                                text(sev_lbl).size(l.fs_xs).bold().color(sev_col),
+                                Some(Msg::CycleRuleSeverity(r_idx)),
+                                l.surf,
+                                sev_col,
+                                1.0,
+                                box_cut(scale),
+                                Padding::from([4.0 * scale, 8.0 * scale]),
+                                Length::Shrink,
+                            ),
                             iced::widget::space::horizontal(),
                             close_button(
                                 Msg::RemoveEventRule(r_idx),
@@ -558,6 +575,7 @@ impl UnifiedEditorOverlay {
                                 .font(iced::Font::MONOSPACE)
                                 .padding(6.0 * scale)
                                 .size(l.fs_xs)
+                                .style(overlay_input_style(l.theme))
                                 .width(Length::Fill)
                                 .into(),
                             64.0,
@@ -566,10 +584,12 @@ impl UnifiedEditorOverlay {
                         editor_shell::field_row(
                             "Readout:",
                             text_input("e.g. Borg: Running  or  {name}: {output}", &dr.readout)
+                                .font(shell_font(iced::font::Weight::Normal))
                                 .on_input(move |s| Msg::RuleReadoutChanged(r_idx, s))
                                 .on_submit(Msg::SaveItem)
                                 .padding(6.0 * scale)
                                 .size(l.fs_xs)
+                                .style(overlay_input_style(l.theme))
                                 .width(Length::Fill)
                                 .into(),
                             64.0,
@@ -577,10 +597,14 @@ impl UnifiedEditorOverlay {
                         ),
                     ]
                     .spacing(6.0 * scale),
-                )
-                .padding(10.0 * scale)
-                .width(Length::Fill)
-                .style(bordered_box(l.bg, l.border, 1.0, 6.0));
+                    l.bg,
+                    l.border,
+                    1.0,
+                    box_cut(scale),
+                    Padding::from([10.0 * scale, 10.0 * scale]),
+                    Length::Fill,
+                    Length::Shrink,
+                );
                 form_col = form_col.push(rule_card);
             }
         }
@@ -632,13 +656,16 @@ impl UnifiedEditorOverlay {
         };
         let mut extras: Vec<Element<'a, Msg>> = Vec::new();
         if let Some(idx) = self.editing_idx {
-            extras.push(
-                button(text("✕ Remove").size(l.fs_sm).bold().color(l.danger))
-                    .on_press(Msg::DeleteItem(idx))
-                    .padding([6.0 * scale, 12.0 * scale])
-                    .style(solid_btn(l.bg, l.danger, 1.0, 4.0))
-                    .into(),
-            );
+            extras.push(hex_button(
+                text("✕ Remove").size(l.fs_sm).bold().color(l.danger),
+                Some(Msg::DeleteItem(idx)),
+                l.bg,
+                l.danger,
+                1.0,
+                box_cut(scale),
+                Padding::from([6.0 * scale, 12.0 * scale]),
+                Length::Shrink,
+            ));
         }
         form_col = form_col.push(editor_shell::action_row(
             "▶ Test Check",

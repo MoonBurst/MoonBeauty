@@ -1,16 +1,16 @@
 use chrono::{Datelike as _, Local};
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::backend::clock::{
     CalendarEventKind, CalendarViewData, ClockBackend, UpcomingCalendarEvent,
 };
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{box_cut, hex_box, hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
-    bordered_box, close_button, inset_top_bottom, inset_x, overlay_scroll_style, solid_btn,
-    TextExt,
+    close_button, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_input_padding,
+    overlay_input_style, overlay_scroll_style, shell_font, TextExt,
 };
 
 pub const CALENDAR_TITLE_ID: &str = "calendar_title_input";
@@ -325,11 +325,18 @@ impl CalendarOverlay {
         let fs_sm = (fs * 0.82).max(11.0);
         let fs_xs = (fs * 0.72).max(10.0);
         let c = &self.view_data;
+        let cut = box_cut(theme.scale);
 
-        let today_btn = button(text("Today").size(fs_sm).bold().color(theme.text))
-            .on_press(CalendarMessage::JumpToday)
-            .padding([6.0 * theme.scale, 12.0 * theme.scale])
-            .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0));
+        let today_btn = hex_button(
+            text("Today").size(fs_sm).bold().color(theme.text),
+            Some(CalendarMessage::JumpToday),
+            theme.surface_alt,
+            theme.border,
+            1.0,
+            cut,
+            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Shrink,
+        );
 
         let close_btn = close_button(
             CalendarMessage::Dismiss,
@@ -360,11 +367,16 @@ impl CalendarOverlay {
 
         // ── Left Pane: Interactive Month Grid ──
         let nav_btn = |lbl: &'static str, msg: CalendarMessage| -> Element<'a, CalendarMessage> {
-            button(text(lbl).size(fs).bold().color(theme.text))
-                .on_press(msg)
-                .padding([6.0 * theme.scale, 14.0 * theme.scale])
-                .style(solid_btn(theme.surface_alt, theme.border, 1.0, 4.0))
-                .into()
+            hex_button(
+                text(lbl).size(fs).bold().color(theme.text),
+                Some(msg),
+                theme.surface_alt,
+                theme.border,
+                1.0,
+                cut,
+                Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
+                Length::Shrink,
+            )
         };
 
         let month_bar = row![
@@ -472,17 +484,25 @@ impl CalendarOverlay {
                     }
 
                     let cell = button(
-                        container(cell_col)
-                            .padding(6.0 * theme.scale)
-                            .width(Length::Fill)
-                            .height(Length::Fill)
-                            .clip(true),
+                        container(hex_box(
+                            cell_col,
+                            bg_col,
+                            border_col,
+                            bw,
+                            cut,
+                            Padding::from([6.0 * theme.scale, 6.0 * theme.scale]),
+                            Length::Fill,
+                            Length::Fill,
+                        ))
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .clip(true),
                     )
                     .on_press(CalendarMessage::SelectDay(c.month, d))
                     .padding(0.0 * theme.scale)
                     .width(Length::FillPortion(1))
                     .height(Length::Fill)
-                    .style(solid_btn(bg_col, border_col, bw, 6.0));
+                    .style(flat_btn);
                     week_row = week_row.push(cell);
                     day += 1;
                 } else {
@@ -511,11 +531,16 @@ impl CalendarOverlay {
                 let bg = if active { theme.text } else { theme.background };
                 let fg = if active { theme.background } else { theme.text };
                 let bc = if active { theme.text } else { theme.border };
-                button(text(lbl).size(fs_sm).bold().color(fg))
-                    .on_press(CalendarMessage::KindSelected(kind))
-                    .padding([6.0 * theme.scale, 12.0 * theme.scale])
-                    .style(solid_btn(bg, bc, 1.0, 4.0))
-                    .into()
+                hex_button(
+                    text(lbl).size(fs_sm).bold().color(fg),
+                    Some(CalendarMessage::KindSelected(kind)),
+                    bg,
+                    bc,
+                    1.0,
+                    cut,
+                    Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+                    Length::Shrink,
+                )
             };
 
         let active_offsets = Self::parse_notify_days(&self.notify_input).unwrap_or_default();
@@ -536,12 +561,16 @@ impl CalendarOverlay {
             };
             let fg = if active { theme.background } else { theme.text };
             let bc = if active { theme.success } else { theme.border };
-            offset_chips = offset_chips.push(
-                button(text(lbl).size(fs_xs).bold().color(fg))
-                    .on_press(CalendarMessage::ToggleNotifyOffset(off))
-                    .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                    .style(solid_btn(bg, bc, 1.0, 4.0)),
-            );
+            offset_chips = offset_chips.push(hex_button(
+                text(lbl).size(fs_xs).bold().color(fg),
+                Some(CalendarMessage::ToggleNotifyOffset(off)),
+                bg,
+                bc,
+                1.0,
+                cut,
+                Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                Length::Shrink,
+            ));
         }
 
         let mut editor_col = column![
@@ -561,25 +590,31 @@ impl CalendarOverlay {
                 &self.title_input
             )
             .id(CALENDAR_TITLE_ID)
+            .font(shell_font(iced::font::Weight::Normal))
             .on_input(CalendarMessage::TitleChanged)
             .on_submit(CalendarMessage::SaveEvent)
-            .padding(8.0 * theme.scale)
-            .size(fs_sm),
+            .padding(overlay_input_padding(theme))
+            .size(fs_sm)
+            .style(overlay_input_style(theme)),
             row![
                 text("Month:").size(fs_sm).color(theme.muted),
                 text_input("MM", &self.month_input)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(CalendarMessage::MonthChanged)
                     .on_submit(CalendarMessage::SaveEvent)
                     .padding(6.0 * theme.scale)
                     .size(fs_sm)
-                    .width(Length::Fixed(48.0 * theme.scale)),
+                    .width(Length::Fixed(48.0 * theme.scale))
+                    .style(overlay_input_style(theme)),
                 text("Day:").size(fs_sm).color(theme.muted),
                 text_input("DD", &self.day_input)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(CalendarMessage::DayChanged)
                     .on_submit(CalendarMessage::SaveEvent)
                     .padding(6.0 * theme.scale)
                     .size(fs_sm)
-                    .width(Length::Fixed(48.0 * theme.scale)),
+                    .width(Length::Fixed(48.0 * theme.scale))
+                    .style(overlay_input_style(theme)),
                 iced::widget::space::horizontal(),
                 kind_btn("🎂 Birthday", CalendarEventKind::Birthday),
                 kind_btn("🎉 Holiday", CalendarEventKind::Holiday),
@@ -590,20 +625,26 @@ impl CalendarOverlay {
             row![
                 text("Days before:").size(fs_xs).color(theme.muted),
                 text_input("0, 1, 7", &self.notify_input)
+                    .font(shell_font(iced::font::Weight::Normal))
                     .on_input(CalendarMessage::NotifyInputChanged)
                     .on_submit(CalendarMessage::SaveEvent)
                     .padding(6.0 * theme.scale)
                     .size(fs_xs)
+                    .style(overlay_input_style(theme))
                     .width(Length::Fill),
-                button(
+                hex_button(
                     text("+ Add Event")
                         .size(fs_sm)
                         .bold()
-                        .color(theme.background)
-                )
-                .on_press(CalendarMessage::SaveEvent)
-                .padding([6.0 * theme.scale, 14.0 * theme.scale])
-                .style(solid_btn(theme.success, theme.success, 1.0, 4.0)),
+                        .color(theme.background),
+                    Some(CalendarMessage::SaveEvent),
+                    theme.success,
+                    theme.success,
+                    1.0,
+                    cut,
+                    Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
+                    Length::Shrink,
+                ),
             ]
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
@@ -616,10 +657,16 @@ impl CalendarOverlay {
             editor_col = editor_col.push(text(st).size(fs_xs).color(theme.success));
         }
 
-        let editor_box = container(editor_col)
-            .padding(12.0 * theme.scale)
-            .width(Length::Fill)
-            .style(bordered_box(theme.surface_alt, theme.border, 1.5, 6.0));
+        let editor_box = hex_box(
+            editor_col,
+            theme.surface_alt,
+            theme.border,
+            1.5,
+            cut,
+            Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Fill,
+            Length::Shrink,
+        );
 
         let filter_btn = |lbl: &'static str, f: CalendarFilter| -> Element<'a, CalendarMessage> {
             let active = self.filter == f;
@@ -630,11 +677,16 @@ impl CalendarOverlay {
             };
             let fg = if active { theme.background } else { theme.text };
             let bc = if active { theme.text } else { theme.border };
-            button(text(lbl).size(fs_xs).bold().color(fg))
-                .on_press(CalendarMessage::SetFilter(f))
-                .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                .style(solid_btn(bg, bc, 1.0, 4.0))
-                .into()
+            hex_button(
+                text(lbl).size(fs_xs).bold().color(fg),
+                Some(CalendarMessage::SetFilter(f)),
+                bg,
+                bc,
+                1.0,
+                cut,
+                Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
+                Length::Shrink,
+            )
         };
 
         let filter_row = row![
@@ -697,7 +749,7 @@ impl CalendarOverlay {
                     when,
                     alerts_str
                 );
-                let row_item = container(
+                let row_item = hex_box(
                     row![
                         text(icon).size(fs),
                         column![
@@ -716,10 +768,14 @@ impl CalendarOverlay {
                     .spacing(10.0 * theme.scale)
                     .align_y(Alignment::Center)
                     .width(Length::Fill),
-                )
-                .padding([8.0 * theme.scale, 12.0 * theme.scale])
-                .width(Length::Fill)
-                .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0));
+                    theme.surface_alt,
+                    theme.border,
+                    1.0,
+                    cut,
+                    Padding::from([8.0 * theme.scale, 12.0 * theme.scale]),
+                    Length::Fill,
+                    Length::Shrink,
+                );
                 list_col = list_col.push(row_item);
             }
         }

@@ -15,7 +15,7 @@ use crate::libraries::style::shape_box::{
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    flat_btn, hover_btn_text, inset_top_bottom, inset_x, opt_btn, overlay_scroll_style,
+    box_cut, flat_btn, hex_button, hover_btn_text, inset_top_bottom, inset_x, overlay_scroll_style,
 };
 
 // ── History row geometry (single source of truth) ─────────────────
@@ -751,7 +751,7 @@ pub fn render_history<'a>(
             };
 
             let row_bg = ShapeBox::new()
-                .shape(ShapeType::Hexagon { cut: 16 })
+                .shape(ShapeType::Hexagon { cut: box_cut(theme.scale) })
                 .background(if is_sel {
                     theme.surface_alt
                 } else {
@@ -830,10 +830,16 @@ pub fn render_history<'a>(
                 .color(theme.text),
             iced::widget::space::horizontal(),
             text(pos_label).size(fs_sm).bold().color(theme.muted),
-            button(text("Clear All").size(fs_sm).bold().color(theme.danger))
-                .on_press(NotifMessage::ClearHistory)
-                .padding([6, 12])
-                .style(opt_btn(Some(theme.background), theme.danger, 1.0, 4.0)),
+            hex_button(
+                text("Clear All").size(fs_sm).bold().color(theme.danger),
+                Some(NotifMessage::ClearHistory),
+                theme.background,
+                theme.danger,
+                1.0,
+                box_cut(theme.scale),
+                Padding::from([6.0, 12.0]),
+                Length::Shrink,
+            ),
         ]
         .align_y(iced::alignment::Vertical::Center),
         header_inset,

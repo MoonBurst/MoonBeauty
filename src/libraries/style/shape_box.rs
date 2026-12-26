@@ -310,6 +310,70 @@ fn chamfered_path(w: f32, h: f32, half: f32, dx: f32, dy: f32) -> Path {
     })
 }
 
+/// Chamfered corner cut shared by overlay rows, tabs, and buttons.
+pub fn box_cut(scale: f32) -> u16 {
+    (16.0 * scale).round().max(2.0) as u16
+}
+
+/// Button drawn inside the same chamfered hexagon box as overlay rows.
+pub fn hex_button<'a, M: Clone + 'a + 'static>(
+    content: impl Into<Element<'a, M>>,
+    on_press: Option<M>,
+    background: Color,
+    border: Color,
+    border_width: f32,
+    cut: u16,
+    padding: iced::Padding,
+    width: Length,
+) -> Element<'a, M> {
+    let inner = iced::widget::container(content)
+        .padding(padding)
+        .width(width)
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center);
+    let shape = ShapeBox::new()
+        .shape(ShapeType::Hexagon { cut })
+        .background(background)
+        .border(border, border_width)
+        .size(Length::Fill, Length::Fill);
+    iced::widget::button(
+        iced::widget::Stack::new()
+            .push(inner)
+            .push_under(shape.view()),
+    )
+    .on_press_maybe(on_press)
+    .padding(0.0)
+    .width(width)
+    .style(super::flat_btn)
+    .into()
+}
+
+/// Panel drawn inside the same chamfered hexagon box as overlay rows.
+pub fn hex_box<'a, M: 'a + 'static>(
+    content: impl Into<Element<'a, M>>,
+    background: Color,
+    border: Color,
+    border_width: f32,
+    cut: u16,
+    padding: iced::Padding,
+    width: Length,
+    height: Length,
+) -> Element<'a, M> {
+    let inner = iced::widget::container(content)
+        .padding(padding)
+        .width(width)
+        .height(height);
+    let shape = ShapeBox::new()
+        .shape(ShapeType::Hexagon { cut })
+        .background(background)
+        .border(border, border_width)
+        .size(Length::Fill, Length::Fill);
+    iced::widget::Stack::new()
+        .push(inner)
+        .push_under(shape.view())
+        .into()
+}
+
 pub fn angled_hex_card<'a, M: 'static>(
     win_w: f32,
     win_h: f32,

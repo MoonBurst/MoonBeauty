@@ -283,12 +283,23 @@ macro_rules! key_handler {
     };
 }
 
-key_handler!(handle_clipboard_keypress, Message::Clipboard, {
-    Key::Named(Named::ArrowUp) => ClipboardMessage::SelectPrev,
-    Key::Named(Named::ArrowDown) => ClipboardMessage::SelectNext,
-    Key::Named(Named::Enter) => ClipboardMessage::CopySelected,
-    Key::Named(Named::Delete | Named::Backspace) => ClipboardMessage::DeleteSelected,
-});
+pub fn handle_clipboard_keypress(
+    event: iced::Event,
+    _: iced::event::Status,
+    _: iced::window::Id,
+) -> Option<Message> {
+    let (key, modifiers) = key_pressed(event)?;
+    match key {
+        Key::Named(Named::Tab) => Some(Message::Clipboard(ClipboardMessage::CycleTab(
+            modifiers.shift(),
+        ))),
+        Key::Named(Named::ArrowUp) => Some(Message::Clipboard(ClipboardMessage::SelectPrev)),
+        Key::Named(Named::ArrowDown) => Some(Message::Clipboard(ClipboardMessage::SelectNext)),
+        Key::Named(Named::Enter) => Some(Message::Clipboard(ClipboardMessage::Confirm)),
+        Key::Named(Named::Delete) => Some(Message::Clipboard(ClipboardMessage::DeleteSelected)),
+        _ => None,
+    }
+}
 
 key_handler!(handle_power_keypress, Message::Power, {
     Key::Named(Named::ArrowLeft | Named::ArrowUp) => PowerMessage::MovePrev,

@@ -94,9 +94,18 @@ impl MoonBeautyApp {
             }
             OverlayTarget::Clipboard => {
                 self.clipboard = ClipboardOverlay::new();
-                Command::perform(ClipboardOverlay::reload(), |entries| {
-                    Message::Clipboard(ClipboardMessage::Reloaded(entries))
-                })
+                Command::batch([
+                    after_layout(
+                        iced::widget::operation::focus(
+                            moonbeauty::overlays::clipboard::CLIPBOARD_SEARCH_ID,
+                        )
+                        .map(Message::Clipboard),
+                        Message::Clipboard(ClipboardMessage::Refocus),
+                    ),
+                    Command::perform(ClipboardOverlay::reload(), |entries| {
+                        Message::Clipboard(ClipboardMessage::Reloaded(entries))
+                    }),
+                ])
             }
             OverlayTarget::Notes => {
                 self.notes = NotesOverlay::new();

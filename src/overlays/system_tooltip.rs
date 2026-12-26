@@ -3,7 +3,7 @@ use iced::{Color, Element, Length, Task, Theme};
 use std::time::Instant;
 
 use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
-use crate::libraries::config::theme::ShellTheme;
+use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::config::ShellSettings;
 
 use crate::libraries::style::flat_btn;
@@ -576,12 +576,12 @@ impl App {
             shear: spec.shear,
             half_tt,
             rail_color: Color {
-                a: t.muted.a * alpha * 0.35,
-                ..t.muted
+                a: t.background.a * alpha,
+                ..t.background
             },
             thumb_color: Color {
-                a: t.text.a * alpha,
-                ..t.text
+                a: hex_to_color(&t.palette.base0d).a * alpha,
+                ..hex_to_color(&t.palette.base0d)
             },
         })
         .width(Length::Fixed(spec.surface_w))

@@ -7,7 +7,8 @@ use crate::libraries::style::shape_box::{
     hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    bordered_box, close_button, flat_btn, inset_x, inset_y, overlay_scroll_style, solid_btn, TextExt,
+    box_cut, close_button, flat_btn, hex_box, hex_button, inset_x, inset_y, overlay_input_padding,
+    overlay_input_style, overlay_scroll_style, shell_font, TextExt,
 };
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
@@ -215,6 +216,7 @@ impl CustomModuleOverlay {
         let suc_col = theme.success;
         let danger_col = theme.danger;
         let focus_col = theme.focus;
+        let cut = box_cut(theme.scale);
 
         let title = self
             .def
@@ -226,14 +228,26 @@ impl CustomModuleOverlay {
             row![
                 text(title).size(fs * 1.1).bold().color(text_col),
                 iced::widget::space::horizontal(),
-                button(text("⚙ Edit").size(fs_sm).bold().color(text_col))
-                    .on_press(CustomOverlayMessage::OpenEditor)
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(solid_btn(surf_col, border_col, 1.0, 4.0)),
-                button(text("↻").size(fs).bold().color(suc_col))
-                    .on_press(CustomOverlayMessage::Refresh)
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(solid_btn(surf_col, suc_col, 1.0, 4.0)),
+                hex_button(
+                    text("⚙ Edit").size(fs_sm).bold().color(text_col),
+                    Some(CustomOverlayMessage::OpenEditor),
+                    surf_col,
+                    border_col,
+                    1.0,
+                    cut,
+                    iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
+                    Length::Shrink,
+                ),
+                hex_button(
+                    text("↻").size(fs).bold().color(suc_col),
+                    Some(CustomOverlayMessage::Refresh),
+                    surf_col,
+                    suc_col,
+                    1.0,
+                    cut,
+                    iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
+                    Length::Shrink,
+                ),
                 close_button(
                     CustomOverlayMessage::Dismiss,
                     fs,
@@ -261,10 +275,12 @@ impl CustomModuleOverlay {
                 body_col = body_col.push(
                     text_input(prompt, &self.input_text)
                         .id(CUSTOM_OVERLAY_INPUT_ID)
+                        .font(shell_font(iced::font::Weight::Normal))
                         .on_input(CustomOverlayMessage::InputChanged)
                         .on_submit(on_sub)
-                        .padding(12.0 * theme.scale)
-                        .size(fs),
+                        .padding(overlay_input_padding(theme))
+                        .size(fs)
+                        .style(overlay_input_style(theme)),
                 );
             }
 
@@ -292,9 +308,7 @@ impl CustomModuleOverlay {
                             .padding([8.0 * theme.scale, 12.0 * theme.scale])
                             .width(Length::Fill);
                             let row_shape = ShapeBox::new()
-                                .shape(ShapeType::Hexagon {
-                                    cut: (16.0 * theme.scale).round() as u16,
-                                })
+                                .shape(ShapeType::Hexagon { cut })
                                 .background(r_bg)
                                 .border(r_bc, r_bw)
                                 .size(Length::Fill, Length::Fill);
@@ -321,7 +335,7 @@ impl CustomModuleOverlay {
                 }
 
                 if !self.body_text.trim().is_empty() {
-                    let out_box = container(
+                    let out_box = hex_box(
                         scrollable(
                             text(&self.body_text)
                                 .size(fs_sm)
@@ -336,15 +350,21 @@ impl CustomModuleOverlay {
                             Length::Fill
                         })
                         .width(Length::Fill),
-                    )
-                    .padding(12.0 * theme.scale)
-                    .width(Length::Fill)
-                    .height(if self.has_list() {
-                        Length::Fixed(184.0 * theme.scale)
-                    } else {
-                        Length::Fill
-                    })
-                    .style(bordered_box(surf_col, border_col, 1.0, 6.0));
+                        surf_col,
+                        border_col,
+                        1.0,
+                        cut,
+                        iced::Padding::from([
+                            12.0 * theme.scale,
+                            12.0 * theme.scale,
+                        ]),
+                        Length::Fill,
+                        if self.has_list() {
+                            Length::Fixed(184.0 * theme.scale)
+                        } else {
+                            Length::Fill
+                        },
+                    );
                     body_col = body_col.push(out_box);
                 }
             }
@@ -362,12 +382,16 @@ impl CustomModuleOverlay {
                             .trim()
                             .to_string()
                     };
-                    btns_row = btns_row.push(
-                        button(text(lbl).size(fs_sm).bold().color(text_col))
-                            .on_press(CustomOverlayMessage::PressButton(i))
-                            .padding([6.0 * theme.scale, 14.0 * theme.scale])
-                            .style(solid_btn(surf_col, text_col, 1.0, 4.0)),
-                    );
+                    btns_row = btns_row.push(hex_button(
+                        text(lbl).size(fs_sm).bold().color(text_col),
+                        Some(CustomOverlayMessage::PressButton(i)),
+                        surf_col,
+                        text_col,
+                        1.0,
+                        cut,
+                        iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
+                        Length::Shrink,
+                    ));
                 }
                 body_col = body_col.push(btns_row.wrap());
             }
