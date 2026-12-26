@@ -8,7 +8,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x};
+use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, overlay_scroll_style};
 use crate::libraries::util::truncate_tail;
 
 #[derive(Debug, Clone)]
@@ -629,6 +629,7 @@ impl UnicodeOverlay {
         let list_container = container(
             scrollable(grid_col)
                 .id(iced::widget::Id::new("unicode_grid"))
+                .style(overlay_scroll_style(theme))
                 .height(Length::Fill),
         )
         .width(Length::Fill)

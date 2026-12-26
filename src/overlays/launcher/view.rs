@@ -266,6 +266,7 @@ impl AppLauncher {
 
                 let scroll_results = scrollable(results_col)
                     .id(iced::widget::Id::new("music_scroll"))
+                    .style(overlay_scroll_style(theme))
                     .height(Length::Fill);
 
                 container(
@@ -585,6 +586,7 @@ impl AppLauncher {
         let list_container = container(
             scrollable(content_col)
                 .id(iced::widget::Id::new("launcher_scroll"))
+                .style(overlay_scroll_style(theme))
                 .height(Length::Fill)
                 .width(Length::Fill),
         )

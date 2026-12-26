@@ -14,7 +14,9 @@ use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType, SlantSide,
 };
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, hover_btn_text, inset_top_bottom, inset_x, opt_btn};
+use crate::libraries::style::{
+    flat_btn, hover_btn_text, inset_top_bottom, inset_x, opt_btn, overlay_scroll_style,
+};
 
 // ── History row geometry (single source of truth) ─────────────────
 // Used by both render_history() and scroll_offset_for_selected() so
@@ -840,6 +842,7 @@ pub fn render_history<'a>(
     let list_container = container(
         scrollable(list_col)
             .id(iced::widget::Id::new("history_list"))
+            .style(overlay_scroll_style(theme))
             // The drawer opens on the newest entry, at the bottom.
             .anchor_bottom()
             .height(Length::Fill),

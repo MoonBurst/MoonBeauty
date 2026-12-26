@@ -13,8 +13,8 @@ use crate::libraries::style::shape_box::{
     inset_row, themed_hex_card, AngledHexGeometry, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    flat_btn, framed_input, inset_top_bottom, inset_x, opt_btn, opt_btn_text, shell_font,
-    slider_style, TextExt,
+    flat_btn, framed_input, inset_top_bottom, inset_x, opt_btn, opt_btn_text, overlay_scroll_style,
+    shell_font, slider_style, TextExt,
 };
 
 /// The message handler and the window, each in its own file.

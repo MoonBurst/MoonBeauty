@@ -6,7 +6,8 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
-    bordered_box, close_button, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text, TextExt,
+    bordered_box, close_button, inset_top_bottom, inset_x, opt_box, opt_btn, opt_btn_text,
+    overlay_scroll_style, TextExt,
 };
 
 /// Every crewmate colour, in the game's own order. Used to build the tracker
@@ -650,7 +651,11 @@ impl AmogusOverlay {
             header_inset,
         );
 
-        let grid_container = container(scrollable(grid_col).height(Length::Fill))
+        let grid_container = container(
+            scrollable(grid_col)
+                .style(overlay_scroll_style(theme))
+                .height(Length::Fill),
+        )
             .width(Length::Fill)
             .height(Length::Fill)
             .padding(inset_x(body_inset));

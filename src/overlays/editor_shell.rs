@@ -11,7 +11,8 @@ use crate::libraries::config::settings::{
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
-    bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn, TextExt,
+    bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, overlay_scroll_style, solid_btn,
+    TextExt,
 };
 
 /// Button draft shared by both editors.
@@ -433,6 +434,7 @@ pub fn draft_list<'a, M: Clone + 'a>(
         column![
             text(heading.into()).size(l.fs_sm).bold().color(l.success),
             scrollable(list_col)
+                .style(overlay_scroll_style(l.theme))
                 .height(Length::Fill)
                 .width(Length::Fill),
         ]
@@ -520,7 +522,12 @@ pub fn form_pane<'a, M: 'a>(
     form: impl Into<Element<'a, M>>,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
-    container(scrollable(form).height(Length::Fill).width(Length::Fill))
+    container(
+        scrollable(form)
+            .style(overlay_scroll_style(l.theme))
+            .height(Length::Fill)
+            .width(Length::Fill),
+    )
         .padding(16.0 * l.scale)
         .width(Length::FillPortion(6))
         .height(Length::Fill)

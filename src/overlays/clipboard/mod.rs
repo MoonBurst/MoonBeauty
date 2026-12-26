@@ -4,7 +4,9 @@ use iced::{Alignment, Element, Length, Padding};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
-use crate::libraries::style::{bare_input, flat_btn, inset_x, inset_y};
+use crate::libraries::style::{
+    bare_input, flat_btn, inset_x, inset_y, overlay_scroll_style,
+};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ClipItem {
@@ -910,6 +912,7 @@ impl ClipboardOverlay {
         let left_pane = container(
             scrollable(list_col)
                 .id(iced::widget::Id::new("clip_list"))
+                .style(overlay_scroll_style(theme))
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
@@ -959,6 +962,7 @@ impl ClipboardOverlay {
                         )
                         .width(Length::Fill),
                     )
+                    .style(overlay_scroll_style(theme))
                     .width(Length::Fill)
                     .height(Length::Fill),
                 )

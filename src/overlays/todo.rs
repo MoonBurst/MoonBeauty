@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x};
+use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, overlay_scroll_style};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -581,7 +581,9 @@ impl TodoOverlay {
                 text("✅ TASK BOARD")
                     .size(theme.font_size_overlay as f32)
                     .color(theme.text),
-                scrollable(cat_row).width(Length::Fill),
+                scrollable(cat_row)
+                    .style(overlay_scroll_style(theme))
+                    .width(Length::Fill),
             ]
             .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center),
@@ -595,6 +597,7 @@ impl TodoOverlay {
         let list_container = container(
             scrollable(list_col)
                 .id(iced::widget::Id::new("todo_list"))
+                .style(overlay_scroll_style(theme))
                 .height(Length::Fill),
         )
         .width(Length::Fill)

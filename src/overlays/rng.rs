@@ -9,7 +9,8 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    bordered_box, flat_btn, inset_top_bottom, inset_x, opt_btn_text, solid_btn,
+    bordered_box, flat_btn, inset_top_bottom, inset_x, opt_btn_text, overlay_scroll_style,
+    solid_btn,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -462,7 +463,11 @@ impl RngOverlay {
                 }
                 flow = flow.push(r);
             }
-            results_col = results_col.push(scrollable(flow).height(Length::Fill));
+            results_col = results_col.push(
+                scrollable(flow)
+                    .style(overlay_scroll_style(theme))
+                    .height(Length::Fill),
+            );
             container(results_col)
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -498,7 +503,11 @@ impl RngOverlay {
                         .padding(20.0 * theme.scale),
                 );
             }
-            container(scrollable(h_col).height(Length::Fill))
+            container(
+                scrollable(h_col)
+                    .style(overlay_scroll_style(theme))
+                    .height(Length::Fill),
+            )
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into()

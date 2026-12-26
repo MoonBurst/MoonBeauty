@@ -11,7 +11,7 @@ use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    close_button, flat_btn, inset_top_bottom, inset_x, opt_btn_text,
+    close_button, flat_btn, inset_top_bottom, inset_x, opt_btn_text, overlay_scroll_style,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -348,7 +348,11 @@ impl NotesOverlay {
             .width(Length::Fill)
             .padding(inset_x(body_inset));
 
-        let list_container = container(scrollable(list_col).height(Length::Fill))
+        let list_container = container(
+            scrollable(list_col)
+                .style(overlay_scroll_style(theme))
+                .height(Length::Fill),
+        )
             .width(Length::Fill)
             .height(Length::Fill)
             .padding(inset_x(body_inset));

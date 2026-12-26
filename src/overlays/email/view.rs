@@ -310,6 +310,7 @@ impl EmailOverlay {
             container(
                 scrollable(mail_col)
                     .id(iced::widget::Id::new("email_mail_list"))
+                    .style(overlay_scroll_style(theme))
                     .width(Length::Fill)
                     .height(Length::Fill),
             )
@@ -657,6 +658,7 @@ impl EmailOverlay {
                     .padding(20.0 * theme.scale)
                     .width(Length::Fill),
             )
+            .style(overlay_scroll_style(theme))
             .height(Length::Fill)
             .width(Length::Fill)
             .into()
@@ -671,6 +673,7 @@ impl EmailOverlay {
                     .padding(20.0 * theme.scale)
                     .width(Length::Fill),
             )
+            .style(overlay_scroll_style(theme))
             .height(Length::Fill)
             .width(Length::Fill)
             .into()

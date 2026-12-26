@@ -1,10 +1,14 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
-use crate::libraries::style::{bordered_box, close_button, inset_x, inset_y, solid_btn, TextExt};
+use crate::libraries::style::shape_box::{
+    hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
+};
+use crate::libraries::style::{
+    bordered_box, close_button, flat_btn, inset_x, inset_y, overlay_scroll_style, solid_btn, TextExt,
+};
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
 
@@ -279,23 +283,38 @@ impl CustomModuleOverlay {
                             let r_bg = if is_sel { surf_col } else { bg_col };
                             let r_bc = if is_sel { focus_col } else { border_col };
                             let r_bw = if is_sel { 2.0 } else { 1.0 };
+                            let row_text = container(
+                                text(line)
+                                    .size(fs_sm)
+                                    .font(iced::Font::MONOSPACE)
+                                    .color(text_col),
+                            )
+                            .padding([8.0 * theme.scale, 12.0 * theme.scale])
+                            .width(Length::Fill);
+                            let row_shape = ShapeBox::new()
+                                .shape(ShapeType::Hexagon {
+                                    cut: (16.0 * theme.scale).round() as u16,
+                                })
+                                .background(r_bg)
+                                .border(r_bc, r_bw)
+                                .size(Length::Fill, Length::Fill);
                             list_col = list_col.push(
                                 button(
-                                    text(line)
-                                        .size(fs_sm)
-                                        .font(iced::Font::MONOSPACE)
-                                        .color(text_col),
+                                    Stack::new()
+                                        .push(row_text)
+                                        .push_under(row_shape.view()),
                                 )
                                 .on_press(CustomOverlayMessage::SelectListItem(idx))
-                                .padding([8.0 * theme.scale, 12.0 * theme.scale])
+                                .padding(0.0)
                                 .width(Length::Fill)
-                                .style(solid_btn(r_bg, r_bc, r_bw, 4.0)),
+                                .style(flat_btn),
                             );
                         }
                     }
                     body_col = body_col.push(
                         scrollable(list_col)
                             .id(iced::widget::Id::new("custom_overlay_list"))
+                            .style(overlay_scroll_style(theme))
                             .height(Length::Fill)
                             .width(Length::Fill),
                     );
@@ -310,6 +329,7 @@ impl CustomModuleOverlay {
                                 .color(text_col)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                         )
+                        .style(overlay_scroll_style(theme))
                         .height(if self.has_list() {
                             Length::Fixed(160.0 * theme.scale)
                         } else {

@@ -6,7 +6,8 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    bordered_box, close_button, flat_btn, inset_top_bottom, opt_btn, solid_btn, TextExt,
+    bordered_box, close_button, flat_btn, inset_top_bottom, opt_btn, overlay_scroll_style, solid_btn,
+    TextExt,
 };
 
 pub const COMPOSE_TO_ID: &str = "compose_to";

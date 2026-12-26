@@ -1,15 +1,17 @@
 use chrono::{Duration, Local};
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{
+    hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
+};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    bordered_box, close_button, flat_btn, inset_top_bottom, inset_x, solid_btn,
+    close_button, flat_btn, inset_top_bottom, inset_x, overlay_scroll_style, solid_btn,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -475,11 +477,11 @@ impl RemindersOverlay {
         .on_press(ReminderMessage::AddReminder)
         .style(solid_btn(theme.surface_alt, theme.success, 1.5, 6.0));
 
+        let now = Local::now().timestamp();
         let mut list_col = column![].spacing(8.0 * theme.scale);
         for (idx, item) in self.entries.iter().enumerate() {
             let is_sel = self.selected_idx == Some(idx);
             let id = item.id;
-            let now = Local::now().timestamp();
             let remaining_s = (item.target_epoch - now).max(0);
             // Format remaining time: due now / Xd Yh / Xh Ym / Xm Ys / Xs
             let rem_label = if remaining_s <= 0 {
@@ -541,11 +543,20 @@ impl RemindersOverlay {
                 1.0
             };
 
+            let row_content = container(row_item)
+                .padding([8.0 * theme.scale, 12.0 * theme.scale])
+                .width(Length::Fill);
+            let row_shape = ShapeBox::new()
+                .shape(ShapeType::Hexagon {
+                    cut: (16.0 * theme.scale).round() as u16,
+                })
+                .background(row_bg)
+                .border(row_border, row_border_w)
+                .size(Length::Fill, Length::Fill);
             list_col = list_col.push(
-                container(row_item)
-                    .padding([8.0 * theme.scale, 12.0 * theme.scale])
-                    .width(Length::Fill)
-                    .style(bordered_box(row_bg, row_border, row_border_w, 4.0)),
+                Stack::new()
+                    .push(row_content)
+                    .push_under(row_shape.view()),
             );
         }
 
@@ -570,6 +581,7 @@ impl RemindersOverlay {
         let list_container = container(
             scrollable(list_col)
                 .id(iced::widget::Id::new("reminders_list"))
+                .style(overlay_scroll_style(theme))
                 .height(Length::Fill),
         )
         .width(Length::Fill)
