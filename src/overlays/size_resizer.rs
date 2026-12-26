@@ -23,6 +23,10 @@ pub struct SizeResizer {
     pub muted: Color,
     pub display_w: f32,
     pub display_h: f32,
+    /// Mirror the handle and the drag direction left-to-right. A dropdown on
+    /// the right side of the bar grows toward the middle (left), so its box
+    /// must grow the same way.
+    pub mirror: bool,
 }
 
 /// Public because `Program::State` for a public canvas impl leaks it
@@ -59,7 +63,10 @@ impl canvas::Program<SettingsMessage> for SizeResizer {
             iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 if let Some(p) = cursor.position_in(bounds) {
                     state.dragging = true;
-                    let x_norm = (p.x / bounds.width).clamp(0.0, 1.0);
+                    let mut x_norm = (p.x / bounds.width).clamp(0.0, 1.0);
+                    if self.mirror {
+                        x_norm = 1.0 - x_norm;
+                    }
                     let y_norm = (p.y / bounds.height).clamp(0.0, 1.0);
                     return Some(iced::widget::Action::publish(SettingsMessage::SizeDrag {
                         id: self.id.clone(),
@@ -74,7 +81,10 @@ impl canvas::Program<SettingsMessage> for SizeResizer {
                 if let Some(p) = cursor.position() {
                     let local_x = p.x - bounds.x;
                     let local_y = p.y - bounds.y;
-                    let x_norm = (local_x / bounds.width).clamp(0.0, 1.0);
+                    let mut x_norm = (local_x / bounds.width).clamp(0.0, 1.0);
+                    if self.mirror {
+                        x_norm = 1.0 - x_norm;
+                    }
                     let y_norm = (local_y / bounds.height).clamp(0.0, 1.0);
                     return Some(iced::widget::Action::publish(SettingsMessage::SizeDrag {
                         id: self.id.clone(),
@@ -122,12 +132,14 @@ impl canvas::Program<SettingsMessage> for SizeResizer {
         // itself matches the aspect ratio of the maximum bounds.
         let w_frac = (self.w as f32 / self.max_w as f32).clamp(0.0, 1.0);
         let h_frac = (self.h as f32 / self.max_h as f32).clamp(0.0, 1.0);
-        let handle_x = (w * w_frac).max(8.0).min(w - 8.0);
+        let edge_x = (w * w_frac).max(8.0).min(w - 8.0);
         let handle_y = (h * h_frac).max(8.0).min(h - 8.0);
+        let handle_x = if self.mirror { w - edge_x } else { edge_x };
 
-        // Filled region from origin to handle
+        // Filled region from the anchored edge to the handle
         let fill = Color { a: 0.45, ..self.fg };
-        frame.fill_rectangle(Point::ORIGIN, Size::new(handle_x, handle_y), fill);
+        let fill_x = if self.mirror { w - edge_x } else { 0.0 };
+        frame.fill_rectangle(Point::new(fill_x, 0.0), Size::new(edge_x, handle_y), fill);
 
         // Handle
         let handle_r = 6.0;

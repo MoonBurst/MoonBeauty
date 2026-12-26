@@ -68,9 +68,7 @@ impl MoonBeautyApp {
         &mut self,
         items: Vec<moonbeauty::bar::tray::TrayItem>,
     ) -> Command<Message> {
-        if !items.is_empty() {
-            self.tray_items = items;
-        }
+        self.tray_items = items;
         if self.tray_expanded {
             let new_target = moonbeauty::bar::capsules::compute_expanded_visible_width(
                 &self.settings,

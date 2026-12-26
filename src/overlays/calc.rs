@@ -1,6 +1,5 @@
 use iced::widget::{column, container, text, text_input};
 use iced::{Alignment, Element, Length};
-use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
@@ -176,16 +175,6 @@ impl CalculatorOverlay {
             }
         }
         None
-    }
-
-    pub async fn copy_to_clipboard(val: &str) {
-        if val.is_empty() {
-            return;
-        }
-        let _ = Command::new("wl-copy").arg(val).status().await;
-        let _ = Command::new("notify-send")
-            .args(["-a", "Calculator", "Copied to Clipboard", val])
-            .spawn();
     }
 
     pub fn view<'a>(

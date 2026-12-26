@@ -206,7 +206,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         Ok(c) => c,
         Err(e) => {
             crate::dbg_log!("[tray-fetch] session bus: {e}");
-            return Vec::new();
+            return cache;
         }
     };
     let watcher = match zbus::Proxy::new(
@@ -220,14 +220,14 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
         Ok(p) => p,
         Err(e) => {
             crate::dbg_log!("[tray-fetch] watcher proxy: {e}");
-            return Vec::new();
+            return cache;
         }
     };
     let raw_items: Vec<String> = match watcher.get_property("RegisteredStatusNotifierItems").await {
         Ok(v) => v,
         Err(e) => {
             crate::dbg_log!("[tray-fetch] RegisteredStatusNotifierItems: {e}");
-            return Vec::new();
+            return cache;
         }
     };
 
@@ -241,17 +241,13 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             MAX_ITEMS
         );
     }
-    // Deduplicate raw items by their object path. Steam and other apps
-    // leak old bus names, which causes timeouts and blocked fetches.
-    let mut seen_paths = std::collections::HashSet::new();
+    // Deduplicate identical registration strings. Deduping by object path
+    // alone collapsed separate services that share a path such as
+    // `/StatusNotifierItem`.
+    let mut seen_raw = std::collections::HashSet::new();
     let mut filtered_raw_items = Vec::new();
     for raw in raw_items {
-        let path = if let Some(idx) = raw.find('/') {
-            &raw[idx..]
-        } else {
-            &raw
-        };
-        if seen_paths.insert(path.to_string()) {
+        if seen_raw.insert(raw.clone()) {
             filtered_raw_items.push(raw);
         }
     }
@@ -292,16 +288,80 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
                 continue;
             }
         };
-        // Cap SNI strings before display.
+        // Cap SNI strings before display. Bound the whole property read too:
+        // a hung item must not hold the fetch for the D-Bus default timeout.
         const MAX_ID: usize = 128;
         const MAX_TITLE: usize = 512;
         const MAX_ICON_NAME: usize = 128;
-        let id_res = proxy.get_property::<String>("Id").await;
-        let id: String = id_res
-            .ok()
-            .map(|s| s.chars().take(MAX_ID).collect())
-            .unwrap_or_default();
-
+        let props = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let id_res = proxy.get_property::<String>("Id").await;
+            let id: String = id_res
+                .ok()
+                .map(|s| s.chars().take(MAX_ID).collect())
+                .unwrap_or_default();
+            let title: String = proxy
+                .get_property::<String>("Title")
+                .await
+                .ok()
+                .map(|s| s.chars().take(MAX_TITLE).collect())
+                .unwrap_or_default();
+            let icon_name: String = proxy
+                .get_property::<String>("IconName")
+                .await
+                .ok()
+                .map(|s| s.chars().take(MAX_ICON_NAME).collect())
+                .unwrap_or_default();
+            let mut icon_path = if !icon_name.is_empty() {
+                resolve_icon(&icon_name)
+            } else {
+                None
+            };
+            if icon_path.is_none() {
+                if let Ok(pixmaps) = proxy
+                    .get_property::<Vec<(i32, i32, Vec<u8>)>>("IconPixmap")
+                    .await
+                {
+                    if let Some((w, h, data)) = pixmaps.into_iter().max_by_key(|(w, h, _)| (*w, *h))
+                    {
+                        icon_path = save_pixmap(&id, w.max(0) as u32, h.max(0) as u32, &data);
+                    }
+                }
+            }
+            let tooltip = match proxy
+                .get_property::<(String, Vec<(i32, i32, Vec<u8>)>, String, String)>("ToolTip")
+                .await
+            {
+                Ok((_icon, _pixmaps, ttl, sub)) => {
+                    let ttl = ttl.trim().to_string();
+                    let sub = sub.trim().to_string();
+                    let combined = match (ttl.is_empty(), sub.is_empty()) {
+                        (true, true) => String::new(),
+                        (false, true) => ttl,
+                        (true, false) => sub,
+                        (false, false) => format!("{} — {}", ttl, sub),
+                    };
+                    const MAX_TOOLTIP: usize = 4096;
+                    if combined.chars().count() > MAX_TOOLTIP {
+                        combined.chars().take(MAX_TOOLTIP - 3).collect::<String>() + "..."
+                    } else {
+                        combined
+                    }
+                }
+                Err(_) => String::new(),
+            };
+            (id, title, icon_path, tooltip)
+        })
+        .await;
+        let (id, mut title, icon_path, tooltip) = match props {
+            Ok(v) => v,
+            Err(_) => {
+                crate::dbg_log!("[tray-fetch] {} property timeout", raw);
+                if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
+                    out.push(c.clone());
+                }
+                continue;
+            }
+        };
         if id.is_empty() {
             crate::dbg_log!("[tray-fetch] empty id for {}, using cache", raw);
             if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
@@ -309,58 +369,7 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             }
             continue;
         }
-
-        let mut title: String = proxy
-            .get_property::<String>("Title")
-            .await
-            .ok()
-            .map(|s| s.chars().take(MAX_TITLE).collect())
-            .unwrap_or_default();
-
-        let icon_name: String = proxy
-            .get_property::<String>("IconName")
-            .await
-            .ok()
-            .map(|s| s.chars().take(MAX_ICON_NAME).collect())
-            .unwrap_or_default();
-        let mut icon_path = if !icon_name.is_empty() {
-            resolve_icon(&icon_name)
-        } else {
-            None
-        };
-        if icon_path.is_none() {
-            if let Ok(pixmaps) = proxy
-                .get_property::<Vec<(i32, i32, Vec<u8>)>>("IconPixmap")
-                .await
-            {
-                if let Some((w, h, data)) = pixmaps.into_iter().max_by_key(|(w, h, _)| (*w, *h)) {
-                    icon_path = save_pixmap(&id, w.max(0) as u32, h.max(0) as u32, &data);
-                }
-            }
-        }
         let icon_handle = resolve_icon_handle(&cache, icon_path.as_deref()).await;
-        let tooltip = match proxy
-            .get_property::<(String, Vec<(i32, i32, Vec<u8>)>, String, String)>("ToolTip")
-            .await
-        {
-            Ok((_icon, _pixmaps, ttl, sub)) => {
-                let ttl = ttl.trim().to_string();
-                let sub = sub.trim().to_string();
-                let combined = match (ttl.is_empty(), sub.is_empty()) {
-                    (true, true) => String::new(),
-                    (false, true) => ttl,
-                    (true, false) => sub,
-                    (false, false) => format!("{} — {}", ttl, sub),
-                };
-                const MAX_TOOLTIP: usize = 4096;
-                if combined.chars().count() > MAX_TOOLTIP {
-                    combined.chars().take(MAX_TOOLTIP - 3).collect::<String>() + "..."
-                } else {
-                    combined
-                }
-            }
-            Err(_) => String::new(),
-        };
         crate::dbg_log!("[tray-fetch] item: {} path: {:?}", title, icon_path);
         if title.trim().is_empty() {
             title = id.clone();
@@ -817,7 +826,48 @@ fn save_pixmap(id: &str, w: u32, h: u32, data: &[u8]) -> Option<String> {
     img.save(&tmp_path).ok()?;
     std::fs::rename(&tmp_path, &path).ok()?;
     prune_stale_icon_variants(&icon_dir, &format!("mbs-tray-{}-", safe), &path);
+    enforce_icon_budget(&icon_dir);
     Some(path.to_string_lossy().into_owned())
+}
+
+/// Keep the tray pixmap cache bounded at 20 MB. Oldest files go first, but a
+/// few recent icons stay so the live tray keeps its images.
+fn enforce_icon_budget(dir: &std::path::Path) {
+    const MAX_BYTES: u64 = 20 * 1024 * 1024;
+    const KEEP_RECENT: usize = 16;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = Vec::new();
+    let mut total: u64 = 0;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let Ok(md) = entry.metadata() else {
+            continue;
+        };
+        if !md.is_file() {
+            continue;
+        }
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !name.starts_with("mbs-tray-") || !name.ends_with(".png") {
+            continue;
+        }
+        total = total.saturating_add(md.len());
+        files.push((md.modified().unwrap_or(std::time::UNIX_EPOCH), md.len(), p));
+    }
+    if total <= MAX_BYTES {
+        return;
+    }
+    files.sort_by_key(|(time, _, _)| *time);
+    let count = files.len();
+    for (i, (_, len, path)) in files.into_iter().enumerate() {
+        if total <= MAX_BYTES || count - i <= KEEP_RECENT {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
 }
 
 fn prune_stale_icon_variants(dir: &std::path::Path, prefix: &str, keep: &std::path::Path) {

@@ -159,8 +159,7 @@ pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
     // Bound ImageMagick resource use.
     let mut cmd = std::process::Command::new(bin);
     cmd.args(crate::overlays::screenshot::MAGICK_LIMITS);
-    cmd.args([
-        tmp_in.to_str().unwrap(),
+    cmd.arg(&tmp_in).args([
         "-channel",
         "B",
         "-separate",
@@ -175,8 +174,8 @@ pub fn reveal(bytes: &[u8]) -> Result<Vec<u8>, String> {
         "-auto-level",
         "-define",
         "png:compression-level=1",
-        tmp_out.to_str().unwrap(),
     ]);
+    cmd.arg(&tmp_out);
     let status = cmd.status().map_err(|e| format!("spawn {bin}: {e}"))?;
 
     let _ = std::fs::remove_file(&tmp_in);

@@ -9,6 +9,11 @@ use std::collections::HashMap;
 use super::super::theme::Base16Palette;
 use super::{CustomModuleDef, GpuThresholds, ScreenshotSaveFormat, UnifiedItem, WindowDim};
 
+/// Largest anti-burn-in pixel step the settings allow.
+pub const BURN_IN_MAX_SHIFT_PX: u32 = 8;
+/// Largest anti-burn-in color turn the settings allow, in degrees.
+pub const BURN_IN_MAX_COLOR_SHIFT_DEG: u32 = 20;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BarSettings {
     // ── Bar, typography and spacing ───────────────────────────────────────
@@ -64,6 +69,24 @@ pub struct BarSettings {
         alias = "launcherIconSize"
     )]
     pub launcher_icon_size: u32,
+    // ── Anti-burn-in (pixel shift) ───────────────────────────────────────
+    #[serde(
+        default = "crate::libraries::util::default_true",
+        alias = "burnInEnabled"
+    )]
+    pub burn_in_enabled: bool,
+    #[serde(
+        default = "super::default_burn_in_interval_sec",
+        alias = "burnInIntervalSec"
+    )]
+    pub burn_in_interval_sec: u64,
+    #[serde(default = "super::default_burn_in_shift_px", alias = "burnInShiftPx")]
+    pub burn_in_shift_px: u32,
+    #[serde(
+        default = "super::default_burn_in_color_shift",
+        alias = "burnInColorShift"
+    )]
+    pub burn_in_color_shift: u32,
     // ── Weather location ──────────────────────────────────────────────────
     /// Latitude for the weather capsule. Set both this and
     /// `weather_longitude` to skip the IP lookup; the lookup sends your
@@ -72,6 +95,23 @@ pub struct BarSettings {
     pub weather_latitude: Option<f64>,
     #[serde(default, alias = "weatherLongitude")]
     pub weather_longitude: Option<f64>,
+}
+
+impl BarSettings {
+    /// Smallest capsule spacing. Slanted modules can interlock and overlap,
+    /// down to -50. Other shapes stop at 0.
+    pub fn min_capsule_spacing(&self) -> i32 {
+        if self.module_shape == "slant" {
+            -50
+        } else {
+            0
+        }
+    }
+
+    /// Spacing after the safe overlap limit is applied.
+    pub fn safe_capsule_spacing(&self) -> i32 {
+        self.capsule_spacing.clamp(self.min_capsule_spacing(), 40)
+    }
 }
 
 impl Default for BarSettings {
@@ -94,6 +134,10 @@ impl Default for BarSettings {
             tray_timeout_sec: super::default_tray_timeout(),
             tray_icon_size: super::default_tray_icon_size(),
             launcher_icon_size: super::default_launcher_icon_size(),
+            burn_in_enabled: true,
+            burn_in_interval_sec: super::default_burn_in_interval_sec(),
+            burn_in_shift_px: super::default_burn_in_shift_px(),
+            burn_in_color_shift: super::default_burn_in_color_shift(),
             weather_latitude: None,
             weather_longitude: None,
         }
@@ -339,6 +383,12 @@ pub struct ModuleSettings {
         alias = "barRightModules"
     )]
     pub bar_right: Vec<String>,
+    /// Modules shown on the optional second bar row below the main row.
+    #[serde(default, alias = "barBottom", alias = "barBottomModules")]
+    pub bar_bottom: Vec<String>,
+    /// Per-module placement on the second row: "left", "center" or "right".
+    #[serde(default, alias = "barBottomAlign")]
+    pub bar_bottom_align: HashMap<String, String>,
     #[serde(default = "super::default_visible_capsules", alias = "visibleCapsules")]
     pub visible_capsules: HashMap<String, bool>,
     #[serde(default, alias = "unifiedItems")]
@@ -355,6 +405,8 @@ impl Default for ModuleSettings {
             bar_left: super::default_bar_left(),
             bar_center: super::default_bar_center(),
             bar_right: super::default_bar_right(),
+            bar_bottom: Vec::new(),
+            bar_bottom_align: HashMap::new(),
             visible_capsules: super::default_visible_capsules(),
             unified_items: Vec::new(),
             custom_modules: Vec::new(),
@@ -396,6 +448,12 @@ pub struct OverlaySettings {
     /// Empty means let the driver choose.
     #[serde(default, alias = "renderGpu")]
     pub render_gpu: String,
+    /// Sway magnifier lens zoom factor (1.0x to 8.0x).
+    #[serde(default = "super::default_magnifier_zoom", alias = "magnifierZoom")]
+    pub magnifier_zoom: f32,
+    /// Sway magnifier lens radius in pixels (32 to 1000).
+    #[serde(default = "super::default_magnifier_radius", alias = "magnifierRadius")]
+    pub magnifier_radius: u32,
 }
 
 impl Default for OverlaySettings {
@@ -408,6 +466,8 @@ impl Default for OverlaySettings {
             palette: Base16Palette::default(),
             render_mode: super::default_render_mode(),
             render_gpu: String::new(),
+            magnifier_zoom: super::default_magnifier_zoom(),
+            magnifier_radius: super::default_magnifier_radius(),
         }
     }
 }

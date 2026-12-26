@@ -19,7 +19,14 @@ impl MoonBeautyApp {
             moonbeauty::libraries::process::tighten_existing_runtime_state();
             moonbeauty::libraries::process::prune_mbs_tmp();
         }
-        let settings = ShellSettings::load();
+        let mut settings = ShellSettings::load();
+        if is_bar && !is_bar_sibling {
+            let zoom = settings.overlay.magnifier_zoom;
+            let radius = settings.overlay.magnifier_radius;
+            std::thread::spawn(move || {
+                moonbeauty::libraries::magnifier::apply_settings(zoom, radius);
+            });
+        }
         let tray_width_px = settings.bar.tray_width as f32;
         moonbeauty::dbg_log!(
             "[startup] tray_width={} tray_timeout={}s",
@@ -197,6 +204,10 @@ impl MoonBeautyApp {
                 .cloned()
                 .collect();
             moonbeauty::libraries::backend::custom::sync_stream_workers(&active_streams);
+            let audio_rx = moonbeauty::libraries::backend::audio::init_audio_channel();
+            let _ = crate::app::subscription::AUDIO_RX
+                .set(std::sync::Arc::new(tokio::sync::Mutex::new(audio_rx)));
+            moonbeauty::libraries::backend::audio::start_watcher();
         }
 
         let (init_notify_paused, init_notify_count) = if is_bar {
@@ -204,6 +215,18 @@ impl MoonBeautyApp {
         } else {
             (false, 0)
         };
+        if is_bar {
+            // The runtime DND state is the source of truth. Keep the persisted
+            // Settings mirror in step with it, including after a reboot clears
+            // the runtime state.
+            let enabled = !init_notify_paused;
+            if settings.notifications.notifications_enabled != enabled {
+                settings.notifications.notifications_enabled = enabled;
+                if !is_bar_sibling {
+                    let _ = settings.save();
+                }
+            }
+        }
 
         let mut app = Self {
             settings_ui: SettingsOverlay::empty(),
@@ -211,6 +234,7 @@ impl MoonBeautyApp {
             custom_editor: CustomEditorOverlay::empty(),
             custom_overlay: CustomModuleOverlay::empty(),
             overlay_theme: theme.scaled(settings.overlay_scale()),
+            bar_theme: theme.clone(),
             settings,
             theme,
             telemetry: UnifiedTelemetry {
@@ -246,11 +270,24 @@ impl MoonBeautyApp {
                 .clone()
                 .map(OverlaySurface::standalone)
                 .unwrap_or_default(),
+            overlay_surface_px: None,
             in_bar_tooltip: None,
             tooltip_window_id: None,
             closing_tooltip_id: None,
             tooltip_placement: None,
             pending_tooltip: None,
+            pending_calendar_date: None,
+            main_window_id: None,
+            bar_shift: (0, 0),
+            burn_in_hue: 0.0,
+            burn_in_rng: {
+                use std::time::{SystemTime, UNIX_EPOCH};
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as u64)
+                    .unwrap_or(0x9e37_79b9_7f4a_7c15)
+                    | 1
+            },
             notif_window_id: None,
             closing_notif_id: None,
             is_standalone,
@@ -340,6 +377,7 @@ impl MoonBeautyApp {
 
             last_toast_count: 0,
             last_active_pending_written: None,
+            last_notif_file_poll: None,
         };
 
         // Bar-only init tasks. Overlays and the notif-surface don't render

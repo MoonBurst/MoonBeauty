@@ -271,24 +271,46 @@ async fn fetch_raw_message(id: &str, folder: &str) -> Result<Vec<u8>, String> {
     Err("No body".into())
 }
 
-pub async fn sync_bodies_background(folder: String) {
-    let lock_path = crate::libraries::process::mbs_runtime_dir().join("mbs_email_sync.lock");
-    let _lock_file = {
-        use std::os::unix::fs::OpenOptionsExt as _;
+/// Take the body-sync lock. A lock left by a crashed process is removed when
+/// its recorded PID is no longer alive.
+fn acquire_sync_lock(lock_path: &std::path::Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    for attempt in 0..2 {
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(&lock_path)
+            .open(lock_path)
         {
-            Ok(f) => f,
-            Err(_) => {
-                crate::dbg_log!(
-                    "[sync] another process is already syncing, skipping duplicate spawn."
-                );
-                return;
+            Ok(mut f) => {
+                let _ =
+                    std::io::Write::write_all(&mut f, std::process::id().to_string().as_bytes());
+                return Some(f);
             }
+            Err(_) if attempt == 0 => {
+                let pid = std::fs::read_to_string(lock_path)
+                    .ok()
+                    .and_then(|s| s.trim().parse::<u32>().ok());
+                let alive = pid
+                    .map(|p| std::path::Path::new(&format!("/proc/{p}")).exists())
+                    .unwrap_or(false);
+                if !alive {
+                    let _ = std::fs::remove_file(lock_path);
+                    continue;
+                }
+                return None;
+            }
+            Err(_) => return None,
         }
+    }
+    None
+}
+
+pub async fn sync_bodies_background(folder: String) {
+    let lock_path = crate::libraries::process::mbs_runtime_dir().join("mbs_email_sync.lock");
+    let Some(_lock_file) = acquire_sync_lock(&lock_path) else {
+        crate::dbg_log!("[sync] another process is already syncing, skipping duplicate spawn.");
+        return;
     };
 
     struct LockGuard(std::path::PathBuf);
@@ -331,10 +353,15 @@ pub async fn sync_bodies_background(folder: String) {
 
     let mut count = 0;
     let total = envs.len();
+    let mut fetched = false;
     for env in envs {
         let cache_file = get_cache_dir(&folder).join(format!("{}.eml", env.id));
         if !cache_file.exists() {
-            tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+            // Space out real IMAP fetches a little; the first one starts at once.
+            if fetched {
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+            fetched = true;
             // Numeric-uid gate before uid_fetch.
             if !is_safe_imap_uid(&env.id) {
                 eprintln!("[sync] refusing unsafe uid: {:?}", env.id);
@@ -402,7 +429,18 @@ pub async fn read_message(id: &str, folder: &str) -> ParsedEmail {
             }
             std::fs::read(&cache_file).unwrap_or_default()
         } else {
-            match fetch_raw_message(id, folder).await {
+            let fetched = match fetch_raw_message(id, folder).await {
+                Ok(b) => Ok(b),
+                Err(e) => {
+                    // A temporary server or login rejection can follow a burst
+                    // of connections. Wait a moment and try once more before
+                    // showing an error.
+                    crate::dbg_log!("[email] fetch {} failed, retrying: {e}", id);
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                    fetch_raw_message(id, folder).await
+                }
+            };
+            match fetched {
                 Ok(b) => {
                     if b.len() as u64 > MAX_RAW {
                         return ParsedEmail {

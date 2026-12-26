@@ -268,6 +268,7 @@ impl BubbleStyle {
         lean: f32,
         border_width: f32,
         corner_cut: f32,
+        overlay_angle: f32,
     ) -> Self {
         match shape {
             TooltipShape::Slant => Self::new(
@@ -279,10 +280,11 @@ impl BubbleStyle {
                 border_width,
             ),
             // A keystone's body is upright with chamfered corners, so its
-            // inner boxes are chamfered too rather than leaning.
+            // inner boxes use the same chamfer angle as the panel.
             TooltipShape::Keystone => Self::new(
-                ShapeType::Hexagon {
-                    cut: corner_cut.max(4.0) as u16,
+                ShapeType::AngledHexagon {
+                    cut: corner_cut.max(4.0),
+                    angle_deg: overlay_angle,
                 },
                 None,
                 border_width,
@@ -290,9 +292,14 @@ impl BubbleStyle {
             TooltipShape::Rounded { radius } => {
                 Self::new(ShapeType::Rounded(radius), None, border_width)
             }
-            TooltipShape::Hexagon { cut } => {
-                Self::new(ShapeType::Hexagon { cut }, None, border_width)
-            }
+            TooltipShape::Hexagon { cut, angle_deg } => Self::new(
+                ShapeType::AngledHexagon {
+                    cut: cut as f32,
+                    angle_deg: angle_deg as f32,
+                },
+                None,
+                border_width,
+            ),
             TooltipShape::Flat => Self::new(ShapeType::Flat, None, border_width),
         }
     }
@@ -306,15 +313,28 @@ impl BubbleStyle {
             ShapeType::Hexagon { cut } => ShapeType::Hexagon {
                 cut: ((cut as f32).min(h * 0.45)) as u16,
             },
+            ShapeType::AngledHexagon { cut, angle_deg } => ShapeType::AngledHexagon {
+                cut: cut.min(h * 0.45),
+                angle_deg,
+            },
             other => other,
         }
     }
 
-    /// Horizontal room a box `h` tall loses on each side to its slant.
+    /// Horizontal room a box `h` tall loses on each side to its slant or
+    /// chamfered corners.
     pub fn pad(&self, h: f32) -> f32 {
-        self.angle
-            .map(|a| a.run((h - self.border_width).max(1.0)))
-            .unwrap_or(0.0)
+        if let Some(a) = self.angle {
+            return a.run((h - self.border_width).max(1.0));
+        }
+        match self.shape {
+            ShapeType::Hexagon { cut } => (cut as f32).min(h * 0.45),
+            ShapeType::AngledHexagon { cut, angle_deg } => {
+                let cut = cut.min(h * 0.45);
+                cut * angle_deg.to_radians().cos() * std::f32::consts::SQRT_2
+            }
+            _ => 0.0,
+        }
     }
 }
 
@@ -407,7 +427,7 @@ pub enum TooltipShape {
     /// Centred rectangle under a flat capsule.
     Flat,
     /// Centred hexagon panel under a hexagon capsule.
-    Hexagon { cut: u16 },
+    Hexagon { cut: u16, angle_deg: u16 },
 }
 
 impl TooltipShape {
@@ -416,7 +436,13 @@ impl TooltipShape {
     /// The bar's own box, the body under it and every box inside that body go
     /// through here, so the string is read in one place and the three can not
     /// drift apart.
-    pub fn of_capsule(module_shape: &str, slant_width: f32, cap_h: f32, keystone: bool) -> Self {
+    pub fn of_capsule(
+        module_shape: &str,
+        slant_width: f32,
+        cap_h: f32,
+        keystone: bool,
+        hex_angle_deg: u16,
+    ) -> Self {
         match module_shape {
             "rounded" => Self::Rounded {
                 radius: ((slant_width * 1.5) as u16)
@@ -427,6 +453,7 @@ impl TooltipShape {
                 cut: ((slant_width * 1.5) as u16)
                     .max(4)
                     .min((cap_h * 0.45) as u16),
+                angle_deg: hex_angle_deg.clamp(1, 89),
             },
             "flat" => Self::Flat,
             _ if keystone => Self::Keystone,
@@ -442,7 +469,10 @@ impl TooltipShape {
                 right: slant_r,
             },
             Self::Rounded { radius } => ShapeType::Rounded(radius),
-            Self::Hexagon { cut } => ShapeType::Hexagon { cut },
+            Self::Hexagon { cut, angle_deg } => ShapeType::AngledHexagon {
+                cut: cut as f32,
+                angle_deg: angle_deg as f32,
+            },
             Self::Flat => ShapeType::Flat,
         }
     }
@@ -495,10 +525,11 @@ pub fn layer_anchor_and_margin_for(
     grow_right: bool,
     surface_w: f32,
     centered: bool,
+    cap_top: f32,
 ) -> (iced_layershell::reexport::Anchor, (i32, i32, i32, i32)) {
     use iced_layershell::reexport::Anchor;
 
-    let margin_top = crate::bar::geometry::capsule_box_top().max(0.0) as i32;
+    let margin_top = cap_top.max(0.0) as i32;
     let cap_left = cx - (cap_w / 2.0) as i32;
 
     if centered {

@@ -13,9 +13,10 @@ use moonbeauty::app::MoonBeautyApp;
 
 /// The output named in settings, or `None` to let the compositor choose.
 /// "Auto", "Auto (Primary)" and empty all mean "no explicit choice".
-fn configured_output(settings: &ShellSettings) -> Option<&str> {
-    let name = settings.notifications.notif_screen_name.as_str();
-    (!name.is_empty() && name != "Auto" && name != "Auto (Primary)").then_some(name)
+fn configured_output(settings: &ShellSettings) -> Option<String> {
+    let name = settings.notifications.notif_screen_name.trim();
+    (!name.is_empty() && name != "Auto" && name != "Auto (Primary)")
+        .then(|| moonbeauty::libraries::compositor::resolve_output_name(name))
 }
 
 /// Bind a surface to a named output, or let the compositor pick the active one.
@@ -73,6 +74,12 @@ pub fn main() -> Result<(), iced_layershell::Error> {
 
     let is_notif_surface = detect_notif_surface(&args);
     let is_bar_sibling = detect_bar_sibling(&args);
+    // Output handed to a bar by its unit or parent before main resolves it
+    // for notification surfaces. A bar on this output does not start siblings.
+    let inherited_output = std::env::var("MBS_OUTPUT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     if is_bar_sibling {
         // The bar that started this one is gone once it restarts.
         moonbeauty::libraries::process::exit_with_parent();
@@ -84,7 +91,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     if is_notif_surface {
         match configured_output(&settings) {
             Some(target) => {
-                std::env::set_var("MBS_OUTPUT", target);
+                std::env::set_var("MBS_OUTPUT", &target);
                 moonbeauty::dbg_log!(
                     "[notif-surface] MBS_OUTPUT={:?} (from settings.json, overrides env)",
                     target
@@ -126,7 +133,7 @@ pub fn main() -> Result<(), iced_layershell::Error> {
     let resolved_output: Option<String> = if std::env::var("MBS_OUTPUT").is_ok() {
         None
     } else if let Some(name) = configured_output(&settings) {
-        Some(name.to_string())
+        Some(name)
     } else {
         let outs = moonbeauty::libraries::compositor::list_outputs();
         outs.iter()
@@ -142,11 +149,17 @@ pub fn main() -> Result<(), iced_layershell::Error> {
             std::env::set_var("MBS_OUTPUT", name);
             moonbeauty::dbg_log!("[bar] resolved bound output → {} (parent)", name);
         }
-    } else {
-        moonbeauty::dbg_log!(
-            "[child] MBS_OUTPUT inherited → {:?}",
-            std::env::var("MBS_OUTPUT")
-        );
+    } else if let Ok(name) = std::env::var("MBS_OUTPUT") {
+        let resolved = moonbeauty::libraries::compositor::resolve_output_name(&name);
+        if resolved != name {
+            std::env::set_var("MBS_OUTPUT", &resolved);
+            moonbeauty::dbg_log!("[main] mapped MBS_OUTPUT {name:?} → {resolved:?}");
+        } else {
+            moonbeauty::dbg_log!(
+                "[child] MBS_OUTPUT inherited → {:?}",
+                std::env::var("MBS_OUTPUT")
+            );
+        }
     }
     let bound_output_name = std::env::var("MBS_OUTPUT").ok().filter(|s| !s.is_empty());
 
@@ -230,7 +243,9 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         // "All" gives every active output a bar. This process takes the first
         // output and starts one more process for each of the others; a sibling
         // takes the output its parent put in `MBS_OUTPUT`.
-        let all_monitors = !is_bar_sibling && settings.notifications.bar_monitor == "All";
+        let all_monitors = !is_bar_sibling
+            && inherited_output.is_none()
+            && settings.notifications.bar_monitor == "All";
         let bar_targets: Vec<String> = if all_monitors {
             moonbeauty::libraries::compositor::list_outputs()
                 .into_iter()
@@ -243,26 +258,43 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         if all_monitors {
             spawn_extra_bars(bar_targets.get(1..).unwrap_or(&[]));
         }
-        let bar_target = if is_bar_sibling {
+        let bar_target = if is_bar_sibling || inherited_output.is_some() {
             bound_output_name.clone()
-        } else {
+        } else if all_monitors {
             bar_targets.first().cloned()
+        } else {
+            match settings.notifications.bar_monitor.trim() {
+                "" => None,
+                "Auto" | "Auto (Primary)" => {
+                    let outs = moonbeauty::libraries::compositor::list_outputs();
+                    outs.iter()
+                        .find(|o| o.primary)
+                        .or_else(|| outs.iter().find(|o| o.focused))
+                        .map(|o| o.name.clone())
+                }
+                n => Some(moonbeauty::libraries::compositor::resolve_output_name(n)),
+            }
         };
+        // The bar's own output is what its tooltips and child menus measure
+        // against. In "All" mode each process has a different answer.
+        if let Some(name) = &bar_target {
+            std::env::set_var("MBS_OUTPUT", name);
+        } else {
+            std::env::remove_var("MBS_OUTPUT");
+        }
+        let total_bar_height = settings.bar_total_height();
         LayerShellSettings {
-            size: Some((0, settings.bar.bar_height)),
-            exclusive_zone: settings.bar.bar_height as i32,
+            size: Some((0, total_bar_height)),
+            exclusive_zone: total_bar_height as i32,
             anchor: Anchor::Top | Anchor::Left | Anchor::Right,
             layer: Layer::Top,
             keyboard_interactivity: KeyboardInteractivity::None,
             events_transparent: false,
             start_mode: match bar_target {
                 Some(name) => iced_layershell::settings::StartMode::TargetScreen(name),
-                None => match settings.notifications.bar_monitor.as_str() {
-                    // A sibling without an output name, or "All" with no
-                    // outputs listed, must still start somewhere.
-                    "" | "All" => iced_layershell::settings::StartMode::Active,
-                    n => iced_layershell::settings::StartMode::TargetScreen(n.to_string()),
-                },
+                // No outputs listed (or an empty bar monitor): the compositor
+                // picks one, so the bar cannot claim a fixed output.
+                None => iced_layershell::settings::StartMode::Active,
             },
             ..Default::default()
         }

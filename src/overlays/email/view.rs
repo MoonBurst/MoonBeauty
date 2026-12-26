@@ -554,12 +554,12 @@ impl EmailOverlay {
             }
 
             // In-body search matches when Ctrl+F search is active
-            let q = self.search_query.trim().to_lowercase();
+            let q = self.search_query.trim();
             if !q.is_empty() {
                 let matching_lines: Vec<&str> = email
                     .text
                     .lines()
-                    .filter(|l| crate::libraries::util::contains_ignore_case(l, &q))
+                    .filter(|l| crate::libraries::util::contains_ignore_case(l, q))
                     .take(8)
                     .collect();
                 if !matching_lines.is_empty() {

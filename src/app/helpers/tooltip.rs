@@ -85,13 +85,16 @@ impl MoonBeautyApp {
         };
         let sw = moonbeauty::bar::tooltip_spawn::get_screen_width_for(spec.output.as_deref());
         let mut hits = Vec::new();
+        let target_top = crate::bar::geometry::capsule_row_top(&self.settings, id);
         for row in [
             &self.settings.modules.bar_left,
             &self.settings.modules.bar_center,
             &self.settings.modules.bar_right,
+            &self.settings.modules.bar_bottom,
         ] {
             for other in row {
                 if other == id
+                    || crate::bar::geometry::capsule_row_top(&self.settings, other) != target_top
                     || !self
                         .settings
                         .modules
@@ -155,16 +158,9 @@ impl MoonBeautyApp {
 
         let cap = moonbeauty::bar::capsules::Capsule::of(&place.id);
         let spec = cap.tooltip(&self.settings, &self.theme, &self.telemetry);
-        let cfg = self.tooltip_config(&place.id, &spec);
-        // Give the dropdown the new numbers before the surface moves, so the
-        // frame it draws after the move already has the capsule in place.
-        match self.in_bar_tooltip.as_mut() {
-            Some(InBarTooltip::Weather(app)) => app.shell.set_geometry(&cfg),
-            Some(InBarTooltip::System(app)) => app.shell.set_geometry(&cfg),
-            Some(InBarTooltip::Info(app)) => app.shell.set_geometry(&cfg),
-            None => {}
-        }
-
+        // While Settings is open the box is a live size preview, so follow
+        // the new body size too. Otherwise keep the height it opened with.
+        let live_edit = matches!(self.overlays.target(), Some(OverlayTarget::Settings));
         let (anchor, margin) = moonbeauty::overlays::tooltip_common::layer_anchor_and_margin_for(
             spec.cap_w,
             spec.cx,
@@ -172,10 +168,32 @@ impl MoonBeautyApp {
             spec.grow_right,
             spec.surface_w as f32,
             spec.shape.centered(),
+            spec.cap_top,
         );
-        // Only the width follows the module; the height stays as it opened.
-        let size = (spec.surface_w, place.size.1);
+        // Only the width follows the module; the height stays as it opened,
+        // except while Settings is open and the size is being edited live.
+        let size = if live_edit {
+            (spec.surface_w, spec.cap_h.ceil() as u32 + spec.height)
+        } else {
+            (spec.surface_w, place.size.1)
+        };
+        if !live_edit && anchor == place.anchor && margin == place.margin && size == place.size {
+            return Command::none();
+        }
+        let cfg = self.tooltip_config(&place.id, &spec);
+        // Give the dropdown the new numbers before the surface moves, so the
+        // frame it draws after the move already has the capsule in place.
+        match self.in_bar_tooltip.as_mut() {
+            Some(InBarTooltip::Weather(app)) if live_edit => app.shell.set_live_size(&cfg),
+            Some(InBarTooltip::System(app)) if live_edit => app.shell.set_live_size(&cfg),
+            Some(InBarTooltip::Info(app)) if live_edit => app.shell.set_live_size(&cfg),
+            Some(InBarTooltip::Weather(app)) => app.shell.set_geometry(&cfg),
+            Some(InBarTooltip::System(app)) => app.shell.set_geometry(&cfg),
+            Some(InBarTooltip::Info(app)) => app.shell.set_geometry(&cfg),
+            None => {}
+        }
         if anchor == place.anchor && margin == place.margin && size == place.size {
+            // Live size edit only refreshed the dropdown's own numbers.
             return Command::none();
         }
 
@@ -249,6 +267,7 @@ impl MoonBeautyApp {
             spec.grow_right,
             spec.surface_w as f32,
             spec.shape.centered(),
+            spec.cap_top,
         );
         let (tip_state, init_cmd) = match spec.program {
             moonbeauty::bar::capsules::TooltipProgram::Weather => {
@@ -302,7 +321,9 @@ impl MoonBeautyApp {
             margin,
             size: (spec.surface_w, surface_h),
         });
-        let ov_close = if self.overlays.window().is_some() {
+        let ov_close = if self.overlays.window().is_some()
+            && !matches!(self.overlays.target(), Some(OverlayTarget::Settings))
+        {
             self.close_in_process_overlay()
         } else {
             Command::none()

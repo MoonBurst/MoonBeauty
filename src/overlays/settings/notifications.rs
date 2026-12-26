@@ -47,7 +47,7 @@ impl SettingsOverlay {
         .width(if card_w < 860.0 {
             Length::Fill
         } else {
-            Length::Fixed(370.0 * theme.scale)
+            Length::Fixed(430.0 * theme.scale)
         });
 
         let mut pings_list = column![].spacing(6.0 * theme.scale);
@@ -74,9 +74,9 @@ impl SettingsOverlay {
                 } else {
                     Color::from_rgb8(60, 60, 80)
                 };
-                button(text(lbl).size((scale_sz(0.6)) as f32).bold().color(fg))
+                button(text(lbl).size((scale_sz(0.5)) as f32).bold().color(fg))
                     .on_press(msg)
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
+                    .padding([1.5 * theme.scale, 3.0 * theme.scale])
                     .style(opt_btn(Some(bg), bc, 1.0, 3.0))
             };
             let sound_btn = flag_btn("Sound", is_sound, SettingsMessage::ToggleProfileSound(idx));
@@ -96,7 +96,7 @@ impl SettingsOverlay {
                 swatch,
                 container(
                     text(p.summary.as_str())
-                        .size((scale_sz(0.75)) as f32)
+                        .size((scale_sz(0.7)) as f32)
                         .bold()
                         .color(if is_selected {
                             theme.text
@@ -110,15 +110,15 @@ impl SettingsOverlay {
                 .width(Length::Fill)
                 .clip(true),
                 row![sound_btn, tts_btn, body_btn]
-                    .spacing(4.0 * theme.scale)
+                    .spacing(3.0 * theme.scale)
                     .align_y(Alignment::Center),
             ]
-            .spacing(6.0 * theme.scale)
+            .spacing(5.0 * theme.scale)
             .align_y(Alignment::Center);
 
             let card_btn = button(capsule_content)
                 .on_press(SettingsMessage::SelectProfile(idx))
-                .padding([4.0 * theme.scale, 10.0 * theme.scale])
+                .padding([3.0 * theme.scale, 6.0 * theme.scale])
                 .width(Length::Fill)
                 .style(opt_btn(
                     Some(if is_selected {
@@ -158,13 +158,20 @@ impl SettingsOverlay {
                 bottom: 0.0,
                 left: 0.0,
             }))
+            .style(overlay_scroll_style(theme))
             .height(Length::Fixed(if card_w < 860.0 {
                 220.0
             } else {
-                (card_h - 280.0).max(180.0)
+                (card_h - 400.0).max(180.0)
             })),
         );
         pings_col = pings_col.push(add_btn);
+        let pings_col =
+            container(settings_card(pings_col, theme.border)).width(if card_w < 860.0 {
+                Length::Fill
+            } else {
+                Length::Shrink
+            });
 
         let notif_on = settings.notifications.notifications_enabled;
         let notif_col = if notif_on {
@@ -204,14 +211,19 @@ impl SettingsOverlay {
             .color(theme.text)]
         .spacing(6.0 * theme.scale)
         .align_y(Alignment::Center);
-        for s in ["Auto (Primary)", "HDMI-A-2", "DP-2", "DP-1"] {
+        let mut screens = vec!["Auto (Primary)".to_string()];
+        screens.extend(crate::bar::tooltip_spawn::cached_output_names());
+        if !self.selected_screen.is_empty() && !screens.contains(&self.selected_screen) {
+            screens.push(self.selected_screen.clone());
+        }
+        for s in screens {
             scr_row = scr_row.push(select_pill(
-                s,
+                s.clone(),
                 self.selected_screen == s,
                 pill_sz,
                 [3, 8],
                 theme,
-                SettingsMessage::SelectNotifScreen(s.to_string()),
+                SettingsMessage::SelectNotifScreen(s),
             ));
         }
 
@@ -260,167 +272,130 @@ impl SettingsOverlay {
         }
 
         let col_left_sliders = column![
-            labeled_slider(
+            slider_row!(
                 "Hold Duration",
                 format!("{}s", settings.notifications.notif_hold_duration_sec),
                 theme,
                 0.7,
-                slider(
-                    1..=20,
-                    settings.notifications.notif_hold_duration_sec as u32,
-                    |v| SettingsMessage::NotifHoldDuration(v as u64)
-                )
-                .width(Length::Fill),
+                1..=20,
+                settings.notifications.notif_hold_duration_sec as u32,
+                |v| SettingsMessage::NotifHoldDuration(v as u64),
             ),
-            labeled_slider(
+            slider_row!(
                 "Baseline Y Offset",
                 format!("{}px", settings.notifications.notif_baseline_y),
                 theme,
                 0.7,
-                slider(
-                    20..=800,
-                    settings.notifications.notif_baseline_y,
-                    SettingsMessage::NotifBaselineY
-                )
-                .width(Length::Fill),
+                20..=800,
+                settings.notifications.notif_baseline_y,
+                SettingsMessage::NotifBaselineY,
             ),
-            labeled_slider(
+            slider_row!(
                 "Card Stack Overlap",
                 format!("{}px", settings.notifications.notif_stack_overlap),
                 theme,
                 0.7,
-                slider(
-                    -100..=100,
-                    settings.notifications.notif_stack_overlap,
-                    SettingsMessage::NotifStackOverlap
-                )
-                .width(Length::Fill),
+                -100..=100,
+                settings.notifications.notif_stack_overlap,
+                SettingsMessage::NotifStackOverlap,
             ),
-            labeled_slider(
+            slider_row!(
                 "Notification Card Height",
                 format!("{}px", settings.notifications.notif_card_height),
                 theme,
                 0.7,
-                slider(
-                    90..=240,
-                    settings.notifications.notif_card_height,
-                    SettingsMessage::NotifCardHeight
-                )
-                .width(Length::Fill),
+                90..=240,
+                settings.notifications.notif_card_height,
+                SettingsMessage::NotifCardHeight,
             ),
-            labeled_slider(
+            slider_row!(
                 "Drop Pause",
                 format!("{}ms", settings.notifications.notif_drop_pause_ms),
                 theme,
                 0.7,
-                slider(
-                    0..=400,
-                    settings.notifications.notif_drop_pause_ms,
-                    SettingsMessage::NotifDropPause
-                )
-                .width(Length::Fill),
+                0..=400,
+                settings.notifications.notif_drop_pause_ms,
+                SettingsMessage::NotifDropPause,
             ),
-            labeled_slider(
+            slider_row!(
                 "Summary Font Size",
                 format!("{}px", settings.notifications.notif_summary_size),
                 theme,
                 0.7,
-                slider(
-                    10..=36,
-                    settings.notifications.notif_summary_size as u32,
-                    |v| SettingsMessage::NotifSummarySize(v as u16)
-                )
-                .width(Length::Fill),
+                10..=36,
+                settings.notifications.notif_summary_size as u32,
+                |v| SettingsMessage::NotifSummarySize(v as u16),
             ),
         ]
-        .spacing(8.0 * theme.scale)
+        .spacing(5.0 * theme.scale)
         .width(Length::FillPortion(1));
 
         let col_right_sliders = column![
-            labeled_slider(
+            slider_row!(
                 "Sound Volume",
                 format!("{}%", settings.notifications.notif_volume),
                 theme,
                 0.7,
-                slider(
-                    0..=100,
-                    settings.notifications.notif_volume,
-                    SettingsMessage::NotifVolume
-                )
-                .width(Length::Fill),
+                0..=100,
+                settings.notifications.notif_volume,
+                SettingsMessage::NotifVolume,
             ),
-            labeled_slider(
+            slider_row!(
                 "Margin X Offset",
                 format!("{}px", settings.notifications.notif_margin_x),
                 theme,
                 0.7,
-                slider(
-                    0..=150,
-                    settings.notifications.notif_margin_x,
-                    SettingsMessage::NotifMarginX
-                )
-                .width(Length::Fill),
+                0..=150,
+                settings.notifications.notif_margin_x,
+                SettingsMessage::NotifMarginX,
             ),
-            labeled_slider(
+            slider_row!(
                 "Notification Card Width",
                 format!("{}px", settings.notifications.notif_card_width),
                 theme,
                 0.7,
-                slider(
-                    250..=650,
-                    settings.notifications.notif_card_width,
-                    SettingsMessage::NotifCardWidth
-                )
-                .width(Length::Fill),
+                250..=650,
+                settings.notifications.notif_card_width,
+                SettingsMessage::NotifCardWidth,
             ),
-            labeled_slider(
+            slider_row!(
                 "Slide-In Time",
                 format!("{}ms", settings.notifications.notif_slide_in_ms),
                 theme,
                 0.7,
-                slider(
-                    50..=600,
-                    settings.notifications.notif_slide_in_ms,
-                    SettingsMessage::NotifSlideIn
-                )
-                .width(Length::Fill),
+                50..=600,
+                settings.notifications.notif_slide_in_ms,
+                SettingsMessage::NotifSlideIn,
             ),
-            labeled_slider(
+            slider_row!(
                 "Drop Travel Distance",
                 format!("{}px", settings.notifications.notif_drop_distance_px),
                 theme,
                 0.7,
-                slider(
-                    10..=400,
-                    settings.notifications.notif_drop_distance_px,
-                    SettingsMessage::NotifDropDistance
-                )
-                .width(Length::Fill),
+                10..=400,
+                settings.notifications.notif_drop_distance_px,
+                SettingsMessage::NotifDropDistance,
             ),
-            labeled_slider(
+            slider_row!(
                 "Body Font Size",
                 format!("{}px", settings.notifications.notif_body_size),
                 theme,
                 0.7,
-                slider(8..=32, settings.notifications.notif_body_size as u32, |v| {
-                    SettingsMessage::NotifBodySize(v as u16)
-                })
-                .width(Length::Fill),
+                8..=32,
+                settings.notifications.notif_body_size as u32,
+                |v| SettingsMessage::NotifBodySize(v as u16),
             ),
-            labeled_slider(
+            slider_row!(
                 "Notification Icon Size",
                 format!("{}px", settings.notifications.notif_icon_size),
                 theme,
                 0.7,
-                slider(
-                    24..=96,
-                    settings.notifications.notif_icon_size,
-                    SettingsMessage::NotifIconSize
-                )
-                .width(Length::Fill),
+                24..=96,
+                settings.notifications.notif_icon_size,
+                SettingsMessage::NotifIconSize,
             ),
         ]
-        .spacing(8.0 * theme.scale)
+        .spacing(5.0 * theme.scale)
         .width(Length::FillPortion(1));
 
         let profile_inspector: Element<'a, SettingsMessage> =
@@ -431,12 +406,7 @@ impl SettingsOverlay {
                     "#38FEDC", "#758593", "#8be9fd", "#ED54BA", "#F5F557", "#132ED1", "#C51111",
                     "#EF7D0D", "#117F2D", "#D6E0F0", "#FFFFFF",
                 ];
-                let mut swatch_row = row![text("Tag Color:")
-                    .size((scale_sz(0.72)) as f32)
-                    .bold()
-                    .color(theme.text)]
-                .spacing(6.0 * theme.scale)
-                .align_y(Alignment::Center);
+                let mut swatch_row = row![].spacing(6.0 * theme.scale).align_y(Alignment::Center);
                 for c_hex in colors {
                     let c_val = hex_to_color(c_hex);
                     let hex_str = c_hex.to_string();
@@ -463,6 +433,24 @@ impl SettingsOverlay {
                     swatch_row = swatch_row.push(s_btn);
                 }
 
+                let p_color = hex_to_color(&p.color);
+                let (_, cur_sat, cur_val) = super::color_picker::hex_hsv(&p.color);
+                let hex_display = match &self.tag_hex_draft {
+                    Some((draft_idx, text)) if *draft_idx == sel_idx => text.clone(),
+                    _ => p.color.clone(),
+                };
+                let preview = container(text(""))
+                    .width(Length::Fixed(22.0 * theme.scale))
+                    .height(Length::Fixed(22.0 * theme.scale))
+                    .style(bordered_box(p_color, Color::WHITE, 1.0, 4.0));
+                let picker = super::color_picker::ColorPicker {
+                    target: super::color_picker::PickerTarget::Profile(sel_idx),
+                    hue: self.tag_picker_hue,
+                    sat: cur_sat,
+                    val: cur_val,
+                    scale: theme.scale,
+                    border: theme.border,
+                };
                 let mut rules_col = column![row![
                     text(format!("BODY RULES ({})", p.content_rules.len()))
                         .size((scale_sz(0.72)) as f32)
@@ -485,7 +473,8 @@ impl SettingsOverlay {
                     )),
                 ]
                 .align_y(Alignment::Center),]
-                .spacing(6.0 * theme.scale);
+                .spacing(6.0 * theme.scale)
+                .width(Length::Fill);
 
                 for (r_idx, r) in p.content_rules.iter().enumerate() {
                     rules_col = rules_col.push(
@@ -520,6 +509,123 @@ impl SettingsOverlay {
                     );
                 }
 
+                let label_sz = scale_sz(0.72) as f32;
+                let label_w = Length::Fixed(150.0 * theme.scale);
+                let field_gap = 8.0 * theme.scale;
+
+                let left_fields = column![
+                    row![
+                        text("Match Tag:")
+                            .size(label_sz)
+                            .bold()
+                            .color(theme.text)
+                            .width(label_w),
+                        text_input("Name/Tag", &p.summary)
+                            .on_input(move |v| SettingsMessage::ProfileSummaryChanged(sel_idx, v))
+                            .padding(5.0 * theme.scale)
+                            .size(label_sz),
+                    ]
+                    .spacing(field_gap)
+                    .align_y(Alignment::Center),
+                    row![
+                        text("Sound:")
+                            .size(label_sz)
+                            .bold()
+                            .color(theme.text)
+                            .width(label_w),
+                        text_input("Sound Path (opt)", p.sound_path.as_deref().unwrap_or(""))
+                            .on_input(move |v| SettingsMessage::ProfileSoundPathChanged(sel_idx, v))
+                            .padding(5.0 * theme.scale)
+                            .size(label_sz),
+                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
+                            .on_press(SettingsMessage::TestProfileSound(sel_idx))
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            .style(opt_btn(
+                                Some(Color::from_rgb8(15, 20, 15)),
+                                theme.success,
+                                1.0,
+                                4.0
+                            )),
+                        close_button(
+                            SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()),
+                            10.0 * theme.scale,
+                            [4.0 * theme.scale, 8.0 * theme.scale],
+                            theme.danger,
+                        ),
+                    ]
+                    .spacing(field_gap)
+                    .align_y(Alignment::Center),
+                    row![
+                        text("TTS:")
+                            .size(label_sz)
+                            .bold()
+                            .color(theme.text)
+                            .width(label_w),
+                        text_input(
+                            "Message from {name}",
+                            p.default_readout
+                                .as_deref()
+                                .unwrap_or("Message from {name}"),
+                        )
+                        .on_input(move |v| SettingsMessage::ProfileTtsTemplateChanged(sel_idx, v))
+                        .padding(5.0 * theme.scale)
+                        .size(label_sz),
+                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
+                            .on_press(SettingsMessage::TestProfileTts(sel_idx))
+                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                            .style(opt_btn(
+                                Some(Color::from_rgb8(15, 20, 15)),
+                                theme.success,
+                                1.0,
+                                4.0
+                            )),
+                    ]
+                    .spacing(field_gap)
+                    .align_y(Alignment::Center),
+                    row![
+                        text("Avatar:")
+                            .size(label_sz)
+                            .bold()
+                            .color(theme.text)
+                            .width(label_w),
+                        button(
+                            container(
+                                text("📁 Pick Image & Auto-Crop")
+                                    .size(label_sz)
+                                    .color(Color::BLACK)
+                            )
+                            .padding([5.0 * theme.scale, 10.0 * theme.scale])
+                        )
+                        .on_press(SettingsMessage::PickAvatar(sel_idx))
+                        .style(solid_btn(theme.text, theme.text, 1.0, 4.0)),
+                    ]
+                    .spacing(field_gap)
+                    .align_y(Alignment::Center),
+                ]
+                .spacing(8.0 * theme.scale)
+                .width(Length::FillPortion(1));
+
+                let color_col = column![
+                    row![
+                        text("Tag Color:").size(label_sz).bold().color(theme.text),
+                        preview,
+                        text_input("#RRGGBB", &hex_display)
+                            .on_input(move |v| SettingsMessage::ProfileColorHexInput(sel_idx, v))
+                            .padding(5.0 * theme.scale)
+                            .size(label_sz)
+                            .width(Length::Fixed(140.0 * theme.scale)),
+                    ]
+                    .spacing(field_gap)
+                    .align_y(Alignment::Center),
+                    picker.view(),
+                    text("Presets:")
+                        .size((scale_sz(0.62)) as f32)
+                        .color(theme.muted),
+                    swatch_row.wrap(),
+                ]
+                .spacing(6.0 * theme.scale)
+                .width(Length::FillPortion(1));
+
                 column![
                     row![
                         text(format!("CONFIGURING PING: {}", p.summary.to_uppercase()))
@@ -543,97 +649,16 @@ impl SettingsOverlay {
                         )),
                     ]
                     .align_y(Alignment::Center),
-                    row![
-                        text("Match Tag:")
-                            .size((scale_sz(0.72)) as f32)
-                            .bold()
-                            .color(theme.text)
-                            .width(Length::Fixed(100.0 * theme.scale)),
-                        text_input("Name/Tag", &p.summary)
-                            .on_input(move |v| SettingsMessage::ProfileSummaryChanged(sel_idx, v))
-                            .padding(5.0 * theme.scale)
-                            .size((scale_sz(0.72)) as f32),
-                    ]
-                    .align_y(Alignment::Center)
-                    .spacing(8.0 * theme.scale),
-                    row![
-                        text("Base Sound:")
-                            .size((scale_sz(0.72)) as f32)
-                            .bold()
-                            .color(theme.text)
-                            .width(Length::Fixed(100.0 * theme.scale)),
-                        text_input("Sound Path (opt)", p.sound_path.as_deref().unwrap_or(""))
-                            .on_input(move |v| SettingsMessage::ProfileSoundPathChanged(sel_idx, v))
-                            .padding(5.0 * theme.scale)
-                            .size((scale_sz(0.72)) as f32),
-                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
-                            .on_press(SettingsMessage::TestProfileSound(sel_idx))
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(opt_btn(
-                                Some(Color::from_rgb8(15, 20, 15)),
-                                theme.success,
-                                1.0,
-                                4.0
-                            )),
-                        close_button(
-                            SettingsMessage::ProfileSoundPathChanged(sel_idx, "".into()),
-                            10.0 * theme.scale,
-                            [4.0 * theme.scale, 8.0 * theme.scale],
-                            theme.danger,
-                        ),
-                    ]
-                    .align_y(Alignment::Center)
-                    .spacing(8.0 * theme.scale),
-                    row![
-                        text("Default TTS:")
-                            .size((scale_sz(0.72)) as f32)
-                            .bold()
-                            .color(theme.text)
-                            .width(Length::Fixed(100.0 * theme.scale)),
-                        text_input(
-                            "Message from {name}",
-                            p.default_readout
-                                .as_deref()
-                                .unwrap_or("Message from {name}"),
-                        )
-                        .on_input(move |v| SettingsMessage::ProfileTtsTemplateChanged(sel_idx, v))
-                        .padding(5.0 * theme.scale)
-                        .size((scale_sz(0.72)) as f32),
-                        button(text("▶").size((scale_sz(0.7)) as f32).color(theme.success))
-                            .on_press(SettingsMessage::TestProfileTts(sel_idx))
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(opt_btn(
-                                Some(Color::from_rgb8(15, 20, 15)),
-                                theme.success,
-                                1.0,
-                                4.0
-                            )),
-                    ]
-                    .align_y(Alignment::Center)
-                    .spacing(8.0 * theme.scale),
-                    row![
-                        text("Avatar Image:")
-                            .size((scale_sz(0.72)) as f32)
-                            .bold()
-                            .color(theme.text)
-                            .width(Length::Fixed(100.0 * theme.scale)),
-                        button(
-                            container(
-                                text("📁 Pick Image & Auto-Crop")
-                                    .size((scale_sz(0.72)) as f32)
-                                    .color(Color::BLACK)
-                            )
-                            .padding([5.0 * theme.scale, 10.0 * theme.scale])
-                        )
-                        .on_press(SettingsMessage::PickAvatar(sel_idx))
-                        .style(solid_btn(theme.text, theme.text, 1.0, 4.0)),
-                    ]
-                    .align_y(Alignment::Center)
-                    .spacing(8.0 * theme.scale),
-                    swatch_row.wrap(),
+                    row![left_fields, color_col]
+                        .spacing(20.0 * theme.scale)
+                        .align_y(Alignment::Start),
+                    container(text(""))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(1.0 * theme.scale))
+                        .style(fill_box(theme.border, 0.0)),
                     rules_col,
                 ]
-                .spacing(8.0 * theme.scale)
+                .spacing(10.0 * theme.scale)
                 .into()
             } else {
                 column![].into()
@@ -673,18 +698,16 @@ impl SettingsOverlay {
                     .size((scale_sz(0.75)) as f32),
             ]
             .spacing(4.0 * theme.scale),
-            container(text(""))
-                .width(Length::Fill)
-                .height(Length::Fixed(1.0 * theme.scale))
-                .style(fill_box(theme.border, 0.0)),
-            profile_inspector,
         ]
-        .spacing(10.0 * theme.scale)
+        .spacing(7.0 * theme.scale)
         .width(Length::Fill);
 
+        let controls_col = settings_card(controls_col, theme.border);
+        let inspector_col = settings_card(profile_inspector, theme.border);
+
         if card_w < 860.0 {
-            let stacked = column![pings_col, controls_col]
-                .spacing(16.0 * theme.scale)
+            let stacked = column![pings_col, controls_col, inspector_col]
+                .spacing(10.0 * theme.scale)
                 .width(Length::Fill);
             scrollable(container(stacked).padding(Padding {
                 top: 0.0,
@@ -692,21 +715,26 @@ impl SettingsOverlay {
                 bottom: 12.0,
                 left: 0.0,
             }))
+            .style(overlay_scroll_style(theme))
             .height(Length::Fill)
             .width(Length::Fill)
             .into()
         } else {
-            let right_scrollable = scrollable(container(controls_col).padding(Padding {
+            let right_col = column![controls_col, inspector_col]
+                .spacing(8.0 * theme.scale)
+                .width(Length::Fill);
+            let right_scrollable = scrollable(container(right_col).padding(Padding {
                 top: 0.0,
                 right: 28.0,
                 bottom: 12.0,
                 left: 0.0,
             }))
+            .style(overlay_scroll_style(theme))
             .height(Length::Fixed((card_h - 180.0).max(180.0)))
             .width(Length::Fill);
 
             row![pings_col, right_scrollable]
-                .spacing(24.0 * theme.scale)
+                .spacing(20.0 * theme.scale)
                 .into()
         }
     }

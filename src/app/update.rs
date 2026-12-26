@@ -1,6 +1,7 @@
 use super::*;
 
 mod annotator;
+mod burn_in;
 mod clipboard;
 mod dismiss;
 mod email;
@@ -24,8 +25,25 @@ impl MoonBeautyApp {
         match message {
             // Intercepted by `try_into`; never reached. Arm kept only to
             // keep the match exhaustive.
-            Message::ResizeNotifSurface(..) => {}
+            Message::ResizeNotifSurface(..) | Message::SetExclusiveZone(..) => {}
+            Message::TrackWindow(id, size) => {
+                if self.overlays.is_window(id) {
+                    self.overlay_surface_px = Some(size);
+                    if matches!(self.overlays.target(), Some(OverlayTarget::Settings)) {
+                        let (card_w, card_h) = self.overlay_surface_size(&OverlayTarget::Settings);
+                        if let Some(cmd) = self.settings_input_region_cmd(id, card_w, card_h) {
+                            return cmd;
+                        }
+                    }
+                } else if self.main_window_id.is_none()
+                    && self.notif_window_id != Some(id)
+                    && self.tooltip_window_id != Some(id)
+                {
+                    self.main_window_id = Some(id);
+                }
+            }
             Message::IdleTick => return self.handle_idle_tick(),
+            Message::BurnInTick => return self.handle_burn_in_tick(),
 
             Message::PollNotifs => return self.handle_poll_notifs(),
             Message::TickClock => return self.handle_tick_clock(),
@@ -47,6 +65,7 @@ impl MoonBeautyApp {
             Message::TickHardware => return self.handle_tick_hardware(),
 
             Message::MetricsCollected(m) => return self.handle_metrics_collected(*m),
+            Message::AudioUpdated { mic, status } => return self.handle_audio_updated(mic, status),
 
             Message::IpcReceived(cmd) => return self.handle_ipc(cmd),
             Message::IncomingNotif(n) => return self.handle_incoming_notif(*n),

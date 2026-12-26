@@ -38,19 +38,7 @@ impl MoonBeautyApp {
                 }
 
                 // 2. DROPDOWN TOOLTIPS
-                if matches!(
-                    id.as_str(),
-                    "weather"
-                        | "cpu"
-                        | "gpu"
-                        | "ram"
-                        | "calendar"
-                        | "music"
-                        | "unified"
-                        | "net"
-                        | "custom"
-                        | "clock"
-                ) {
+                if moonbeauty::bar::capsules::Capsule::opens_tooltip(&id) {
                     return self.toggle_tooltip(&id);
                 }
                 // 3. FULLSCREEN / STANDALONE OVERLAYS (Settings, History, Power)
@@ -77,8 +65,8 @@ impl MoonBeautyApp {
                 }
             }
             CapsuleAction::ToggleSinkMute => {
-                return Command::perform(AudioBackend::toggle_sink_mute(), |_| {
-                    Message::TopBar(TopBarMessage::Noop)
+                return Command::perform(AudioBackend::toggle_sink_mute(), |status| {
+                    Message::AudioUpdated { mic: false, status }
                 });
             }
             CapsuleAction::ToggleNotificationDnd => return self.toggle_notification_dnd(),
@@ -107,8 +95,8 @@ impl MoonBeautyApp {
                 return Command::done(Message::TickHardware);
             }
             CapsuleAction::ToggleSourceMute => {
-                return Command::perform(AudioBackend::toggle_source_mute(), |_| {
-                    Message::TopBar(TopBarMessage::Noop)
+                return Command::perform(AudioBackend::toggle_source_mute(), |status| {
+                    Message::AudioUpdated { mic: true, status }
                 });
             }
             CapsuleAction::ToggleTrayExpanded => {

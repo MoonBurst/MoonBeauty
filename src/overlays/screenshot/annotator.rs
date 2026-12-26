@@ -23,6 +23,7 @@ pub enum Tool {
     Text,
     Counter,
     Redact,
+    SelectText,
 }
 impl Tool {
     fn glyph(self) -> &'static str {
@@ -34,9 +35,10 @@ impl Tool {
             Self::Text => "Text",
             Self::Counter => "Num",
             Self::Redact => "Redact",
+            Self::SelectText => "Copy Text",
         }
     }
-    pub fn all() -> [Self; 7] {
+    pub fn all() -> [Self; 8] {
         [
             Self::Rect,
             Self::Ellipse,
@@ -45,6 +47,7 @@ impl Tool {
             Self::Text,
             Self::Counter,
             Self::Redact,
+            Self::SelectText,
         ]
     }
 }
@@ -83,6 +86,9 @@ pub enum AnnotatorMessage {
     NewLinePressed,
     RevealReady(Result<Vec<u8>, String>),
     SaveDone(Result<(), String>),
+    OcrDone(Result<String, String>),
+    PasteRequested,
+    PasteText(String),
 }
 
 pub const PALETTE: [Color; 8] = [
@@ -119,6 +125,7 @@ pub struct AnnotatorOverlay {
     pub reveal_text: Option<String>,
     pub reveal_handle: Option<iced::widget::image::Handle>,
     pub reveal_bytes: Option<Vec<u8>>,
+    pending_text_select: Option<(Point, Point)>,
 }
 
 impl Default for AnnotatorOverlay {
@@ -152,6 +159,22 @@ impl AnnotatorOverlay {
             reveal_text: None,
             reveal_handle: None,
             reveal_bytes: None,
+            pending_text_select: None,
+        }
+    }
+
+    /// Region dragged with the Select tool, ready for OCR.
+    pub fn take_text_selection(&mut self) -> Option<(Point, Point)> {
+        self.pending_text_select.take()
+    }
+
+    /// Append pasted text to the text annotation being edited.
+    pub fn insert_text(&mut self, s: &str) {
+        if let Some(idx) = self.text_editing {
+            self.text_buffer.push_str(s);
+            if let Some(a) = self.annotations.get_mut(idx) {
+                a.text = self.text_buffer.clone();
+            }
         }
     }
 
@@ -200,6 +223,7 @@ impl AnnotatorOverlay {
                 self.image_size = Size::new(img.width() as f32, img.height() as f32);
                 self.handle = Some(iced::widget::image::Handle::from_bytes(bytes));
                 self.source_path = Some(path);
+                self.pending_text_select = None;
                 self.status = format!(
                     "{}×{} · draw · Enter saves & closes",
                     img.width(),
@@ -215,7 +239,14 @@ impl AnnotatorOverlay {
             AnnotatorMessage::Pressed(p) if !self.reveal_mode => self.on_press(p),
             AnnotatorMessage::Moved(p) if !self.reveal_mode => self.on_move(p),
             AnnotatorMessage::Released(p) if !self.reveal_mode => self.on_release(p),
-            AnnotatorMessage::SetTool(t) => self.tool = t,
+            AnnotatorMessage::SetTool(t) => {
+                self.tool = t;
+                if t == Tool::SelectText {
+                    self.status =
+                        "Copy text: drag a box over text to copy it · Ctrl+V pastes into Text"
+                            .into();
+                }
+            }
             AnnotatorMessage::SetColor(c) => self.color = c,
             AnnotatorMessage::Undo => {
                 self.annotations.pop();
@@ -450,6 +481,17 @@ impl AnnotatorOverlay {
                 Tool::Counter => true, // single-click is valid for counters
                 _ => (a.end.x - a.start.x).abs() > 0.5 || (a.end.y - a.start.y).abs() > 0.5,
             };
+            if a.tool == Tool::SelectText {
+                // Copying text makes no mark: hand the box to the app instead
+                // of keeping an annotation.
+                if (a.end.x - a.start.x).abs() > 3.0 && (a.end.y - a.start.y).abs() > 3.0 {
+                    self.pending_text_select = Some((a.start, a.end));
+                    self.status = "Reading text...".into();
+                } else {
+                    self.status = "Copy text: drag a larger box over text".into();
+                }
+                return;
+            }
             if ok {
                 crate::dbg_log!(
                     "[mbs-child] annotation ACCEPTED: {} total",
@@ -820,6 +862,15 @@ impl canvas::Program<AnnotatorMessage> for OverlayCanvas {
         vec![frame.into_geometry()]
     }
 
+    fn mouse_interaction(
+        &self,
+        _s: &(),
+        _bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> mouse::Interaction {
+        mouse::Interaction::Crosshair
+    }
+
     fn update(
         &self,
         _s: &mut (),
@@ -910,6 +961,18 @@ fn draw_ann<F: Fn(Point) -> Point>(
 
     match a.tool {
         Tool::Rect => {
+            let p1 = sp(a.start);
+            let p2 = sp(a.end);
+            let x = p1.x.min(p2.x);
+            let y = p1.y.min(p2.y);
+            let w = (p2.x - p1.x).abs().max(6.0);
+            let h = (p2.y - p1.y).abs().max(6.0);
+            frame.fill_rectangle(Point::new(x, y), Size::new(w, sw), r);
+            frame.fill_rectangle(Point::new(x, y + h - sw), Size::new(w, sw), r);
+            frame.fill_rectangle(Point::new(x, y), Size::new(sw, h), r);
+            frame.fill_rectangle(Point::new(x + w - sw, y), Size::new(sw, h), r);
+        }
+        Tool::SelectText => {
             let p1 = sp(a.start);
             let p2 = sp(a.end);
             let x = p1.x.min(p2.x);
@@ -1185,6 +1248,8 @@ pub fn compose_annotations(
 
     for a in annotations {
         match a.tool {
+            // SelectText never becomes an annotation; skip it if one is present.
+            Tool::SelectText => continue,
             Tool::Rect => {
                 let (lx, ty, rx, by) = ann_bounds(a);
                 push_outline(

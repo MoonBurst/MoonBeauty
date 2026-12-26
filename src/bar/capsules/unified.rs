@@ -43,7 +43,7 @@ pub(super) fn render<'a, Message: 'a>(
             ReadoutSeverity::Success => theme.success,
             ReadoutSeverity::Normal => theme.text,
         };
-        (cap_chars(readout_txt, 28), col)
+        (cap_chars(readout_txt, 48), col)
     } else if telemetry.borg.is_failed {
         ("Borg: Failed".to_string(), theme.danger)
     } else if telemetry.borg.is_active && !telemetry.borg.state_label.is_empty() {

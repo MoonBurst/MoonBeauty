@@ -15,9 +15,16 @@ pub struct IncomingNotification {
     pub event_id: Option<String>,
 }
 
+/// Event sent from the D-Bus worker to the UI process.
+#[derive(Debug, Clone)]
+pub enum NotificationEvent {
+    Notify(IncomingNotification),
+    Close(u32),
+}
+
 pub struct NotifServer {
     // Bounded channel so a flood of notifications cannot OOM the shell.
-    tx: tokio::sync::mpsc::Sender<IncomingNotification>,
+    tx: tokio::sync::mpsc::Sender<NotificationEvent>,
 }
 
 fn next_id() -> u32 {
@@ -122,13 +129,17 @@ impl NotifServer {
             room_id,
             event_id,
         };
-        if let Err(e) = self.tx.try_send(notif) {
+        if let Err(e) = self.tx.try_send(NotificationEvent::Notify(notif)) {
             crate::dbg_log!("[notif] dropped (channel not ready: {:?})", e);
         }
         id
     }
 
-    fn close_notification(&self, _id: u32) {}
+    fn close_notification(&self, id: u32) {
+        if let Err(e) = self.tx.try_send(NotificationEvent::Close(id)) {
+            crate::dbg_log!("[notif] close dropped (channel not ready: {:?})", e);
+        }
+    }
 
     fn get_capabilities(&self) -> Vec<String> {
         vec!["body".into(), "actions".into()]
@@ -208,7 +219,7 @@ pub async fn emit_notification_closed(id: u32, reason: u32) {
     emit_notif_signal(&conn, "NotificationClosed", id, &(id, reason)).await;
 }
 
-pub fn spawn_async(tx: tokio::sync::mpsc::Sender<IncomingNotification>) {
+pub fn spawn_async(tx: tokio::sync::mpsc::Sender<NotificationEvent>) {
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()

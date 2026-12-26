@@ -62,7 +62,10 @@ impl MoonBeautyApp {
                 )
             }
             OverlayTarget::Calendar => {
-                self.calendar = CalendarOverlay::new();
+                self.calendar = match self.pending_calendar_date.take() {
+                    Some((y, mo, day)) => CalendarOverlay::new_at(y, mo, day),
+                    None => CalendarOverlay::new(),
+                };
                 after_layout(
                     iced::widget::operation::focus(
                         moonbeauty::overlays::calendar::CALENDAR_TITLE_ID,
@@ -224,7 +227,11 @@ impl MoonBeautyApp {
         if matches!(target, OverlayTarget::Lockscreen) {
             return self.start_lockscreen_service();
         }
-        let tip_cmd = self.dismiss_tooltip_child();
+        let tip_cmd = if matches!(target, OverlayTarget::Settings) {
+            Command::none()
+        } else {
+            self.dismiss_tooltip_child()
+        };
         if !matches!(target, OverlayTarget::Annotator) {
             self.reset_overlay_state();
         }
@@ -245,7 +252,14 @@ impl MoonBeautyApp {
         }
         self.overlays.set_target(target.clone());
         let (surf_w, surf_h) = self.overlay_surface_size(&target);
-        if self.overlays.window().is_none() {
+        let wid = if let Some(wid) = self.overlays.window() {
+            cmds.push(Command::done(Message::ResizeNotifSurface(
+                Some(wid),
+                surf_w,
+                surf_h,
+            )));
+            wid
+        } else {
             use iced_layershell::reexport::{Anchor, Layer, NewLayerShellSettings, OutputOption};
             let wid = iced::window::Id::unique();
             self.overlays.attach(wid, keyboard);
@@ -266,14 +280,37 @@ impl MoonBeautyApp {
                 namespace: Some(format!("mbs-overlay-{}", target.as_arg())),
             };
             cmds.push(Command::done(Message::OpenNotifLayer(wid, layer_settings)));
-        } else if let Some(wid) = self.overlays.window() {
-            cmds.push(Command::done(Message::ResizeNotifSurface(
-                Some(wid),
-                surf_w,
-                surf_h,
-            )));
+            wid
+        };
+        if matches!(target, OverlayTarget::Settings) {
+            if let Some(cmd) = self.settings_input_region_cmd(wid, surf_w, surf_h) {
+                cmds.push(cmd);
+            }
         }
         Command::batch(cmds)
+    }
+
+    /// Keep only the settings card clickable, so the bar stays reachable
+    /// while the settings surface is open.
+    pub(crate) fn settings_input_region_cmd(
+        &self,
+        wid: iced::window::Id,
+        card_w: u32,
+        card_h: u32,
+    ) -> Option<Command<Message>> {
+        if self.is_standalone {
+            return None;
+        }
+        // The surface can be exactly card-sized (Sway centers a sized layer
+        // surface) or full-output (compositors that ignore the size on a
+        // four-side anchor). Center the card in the real surface size.
+        let (sw, sh) = self.overlay_surface_px.unwrap_or((card_w, card_h));
+        let x = ((sw as i32 - card_w as i32) / 2).max(0);
+        let y = ((sh as i32 - card_h as i32) / 2).max(0);
+        Some(Command::done(Message::SetToastInputRegion(
+            Some(wid),
+            vec![(x, y, card_w as i32, card_h as i32)],
+        )))
     }
 
     pub(crate) fn close_in_process_overlay(&mut self) -> Command<Message> {

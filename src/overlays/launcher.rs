@@ -133,7 +133,7 @@ impl AppLauncher {
     /// launcher to the player panel. The check runs on every key, so it lives
     /// in one place.
     pub fn is_music_query(&self) -> bool {
-        self.search_query.trim().to_lowercase() == "music"
+        self.search_query.trim().eq_ignore_ascii_case("music")
     }
 
     pub fn new_empty() -> Self {
@@ -763,14 +763,14 @@ impl AppLauncher {
     /// Whether an entry looks like what the query was aiming at, so the web
     /// search row can stay below it: a name prefix, or a computed result.
     fn is_close_match(entry: &AppEntry, query_lower: &str) -> bool {
-        entry.name.to_lowercase().starts_with(query_lower)
+        crate::libraries::util::starts_with_ignore_case(&entry.name, query_lower)
             || entry.exec.starts_with("math:")
             || entry.exec.starts_with("dict:")
             || entry.exec.starts_with("pass:")
     }
 
     pub async fn open_url(url: &str) {
-        let _ = Command::new("xdg-open").arg(url).spawn();
+        crate::libraries::util::open_external(url);
     }
 
     fn routing_alias(query: &str) -> Option<AppEntry> {

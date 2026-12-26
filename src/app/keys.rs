@@ -104,15 +104,18 @@ pub fn handle_email_keypress(
     if key == Key::Named(Named::Enter) && (modifiers.control() || modifiers.alt()) {
         return Some(Message::Email(EmailMessage::SendMail));
     }
-    if let Key::Character(c) = &key {
-        if modifiers.control() && c.to_lowercase() == "s" {
-            return Some(Message::Email(EmailMessage::SendMail));
-        }
-        if modifiers.control() && c.to_lowercase() == "o" {
-            return Some(Message::Email(EmailMessage::AddAttachment));
-        }
-        if modifiers.control() && c.to_lowercase() == "f" {
-            return Some(Message::Email(EmailMessage::OpenSearch));
+    let lower = match &key {
+        Key::Character(c) => Some(c.to_lowercase()),
+        _ => None,
+    };
+    if modifiers.control() {
+        if let Some(c) = &lower {
+            match c.as_str() {
+                "s" => return Some(Message::Email(EmailMessage::SendMail)),
+                "o" => return Some(Message::Email(EmailMessage::AddAttachment)),
+                "f" => return Some(Message::Email(EmailMessage::OpenSearch)),
+                _ => {}
+            }
         }
     }
     if key == Key::Named(Named::Tab) {
@@ -130,8 +133,8 @@ pub fn handle_email_keypress(
         }
     }
     if modifiers.control() {
-        if let Key::Character(c) = &key {
-            match c.to_lowercase().as_str() {
+        if let Some(c) = &lower {
+            match c.as_str() {
                 "n" | "j" => return Some(Message::Email(EmailMessage::SelectMailNext)),
                 "p" | "k" => return Some(Message::Email(EmailMessage::SelectMailPrev)),
                 _ => {}
@@ -182,6 +185,13 @@ pub fn handle_annotator_text_input(
 
     if matches!(modified_key, Key::Named(Named::Escape)) {
         return Some(Message::Annotator(AnnotatorMessage::CancelText));
+    }
+    if modifiers.control() {
+        if let Key::Character(c) = &modified_key {
+            if c.eq_ignore_ascii_case("v") {
+                return Some(Message::Annotator(AnnotatorMessage::PasteRequested));
+            }
+        }
     }
     if modifiers.control() || modifiers.alt() || modifiers.logo() {
         return None;
@@ -249,59 +259,50 @@ pub fn handle_annotator_keypress(
             "p" | "P" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Pen))),
             "t" | "T" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Text))),
             "n" | "N" => Some(Message::Annotator(AnnotatorMessage::SetTool(Tool::Counter))),
+            "s" | "S" => Some(Message::Annotator(AnnotatorMessage::SetTool(
+                Tool::SelectText,
+            ))),
             _ => None,
         },
         _ => None,
     }
 }
 
-pub fn handle_clipboard_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowUp) => Some(Message::Clipboard(ClipboardMessage::SelectPrev)),
-        Key::Named(Named::ArrowDown) => Some(Message::Clipboard(ClipboardMessage::SelectNext)),
-        Key::Named(Named::Enter) => Some(Message::Clipboard(ClipboardMessage::CopySelected)),
-        Key::Named(Named::Delete | Named::Backspace) => {
-            Some(Message::Clipboard(ClipboardMessage::DeleteSelected))
+macro_rules! key_handler {
+    ($name:ident, $wrap:path, { $($pat:pat => $act:expr),+ $(,)? }) => {
+        pub fn $name(
+            event: iced::Event,
+            _: iced::event::Status,
+            _: iced::window::Id,
+        ) -> Option<Message> {
+            match key_pressed(event)?.0 {
+                $( $pat => Some($wrap($act)), )+
+                _ => None,
+            }
         }
-        _ => None,
-    }
+    };
 }
 
-pub fn handle_power_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowLeft | Named::ArrowUp) => {
-            Some(Message::Power(PowerMessage::MovePrev))
-        }
-        Key::Named(Named::ArrowRight | Named::ArrowDown) => {
-            Some(Message::Power(PowerMessage::MoveNext))
-        }
-        Key::Named(Named::Enter) => Some(Message::Power(PowerMessage::Activate)),
-        _ => None,
-    }
-}
+key_handler!(handle_clipboard_keypress, Message::Clipboard, {
+    Key::Named(Named::ArrowUp) => ClipboardMessage::SelectPrev,
+    Key::Named(Named::ArrowDown) => ClipboardMessage::SelectNext,
+    Key::Named(Named::Enter) => ClipboardMessage::CopySelected,
+    Key::Named(Named::Delete | Named::Backspace) => ClipboardMessage::DeleteSelected,
+});
 
-pub fn handle_todo_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowLeft) => Some(Message::Todo(TodoMessage::CategoryPrev)),
-        Key::Named(Named::ArrowRight) => Some(Message::Todo(TodoMessage::CategoryNext)),
-        Key::Named(Named::ArrowUp) => Some(Message::Todo(TodoMessage::TaskSelectPrev)),
-        Key::Named(Named::ArrowDown) => Some(Message::Todo(TodoMessage::TaskSelectNext)),
-        Key::Named(Named::Delete) => Some(Message::Todo(TodoMessage::DeleteSelected)),
-        _ => None,
-    }
-}
+key_handler!(handle_power_keypress, Message::Power, {
+    Key::Named(Named::ArrowLeft | Named::ArrowUp) => PowerMessage::MovePrev,
+    Key::Named(Named::ArrowRight | Named::ArrowDown) => PowerMessage::MoveNext,
+    Key::Named(Named::Enter) => PowerMessage::Activate,
+});
+
+key_handler!(handle_todo_keypress, Message::Todo, {
+    Key::Named(Named::ArrowLeft) => TodoMessage::CategoryPrev,
+    Key::Named(Named::ArrowRight) => TodoMessage::CategoryNext,
+    Key::Named(Named::ArrowUp) => TodoMessage::TaskSelectPrev,
+    Key::Named(Named::ArrowDown) => TodoMessage::TaskSelectNext,
+    Key::Named(Named::Delete) => TodoMessage::DeleteSelected,
+});
 
 pub fn handle_reminders_keypress(
     event: iced::Event,
@@ -319,7 +320,7 @@ pub fn handle_reminders_keypress(
         Key::Named(Named::Delete) => Some(Message::Reminders(ReminderMessage::DeleteSelected)),
         Key::Named(Named::Home) => Some(Message::Reminders(ReminderMessage::SelectFirst)),
         Key::Named(Named::End) => Some(Message::Reminders(ReminderMessage::SelectLast)),
-        Key::Character(c) if modifiers.control() && c.to_lowercase() == "s" => {
+        Key::Character(c) if modifiers.control() && c.eq_ignore_ascii_case("s") => {
             Some(Message::Reminders(ReminderMessage::ToggleSoundSelected))
         }
         _ => None,
@@ -335,81 +336,40 @@ pub fn handle_rng_keypress(
     moonbeauty::overlays::rng::resolve_rng_key(&key, modifiers).map(Message::Rng)
 }
 
-pub fn handle_notes_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowDown) => Some(Message::Notes(NotesMessage::SelectNext)),
-        Key::Named(Named::ArrowUp) => Some(Message::Notes(NotesMessage::SelectPrev)),
-        Key::Named(Named::Delete) => Some(Message::Notes(NotesMessage::DeleteSelected)),
-        _ => None,
-    }
-}
+key_handler!(handle_notes_keypress, Message::Notes, {
+    Key::Named(Named::ArrowDown) => NotesMessage::SelectNext,
+    Key::Named(Named::ArrowUp) => NotesMessage::SelectPrev,
+    Key::Named(Named::Delete) => NotesMessage::DeleteSelected,
+});
 
-pub fn handle_unicode_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowLeft) => Some(Message::Unicode(UnicodeMessage::SelectPrev)),
-        Key::Named(Named::ArrowRight) => Some(Message::Unicode(UnicodeMessage::SelectNext)),
-        Key::Named(Named::ArrowUp) => Some(Message::Unicode(UnicodeMessage::SelectPrevRow)),
-        Key::Named(Named::ArrowDown) => Some(Message::Unicode(UnicodeMessage::SelectNextRow)),
-        Key::Named(Named::Enter) => Some(Message::Unicode(UnicodeMessage::CopySelected)),
-        _ => None,
-    }
-}
+key_handler!(handle_unicode_keypress, Message::Unicode, {
+    Key::Named(Named::ArrowLeft) => UnicodeMessage::SelectPrev,
+    Key::Named(Named::ArrowRight) => UnicodeMessage::SelectNext,
+    Key::Named(Named::ArrowUp) => UnicodeMessage::SelectPrevRow,
+    Key::Named(Named::ArrowDown) => UnicodeMessage::SelectNextRow,
+    Key::Named(Named::Enter) => UnicodeMessage::CopySelected,
+});
 
-pub fn handle_history_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowUp) => Some(Message::Notif(NotifMessage::HistorySelectPrev)),
-        Key::Named(Named::ArrowDown) => Some(Message::Notif(NotifMessage::HistorySelectNext)),
-        Key::Named(Named::Enter) => Some(Message::Notif(NotifMessage::HistoryActivateSelected)),
-        Key::Named(Named::Delete) => Some(Message::Notif(NotifMessage::HistoryDeleteSelected)),
-        _ => None,
-    }
-}
+key_handler!(handle_history_keypress, Message::Notif, {
+    Key::Named(Named::ArrowUp) => NotifMessage::HistorySelectPrev,
+    Key::Named(Named::ArrowDown) => NotifMessage::HistorySelectNext,
+    Key::Named(Named::Enter) => NotifMessage::HistoryActivateSelected,
+    Key::Named(Named::Delete) => NotifMessage::HistoryDeleteSelected,
+});
 
-pub fn handle_launcher_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowUp) => Some(Message::Launcher(LauncherMessage::SelectUp)),
-        Key::Named(Named::ArrowDown) => Some(Message::Launcher(LauncherMessage::SelectDown)),
-        Key::Named(Named::ArrowRight) => Some(Message::Launcher(LauncherMessage::SelectNext)),
-        Key::Named(Named::ArrowLeft) => Some(Message::Launcher(LauncherMessage::SelectPrev)),
-        Key::Named(Named::Enter) => Some(Message::Launcher(LauncherMessage::EnterPressed)),
-        _ => None,
-    }
-}
+key_handler!(handle_launcher_keypress, Message::Launcher, {
+    Key::Named(Named::ArrowUp) => LauncherMessage::SelectUp,
+    Key::Named(Named::ArrowDown) => LauncherMessage::SelectDown,
+    Key::Named(Named::ArrowRight) => LauncherMessage::SelectNext,
+    Key::Named(Named::ArrowLeft) => LauncherMessage::SelectPrev,
+    Key::Named(Named::Enter) => LauncherMessage::EnterPressed,
+});
 
-pub fn handle_custom_overlay_keypress(
-    event: iced::Event,
-    _: iced::event::Status,
-    _: iced::window::Id,
-) -> Option<Message> {
-    match key_pressed(event)?.0 {
-        Key::Named(Named::ArrowDown) => {
-            Some(Message::CustomOverlay(CustomOverlayMessage::SelectNext))
-        }
-        Key::Named(Named::ArrowUp) => {
-            Some(Message::CustomOverlay(CustomOverlayMessage::SelectPrev))
-        }
-        Key::Named(Named::Enter) => Some(Message::CustomOverlay(
-            CustomOverlayMessage::ActivateSelected,
-        )),
-        _ => None,
-    }
-}
+key_handler!(handle_custom_overlay_keypress, Message::CustomOverlay, {
+    Key::Named(Named::ArrowDown) => CustomOverlayMessage::SelectNext,
+    Key::Named(Named::ArrowUp) => CustomOverlayMessage::SelectPrev,
+    Key::Named(Named::Enter) => CustomOverlayMessage::ActivateSelected,
+});
 
 /// Keys for the weather dropdown's address box.
 ///

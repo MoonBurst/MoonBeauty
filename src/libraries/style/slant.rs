@@ -146,7 +146,7 @@ pub fn draw_slanted_box(
 /// items. Here the capsule's own corners are the top of the outline and the
 /// body grows out of its bottom edge, so with `body_h == 0` this is exactly
 /// the capsule and with `ext == 0` the body is a straight extrusion of it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CapsuleItem {
     /// Width of the capsule's box, as the bar lays it out.
     pub cap_w: f32,
@@ -255,8 +255,12 @@ impl CapsuleItem {
     /// keystone gets a wide, upright panel with all four corners chamfered.
     pub fn body_path(&self) -> Path {
         let top = self.panel_top();
-        let left = self.panel_left();
-        let right = self.panel_right();
+        // Keep a keystone's side borders inside the surface: the panel spans
+        // the full surface width, and a centred stroke on its edge would have
+        // its outer half clipped away.
+        let inset = if self.keystone { self.half() } else { 0.0 };
+        let left = self.panel_left() + inset;
+        let right = self.panel_right() - inset;
         let bottom = self.body_bottom();
         if self.keystone {
             let body_h = (bottom - top).max(1.0);
@@ -315,9 +319,8 @@ pub fn draw_capsule_item(
     }
 }
 
-/// Insets at the top and bottom of a left edge for a run: positive run means
-/// the bottom of the edge sits further right, so the top has no inset.
-fn left_insets(run: f32, w: f32) -> (f32, f32) {
+/// Top and bottom inset of one edge for a run.
+fn edge_insets(run: f32, w: f32) -> (f32, f32) {
     let r = run.clamp(-w * 0.5, w * 0.5);
     if r >= 0.0 {
         (0.0, r)
@@ -326,15 +329,17 @@ fn left_insets(run: f32, w: f32) -> (f32, f32) {
     }
 }
 
+/// Insets at the top and bottom of a left edge for a run: positive run means
+/// the bottom of the edge sits further right, so the top has no inset.
+fn left_insets(run: f32, w: f32) -> (f32, f32) {
+    edge_insets(run, w)
+}
+
 /// Same for a right edge, measured inward from the right side: a positive run
 /// (bottom further right) means the *top* carries the inset.
 fn right_insets(run: f32, w: f32) -> (f32, f32) {
-    let r = run.clamp(-w * 0.5, w * 0.5);
-    if r >= 0.0 {
-        (r, 0.0)
-    } else {
-        (0.0, -r)
-    }
+    let (top, bottom) = edge_insets(run, w);
+    (bottom, top)
 }
 
 #[cfg(test)]

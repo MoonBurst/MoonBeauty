@@ -46,7 +46,8 @@ impl MoonBeautyApp {
         let target = self.settings.notifications.notif_screen_name.trim();
         let output_option = if !target.is_empty() && target != "Auto" && target != "Auto (Primary)"
         {
-            OutputOption::TargetScreen(target.to_string())
+            let target = moonbeauty::libraries::compositor::resolve_output_name(target);
+            OutputOption::TargetScreen(target)
         } else if let Some(primary) = moonbeauty::bar::tooltip_spawn::resolve_primary_output() {
             OutputOption::TargetScreen(primary)
         } else {

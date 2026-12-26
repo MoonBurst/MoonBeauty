@@ -54,9 +54,7 @@ pub fn run(args: &[String]) {
         } else {
             args.get(4).map(|s| s.as_str()).unwrap_or("")
         };
-        let _ = std::process::Command::new("notify-send")
-            .args(["-a", "Desktop", "--", summary, body])
-            .spawn();
+        crate::libraries::util::notify("Desktop", summary, body);
         std::process::exit(0);
     }
 }

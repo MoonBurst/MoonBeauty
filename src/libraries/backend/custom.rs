@@ -74,10 +74,7 @@ pub async fn run_poll_command(def: &CustomModuleDef) -> CustomModuleStatus {
         };
     }
 
-    let mut cmd = tokio::process::Command::new("sh");
-    cmd.args(["-c", cmd_str])
-        .env("PATH", augmented_path())
-        .stdin(Stdio::null());
+    let mut cmd = crate::libraries::process::shell_command(cmd_str);
 
     match tokio::time::timeout(Duration::from_secs(3), cmd.output()).await {
         Ok(Ok(out)) => {
@@ -112,11 +109,9 @@ pub async fn run_command_capture(cmd_str: &str, input: Option<&str>) -> Result<S
     if trimmed.is_empty() {
         return Ok(String::new());
     }
-    let mut cmd = tokio::process::Command::new("sh");
-    cmd.args(["-c", trimmed, "--", input.unwrap_or("")])
-        .env("PATH", augmented_path())
-        .env("MBS_INPUT", input.unwrap_or(""))
-        .stdin(Stdio::null());
+    let mut cmd = crate::libraries::process::shell_command(trimmed);
+    cmd.args(["--", input.unwrap_or("")])
+        .env("MBS_INPUT", input.unwrap_or(""));
 
     let out = tokio::time::timeout(Duration::from_secs(5), cmd.output())
         .await

@@ -19,6 +19,9 @@ result-*
 # Local agent notes (kept on disk, not in the repo)
 AGENTS.md
 
+# Python bytecode
+__pycache__/
+
 # Editor
 .idea/
 .vscode/

@@ -191,18 +191,7 @@ impl FragmentApp {
     fn subscription(&self) -> iced::Subscription<Message> {
         iced::Subscription::batch([
             iced::time::every(std::time::Duration::from_millis(16)).map(|_| Message::Tick),
-            iced::event::listen_with(|event, _status, _window| {
-                let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = event
-                else {
-                    return None;
-                };
-                match key {
-                    iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape) => {
-                        Some(Message::Escape)
-                    }
-                    _ => None,
-                }
-            }),
+            crate::escape_subscription!(Message::Escape),
         ])
     }
 }
@@ -213,6 +202,15 @@ struct FragmentCanvas {
 
 impl Program<Message> for FragmentCanvas {
     type State = ();
+
+    fn mouse_interaction(
+        &self,
+        _s: &(),
+        _bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> iced::mouse::Interaction {
+        iced::mouse::Interaction::Crosshair
+    }
 
     fn update(
         &self,

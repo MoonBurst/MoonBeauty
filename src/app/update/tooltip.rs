@@ -126,13 +126,9 @@ impl MoonBeautyApp {
 
         let mut batch = vec![cmd];
         if let Some((y, mo, day_opt)) = open_cal {
-            if let Some(d) = day_opt {
-                std::env::set_var("MBS_CALENDAR_DATE", format!("{y}:{mo}:{d}"));
-            } else {
-                std::env::set_var("MBS_CALENDAR_DATE", format!("{y}:{mo}"));
-            }
+            self.pending_calendar_date = Some((y, mo, day_opt));
             let ov_cmd = self.open_in_process_overlay(OverlayTarget::Calendar);
-            std::env::remove_var("MBS_CALENDAR_DATE");
+            self.pending_calendar_date = None;
             batch.push(ov_cmd);
         } else if open_unified {
             batch.push(self.open_in_process_overlay(OverlayTarget::Unified));

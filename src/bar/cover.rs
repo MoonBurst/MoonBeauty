@@ -36,14 +36,7 @@ enum Message {
     Poll,
 }
 
-impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message {
-    type Error = Message;
-    fn try_into(
-        self,
-    ) -> Result<iced_layershell::actions::LayershellCustomActionWithId, Self::Error> {
-        Err(self)
-    }
-}
+crate::no_layershell_action!(Message);
 
 struct Cover {
     strip: iced::widget::image::Handle,
@@ -52,6 +45,7 @@ struct Cover {
     old_pid: String,
     announced: bool,
     new_seen: Option<std::time::Instant>,
+    last_pid_check: std::time::Instant,
     started: std::time::Instant,
 }
 
@@ -69,6 +63,7 @@ impl Cover {
                 old_pid,
                 announced: false,
                 new_seen: None,
+                last_pid_check: std::time::Instant::now(),
                 started: std::time::Instant::now(),
             },
             Task::none(),
@@ -91,9 +86,14 @@ impl Cover {
             Some(seen) if seen.elapsed() > SETTLE => self.finish(),
             Some(_) => {}
             None => {
-                let pid = service_main_pid();
-                if !pid.is_empty() && pid != "0" && pid != self.old_pid {
-                    self.new_seen = Some(now);
+                // Poll systemctl at 4 Hz, not on every 50 ms paint tick.
+                if now.duration_since(self.last_pid_check) >= std::time::Duration::from_millis(250)
+                {
+                    self.last_pid_check = now;
+                    let pid = service_main_pid();
+                    if !pid.is_empty() && pid != "0" && pid != self.old_pid {
+                        self.new_seen = Some(now);
+                    }
                 }
             }
         }
@@ -158,7 +158,7 @@ pub fn spawn(settings: &ShellSettings) -> Option<std::path::PathBuf> {
     let path = crate::libraries::process::augmented_path();
     let grim = crate::libraries::process::find_bin("grim", &["/run/current-system/sw/bin/grim"])?;
 
-    let height = settings.bar.bar_height.max(1);
+    let height = settings.bar_total_height().max(1);
     let png = crate::libraries::process::mbs_unique_tmp("mbs-bar-cover", "png");
     let marker = crate::libraries::process::mbs_unique_tmp("mbs-bar-cover", "ready");
     let geometry = format!("{},{} {}x{}", target.x, target.y, target.width, height);

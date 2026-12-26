@@ -105,6 +105,7 @@ pub enum IpcCommand {
     DismissLatestNotif,
     ActivateLatestNotif,
     ToggleHistory,
+    ToggleNotifications,
     ReloadSettings,
     MusicCycle,
     MusicNext,

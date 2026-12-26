@@ -26,6 +26,21 @@ pub fn debug_enabled() -> bool {
     *DEBUG_ENABLED.get_or_init(|| ::std::env::var_os("MBS_DEBUG").is_some())
 }
 
+/// Let a message type pass through iced as "no layer-shell action".
+#[macro_export]
+macro_rules! no_layershell_action {
+    ($t:ty) => {
+        impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for $t {
+            type Error = $t;
+            fn try_into(
+                self,
+            ) -> Result<iced_layershell::actions::LayershellCustomActionWithId, Self::Error> {
+                Err(self)
+            }
+        }
+    };
+}
+
 /// Debug-only logging. No-ops unless `MBS_DEBUG` is set in the environment.
 /// Use this for hot-path diagnostics that must not spam the journal every frame.
 #[macro_export]

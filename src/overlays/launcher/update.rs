@@ -230,8 +230,8 @@ impl AppLauncher {
                         .all_apps
                         .iter()
                         .filter(|a| {
-                            a.name.to_lowercase().contains(&lower)
-                                || a.exec.to_lowercase().contains(&lower)
+                            crate::libraries::util::contains_ignore_case(&a.name, &lower)
+                                || crate::libraries::util::contains_ignore_case(&a.exec, &lower)
                         })
                         .cloned()
                         .collect();

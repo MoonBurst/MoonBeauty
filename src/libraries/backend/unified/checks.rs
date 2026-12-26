@@ -133,7 +133,8 @@ async fn match_event_rule(
             }
         }
         ReadoutTrigger::WhenOk => {
-            let text_ok = cond.is_empty() || message.to_lowercase().contains(&cond.to_lowercase());
+            let text_ok =
+                cond.is_empty() || crate::libraries::util::contains_ignore_case(message, cond);
             if is_ok && text_ok {
                 Some((
                     format_readout_template(&rule.readout, item_name, message),
@@ -144,7 +145,8 @@ async fn match_event_rule(
             }
         }
         ReadoutTrigger::WhenFail => {
-            let text_ok = cond.is_empty() || message.to_lowercase().contains(&cond.to_lowercase());
+            let text_ok =
+                cond.is_empty() || crate::libraries::util::contains_ignore_case(message, cond);
             if !is_ok && text_ok {
                 Some((
                     format_readout_template(&rule.readout, item_name, message),
@@ -155,7 +157,7 @@ async fn match_event_rule(
             }
         }
         ReadoutTrigger::OutputContains => {
-            if !cond.is_empty() && message.to_lowercase().contains(&cond.to_lowercase()) {
+            if !cond.is_empty() && crate::libraries::util::contains_ignore_case(message, cond) {
                 Some((
                     format_readout_template(&rule.readout, item_name, message),
                     rule.severity,
@@ -442,12 +444,7 @@ pub async fn toggle_item(item: &UnifiedItem) -> Result<(), String> {
 }
 
 async fn run_shell_check(command: &str) -> (bool, String, bool) {
-    use std::process::Stdio;
-
-    let mut cmd = tokio::process::Command::new("sh");
-    cmd.args(["-c", command])
-        .env("PATH", crate::libraries::process::augmented_path())
-        .stdin(Stdio::null());
+    let mut cmd = crate::libraries::process::shell_command(command);
 
     match timeout(Duration::from_secs(3), cmd.output()).await {
         Ok(Ok(o)) => {
@@ -471,7 +468,7 @@ async fn run_shell_check(command: &str) -> (bool, String, bool) {
                 } else {
                     (line, true)
                 };
-                return (ok, truncate_chars(display, 24), override_top_bar);
+                return (ok, truncate_chars(display, 64), override_top_bar);
             }
             if !ok {
                 let err_str = String::from_utf8_lossy(&o.stderr);
@@ -567,11 +564,8 @@ pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
 
     let base_path = crate::libraries::process::augmented_path();
 
-    let mut cmd = tokio::process::Command::new("sh");
-    cmd.args(["-c", command])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut cmd = crate::libraries::process::shell_command(command);
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
     if let Some((bin_dir, askpass_path, exe)) = ensure_sudo_askpass_env() {
         cmd.env("PATH", format!("{}:{}", bin_dir.display(), base_path))
@@ -586,20 +580,44 @@ pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
     let mut stdout_pipe = child.stdout.take();
     let mut stderr_pipe = child.stderr.take();
 
+    // Drain both pipes while the child runs, or a command that prints more
+    // than the pipe buffer would block forever before exiting.
+    let out_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe.take() {
+            let _ = pipe.read_to_end(&mut buf).await;
+        }
+        buf
+    });
+    let err_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe.take() {
+            let _ = pipe.read_to_end(&mut buf).await;
+        }
+        buf
+    });
+
     let started = std::time::Instant::now();
     let mut post_auth_ms = 0u64;
+    let mut saw_askpass = false;
+    let mut timed_out = false;
     let status_opt = loop {
         match child.try_wait() {
             Ok(Some(st)) => break Some(st),
             Ok(None) => {
                 if started.elapsed() > Duration::from_secs(120) {
+                    timed_out = true;
                     break None;
                 }
                 if askpass_popup_active() {
+                    saw_askpass = true;
                     post_auth_ms = 0;
                 } else {
                     post_auth_ms += 100;
-                    if post_auth_ms >= 4000 {
+                    // Only AFTER an askpass popup was seen may the shell be
+                    // left behind (a detached privileged command). A plain
+                    // long command is never reported as success early.
+                    if saw_askpass && post_auth_ms >= 4000 {
                         break None;
                     }
                 }
@@ -610,14 +628,16 @@ pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
     };
 
     if let Some(status) = status_opt {
-        let mut out_buf = Vec::new();
-        let mut err_buf = Vec::new();
-        if let Some(ref mut pipe) = stdout_pipe {
-            let _ = timeout(Duration::from_millis(150), pipe.read_to_end(&mut out_buf)).await;
-        }
-        if let Some(ref mut pipe) = stderr_pipe {
-            let _ = timeout(Duration::from_millis(150), pipe.read_to_end(&mut err_buf)).await;
-        }
+        let out_buf = timeout(Duration::from_secs(1), out_task)
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default();
+        let err_buf = timeout(Duration::from_secs(1), err_task)
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default();
         let out_msg = String::from_utf8_lossy(&out_buf).trim().to_string();
         let err_msg = String::from_utf8_lossy(&err_buf).trim().to_string();
         eprintln!(
@@ -635,10 +655,18 @@ pub async fn run_shell_toggle(command: &str) -> Result<(), String> {
         } else {
             Err(format!("exit code {:?}", status.code()))
         }
+    } else if timed_out {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        out_task.abort();
+        err_task.abort();
+        Err("command timed out".to_string())
     } else {
+        // Askpass finished and the privileged command is still running in
+        // the background; keep reaping it without blocking the toggle.
+        out_task.abort();
+        err_task.abort();
         tokio::spawn(async move {
-            drop(stdout_pipe);
-            drop(stderr_pipe);
             let _ = child.wait().await;
         });
         Ok(())
@@ -677,7 +705,26 @@ fn scan_proc_names() -> std::collections::HashSet<String> {
             continue;
         }
         if let Ok(comm) = std::fs::read_to_string(format!("/proc/{}/comm", pid)) {
-            set.insert(comm.trim().to_string());
+            let comm = comm.trim();
+            if !comm.is_empty() {
+                set.insert(comm.to_string());
+            }
+        }
+        // /proc/<pid>/comm is cut at 15 bytes. Also record argv[0] and its
+        // basename from cmdline so longer process names still match.
+        if let Ok(cmdline) = std::fs::read(format!("/proc/{}/cmdline", pid)) {
+            if let Some(argv0) = cmdline.split(|b| *b == 0).next() {
+                if !argv0.is_empty() {
+                    let argv0 = String::from_utf8_lossy(argv0);
+                    set.insert(argv0.to_string());
+                    if let Some(base) = std::path::Path::new(argv0.as_ref())
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                    {
+                        set.insert(base.to_string());
+                    }
+                }
+            }
         }
     }
     set

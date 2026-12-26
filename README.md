@@ -7,7 +7,10 @@ annotator, lockscreen, …), notifications, and an Among Us tracker.
 ## Requirements
 
 - A compositor that implements `wlr-layer-shell` (sway, Hyprland, niri, …)
-- NixOS, or a Rust toolchain plus the libraries listed in `flake.nix`
+- A Rust toolchain plus the Wayland, xkbcommon, OpenGL, Vulkan loader,
+  fontconfig, FreeType, PipeWire, ALSA, PAM, D-Bus and OpenSSL development
+  libraries. On Debian/Ubuntu:
+  `sudo apt install build-essential pkg-config libwayland-dev wayland-protocols libxkbcommon-dev libgl1-mesa-dev libvulkan-dev libfontconfig1-dev libfreetype-dev libpipewire-0.3-dev libasound2-dev libpam0g-dev libdbus-1-dev libssl-dev`
 - The runtime tools in `flake.nix`'s `runtimeTools`: `grim`, `slurp`,
   `wl-clipboard`, `libnotify`, `imagemagick`, `libjxl`, `tesseract`, `curl`,
   `pipewire`, `pulseaudio`, `pciutils`, `iproute2`, `procps`, `xdg-utils`,
@@ -18,18 +21,17 @@ annotator, lockscreen, …), notifications, and an Among Us tracker.
 ## Build and run
 
 ```sh
-direnv allow            # or: nix develop
 cargo build             # fast rebuild: target/debug/moonbeauty
 cargo build --release   # optimised: target/release/moonbeauty
 cargo build --profile ship  # smallest binary, slow build: target/ship/moonbeauty
 cargo test --lib
 ```
 
-Builds are expected to happen inside the dev shell: `.cargo/config.toml` links
-with `mold`, and the shell supplies the Wayland, PipeWire and ALSA headers.
-`.cargo/config.toml` also sets `jobs = 8`: a build uses half of this machine's
-16 threads, so the rest of the machine stays responsive. Pass `-j` to override
-it for one build.
+Builds use the system C compiler and linker by default. On NixOS, use the dev
+shell (`direnv allow` or `nix develop`) to get the headers and the runtime
+library path. `.cargo/config.toml` sets `jobs = 8`: a build uses half of this
+machine's 16 threads, so the rest of the machine stays responsive. Pass `-j` to
+override it for one build.
 
 With a NixOS/home-manager config that imports `nixosModules.default` (or
 `homeManagerModules.default`), the bar runs as `moonbeauty.service`:
@@ -46,6 +48,7 @@ overlay names; the common ones:
 moonbeauty                 # run the bar
 moonbeauty --toggle notes  # open/close an overlay in the running bar
 moonbeauty --screenshot    # freeze the screen into the annotator
+moonbeauty --magnifier     # toggle Sway's round pointer magnifier
 moonbeauty --restart-bar   # restart via systemd when the unit is active
 ```
 

@@ -10,7 +10,9 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{
     hex_search_insets, themed_hex_card, ShapeBox, ShapeType, SlantSide,
 };
-use crate::libraries::style::{flat_btn, framed_input, inset_top_bottom, inset_x};
+use crate::libraries::style::{
+    flat_btn, framed_input, inset_top_bottom, inset_x, overlay_scroll_style,
+};
 
 /// Window geometry and edge insets for one list overlay.
 pub struct ListFrame {
@@ -131,6 +133,7 @@ impl ListFrame {
 
         let list_container = container(
             scrollable(list_col)
+                .style(overlay_scroll_style(theme))
                 .height(Length::Fill)
                 .width(Length::Fill),
         )

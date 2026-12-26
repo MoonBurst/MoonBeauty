@@ -73,18 +73,19 @@ async fn imap_move_message(
     Ok(())
 }
 
-pub async fn move_to_trash(id: &str, folder: &str) -> Result<(), String> {
+async fn move_to_folder(id: &str, folder: &str, target: &str) -> Result<(), String> {
     if !is_safe_imap_folder(folder) {
         return Err(format!("unsafe folder name: {:?}", folder));
     }
-    imap_move_message(id, &map_gmail_folder(folder), &map_gmail_folder("Trash")).await
+    imap_move_message(id, &map_gmail_folder(folder), &map_gmail_folder(target)).await
+}
+
+pub async fn move_to_trash(id: &str, folder: &str) -> Result<(), String> {
+    move_to_folder(id, folder, "Trash").await
 }
 
 pub async fn move_to_spam(id: &str, folder: &str) -> Result<(), String> {
-    if !is_safe_imap_folder(folder) {
-        return Err(format!("unsafe folder name: {:?}", folder));
-    }
-    imap_move_message(id, &map_gmail_folder(folder), &map_gmail_folder("Spam")).await
+    move_to_folder(id, folder, "Spam").await
 }
 
 pub async fn mark_not_spam(id: &str) -> Result<(), String> {

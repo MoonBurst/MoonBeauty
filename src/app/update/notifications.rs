@@ -4,7 +4,7 @@
 //!   - `Message::Notif(msg)` — NotifMessage dispatch
 //!   - `Message::PollNotifs` — background poll, CLI command, resize, DND
 //!   - `Message::TickToasts` — toast animation tick
-//!   - `IpcCommand::{DismissLatestNotif, ToggleHistory}`
+//!   - `IpcCommand::{DismissLatestNotif, ToggleHistory, ToggleNotifications}`
 //!   - `CapsuleAction::ToggleNotificationDnd`
 
 use super::*;
@@ -12,6 +12,19 @@ use crate::app::keys::focus_notification_app;
 use moonbeauty::overlays::notifications::state::{
     notif_cmd_path, send_notif_cmd, take_notif_cmd, NotifRuntimeCmd,
 };
+use moonbeauty::overlays::notifications::NotificationEvent;
+
+/// Commands that tell D-Bus clients these notifications are closed.
+fn notification_closed_commands(ids: Vec<u32>, reason: u32) -> Vec<Command<Message>> {
+    ids.into_iter()
+        .map(|id| {
+            Command::perform(
+                moonbeauty::overlays::notifications::emit_notification_closed(id, reason),
+                |_| Message::Noop,
+            )
+        })
+        .collect()
+}
 
 /// Action keys that semantically mean "open the app / bring it to front".
 /// For these we force-focus the target app, because most notification
@@ -33,16 +46,11 @@ fn is_notif_surface_pid_alive(pid: u32) -> bool {
 }
 
 fn find_sable_bin() -> std::path::PathBuf {
-    let mut fallbacks = vec!["/run/current-system/sw/bin/sable".to_string()];
-    fallbacks.push(
-        moonbeauty::libraries::process::home_dir()
-            .join(".nix-profile/bin/sable")
-            .to_string_lossy()
-            .into_owned(),
-    );
-    let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
-    moonbeauty::libraries::process::find_bin("sable", &refs)
-        .unwrap_or_else(|| std::path::PathBuf::from("sable"))
+    moonbeauty::libraries::process::find_bin_with_home(
+        "sable",
+        &["/run/current-system/sw/bin/sable"],
+    )
+    .unwrap_or_else(|| std::path::PathBuf::from("sable"))
 }
 
 fn is_sable_notification(app_name: &str, desktop_entry: Option<&str>) -> bool {
@@ -83,6 +91,31 @@ fn extract_matrix_uri(
         })
 }
 
+fn activation_channel() -> (
+    iced_layershell::actions::ActivationCallback,
+    tokio::sync::oneshot::Receiver<Option<String>>,
+) {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
+    let tx = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
+    let cb = iced_layershell::actions::ActivationCallback::new(move |token| {
+        if let Ok(mut guard) = tx.lock() {
+            if let Some(sender) = guard.take() {
+                let _ = sender.send(token);
+            }
+        }
+    });
+    (cb, rx)
+}
+
+async fn wait_activation_token(
+    rx: tokio::sync::oneshot::Receiver<Option<String>>,
+) -> Option<String> {
+    match tokio::time::timeout(std::time::Duration::from_millis(500), rx).await {
+        Ok(Ok(tok)) => tok,
+        _ => None,
+    }
+}
+
 impl MoonBeautyApp {
     fn trigger_toast_handshake(
         &mut self,
@@ -92,27 +125,20 @@ impl MoonBeautyApp {
     ) -> Command<Message> {
         let nid = t.id;
         let is_resident = t.is_resident;
+        if !is_resident {
+            // Start the slide-out at once so the next toast is reachable
+            // while the D-Bus handshake and focus work run in the background.
+            self.notifs.dismiss_toast_ui(nid);
+        }
         let app_name_for_focus = t.app_name.clone();
         let desktop_entry_for_focus = t.desktop_entry.clone();
         let matrix_uri = extract_matrix_uri(&t);
-        let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
-        let tx = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
-        let cb = iced_layershell::actions::ActivationCallback::new(move |token| {
-            if let Ok(mut guard) = tx.lock() {
-                if let Some(sender) = guard.take() {
-                    let _ = sender.send(token);
-                }
-            }
-        });
+        let (cb, rx) = activation_channel();
 
         let handshake_task = Command::perform(
             async move {
                 // Step 1: Wait for the xdg_activation_v1 token minted from the click event.
-                let token =
-                    match tokio::time::timeout(std::time::Duration::from_millis(500), rx).await {
-                        Ok(Ok(tok)) => tok,
-                        _ => None,
-                    };
+                let token = wait_activation_token(rx).await;
                 // Steps 2 -> 3 -> 4 (D-Bus):
                 // ActivationToken -> ActionInvoked (if registered) -> NotificationClosed(2) (unless resident)
                 moonbeauty::overlays::notifications::emit_click_handshake(
@@ -172,19 +198,9 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_notif(&mut self, msg: NotifMessage) -> Command<Message> {
         match msg {
-            NotifMessage::HistorySelectNext | NotifMessage::HistorySelectPrev => {
-                self.notifs.update(msg);
-                if let Some(y) = self
-                    .notifs
-                    .scroll_offset_for_selected(&self.theme, &self.settings)
-                {
-                    return iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("history_list"),
-                        iced::widget::operation::AbsoluteOffset { x: 0.0, y },
-                    );
-                }
-            }
-            NotifMessage::HistoryDeleteSelected => {
+            NotifMessage::HistorySelectNext
+            | NotifMessage::HistorySelectPrev
+            | NotifMessage::HistoryDeleteSelected => {
                 self.notifs.update(msg);
                 if let Some(y) = self
                     .notifs
@@ -274,28 +290,18 @@ impl MoonBeautyApp {
                     !t.closed && has_default && is_notif_surface_pid_alive(t.daemon_pid);
 
                 let in_process = self.notif_window_id.is_some();
+                let skip_close = t.is_resident;
                 if live_capable && in_process {
                     self.notifs.dismiss_toast_ui(t.id);
-                }
-                let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
-                let tx = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
-                let cb = iced_layershell::actions::ActivationCallback::new(move |token| {
-                    if let Ok(mut guard) = tx.lock() {
-                        if let Some(sender) = guard.take() {
-                            let _ = sender.send(token);
-                        }
+                    if !skip_close {
+                        self.notifs.mark_history_closed(t.id);
                     }
-                });
+                }
+                let (cb, rx) = activation_channel();
 
                 let jump_task = Command::perform(
                     async move {
-                        let token =
-                            match tokio::time::timeout(std::time::Duration::from_millis(500), rx)
-                                .await
-                            {
-                                Ok(Ok(tok)) => tok,
-                                _ => None,
-                            };
+                        let token = wait_activation_token(rx).await;
 
                         if live_capable {
                             if in_process {
@@ -303,7 +309,7 @@ impl MoonBeautyApp {
                                     t.id,
                                     token,
                                     Some("default".to_string()),
-                                    true,
+                                    skip_close,
                                 )
                                 .await;
                                 return;
@@ -366,6 +372,23 @@ impl MoonBeautyApp {
         if !self.is_notif_surface && self.notif_window_id.is_none() {
             return Command::none();
         }
+        // Toast timing runs on every tick (60 Hz while animating). The file
+        // checks below only need 4 Hz, so they do not add work per frame.
+        let expired = self.notifs.tick_toasts(
+            self.settings.notifications.notif_hold_duration_sec,
+            self.settings.notifications.notif_volume,
+        );
+        let mut expired_cmds = notification_closed_commands(expired, 1);
+        let now = std::time::Instant::now();
+        let file_due = self
+            .last_notif_file_poll
+            .is_none_or(|t| now.duration_since(t) >= std::time::Duration::from_millis(250));
+        if !file_due {
+            let sync = self.sync_notif_surface_and_count();
+            expired_cmds.push(sync);
+            return Command::batch(expired_cmds);
+        }
+        self.last_notif_file_poll = Some(now);
         if self.is_notif_surface {
             let mtime = std::fs::metadata(ShellSettings::config_path())
                 .ok()
@@ -373,29 +396,33 @@ impl MoonBeautyApp {
             if mtime != self.settings_json_mtime {
                 self.settings_json_mtime = mtime;
                 self.settings = ShellSettings::load();
-                self.theme = ShellTheme::from_settings(&self.settings);
-                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
+                self.reload_theme();
             }
         }
         if let Some(cmd) = take_notif_cmd() {
             match cmd {
                 NotifRuntimeCmd::DismissOldest => {
-                    // Dismiss the oldest active toast first so newer ones remain visible.
-                    if let Some(oldest) = self.notifs.oldest_active_toast() {
-                        let oid = oldest.id;
-                        self.notifs.dismiss_toast_ui(oid);
+                    // Dismiss the front active toast first so newer ones stay
+                    // visible; if every visible toast is already exiting, take
+                    // the oldest queued one so fast presses are not lost.
+                    if let Some(oid) = self.notifs.dismiss_one() {
                         self.notifs.mark_history_closed(oid);
-                        return Command::perform(
+                        let sync = self.sync_notif_surface_and_count();
+                        expired_cmds.push(sync);
+                        expired_cmds.push(Command::perform(
                             moonbeauty::overlays::notifications::emit_notification_closed(oid, 2),
                             |_| Message::Noop,
-                        );
+                        ));
+                        return Command::batch(expired_cmds);
                     }
                 }
                 NotifRuntimeCmd::ActivateLatest => {
                     if let Some(t) = self.notifs.oldest_active_toast() {
                         let action_key =
                             moonbeauty::overlays::notifications::preferred_action_key(&t.actions);
-                        return self.trigger_toast_handshake(t, action_key, true);
+                        let handshake = self.trigger_toast_handshake(t, action_key, true);
+                        expired_cmds.push(handshake);
+                        return Command::batch(expired_cmds);
                     } else {
                         crate::dbg_log!("[activate-latest] no active toast");
                     }
@@ -412,7 +439,9 @@ impl MoonBeautyApp {
                         self.notifs.mark_history_closed(id);
                     }
                     let skip_dbus_close = !close_notification || is_resident;
-                    return Command::perform(
+                    let sync = self.sync_notif_surface_and_count();
+                    expired_cmds.push(sync);
+                    expired_cmds.push(Command::perform(
                         moonbeauty::overlays::notifications::emit_click_handshake(
                             id,
                             token,
@@ -420,7 +449,8 @@ impl MoonBeautyApp {
                             skip_dbus_close,
                         ),
                         |_| Message::Noop,
-                    );
+                    ));
+                    return Command::batch(expired_cmds);
                 }
             }
         }
@@ -430,18 +460,26 @@ impl MoonBeautyApp {
             !state_snapshot.dnd_active && !state_snapshot.held_notifs.is_empty()
         };
         if should_release {
-            self.release_held_notifs();
+            let dropped = self.release_held_notifs();
+            for id in &dropped {
+                self.notifs.mark_history_closed(*id);
+            }
+            expired_cmds.extend(notification_closed_commands(dropped, 1));
         }
 
-        self.sync_notif_surface_and_count()
+        let sync = self.sync_notif_surface_and_count();
+        expired_cmds.push(sync);
+        Command::batch(expired_cmds)
     }
 
     pub(crate) fn handle_tick_toasts(&mut self) -> Command<Message> {
-        self.notifs.tick_toasts(
+        let expired = self.notifs.tick_toasts(
             self.settings.notifications.notif_hold_duration_sec,
             self.settings.notifications.notif_volume,
         );
-        self.sync_notif_surface_and_count()
+        let mut cmds = notification_closed_commands(expired, 1);
+        cmds.push(self.sync_notif_surface_and_count());
+        Command::batch(cmds)
     }
 
     fn sync_notif_surface_and_count(&mut self) -> Command<Message> {
@@ -490,39 +528,43 @@ impl MoonBeautyApp {
         Command::none()
     }
 
-    fn release_held_notifs(&mut self) {
+    /// Release toasts held by DND. Returns IDs dropped because the pending
+    /// queue was full.
+    fn release_held_notifs(&mut self) -> Vec<u32> {
         let held = moonbeauty::overlays::notifications::take_held_notifs();
         self.notifs.state_reader.invalidate();
-        if !held.is_empty() {
-            eprintln!(
-                "[dnd] unpaused! releasing {} held toast(s) to screen",
-                held.len()
-            );
-            for mut item in held {
-                item.created_at = std::time::Instant::now();
-                item.hold_reset_at = Some(std::time::Instant::now());
-                item.exit_started_at = None;
-                item.slot_shift_start = None;
-                const MAX_PENDING_TOASTS: usize = 50;
-                if self.notifs.active_toasts.len() < 4 {
-                    self.notifs.active_toasts.push(item);
-                } else {
-                    if self.notifs.pending_toasts.len() >= MAX_PENDING_TOASTS {
-                        self.notifs.pending_toasts.pop_front();
-                    }
-                    self.notifs.pending_toasts.push_back(item);
-                }
-            }
+        if held.is_empty() {
+            return Vec::new();
         }
+        eprintln!(
+            "[dnd] unpaused! releasing {} held toast(s) to screen",
+            held.len()
+        );
+        self.notifs.release_held_toasts(held)
     }
 
-    pub(crate) fn handle_incoming_notif(
-        &mut self,
-        n: moonbeauty::overlays::notifications::IncomingNotification,
-    ) -> Command<Message> {
+    pub(crate) fn handle_incoming_notif(&mut self, event: NotificationEvent) -> Command<Message> {
         if !self.is_notif_surface && self.notif_window_id.is_none() {
             return Command::none();
         }
+        let n = match event {
+            NotificationEvent::Close(id) => {
+                let found = self.notifs.close_from_client(id);
+                self.notifs.mark_history_closed(id);
+                let sync = self.sync_notif_surface_and_count();
+                if found {
+                    return Command::batch(vec![
+                        sync,
+                        Command::perform(
+                            moonbeauty::overlays::notifications::emit_notification_closed(id, 3),
+                            |_| Message::Noop,
+                        ),
+                    ]);
+                }
+                return sync;
+            }
+            NotificationEvent::Notify(n) => n,
+        };
         if self
             .settings
             .notifications
@@ -532,7 +574,7 @@ impl MoonBeautyApp {
             return Command::none();
         }
         let is_test = n.app_name == "Diagnostics";
-        self.notifs.push_notification_with_meta(
+        let evicted = self.notifs.push_notification_with_meta(
             n.id,
             &n.app_name,
             &n.summary,
@@ -546,7 +588,16 @@ impl MoonBeautyApp {
             n.event_id,
             &self.settings,
         );
-        self.sync_notif_surface_and_count()
+        for id in &evicted {
+            self.notifs.mark_history_closed(*id);
+        }
+        let sync = self.sync_notif_surface_and_count();
+        if evicted.is_empty() {
+            return sync;
+        }
+        let mut cmds = vec![sync];
+        cmds.extend(notification_closed_commands(evicted, 1));
+        Command::batch(cmds)
     }
 
     pub(crate) fn activate_latest_notif(&mut self) -> Command<Message> {
@@ -566,9 +617,7 @@ impl MoonBeautyApp {
 
     pub(crate) fn dismiss_latest_notif(&mut self) -> Command<Message> {
         if self.notif_window_id.is_some() {
-            if let Some(oldest) = self.notifs.oldest_active_toast() {
-                let oid = oldest.id;
-                self.notifs.dismiss_toast_ui(oid);
+            if let Some(oid) = self.notifs.dismiss_one() {
                 self.notifs.mark_history_closed(oid);
                 return Command::batch([
                     self.sync_notif_surface_and_count(),
@@ -607,15 +656,7 @@ impl MoonBeautyApp {
                 "Telemetry stream established.",
             ),
         ] {
-            let _ = moonbeauty::libraries::process::spawn_and_reap(
-                std::process::Command::new("notify-send").args([
-                    "-a",
-                    "Diagnostics",
-                    "--",
-                    title,
-                    body,
-                ]),
-            );
+            moonbeauty::libraries::util::notify("Diagnostics", title, body);
         }
         Command::none()
     }
@@ -627,8 +668,13 @@ impl MoonBeautyApp {
         let _ = self.settings.save();
         eprintln!("[dnd] paused={}", paused);
         if !paused && (self.is_notif_surface || self.notif_window_id.is_some()) {
-            self.release_held_notifs();
-            return self.sync_notif_surface_and_count();
+            let dropped = self.release_held_notifs();
+            for id in &dropped {
+                self.notifs.mark_history_closed(*id);
+            }
+            let mut cmds = vec![self.sync_notif_surface_and_count()];
+            cmds.extend(notification_closed_commands(dropped, 1));
+            return Command::batch(cmds);
         }
 
         Command::none()

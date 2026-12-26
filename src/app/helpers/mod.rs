@@ -1,5 +1,27 @@
 use super::*;
 
+impl MoonBeautyApp {
+    /// Resize the bar's layer surface and reserved exclusive zone after a
+    /// settings reload changed the bar height. Other window kinds must not
+    /// touch their own surface size here.
+    pub(crate) fn bar_height_resize_cmd(&self, prev_height: u32) -> Command<Message> {
+        if self.is_standalone || self.is_notif_surface {
+            return Command::none();
+        }
+        let height = self.settings.bar_total_height();
+        if height == prev_height {
+            return Command::none();
+        }
+        let Some(id) = self.main_window_id else {
+            return Command::none();
+        };
+        Command::batch(vec![
+            Command::done(Message::ResizeNotifSurface(Some(id), 0, height)),
+            Command::done(Message::SetExclusiveZone(Some(id), height as i32)),
+        ])
+    }
+}
+
 mod capsule;
 mod notif;
 pub(super) mod overlay;

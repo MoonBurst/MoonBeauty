@@ -18,14 +18,14 @@ impl MoonBeautyApp {
                 // two toggles. Lockscreen is now idempotent-spawn: IPC
                 // can spawn it, but only password auth removes it.
                 if matches!(target, OverlayTarget::Lockscreen) {
-                    return self.start_lockscreen_service();
+                    self.start_lockscreen_service()
                 } else {
-                    return self.toggle_in_process_overlay(target);
+                    self.toggle_in_process_overlay(target)
                 }
             }
             IpcCommand::Open(target, arg) => {
                 if matches!(target, OverlayTarget::Lockscreen) {
-                    return self.start_lockscreen_service();
+                    self.start_lockscreen_service()
                 } else if matches!(target, OverlayTarget::Annotator) {
                     self.annotator = AnnotatorOverlay::new();
                     if let Some(ref p) = arg {
@@ -41,31 +41,34 @@ impl MoonBeautyApp {
                             eprintln!("[annotator] rejecting unsafe path: {:?}", p);
                         }
                     }
-                    return self.open_in_process_overlay(OverlayTarget::Annotator);
+                    self.open_in_process_overlay(OverlayTarget::Annotator)
                 } else {
-                    return self.open_in_process_overlay(target);
+                    self.open_in_process_overlay(target)
                 }
             }
-            IpcCommand::DismissLatestNotif => return self.dismiss_latest_notif(),
-            IpcCommand::ActivateLatestNotif => return self.activate_latest_notif(),
-            IpcCommand::ToggleHistory => return self.toggle_history(),
+            IpcCommand::DismissLatestNotif => self.dismiss_latest_notif(),
+            IpcCommand::ActivateLatestNotif => self.activate_latest_notif(),
+            IpcCommand::ToggleHistory => self.toggle_history(),
+            IpcCommand::ToggleNotifications => self.toggle_notification_dnd(),
             IpcCommand::ReloadSettings => {
+                let prev_bar_h = self.settings.bar_total_height();
                 let prev_screen = self.settings.notifications.notif_screen_name.clone();
                 let prev_corner = self.settings.notifications.notif_corner.clone();
                 self.settings = ShellSettings::load();
-                self.theme = ShellTheme::from_settings(&self.settings);
-                self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
+                self.reload_theme();
+                let resize = self.bar_height_resize_cmd(prev_bar_h);
                 if self.settings.notifications.notif_screen_name != prev_screen
                     || self.settings.notifications.notif_corner != prev_corner
                 {
-                    return self.recreate_notif_layer();
+                    Command::batch(vec![self.recreate_notif_layer(), resize])
+                } else {
+                    resize
                 }
             }
-            IpcCommand::MusicCycle => return self.music_cycle(),
-            IpcCommand::MusicNext => return self.music_next_track_ipc(),
-            IpcCommand::MusicPrevious => return self.music_previous_track_ipc(),
-            IpcCommand::MusicPlayPause => return self.music_toggle_play_pause_ipc(),
-        };
-        Command::none()
+            IpcCommand::MusicCycle => self.music_cycle(),
+            IpcCommand::MusicNext => self.music_next_track_ipc(),
+            IpcCommand::MusicPrevious => self.music_previous_track_ipc(),
+            IpcCommand::MusicPlayPause => self.music_toggle_play_pause_ipc(),
+        }
     }
 }

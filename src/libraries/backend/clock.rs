@@ -38,8 +38,7 @@ pub struct UpcomingCalendarEvent {
 }
 
 pub fn calendar_events_path() -> PathBuf {
-    let base = crate::libraries::process::data_dir();
-    base.join("moonbeauty").join("calendar_events.json")
+    crate::libraries::process::data_path("calendar_events.json")
 }
 
 fn max_day_for_month(month: u32) -> u32 {

@@ -19,13 +19,13 @@ pub mod view;
 
 pub use dbus::{
     build_matrix_room_uri, emit_click_handshake, emit_notification_closed, preferred_action_key,
-    spawn_async, IncomingNotification,
+    spawn_async, IncomingNotification, NotificationEvent,
 };
 pub use state::{
-    dnd_active, held_notifs_count, load_held_notifs, read_active_count, read_bar_status,
-    save_held_notifs, take_held_notifs, toggle_dnd, write_active_count, NotifRuntimeCmd,
-    NotifRuntimeState, NotifStateReader,
+    bar_status_of, dnd_active, held_notifs_count, load_held_notifs, read_active_count,
+    read_bar_status, save_held_notifs, take_held_notifs, toggle_dnd, write_active_count,
+    NotifRuntimeCmd, NotifRuntimeState, NotifStateReader,
 };
-pub use ui::{NotifMessage, NotificationOverlay, NotificationToast};
+pub use ui::{NotifMessage, NotificationOverlay, NotificationToast, MAX_PENDING_TOASTS};
 
 pub mod cli;

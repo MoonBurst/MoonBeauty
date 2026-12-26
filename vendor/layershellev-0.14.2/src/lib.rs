@@ -913,6 +913,7 @@ pub struct WindowState<T> {
     return_data: Vec<ReturnData<T>>,
     finger_locations: HashMap<i32, (f64, f64)>,
     enter_serial: Option<u32>,
+    pending_cursor_shape: Option<(String, WlPointer)>,
 
     xdg_info_cache: Vec<(wl_output::WlOutput, ZxdgOutputInfo)>,
 
@@ -1449,6 +1450,7 @@ impl<T> Default for WindowState<T> {
             return_data: Vec::new(),
             finger_locations: HashMap::new(),
             enter_serial: None,
+            pending_cursor_shape: None,
             // NOTE: if is some, means it is to be binded, but not now it
             // is not binded
             xdg_info_cache: Vec::new(),
@@ -3213,6 +3215,16 @@ impl<T: 'static> WindowState<T> {
                         LayerShellEvent::NormalDispatch,
                         None,
                     );
+                    if let Some(serial) = window_state.enter_serial
+                        && let Some((shape_name, pointer)) = window_state.pending_cursor_shape.take()
+                    {
+                        set_cursor_shape(
+                            &cursor_update_context,
+                            shape_name,
+                            pointer,
+                            serial,
+                        );
+                    }
                     loop {
                         let mut return_data = vec![];
                         std::mem::swap(&mut window_state.return_data, &mut return_data);
@@ -3225,6 +3237,8 @@ impl<T: 'static> WindowState<T> {
                                 }
                                 ReturnData::RequestSetCursorShape((shape_name, pointer)) => {
                                     let Some(serial) = window_state.enter_serial else {
+                                        window_state.pending_cursor_shape =
+                                            Some((shape_name, pointer));
                                         continue;
                                     };
                                     set_cursor_shape(

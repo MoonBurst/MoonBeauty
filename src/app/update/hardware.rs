@@ -6,8 +6,6 @@ impl MoonBeautyApp {
         self.telemetry.cpu = m.cpu;
         self.telemetry.ram = m.ram;
         self.telemetry.gpu = m.gpu;
-        self.telemetry.audio = m.audio;
-        self.telemetry.mic = m.mic;
         self.telemetry.mpris = m.mpris;
         self.telemetry.net = m.net;
         self.telemetry.borg = m.borg;
@@ -26,6 +24,22 @@ impl MoonBeautyApp {
             .retain(|id, _| active_ids.contains(id.as_str()));
         for (id, st) in m.custom_modules {
             self.telemetry.custom_modules.insert(id, st);
+        }
+        Command::none()
+    }
+
+    pub(crate) fn handle_audio_updated(
+        &mut self,
+        mic: bool,
+        status: AudioStatus,
+    ) -> Command<Message> {
+        let current = if mic {
+            &mut self.telemetry.mic
+        } else {
+            &mut self.telemetry.audio
+        };
+        if *current != status {
+            *current = status;
         }
         Command::none()
     }
@@ -49,7 +63,8 @@ impl MoonBeautyApp {
             self.settings.capsule_enabled(target)
                 && (self.settings.modules.bar_left.iter().any(|x| x == target)
                     || self.settings.modules.bar_center.iter().any(|x| x == target)
-                    || self.settings.modules.bar_right.iter().any(|x| x == target))
+                    || self.settings.modules.bar_right.iter().any(|x| x == target)
+                    || self.settings.modules.bar_bottom.iter().any(|x| x == target))
         };
         let need_cpu_ram = is_cap_visible("cpu") || is_cap_visible("ram");
         let need_gpu = is_cap_visible("gpu");
@@ -115,7 +130,26 @@ impl MoonBeautyApp {
             due
         };
 
-        Command::perform(
+        // Audio and mic run as their own commands so a slow collector below
+        // (music, unified checks, custom modules) cannot hold the readout back.
+        let audio_cmd = if need_audio {
+            Command::perform(AudioBackend::get_sink(), |status| Message::AudioUpdated {
+                mic: false,
+                status,
+            })
+        } else {
+            Command::none()
+        };
+        let mic_cmd = if need_mic {
+            Command::perform(AudioBackend::get_source(), |status| Message::AudioUpdated {
+                mic: true,
+                status,
+            })
+        } else {
+            Command::none()
+        };
+
+        let metrics_cmd = Command::perform(
             async move {
                 let (cpu, ram) = if need_cpu_ram {
                     if want_procs {
@@ -128,16 +162,6 @@ impl MoonBeautyApp {
                 };
                 let gpu = if need_gpu {
                     SystemCollector::collect_gpu_by_card_id(&gpu_id).await
-                } else {
-                    Default::default()
-                };
-                let audio = if need_audio {
-                    AudioBackend::get_sink().await
-                } else {
-                    Default::default()
-                };
-                let mic = if need_mic {
-                    AudioBackend::get_source().await
                 } else {
                     Default::default()
                 };
@@ -179,8 +203,6 @@ impl MoonBeautyApp {
                     cpu,
                     ram,
                     gpu,
-                    audio,
-                    mic,
                     mpris,
                     net,
                     borg,
@@ -188,13 +210,11 @@ impl MoonBeautyApp {
                     custom_modules,
                 )
             },
-            |(cpu, ram, gpu, audio, mic, mpris, net, borg, unified_items, custom_modules)| {
+            |(cpu, ram, gpu, mpris, net, borg, unified_items, custom_modules)| {
                 Message::MetricsCollected(Box::new(CollectedMetrics {
                     cpu,
                     ram,
                     gpu,
-                    audio,
-                    mic,
                     mpris,
                     net,
                     borg,
@@ -202,7 +222,8 @@ impl MoonBeautyApp {
                     custom_modules,
                 }))
             },
-        )
+        );
+        Command::batch(vec![metrics_cmd, audio_cmd, mic_cmd])
     }
 
     pub(crate) fn handle_weather_loaded(
@@ -234,9 +255,7 @@ impl MoonBeautyApp {
 
     pub(crate) fn handle_tick_clock(&mut self) -> Command<Message> {
         let now_time = ClockBackend::get_bar_time();
-        if self.telemetry.bar_time != now_time {
-            self.telemetry.bar_time = now_time;
-        }
+        self.telemetry.bar_time = now_time;
         if !self.is_standalone && !self.is_notif_surface {
             if self.notif_window_id.is_some() {
                 let state = self.notifs.state_reader.read();
@@ -245,7 +264,9 @@ impl MoonBeautyApp {
                 self.telemetry.notify_paused = state.dnd_active;
                 self.telemetry.notify_count = state.held_notifs.len() + active_pending;
             } else {
-                let (paused, count) = moonbeauty::overlays::notifications::read_bar_status();
+                // mtime-cached read: no JSON parse unless the state file changed.
+                let state = self.notifs.state_reader.read();
+                let (paused, count) = moonbeauty::overlays::notifications::bar_status_of(state);
                 self.telemetry.notify_paused = paused;
                 self.telemetry.notify_count = count;
             }
@@ -266,17 +287,21 @@ impl MoonBeautyApp {
             .and_then(|m| m.modified().ok());
         let mut notif_cmd = Command::none();
         if mtime != self.settings_json_mtime {
+            let prev_bar_h = self.settings.bar_total_height();
             self.settings_json_mtime = mtime;
             let prev_screen = self.settings.notifications.notif_screen_name.clone();
             let prev_corner = self.settings.notifications.notif_corner.clone();
             self.settings = ShellSettings::load();
-            self.theme = ShellTheme::from_settings(&self.settings);
-            self.overlay_theme = self.theme.scaled(self.settings.overlay_scale());
+            self.reload_theme();
             self.sync_active_custom_streams();
             if self.settings.notifications.notif_screen_name != prev_screen
                 || self.settings.notifications.notif_corner != prev_corner
             {
                 notif_cmd = self.recreate_notif_layer();
+            }
+            notif_cmd = Command::batch(vec![notif_cmd, self.bar_height_resize_cmd(prev_bar_h)]);
+            if self.burn_in_out_of_range() {
+                notif_cmd = Command::batch(vec![notif_cmd, self.reset_burn_in_shift()]);
             }
         }
         let c1 = self.update(Message::TickClock);

@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -349,29 +349,12 @@ impl LockCoordinator {
                     match change {
                         "added" => {
                             tokio::time::sleep(Duration::from_millis(300)).await;
-                            let is_primary = {
-                                let mut po = primary_output_watch.lock().unwrap();
-                                if po.as_deref() == Some(output.as_str()) {
-                                    *po = None;
-                                    true
-                                } else if po.is_none() {
-                                    *po = Some(output.clone());
-                                    true
-                                } else {
-                                    false
-                                }
-                            };
-                            if let Ok(mut map) = children_watch.lock() {
-                                if let Some(mut old) = map.remove(&output) {
-                                    eprintln!(
-                                        "[lock-coord] hotplug: replacing child for {:?}",
-                                        output
-                                    );
-                                    let _ = old.kill();
-                                    let _ = old.wait();
-                                }
-                            }
-                            Self::spawn_child(&output, &socket_watch, &children_watch, is_primary);
+                            adopt_output(
+                                &output,
+                                &socket_watch,
+                                &children_watch,
+                                &primary_output_watch,
+                            );
                         }
                         "removed" => {
                             // Do NOT kill the child. On TTY switch, sway
@@ -677,7 +660,7 @@ impl LockCoordinator {
 
     fn spawn_child(
         output: &str,
-        socket_path: &PathBuf,
+        socket_path: &Path,
         children: &Arc<Mutex<HashMap<String, Child>>>,
         is_primary: bool,
     ) {
@@ -746,7 +729,7 @@ impl LockCoordinator {
 
     async fn authenticate(password: &str) -> bool {
         use tokio::io::AsyncWriteExt as _;
-        let clean = password.trim();
+        let clean = password;
         if clean.is_empty() {
             eprintln!("[lock-coord] auth: empty password");
             return false;
@@ -776,6 +759,7 @@ impl LockCoordinator {
             crate::dbg_log!("[lock-coord] trying pamtester login {} authenticate", user);
             match tokio::process::Command::new(&pam_bin)
                 .args(["login", &user, "authenticate"])
+                .kill_on_drop(true)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -824,6 +808,7 @@ impl LockCoordinator {
             crate::dbg_log!("[lock-coord] trying sudo -v");
             match tokio::process::Command::new(&sudo_bin)
                 .args(["-S", "-k", "-v"])
+                .kill_on_drop(true)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -885,6 +870,35 @@ impl LockCoordinator {
     }
 }
 
+/// A newly appeared output takes a child (replacing any old one) and becomes
+/// primary when none is set. Shared by the sway event stream and the poller.
+fn adopt_output(
+    output: &str,
+    socket_path: &Path,
+    children: &Arc<Mutex<HashMap<String, Child>>>,
+    primary_output: &Arc<Mutex<Option<String>>>,
+) {
+    let is_primary = {
+        let mut po = primary_output.lock().unwrap();
+        if po.as_deref() == Some(output) {
+            true
+        } else if po.is_none() {
+            *po = Some(output.to_string());
+            true
+        } else {
+            false
+        }
+    };
+    if let Ok(mut map) = children.lock() {
+        if let Some(mut old) = map.remove(output) {
+            eprintln!("[lock-coord] hotplug: replacing child for {:?}", output);
+            let _ = old.kill();
+            let _ = old.wait();
+        }
+    }
+    LockCoordinator::spawn_child(output, socket_path, children, is_primary);
+}
+
 /// Universal output hotplug fallback: diff the compositor's output list.
 ///
 /// Used on compositors without a sway-style event stream, and as a takeover
@@ -917,26 +931,7 @@ async fn watch_outputs_poll(
         let added: Vec<String> = now.into_iter().filter(|o| !known.contains(o)).collect();
         for output in added {
             tokio::time::sleep(Duration::from_millis(300)).await;
-            let is_primary = {
-                let mut po = primary_output.lock().unwrap();
-                if po.as_deref() == Some(output.as_str()) {
-                    *po = None;
-                    true
-                } else if po.is_none() {
-                    *po = Some(output.clone());
-                    true
-                } else {
-                    false
-                }
-            };
-            if let Ok(mut map) = children.lock() {
-                if let Some(mut old) = map.remove(&output) {
-                    eprintln!("[lock-coord] hotplug: replacing child for {:?}", output);
-                    let _ = old.kill();
-                    let _ = old.wait();
-                }
-            }
-            LockCoordinator::spawn_child(&output, &socket_path, &children, is_primary);
+            adopt_output(&output, &socket_path, &children, &primary_output);
             known.push(output);
         }
     }

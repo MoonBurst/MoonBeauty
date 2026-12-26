@@ -26,8 +26,7 @@ pub struct FolderInfo {
 }
 
 pub fn path() -> PathBuf {
-    let base = crate::libraries::process::data_dir();
-    base.join("moonbeauty/email_cache/local_sort.json")
+    crate::libraries::process::data_path("email_cache/local_sort.json")
 }
 
 pub fn load() -> LocalSort {
@@ -41,16 +40,7 @@ pub fn load() -> LocalSort {
 }
 
 pub fn save(s: &LocalSort) {
-    let p = path();
-    if let Some(parent) = p.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(s) {
-        let tmp = p.with_extension("tmp");
-        if crate::libraries::process::private_write_file(&tmp, json.as_bytes()).is_ok() {
-            let _ = std::fs::rename(tmp, p);
-        }
-    }
+    crate::libraries::process::write_json_private(&path(), s);
 }
 
 /// Grouping key. Normalizes case and strips `+tag` from Gmail's plus-addressing

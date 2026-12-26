@@ -7,7 +7,7 @@ use crate::libraries::config::settings::{
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::TextExt;
-use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton};
+use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
 
@@ -70,6 +70,16 @@ pub struct CustomEditorOverlay {
 impl Default for CustomEditorOverlay {
     fn default() -> Self {
         Self::empty()
+    }
+}
+
+impl EditorDraft for CustomEditorOverlay {
+    fn draft_buttons_mut(&mut self) -> &mut Vec<DraftButton> {
+        &mut self.draft_buttons
+    }
+
+    fn editing_idx_mut(&mut self) -> &mut Option<usize> {
+        &mut self.editing_idx
     }
 }
 
@@ -151,23 +161,6 @@ impl CustomEditorOverlay {
 
     fn clear_draft(&mut self) {
         *self = Self::empty();
-    }
-
-    /// Apply one button edit to the draft.
-    fn edit_button(&mut self, edit: ButtonEdit) {
-        editor_shell::edit_buttons(&mut self.draft_buttons, edit);
-    }
-
-    /// Move a module and save only when the order changed.
-    fn move_selection(&mut self, settings: &mut ShellSettings, idx: usize, up: bool) {
-        if editor_shell::move_item(
-            &mut settings.modules.custom_modules,
-            &mut self.editing_idx,
-            idx,
-            up,
-        ) {
-            let _ = settings.save();
-        }
     }
 
     fn slugify_id(name: &str, existing: &[CustomModuleDef]) -> String {
@@ -328,7 +321,8 @@ impl CustomEditorOverlay {
                             self.draft_id = new_id.clone();
                             let in_bar = settings.modules.bar_left.contains(&new_id)
                                 || settings.modules.bar_center.contains(&new_id)
-                                || settings.modules.bar_right.contains(&new_id);
+                                || settings.modules.bar_right.contains(&new_id)
+                                || settings.modules.bar_bottom.contains(&new_id);
                             if !in_bar {
                                 settings.modules.bar_right.push(new_id.clone());
                             }
@@ -353,6 +347,8 @@ impl CustomEditorOverlay {
                     settings.modules.bar_left.retain(|x| x != &removed.id);
                     settings.modules.bar_center.retain(|x| x != &removed.id);
                     settings.modules.bar_right.retain(|x| x != &removed.id);
+                    settings.modules.bar_bottom.retain(|x| x != &removed.id);
+                    settings.modules.bar_bottom_align.remove(&removed.id);
                     settings.modules.visible_capsules.remove(&removed.id);
                     settings.tooltip.tooltip_sizes.remove(&removed.id);
                     let _ = settings.save();
@@ -362,8 +358,12 @@ impl CustomEditorOverlay {
                     self.status = Some(format!("Removed \"{}\"", removed.name));
                 }
             }
-            CustomEditorMessage::MoveUp(idx) => self.move_selection(settings, idx, true),
-            CustomEditorMessage::MoveDown(idx) => self.move_selection(settings, idx, false),
+            CustomEditorMessage::MoveUp(idx) => {
+                self.move_selection(settings, |s| &mut s.modules.custom_modules, idx, true)
+            }
+            CustomEditorMessage::MoveDown(idx) => {
+                self.move_selection(settings, |s| &mut s.modules.custom_modules, idx, false)
+            }
             CustomEditorMessage::TestResult(res) => self.test_result = Some(res),
             CustomEditorMessage::TestCurrent
             | CustomEditorMessage::Refocus

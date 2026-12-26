@@ -1,12 +1,12 @@
-use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x, opt_box};
+use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TodoItem {
@@ -198,9 +198,7 @@ impl TodoOverlay {
     }
 
     fn storage_path() -> PathBuf {
-        crate::libraries::process::data_dir()
-            .join("moonbeauty")
-            .join("todos.json")
+        crate::libraries::process::data_path("todos.json")
     }
 
     pub fn load() -> TodoDb {
@@ -219,10 +217,7 @@ impl TodoOverlay {
         if cfg!(test) {
             return;
         }
-        let path = Self::storage_path();
-        if let Ok(data) = serde_json::to_string_pretty(&self.db) {
-            let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
-        }
+        crate::libraries::process::write_json_private(&Self::storage_path(), &self.db);
     }
 
     pub fn update(&mut self, message: TodoMessage) {
@@ -394,7 +389,7 @@ impl TodoOverlay {
             use std::sync::OnceLock;
             static ONCE: OnceLock<()> = OnceLock::new();
             ONCE.get_or_init(|| {
-                eprintln!(
+                crate::dbg_log!(
                     "[todo-view] overlay_font_size={} normal_font_size={}",
                     theme.font_size_overlay, theme.font_size_normal
                 );
@@ -475,12 +470,12 @@ impl TodoOverlay {
             // Row bg is applied to a narrower wrapper than the row
             // content itself (below), so at the top of the list the
             // highlight can't touch the octagon corners.
-            let bg: Option<iced::Color> = if is_editing {
-                Some(theme.background)
+            let bg = if is_editing {
+                theme.background
             } else if is_sel {
-                Some(theme.surface_alt)
+                theme.surface_alt
             } else {
-                None
+                theme.background
             };
             let border_col = if is_editing {
                 theme.success
@@ -496,22 +491,29 @@ impl TodoOverlay {
             } else {
                 theme.control_border_width
             };
+            // Chamfered row like the other list modules. The content is the
+            // base layer so it sets the row height; the shape fills it.
+            let row_content = container(row_item)
+                .padding([10.0 * theme.scale, 14.0 * theme.scale])
+                .width(Length::Fill);
+            let row_bg = ShapeBox::new()
+                .shape(ShapeType::Hexagon {
+                    cut: (16.0 * theme.scale).round() as u16,
+                })
+                .background(bg)
+                .border(border_col, border_w)
+                .size(Length::Fill, Length::Fill);
             // Wrap the styled row in an outer container with horizontal
-            // margin, so the highlight never touches the octagon edges.
+            // margin, so the highlight never touches the card edges.
             list_col = list_col.push(
-                container(
-                    container(row_item)
-                        .padding([10.0 * theme.scale, 14.0 * theme.scale])
-                        .width(Length::Fill)
-                        .style(opt_box(bg, border_col, border_w, 4.0 * theme.scale)),
-                )
-                .width(Length::Fill)
-                .padding(Padding {
-                    top: 0.0,
-                    bottom: 0.0,
-                    left: 8.0,
-                    right: 8.0,
-                }),
+                container(Stack::new().push(row_content).push_under(row_bg.view()))
+                    .width(Length::Fill)
+                    .padding(Padding {
+                        top: 0.0,
+                        bottom: 0.0,
+                        left: 8.0,
+                        right: 8.0,
+                    }),
             );
         }
 

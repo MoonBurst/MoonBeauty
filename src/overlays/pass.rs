@@ -82,14 +82,14 @@ impl PassOverlay {
     pub fn update(&mut self, message: PassMessage) {
         if let PassMessage::SearchChanged(q) = message {
             self.search_query = q.clone();
-            let lower = q.trim().to_lowercase();
-            if lower.is_empty() {
+            let term = q.trim();
+            if term.is_empty() {
                 self.filtered_keys = self.all_keys.clone();
             } else {
                 self.filtered_keys = self
                     .all_keys
                     .iter()
-                    .filter(|k| crate::libraries::util::contains_ignore_case(k, &lower))
+                    .filter(|k| crate::libraries::util::contains_ignore_case(k, term))
                     .cloned()
                     .collect();
             }

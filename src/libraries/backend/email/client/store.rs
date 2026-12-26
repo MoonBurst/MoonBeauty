@@ -12,6 +12,12 @@ pub(crate) fn get_cache_dir(folder: &str) -> PathBuf {
 
 /// Testable variant: takes the cache root explicitly so unit tests can
 /// assert the escape-prevention property without mutating XDG_DATA_HOME.
+/// Cache file for one parsed message body. Uses the same folder mapping and
+/// sanitizing as every other email store path.
+pub fn message_cache_path(folder: &str, id: &str) -> PathBuf {
+    get_cache_dir(folder).join(format!("{}.eml", id))
+}
+
 pub(crate) fn get_cache_dir_with_root(root: &std::path::Path, folder: &str) -> PathBuf {
     let mapped = map_gmail_folder(folder);
     let components: Vec<String> = mapped
@@ -64,7 +70,7 @@ pub fn save_index(folder: &str, envs: &[NativeEnvelope]) {
 }
 
 pub fn drafts_path() -> std::path::PathBuf {
-    crate::libraries::process::data_dir().join("moonbeauty/drafts.txt")
+    crate::libraries::process::data_path("drafts.txt")
 }
 
 pub fn save_draft_sync(to: &str, subject: &str, body: &str) -> Result<(), String> {

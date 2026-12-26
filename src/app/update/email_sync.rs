@@ -37,15 +37,20 @@ impl MoonBeautyApp {
                                 moonbeauty::libraries::backend::email::client::save_index(
                                     &folder, &new_envs,
                                 );
-                            } else if std::env::var_os("MBS_DEBUG").is_some() {
+                                if has_new {
+                                    moonbeauty::libraries::backend::email::client::sync_bodies_background(
+                                        folder,
+                                    )
+                                    .await;
+                                }
+                                return Ok::<_, String>((old_envs, new_envs));
+                            }
+                            if std::env::var_os("MBS_DEBUG").is_some() {
                                 eprintln!("[sync] index changed during fetch; keeping local list");
                             }
-                        }
-                        if has_new {
-                            moonbeauty::libraries::backend::email::client::sync_bodies_background(
-                                folder,
-                            )
-                            .await;
+                            // Do not notify for rows that were not saved: the
+                            // user changed the list while this fetch ran.
+                            return Ok((old_envs.clone(), old_envs));
                         }
                         Ok::<_, String>((old_envs, new_envs))
                     } else {
@@ -95,15 +100,7 @@ impl MoonBeautyApp {
                 crate::dbg_log!("[sync] New email from {}: {}", env.sender, env.subject);
 
                 // Visual notification
-                let _ = moonbeauty::libraries::process::spawn_and_reap(
-                    std::process::Command::new("notify-send").args([
-                        "-a",
-                        "Email",
-                        "--",
-                        &env.sender,
-                        &env.subject,
-                    ]),
-                );
+                moonbeauty::libraries::util::notify("Email", &env.sender, &env.subject);
 
                 // Spoken announcement
                 moonbeauty::overlays::notifications::tts::speak_tts(
@@ -121,10 +118,12 @@ impl MoonBeautyApp {
             }
         }
 
-        // Persist dedup list (cap at 200 most recent)
+        // Persist dedup list (cap at 200 most recent). IMAP UIDs grow over
+        // time, so keep the largest ids instead of the alphabetically first.
         let mut sorted: Vec<_> = notified.into_iter().collect();
-        sorted.sort();
-        sorted.truncate(200);
+        sorted.sort_by_key(|id| id.parse::<u64>().unwrap_or(0));
+        let keep_from = sorted.len().saturating_sub(200);
+        sorted.drain(..keep_from);
         let _ = moonbeauty::libraries::process::private_write_file(
             &dedup_path,
             sorted.join("\n").as_bytes(),

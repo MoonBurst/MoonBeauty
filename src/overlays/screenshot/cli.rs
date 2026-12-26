@@ -20,6 +20,13 @@ pub fn run_fragment(args: &[String]) {
             eprintln!("usage: --freeze-fragment <name> <gx> <gy> <local.png> <state_file>");
             std::process::exit(2);
         }
+        // The selector draws with the same renderer settings as the bar. This
+        // is a GUI command dispatched before the normal start-up path, so it
+        // has to apply the renderer env itself. Without it the selector falls
+        // back to the default adapter and can come up black next to a bar that
+        // is pinned to another GPU.
+        let settings = crate::libraries::config::ShellSettings::load();
+        crate::app::render_env::apply_renderer_env(&settings);
         match fragment::run(
             monitor,
             gx,
@@ -67,31 +74,30 @@ fn save_rgba_png(path: &std::path::Path, img: image::RgbaImage) -> bool {
     encode_png(&img).is_some_and(|bytes| write_new(path, &bytes))
 }
 
-/// One monitor's captured image, crop file and selector window.
-type Shot = (
-    String,
-    i32,
-    i32,
-    std::path::PathBuf,
-    image::RgbaImage,
-    std::process::Child,
-);
+/// One monitor's captured image and crop file.
+type Shot = (String, i32, i32, std::path::PathBuf, image::RgbaImage);
 
-/// Capture one output, write its crop and start its selector window.
-fn capture_one(
-    name: &str,
-    x: i32,
-    y: i32,
-    exe: &std::path::Path,
-    state_file: &std::path::Path,
-) -> Result<Shot, String> {
+/// Capture one output and write its crop file.
+fn capture_one(name: &str, x: i32, y: i32) -> Result<Shot, String> {
     let img = capture::capture_rgba(Some(name))?;
     let png = encode_png(&img).ok_or_else(|| format!("crop encode failed: {name}"))?;
     let path = crate::libraries::process::mbs_unique_tmp(&format!("mbs-freeze-{name}"), "png");
     if !write_new(&path, &png) {
         return Err(format!("crop write failed: {}", path.display()));
     }
-    match std::process::Command::new(exe)
+    Ok((name.to_string(), x, y, path, img))
+}
+
+/// Start the selector window for one captured output.
+fn spawn_fragment(
+    exe: &std::path::Path,
+    name: &str,
+    x: i32,
+    y: i32,
+    path: &std::path::Path,
+    state_file: &std::path::Path,
+) -> Result<std::process::Child, String> {
+    std::process::Command::new(exe)
         .args([
             "--freeze-fragment",
             name,
@@ -101,13 +107,18 @@ fn capture_one(
             state_file.to_str().unwrap_or(""),
         ])
         .spawn()
-    {
-        Ok(child) => Ok((name.to_string(), x, y, path, img, child)),
-        Err(e) => {
-            let _ = std::fs::remove_file(&path);
-            Err(format!("spawn {name} failed: {e}"))
-        }
-    }
+        .map_err(|e| format!("spawn {name} failed: {e}"))
+}
+
+/// True when every pixel is pure black. Sway can return all-black frames from
+/// screen capture after a GPU reset; showing one fullscreen would black out all
+/// monitors and save a black screenshot.
+fn is_all_black(img: &image::RgbaImage) -> bool {
+    img.as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0)
 }
 
 pub fn run_orchestrator(args: &[String]) {
@@ -138,25 +149,21 @@ pub fn run_orchestrator(args: &[String]) {
 
         // One grim per output, all at the same time. A single whole-desktop
         // capture reads every pixel back in one process (0.27 s on these three
-        // outputs); three parallel per-output captures take 0.12 s. Each thread
-        // also writes its crop and starts its window, so a monitor shows its
-        // selector as soon as its own capture is done.
+        // outputs); three parallel per-output captures take 0.12 s. All crops
+        // are checked before any selector window opens.
         let exe = resolve_exe();
-        let (state_ref, exe_ref) = (&state_file, &exe);
-        let mut children: Vec<(String, std::process::Child)> = Vec::new();
         let mut crop_paths: Vec<std::path::PathBuf> = Vec::new();
-        let mut shots: Vec<(i32, i32, image::RgbaImage)> = Vec::new();
+        let mut shots: Vec<Shot> = Vec::new();
         std::thread::scope(|scope| {
             let mut handles = Vec::new();
             for (name, x, y, _, _) in &outputs {
-                handles.push(scope.spawn(move || capture_one(name, *x, *y, exe_ref, state_ref)));
+                handles.push(scope.spawn(move || capture_one(name, *x, *y)));
             }
             for handle in handles {
                 match handle.join() {
-                    Ok(Ok((name, x, y, path, img, child))) => {
-                        crop_paths.push(path);
-                        shots.push((x, y, img));
-                        children.push((name, child));
+                    Ok(Ok(shot)) => {
+                        crop_paths.push(shot.3.clone());
+                        shots.push(shot);
                     }
                     Ok(Err(e)) => eprintln!("[screenshot] {e}"),
                     Err(_) => eprintln!("[screenshot] capture thread panicked"),
@@ -164,6 +171,32 @@ pub fn run_orchestrator(args: &[String]) {
             }
         });
 
+        if shots.is_empty() {
+            eprintln!("[screenshot] no fragments spawned");
+            std::process::exit(1);
+        }
+
+        if shots.iter().all(|(_, _, _, _, img)| is_all_black(img)) {
+            for p in &crop_paths {
+                let _ = std::fs::remove_file(p);
+            }
+            let _ = std::fs::remove_file(&state_file);
+            crate::libraries::util::notify(
+                "moonbeauty",
+                "Screenshot failed",
+                "The screen capture came back black. Restart Sway or the computer to fix capture.",
+            );
+            eprintln!("[screenshot] every capture is black; not opening the selector");
+            std::process::exit(1);
+        }
+
+        let mut children: Vec<(String, std::process::Child)> = Vec::new();
+        for (name, x, y, path, _) in &shots {
+            match spawn_fragment(&exe, name, *x, *y, path, &state_file) {
+                Ok(child) => children.push((name.clone(), child)),
+                Err(e) => eprintln!("[screenshot] {e}"),
+            }
+        }
         if children.is_empty() {
             eprintln!("[screenshot] no fragments spawned");
             std::process::exit(1);
@@ -176,7 +209,7 @@ pub fn run_orchestrator(args: &[String]) {
             (max_y - min_y).max(1) as u32,
             image::Rgba([0, 0, 0, 255]),
         );
-        for (x, y, img) in shots {
+        for (_, x, y, _, img) in shots {
             image::imageops::replace(&mut full_img, &img, (x - min_x) as i64, (y - min_y) as i64);
         }
 

@@ -13,7 +13,8 @@ pub use friends::{
 };
 pub use groups::{
     BarSettings, EmailSettings, HardwareSettings, MediaSettings, ModuleSettings,
-    NotificationSettings, OverlaySettings, TooltipSettings,
+    NotificationSettings, OverlaySettings, TooltipSettings, BURN_IN_MAX_COLOR_SHIFT_DEG,
+    BURN_IN_MAX_SHIFT_PX,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -295,9 +296,10 @@ pub struct ShellSettings {
     #[serde(flatten)]
     pub media: MediaSettings,
 
-    /// Filled by every load path (`Default` and `load_from_paths`) rather than
-    /// by deserialization, so parsing a file never reads the data directory.
-    #[serde(default, alias = "friendProfiles")]
+    /// Runtime profile list loaded from friend_profiles.json. Older settings
+    /// files may still carry an embedded copy; read it as a fallback, but
+    /// never write it back so the profiles have only one home on disk.
+    #[serde(default, skip_serializing, alias = "friendProfiles")]
     pub friend_profiles: Vec<FriendProfile>,
 }
 
@@ -382,6 +384,15 @@ fn default_tray_icon_size() -> u32 {
 fn default_launcher_icon_size() -> u32 {
     100
 }
+fn default_burn_in_interval_sec() -> u64 {
+    300
+}
+fn default_burn_in_shift_px() -> u32 {
+    3
+}
+fn default_burn_in_color_shift() -> u32 {
+    6
+}
 
 fn default_poll_interval() -> u64 {
     2000
@@ -465,6 +476,12 @@ fn default_overlay_cut() -> u32 {
 fn default_overlay_angle() -> u32 {
     45
 }
+fn default_magnifier_zoom() -> f32 {
+    2.0
+}
+fn default_magnifier_radius() -> u32 {
+    140
+}
 
 fn default_bar_left() -> Vec<String> {
     vec![
@@ -545,7 +562,35 @@ impl ShellSettings {
         self.capsule_enabled(id)
             && (self.modules.bar_left.iter().any(|x| x == id)
                 || self.modules.bar_center.iter().any(|x| x == id)
-                || self.modules.bar_right.iter().any(|x| x == id))
+                || self.modules.bar_right.iter().any(|x| x == id)
+                || self.modules.bar_bottom.iter().any(|x| x == id))
+    }
+
+    /// Placement of a module on the second row: "left", "center" or "right".
+    pub fn bottom_align(&self, id: &str) -> &str {
+        match self.modules.bar_bottom_align.get(id).map(String::as_str) {
+            Some("left") => "left",
+            Some("right") => "right",
+            _ => "center",
+        }
+    }
+
+    /// True when the optional second bar row has at least one visible module.
+    pub fn has_second_bar_row(&self) -> bool {
+        self.modules
+            .bar_bottom
+            .iter()
+            .any(|id| self.capsule_enabled(id))
+    }
+
+    /// Total layer height: one bar row, or two when the second row is in use.
+    pub fn bar_total_height(&self) -> u32 {
+        let h = self.bar.bar_height.max(1);
+        if self.has_second_bar_row() {
+            h.saturating_mul(2)
+        } else {
+            h
+        }
     }
 
     pub fn tooltip_size(&self, id: &str) -> (u32, u32) {
@@ -563,15 +608,14 @@ impl ShellSettings {
             })
     }
 
+    fn effective_tooltip_offset(&self, configured: Option<i32>) -> i32 {
+        configured.unwrap_or_else(|| self.bar.slant_width as i32 + 20)
+    }
     pub fn effective_tooltip_offset_left(&self) -> i32 {
-        self.tooltip
-            .tooltip_offset_left
-            .unwrap_or_else(|| self.bar.slant_width as i32 + 20)
+        self.effective_tooltip_offset(self.tooltip.tooltip_offset_left)
     }
     pub fn effective_tooltip_offset_right(&self) -> i32 {
-        self.tooltip
-            .tooltip_offset_right
-            .unwrap_or_else(|| self.bar.slant_width as i32 + 20)
+        self.effective_tooltip_offset(self.tooltip.tooltip_offset_right)
     }
 
     /// Scale overlay UI is drawn at.
@@ -613,8 +657,12 @@ impl ShellSettings {
         }
         // The lock is not held while reading (big files, several callers).
         let loaded = Self::load_from_paths(path, fp_path);
+        // Only cache when nothing changed during the read; otherwise the old
+        // content would be stored under the new file signature.
         let new_sigs = (file_sig(path), file_sig(fp_path));
-        lock_cache(cache).store(new_sigs, loaded.clone());
+        if new_sigs == sigs {
+            lock_cache(cache).store(sigs, loaded.clone());
+        }
         loaded
     }
 
@@ -633,15 +681,19 @@ impl ShellSettings {
         if let Some(mut settings) =
             crate::libraries::process::read_json_capped::<ShellSettings>(path, 2 * 1024 * 1024)
         {
-            // friend_profiles.json wins when it has entries; otherwise keep the
-            // copy embedded in settings.json.
+            // friend_profiles.json wins when it has entries. Older files may
+            // still embed the profiles; migrate those to the data file once
+            // and then stop writing them into settings.json.
             let disk_profiles = read_friend_profiles(fp_path);
             if !disk_profiles.is_empty() {
                 settings.friend_profiles = disk_profiles;
+            } else if !settings.friend_profiles.is_empty() {
+                let _ = save_friend_profiles(&settings.friend_profiles);
             }
             // The web search overlay was merged into the launcher; drop the
             // geometry that was saved under its old window id.
             settings.modules.standalone_windows.remove("web");
+            settings.bar.capsule_spacing = settings.bar.safe_capsule_spacing();
             return settings;
         }
         // A file that is present but unreadable is not a fresh install. Move
@@ -685,6 +737,21 @@ impl ShellSettings {
         }
         let path = Self::config_path();
         let json = serde_json::to_string_pretty(self)?;
+        // Serialize whole-file saves from the bar and overlay processes so
+        // two concurrent saves cannot interleave or lose the newer write.
+        let _save_lock = {
+            use std::os::unix::io::AsRawFd as _;
+            let lock_path = path.with_extension("lock");
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&lock_path)
+                .ok()
+                .inspect(|f| unsafe {
+                    libc::flock(f.as_raw_fd(), libc::LOCK_EX);
+                })
+        };
         crate::libraries::process::atomic_write_private(&path, json.as_bytes())?;
         invalidate_settings_cache();
 

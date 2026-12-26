@@ -12,7 +12,7 @@
 
 use super::*;
 
-use moonbeauty::overlays::lockscreen::LockMessage;
+use moonbeauty::overlays::lockscreen::{LockMessage, LockscreenOverlay};
 
 impl MoonBeautyApp {
     pub(crate) fn handle_lock(&mut self, msg: LockMessage) -> Command<Message> {
@@ -26,6 +26,10 @@ impl MoonBeautyApp {
                     eprintln!("[lock] coordinator signaled success — exiting");
                     std::process::exit(0);
                 }
+                Command::none()
+            }
+            LockMessage::Tick => {
+                self.lockscreen.is_caps_lock = LockscreenOverlay::check_caps_lock();
                 Command::none()
             }
             _ => Command::none(),
@@ -43,12 +47,10 @@ impl MoonBeautyApp {
     /// ~200-500ms; the UI does not stall in the meantime.
     pub(crate) fn start_lockscreen_service(&self) -> Command<Message> {
         crate::dbg_log!("[ipc] lockscreen: systemctl --user start moonbeauty-lockscreen.service");
-        match std::process::Command::new("systemctl")
-            .args(["--user", "start", "moonbeauty-lockscreen.service"])
-            .spawn()
-        {
-            Ok(_) => {}
-            Err(e) => eprintln!("[ipc] systemctl spawn failed: {e}"),
+        let mut cmd = std::process::Command::new("systemctl");
+        cmd.args(["--user", "start", "moonbeauty-lockscreen.service"]);
+        if let Err(e) = moonbeauty::libraries::process::spawn_and_reap(&mut cmd) {
+            eprintln!("[ipc] systemctl spawn failed: {e}");
         }
         Command::none()
     }

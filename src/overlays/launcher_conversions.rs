@@ -5,9 +5,13 @@ use crate::overlays::calc::CalculatorOverlay;
 impl AppLauncher {
     pub(super) fn parse_number_unit(query: &str) -> Option<(f64, String)> {
         let q = query.trim();
-        // Find longest prefix that parses as f64
+        // Find longest prefix that parses as f64. Only try UTF-8 character
+        // boundaries: slicing inside a multi-byte character panics.
         let mut best_end = 0;
         for i in 1..=q.len() {
+            if !q.is_char_boundary(i) {
+                continue;
+            }
             if q[..i].parse::<f64>().is_ok() {
                 best_end = i;
             }

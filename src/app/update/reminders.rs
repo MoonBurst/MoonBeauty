@@ -47,15 +47,13 @@ pub(crate) fn load_fired_calendar_alerts_at(path: &std::path::Path) -> Vec<Fired
 }
 
 pub(crate) fn save_fired_calendar_alerts_at(path: &std::path::Path, fired: &[FiredCalendarAlert]) {
-    if let Ok(json) = serde_json::to_vec_pretty(fired) {
-        let _ = moonbeauty::libraries::process::atomic_write_private(path, &json);
-    }
+    moonbeauty::libraries::process::write_json_private(path, &fired);
 }
 
 pub(crate) fn collect_due_calendar_alerts(
     events: &[CalendarEvent],
     today: chrono::NaiveDate,
-    fired: &mut Vec<FiredCalendarAlert>,
+    fired: &[FiredCalendarAlert],
 ) -> Vec<DueCalendarAlert> {
     let mut due = Vec::new();
     for ev in events {
@@ -79,7 +77,6 @@ pub(crate) fn collect_due_calendar_alerts(
         if fired.contains(&key) {
             continue;
         }
-        fired.push(key);
 
         let kind_label = match ev.kind {
             CalendarEventKind::Birthday => "🎂 Birthday",
@@ -102,7 +99,10 @@ pub(crate) fn collect_due_calendar_alerts(
     due
 }
 
-pub(crate) fn check_calendar_alerts_at(
+/// Alerts that are due today and have not been recorded as fired.
+/// This does not mark them; call [`record_fired_calendar_alerts`] after the
+/// notification has been sent.
+pub(crate) fn load_and_collect_due_calendar_alerts(
     events_path: &std::path::Path,
     fired_path: &std::path::Path,
     today: chrono::NaiveDate,
@@ -111,15 +111,47 @@ pub(crate) fn check_calendar_alerts_at(
     if events.is_empty() {
         return Vec::new();
     }
+    let fired = load_fired_calendar_alerts_at(fired_path);
+    collect_due_calendar_alerts(&events, today, &fired)
+}
+
+/// Add delivered alerts to the fired list and drop years that are past.
+pub(crate) fn record_fired_calendar_alerts(
+    fired_path: &std::path::Path,
+    today: chrono::NaiveDate,
+    alerts: &[DueCalendarAlert],
+) {
+    if alerts.is_empty() {
+        return;
+    }
     let mut fired = load_fired_calendar_alerts_at(fired_path);
     let before_len = fired.len();
     fired.retain(|f| f.year >= today.year());
-    let pruned = fired.len() != before_len;
-
-    let due = collect_due_calendar_alerts(&events, today, &mut fired);
-    if !due.is_empty() || pruned {
+    let mut changed = fired.len() != before_len;
+    for alert in alerts {
+        let key = FiredCalendarAlert {
+            event_id: alert.event_id,
+            year: alert.year,
+            days_before: alert.days_before,
+        };
+        if !fired.contains(&key) {
+            fired.push(key);
+            changed = true;
+        }
+    }
+    if changed {
         save_fired_calendar_alerts_at(fired_path, &fired);
     }
+}
+
+#[cfg(test)]
+pub(crate) fn check_calendar_alerts_at(
+    events_path: &std::path::Path,
+    fired_path: &std::path::Path,
+    today: chrono::NaiveDate,
+) -> Vec<DueCalendarAlert> {
+    let due = load_and_collect_due_calendar_alerts(events_path, fired_path, today);
+    record_fired_calendar_alerts(fired_path, today, &due);
     due
 }
 
@@ -222,17 +254,7 @@ impl MoonBeautyApp {
                 } else {
                     e.text.clone()
                 };
-                let _ = moonbeauty::libraries::process::spawn_and_reap(
-                    std::process::Command::new("notify-send").args([
-                        "-a",
-                        "Alarm",
-                        "-u",
-                        "critical",
-                        "--",
-                        "⏰ Timer Complete!",
-                        &text,
-                    ]),
-                );
+                moonbeauty::libraries::util::notify_urgent("Alarm", "⏰ Timer Complete!", &text);
                 if e.play_sound {
                     if let Some(sound) = &self.settings.notifications.alarm_sound {
                         moonbeauty::libraries::backend::play_alarm_sound(
@@ -278,22 +300,23 @@ impl MoonBeautyApp {
                 true
             }
         };
-        let due = if should_check_cal {
+        let mut notify_failed = false;
+        if should_check_cal {
             let fired_path = fired_calendar_alerts_path();
-            check_calendar_alerts_at(&events_path, &fired_path, today)
-        } else {
-            Vec::new()
-        };
-        for alert in due {
-            let _ = moonbeauty::libraries::process::spawn_and_reap(
-                std::process::Command::new("notify-send").args([
-                    "-a",
-                    "Calendar",
-                    "--",
-                    &alert.summary,
-                    &alert.body,
-                ]),
-            );
+            let due = load_and_collect_due_calendar_alerts(&events_path, &fired_path, today);
+            let mut sent = Vec::new();
+            for alert in due {
+                if moonbeauty::libraries::util::notify("Calendar", &alert.summary, &alert.body) {
+                    sent.push(alert);
+                } else {
+                    notify_failed = true;
+                }
+            }
+            record_fired_calendar_alerts(&fired_path, today, &sent);
+        }
+        if notify_failed {
+            // Try again on the next tick instead of losing the alert.
+            *cal_lock.lock().unwrap() = None;
         }
         Command::none()
     }
@@ -314,6 +337,33 @@ mod tests {
         let events = dir.join("calendar_events.json");
         let fired = dir.join("calendar_alerts_fired.json");
         (dir, events, fired)
+    }
+
+    #[test]
+    fn due_calendar_alert_is_recorded_only_after_it_is_sent() {
+        let (dir, events_path, fired_path) = temp_pair("record");
+        let ev = CalendarEvent {
+            id: 5,
+            title: "Send Later".into(),
+            month: 6,
+            day: 15,
+            kind: CalendarEventKind::Holiday,
+            notify_days_before: vec![0],
+        };
+        save_events_at(&events_path, &[ev]).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+
+        let due = load_and_collect_due_calendar_alerts(&events_path, &fired_path, day);
+        assert_eq!(due.len(), 1);
+        // A failed send leaves the alert due on the next check.
+        assert_eq!(
+            load_and_collect_due_calendar_alerts(&events_path, &fired_path, day).len(),
+            1
+        );
+        record_fired_calendar_alerts(&fired_path, day, &due);
+        assert!(load_and_collect_due_calendar_alerts(&events_path, &fired_path, day).is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

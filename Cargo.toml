@@ -40,6 +40,8 @@ chrono = { version = "0.4", features = ["serde"] }
 dirs = "5.0"
 walkdir = "2.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+# Rasterizes SVG notification icons so they can be masked to the icon frame.
+resvg = "0.45"
 jxl-image-rs-integration = { version = "0.7", default-features = false }
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-native-tls"] }
 async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }
@@ -81,6 +83,9 @@ lto = "fat"
 codegen-units = 1
 
 [patch.crates-io]
+# Local fork: segmented scrollbar rendering (stacked blocks + bright tip)
+# enabled by a scrollable style with outlined rail and scroller.
+iced_widget = { path = "vendor/iced_widget" }
 # Local fork: the compositor honours `MBS_RENDER_GPU` and picks the adapter
 # with that PCI id, so Settings → Hardware can pin one of several GPUs.
 iced_wgpu = { path = "vendor/iced_wgpu" }

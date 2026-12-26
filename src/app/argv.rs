@@ -4,15 +4,19 @@
 
 use moonbeauty::libraries::ipc::OverlayTarget;
 
+fn has_flag(args: &[String], flag: &str) -> bool {
+    args.iter().any(|a| a == flag)
+}
+
 /// True when this process is the notification layer surface rather than the bar.
 pub fn detect_notif_surface(args: &[String]) -> bool {
-    args.iter().any(|a| a == "--notif-surface")
+    has_flag(args, "--notif-surface")
 }
 
 /// True when this process is one of the extra bars that "All monitors"
 /// starts for the outputs the first bar does not cover.
 pub fn detect_bar_sibling(args: &[String]) -> bool {
-    args.iter().any(|a| a == "--bar-sibling")
+    has_flag(args, "--bar-sibling")
 }
 
 /// The single overlay this process was spawned to host, if any.

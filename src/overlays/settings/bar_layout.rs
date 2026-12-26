@@ -1,6 +1,8 @@
 use super::*;
-use crate::libraries::style::{border_box, flat_btn, opt_btn, opt_btn_text, solid_btn};
-use iced::widget::column;
+use crate::libraries::config::settings::{BURN_IN_MAX_COLOR_SHIFT_DEG, BURN_IN_MAX_SHIFT_PX};
+use crate::libraries::style::{border_box, flat_btn, opt_box, opt_btn, opt_btn_text, solid_btn};
+use iced::mouse;
+use iced::widget::{column, MouseArea};
 
 impl SettingsOverlay {
     pub(super) fn view_bar_layout<'a>(
@@ -8,11 +10,911 @@ impl SettingsOverlay {
         settings: &'a ShellSettings,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
+        let scale = theme.scale;
         let scale_sz = font_scaler(theme);
-        let all_capsules = [
-            "calendar", "music", "alarm", "weather", "unified", "notify", "audio", "clock", "mic",
-            "custom", "net", "cpu", "gpu", "ram", "battery", "tray",
-        ];
+        let cut = (settings.overlay.overlay_cut as f32) + 16.0;
+
+        let pane_btn = |label: &'static str, active: bool, msg: SettingsMessage| {
+            let fg = if active { theme.success } else { theme.text };
+            let bg = if active {
+                theme.background
+            } else {
+                theme.surface_alt
+            };
+            let bc = if active { theme.success } else { theme.border };
+            button(text(label).size((scale_sz(0.82)) as f32).bold().color(fg))
+                .on_press(msg)
+                .padding([5.0 * scale, 12.0 * scale])
+                .style(opt_btn(Some(bg), bc, 1.5, 4.0))
+        };
+
+        let subbar = container(
+            row![
+                pane_btn(
+                    "Layout",
+                    !self.bar_layout_style,
+                    SettingsMessage::SelectBarLayoutPane(false)
+                ),
+                pane_btn(
+                    "Style & Sizes",
+                    self.bar_layout_style,
+                    SettingsMessage::SelectBarLayoutPane(true)
+                ),
+                row![].width(Length::Fill),
+                text(format!(
+                    "Bar Monitor: {}",
+                    settings.notifications.bar_monitor
+                ))
+                .size((scale_sz(0.72)) as f32)
+                .color(theme.text),
+            ]
+            .spacing(8.0 * scale)
+            .align_y(Alignment::Center),
+        )
+        .width(Length::Fill)
+        .padding(Padding {
+            top: 6.0 * scale,
+            bottom: 6.0 * scale,
+            left: cut,
+            right: cut,
+        });
+
+        let body = if self.bar_layout_style {
+            self.view_bar_layout_style(settings, theme)
+        } else {
+            self.view_bar_layout_chips(settings, theme)
+        };
+
+        column![subbar, body]
+            .spacing(4.0 * scale)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    fn view_bar_layout_chips<'a>(
+        &'a self,
+        settings: &'a ShellSettings,
+        theme: &'a ShellTheme,
+    ) -> Element<'a, SettingsMessage> {
+        let scale = theme.scale;
+        let scale_sz = font_scaler(theme);
+
+        let selected = self
+            .selected_capsule
+            .as_deref()
+            .filter(|id| capsule_exists(settings, id));
+
+        let left_ids: Vec<&str> = settings
+            .modules
+            .bar_left
+            .iter()
+            .filter(|id| settings.capsule_enabled(id))
+            .map(String::as_str)
+            .collect();
+        let center_ids: Vec<&str> = settings
+            .modules
+            .bar_center
+            .iter()
+            .filter(|id| settings.capsule_enabled(id))
+            .map(String::as_str)
+            .collect();
+        let right_ids: Vec<&str> = settings
+            .modules
+            .bar_right
+            .iter()
+            .filter(|id| settings.capsule_enabled(id))
+            .map(String::as_str)
+            .collect();
+        let bottom_ids: Vec<&str> = settings
+            .modules
+            .bar_bottom
+            .iter()
+            .filter(|id| settings.capsule_enabled(id))
+            .map(String::as_str)
+            .collect();
+
+        let bottom_left_ids: Vec<&str> = bottom_ids
+            .iter()
+            .copied()
+            .filter(|id| settings.bottom_align(id) == "left")
+            .collect();
+        let bottom_center_ids: Vec<&str> = bottom_ids
+            .iter()
+            .copied()
+            .filter(|id| settings.bottom_align(id) == "center")
+            .collect();
+        let bottom_right_ids: Vec<&str> = bottom_ids
+            .iter()
+            .copied()
+            .filter(|id| settings.bottom_align(id) == "right")
+            .collect();
+
+        let hidden_ids: Vec<String> = ALL_CAPSULES
+            .iter()
+            .copied()
+            .chain(
+                settings
+                    .modules
+                    .custom_modules
+                    .iter()
+                    .map(|m| m.id.as_str()),
+            )
+            .filter(|id| !settings.capsule_enabled(id) || capsule_row(settings, id).is_none())
+            .map(str::to_string)
+            .collect();
+
+        // ── Interactive preview of the current bar rows ───────────────
+        // Capsules in the preview can be dragged to reorder them or to move
+        // them between left, center and right. The second row has its own
+        // left/center/right drop zones.
+        let dragging = self.dragging_capsule.is_some();
+        let preview_capsule = |id: &str| -> Element<'a, SettingsMessage> {
+            let is_sel = selected == Some(id);
+            let bg = if is_sel {
+                Color::from_rgb8(42, 37, 8)
+            } else {
+                theme.text
+            };
+            let fg = if is_sel { theme.text } else { theme.background };
+            let boxed = container(
+                text(capsule_display_name(settings, id).to_uppercase())
+                    .size((scale_sz(0.5)) as f32)
+                    .bold()
+                    .color(fg),
+            )
+            .padding([4.0 * scale, 6.0 * scale])
+            .style(opt_box(Some(bg), theme.text, 1.0, 2.0));
+            MouseArea::new(boxed)
+                .on_press(SettingsMessage::StartCapsuleDrag(id.to_string()))
+                .on_release(SettingsMessage::DropOnCapsule(id.to_string()))
+                .interaction(mouse::Interaction::Grab)
+                .into()
+        };
+        let drop_msg = |key: &str| -> SettingsMessage {
+            if let Some(place) = key.strip_prefix("second-") {
+                SettingsMessage::DropOnSecondPlacement(place.to_string())
+            } else {
+                SettingsMessage::DropOnRow(key.to_string())
+            }
+        };
+        let preview_group = |ids: &[&str], key: &'static str| -> Element<'a, SettingsMessage> {
+            let mut r = row![].spacing(4.0 * scale).align_y(Alignment::Center);
+            for id in ids {
+                r = r.push(preview_capsule(id));
+            }
+            if ids.is_empty() && dragging {
+                r = r.push(
+                    text("Drop here")
+                        .size((scale_sz(0.48)) as f32)
+                        .color(theme.success),
+                );
+            }
+            let align_x = match key {
+                "left" | "second-left" => Alignment::Start,
+                "right" | "second-right" => Alignment::End,
+                _ => Alignment::Center,
+            };
+            let border = if dragging {
+                theme.success
+            } else {
+                theme.border
+            };
+            MouseArea::new(
+                container(r)
+                    .width(Length::FillPortion(1))
+                    .height(Length::Fixed(34.0 * scale))
+                    .align_x(align_x)
+                    .align_y(Alignment::Center)
+                    .padding([2.0 * scale, 4.0 * scale])
+                    .style(opt_box(Some(theme.background), border, 1.0, 3.0)),
+            )
+            .on_release(drop_msg(key))
+            .into()
+        };
+        let preview_rows = row![
+            preview_group(&left_ids, "left"),
+            preview_group(&center_ids, "center"),
+            preview_group(&right_ids, "right"),
+        ]
+        .spacing(4.0 * scale)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+        let preview_bottom = row![
+            preview_group(&bottom_left_ids, "second-left"),
+            preview_group(&bottom_center_ids, "second-center"),
+            preview_group(&bottom_right_ids, "second-right"),
+        ]
+        .spacing(4.0 * scale)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
+        let preview = container(
+            column![
+                row![
+                    text("BAR PREVIEW")
+                        .size((scale_sz(0.52)) as f32)
+                        .color(theme.text),
+                    row![].width(Length::Fill),
+                    text("Drag capsules to reorder or to move left / center / right")
+                        .size((scale_sz(0.48)) as f32)
+                        .color(theme.text),
+                ]
+                .align_y(Alignment::Center),
+                preview_rows,
+                preview_bottom,
+            ]
+            .spacing(4.0 * scale)
+            .width(Length::Fill),
+        )
+        .padding(Padding::from([7.0 * scale, 10.0 * scale]))
+        .width(Length::Fill)
+        .style(opt_box(Some(theme.background), theme.border, 1.0, 5.0));
+
+        // ── One chip ──────────────────────────────────────────────────
+        let chip = |id: &str, shown: bool| -> Element<'a, SettingsMessage> {
+            let is_sel = selected == Some(id);
+            let fg = theme.text;
+            let border = if is_sel { theme.text } else { theme.border };
+            let bg = if is_sel {
+                Color::from_rgb8(42, 37, 8)
+            } else if shown {
+                theme.surface_alt
+            } else {
+                theme.background
+            };
+            let eye_col = if shown { theme.success } else { theme.text };
+            let label = capsule_display_name(settings, id);
+            let chip_row = row![
+                text("⋮⋮").size((scale_sz(0.62)) as f32).color(theme.border),
+                text(label).size((scale_sz(0.78)) as f32).bold().color(fg),
+                button(
+                    text(if shown { "◉" } else { "○" })
+                        .size((scale_sz(0.68)) as f32)
+                        .color(eye_col)
+                )
+                .on_press(SettingsMessage::ToggleCapsuleVisible(id.to_string()))
+                .padding([0.0, 2.0 * scale])
+                .style(flat_btn),
+            ]
+            .spacing(6.0 * scale)
+            .align_y(Alignment::Center);
+            let boxed = container(chip_row)
+                .padding(Padding::from([4.0 * scale, 8.0 * scale]))
+                .style(opt_box(Some(bg), border, 1.5, 5.0));
+            MouseArea::new(boxed)
+                .on_press(SettingsMessage::StartCapsuleDrag(id.to_string()))
+                .on_release(SettingsMessage::DropOnCapsule(id.to_string()))
+                .interaction(mouse::Interaction::Grab)
+                .into()
+        };
+
+        let section = |title: &'static str,
+                       count: usize,
+                       danger: bool,
+                       drop_row: &'static str,
+                       content: Element<'a, SettingsMessage>|
+         -> Element<'a, SettingsMessage> {
+            let col = if danger { theme.danger } else { theme.success };
+            let header = container(
+                row![
+                    text(title).size((scale_sz(0.78)) as f32).bold().color(col),
+                    row![].width(Length::Fill),
+                    text(format!("{} modules", count))
+                        .size((scale_sz(0.55)) as f32)
+                        .color(theme.text),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .padding(Padding::from([5.0 * scale, 10.0 * scale]))
+            .width(Length::Fill)
+            .style(opt_box(Some(theme.background), col, 1.0, 0.0));
+            let inner = container(column![header, content].width(Length::Fill))
+                .width(Length::Fill)
+                .style(opt_box(Some(theme.background), col, 1.0, 5.0));
+            MouseArea::new(inner)
+                .on_release(SettingsMessage::DropOnRow(drop_row.to_string()))
+                .into()
+        };
+
+        let hidden_refs: Vec<&str> = hidden_ids.iter().map(String::as_str).collect();
+        let mut hidden_chips = row![].spacing(7.0 * scale).align_y(Alignment::Center);
+        for id in &hidden_refs {
+            hidden_chips = hidden_chips.push(chip(id, false));
+        }
+        let hidden_content: Element<'a, SettingsMessage> = if hidden_refs.is_empty() {
+            container(
+                text("All modules are on the bar.")
+                    .size((scale_sz(0.65)) as f32)
+                    .color(theme.text),
+            )
+            .padding(Padding::from([8.0 * scale, 10.0 * scale]))
+            .width(Length::Fill)
+            .into()
+        } else {
+            container(hidden_chips.wrap())
+                .padding(Padding::from([8.0 * scale, 10.0 * scale]))
+                .width(Length::Fill)
+                .into()
+        };
+        let hidden_sec = section(
+            "HIDDEN MODULES",
+            hidden_ids.len(),
+            true,
+            "hidden",
+            hidden_content,
+        );
+
+        let new_custom_btn = button(
+            text("+ Create Custom Bar / Overlay Module")
+                .size((scale_sz(0.72)) as f32)
+                .bold()
+                .color(theme.success),
+        )
+        .on_press(SettingsMessage::OpenCustomEditor(None))
+        .padding([6.0 * scale, 12.0 * scale])
+        .style(solid_btn(theme.background, theme.success, 1.5, 4.0));
+
+        let left_col = column![preview, hidden_sec, new_custom_btn,]
+            .spacing(10.0 * scale)
+            .width(Length::Fill);
+
+        let detail = self.view_capsule_detail(settings, theme, selected);
+
+        let content = MouseArea::new(
+            row![
+                left_col,
+                container(detail).width(Length::Fixed(350.0 * scale)),
+            ]
+            .spacing(16.0 * scale)
+            .align_y(Alignment::Start)
+            .width(Length::Fill),
+        )
+        .on_release(SettingsMessage::EndCapsuleDrag);
+
+        tab_scroll(column![content].width(Length::Fill), settings, theme)
+    }
+
+    fn view_capsule_detail<'a>(
+        &'a self,
+        settings: &'a ShellSettings,
+        theme: &'a ShellTheme,
+        selected: Option<&str>,
+    ) -> Element<'a, SettingsMessage> {
+        let scale = theme.scale;
+        let scale_sz = font_scaler(theme);
+
+        let Some(id) = selected else {
+            return container(
+                text("Select a module chip to edit its row, visibility, and size.")
+                    .size((scale_sz(0.75)) as f32)
+                    .color(theme.text),
+            )
+            .padding(Padding::from([14.0 * scale, 14.0 * scale]))
+            .width(Length::Fill)
+            .style(opt_box(Some(theme.background), theme.text, 1.5, 8.0))
+            .into();
+        };
+
+        let is_shown = settings.capsule_enabled(id) && capsule_row(settings, id).is_some();
+        let current_row = capsule_row(settings, id);
+        let name = capsule_display_name(settings, id);
+
+        let badge = container(
+            text(if is_shown { "SHOWN" } else { "HIDDEN" })
+                .size((scale_sz(0.52)) as f32)
+                .bold()
+                .color(if is_shown {
+                    theme.success
+                } else {
+                    theme.danger
+                }),
+        )
+        .padding(Padding::from([2.0 * scale, 7.0 * scale]))
+        .style(border_box(
+            if is_shown {
+                theme.success
+            } else {
+                theme.danger
+            },
+            1.0,
+            20.0,
+        ));
+
+        let head = row![
+            text(name)
+                .size((scale_sz(1.0)) as f32)
+                .bold()
+                .color(theme.text),
+            row![].width(Length::Fill),
+            badge,
+        ]
+        .align_y(Alignment::Center);
+
+        // Row and placement pickers: two small controls instead of one long row.
+        let is_second = current_row == Some("bottom");
+        let active_placement = match current_row {
+            Some("bottom") => settings.bottom_align(id),
+            Some(row) if row != "bottom" => row,
+            _ => "",
+        };
+        let chosen_place = if active_placement.is_empty() {
+            "center"
+        } else {
+            active_placement
+        };
+
+        let mut row_btns = row![].spacing(4.0 * scale).align_y(Alignment::Center);
+        for (row_id, label) in [("first", "First"), ("second", "Second")] {
+            let active = current_row.is_some() && ((row_id == "second") == is_second);
+            row_btns = row_btns.push(
+                button(
+                    text(label)
+                        .size((scale_sz(0.6)) as f32)
+                        .bold()
+                        .color(if active { theme.success } else { theme.text }),
+                )
+                .on_press(SettingsMessage::SetCapsulePlacement(
+                    id.to_string(),
+                    row_id.to_string(),
+                    chosen_place.to_string(),
+                ))
+                .padding([5.0 * scale, 2.0 * scale])
+                .width(Length::FillPortion(1))
+                .style(opt_btn(
+                    Some(if active {
+                        theme.background
+                    } else {
+                        theme.surface_alt
+                    }),
+                    if active { theme.success } else { theme.border },
+                    1.0,
+                    4.0,
+                )),
+            );
+        }
+
+        let target_row = if is_second { "second" } else { "first" };
+        let mut place_btns = row![].spacing(4.0 * scale).align_y(Alignment::Center);
+        for (place_id, label) in [("left", "Left"), ("center", "Center"), ("right", "Right")] {
+            let active = active_placement == place_id;
+            place_btns = place_btns.push(
+                button(
+                    text(label)
+                        .size((scale_sz(0.6)) as f32)
+                        .bold()
+                        .color(if active { theme.success } else { theme.text }),
+                )
+                .on_press(SettingsMessage::SetCapsulePlacement(
+                    id.to_string(),
+                    target_row.to_string(),
+                    place_id.to_string(),
+                ))
+                .padding([5.0 * scale, 2.0 * scale])
+                .width(Length::FillPortion(1))
+                .style(opt_btn(
+                    Some(if active {
+                        theme.background
+                    } else {
+                        theme.surface_alt
+                    }),
+                    if active { theme.success } else { theme.border },
+                    1.0,
+                    4.0,
+                )),
+            );
+        }
+
+        let row_section = column![
+            column![
+                text("ROW")
+                    .size((scale_sz(0.52)) as f32)
+                    .bold()
+                    .color(theme.text),
+                row_btns,
+            ]
+            .spacing(5.0 * scale),
+            column![
+                text("PLACEMENT")
+                    .size((scale_sz(0.52)) as f32)
+                    .bold()
+                    .color(theme.text),
+                place_btns,
+            ]
+            .spacing(5.0 * scale),
+        ]
+        .spacing(8.0 * scale);
+
+        // Position line + up/down buttons
+        let (pos_txt, can_up, can_down) = if let Some(row) = current_row {
+            let list = match row {
+                "left" => Some(&settings.modules.bar_left),
+                "center" => Some(&settings.modules.bar_center),
+                "right" => Some(&settings.modules.bar_right),
+                "bottom" => Some(&settings.modules.bar_bottom),
+                _ => None,
+            };
+            if let Some(list) = list {
+                let pos = list.iter().position(|x| x == id).unwrap_or(0);
+                (
+                    format!(
+                        "Position {} of {} in {}. Drag chips to reorder.",
+                        pos + 1,
+                        list.len(),
+                        capsule_row_label(row)
+                    ),
+                    pos > 0,
+                    pos + 1 < list.len(),
+                )
+            } else {
+                (
+                    "Not in a bar row. Pick a row above.".to_string(),
+                    false,
+                    false,
+                )
+            }
+        } else {
+            (
+                "Not in a bar row. Pick a row above.".to_string(),
+                false,
+                false,
+            )
+        };
+        let small_btn = |label: &'static str, enabled: bool, msg: SettingsMessage| {
+            button(text(label).size((scale_sz(0.65)) as f32).color(if enabled {
+                theme.text
+            } else {
+                theme.border
+            }))
+            .on_press_maybe(if enabled { Some(msg) } else { None })
+            .padding([2.0 * scale, 6.0 * scale])
+            .style(opt_btn(Some(theme.surface_alt), theme.border, 1.0, 3.0))
+        };
+        let pos_row = row![
+            text(pos_txt)
+                .size((scale_sz(0.55)) as f32)
+                .color(theme.text)
+                .width(Length::Fill),
+            small_btn("↑", can_up, SettingsMessage::MoveCapsuleUp(id.to_string())),
+            small_btn(
+                "↓",
+                can_down,
+                SettingsMessage::MoveCapsuleDown(id.to_string())
+            ),
+        ]
+        .spacing(4.0 * scale)
+        .align_y(Alignment::Center);
+
+        // Visibility
+        let vis_btn = button(
+            row![
+                text("Show on bar")
+                    .size((scale_sz(0.72)) as f32)
+                    .color(theme.text),
+                row![].width(Length::Fill),
+                text(if is_shown { "◉ On" } else { "○ Off" })
+                    .size((scale_sz(0.72)) as f32)
+                    .bold()
+                    .color(if is_shown { theme.success } else { theme.text }),
+            ]
+            .align_y(Alignment::Center),
+        )
+        .on_press(SettingsMessage::ToggleCapsuleVisible(id.to_string()))
+        .padding(Padding::from([6.0 * scale, 9.0 * scale]))
+        .width(Length::Fill)
+        .style(opt_btn(Some(theme.surface_alt), theme.border, 1.5, 4.0));
+        let vis_section = column![
+            text("VISIBILITY")
+                .size((scale_sz(0.52)) as f32)
+                .bold()
+                .color(theme.text),
+            vis_btn,
+        ]
+        .spacing(5.0 * scale);
+
+        // Size section
+        let content_sized = matches!(
+            id,
+            "alarm" | "calendar" | "music" | "net" | "clock" | "custom"
+        ) || settings.custom_module(id).is_some();
+        let has_override = settings.tooltip.tooltip_sizes.contains_key(id);
+        let mut size_col = column![text("SIZE")
+            .size((scale_sz(0.52)) as f32)
+            .bold()
+            .color(theme.text)]
+        .spacing(5.0 * scale);
+        if content_sized {
+            let mut r = row![
+                text("Auto — fits content")
+                    .size((scale_sz(0.68)) as f32)
+                    .color(theme.text),
+                row![].width(Length::Fill),
+            ]
+            .align_y(Alignment::Center);
+            if has_override {
+                r = r.push(
+                    button(
+                        text("↺ Reset")
+                            .size((scale_sz(0.6)) as f32)
+                            .color(theme.text),
+                    )
+                    .on_press(SettingsMessage::ResetTooltipSize(id.to_string()))
+                    .padding([2.0 * scale, 6.0 * scale])
+                    .style(opt_btn(
+                        Some(theme.surface_alt),
+                        theme.text,
+                        1.0,
+                        3.0,
+                    )),
+                );
+            }
+            size_col = size_col.push(r);
+        } else {
+            let (w_val, h_val) = settings.tooltip_size(id);
+            let (min_w, min_h) = min_size_for(id);
+            let mut info = row![
+                text(format!("{} × {} px", w_val, h_val))
+                    .size((scale_sz(0.68)) as f32)
+                    .bold()
+                    .color(theme.text),
+                row![].width(Length::Fill),
+                text(if has_override { "Custom" } else { "Auto" })
+                    .size((scale_sz(0.55)) as f32)
+                    .color(theme.text),
+            ]
+            .align_y(Alignment::Center);
+            if has_override {
+                info = info.push(
+                    button(text("↺").size((scale_sz(0.68)) as f32).color(theme.text))
+                        .on_press(SettingsMessage::ResetTooltipSize(id.to_string()))
+                        .padding([1.0 * scale, 5.0 * scale])
+                        .style(opt_btn(Some(theme.surface_alt), theme.text, 1.0, 3.0)),
+                );
+            }
+            let resizer = crate::overlays::size_resizer::SizeResizer {
+                id: id.to_string(),
+                w: w_val,
+                h: h_val,
+                min_w,
+                min_h,
+                max_w: 1200,
+                max_h: 1000,
+                bg: theme.background,
+                fg: theme.text,
+                border: theme.border,
+                muted: theme.text,
+                display_w: 180.0 * scale,
+                display_h: 120.0 * scale,
+                mirror: !crate::bar::capsules::Capsule::grows_right(settings, id),
+            };
+            size_col = size_col.push(info).push(
+                container(resizer.view())
+                    .width(Length::Fill)
+                    .align_x(Alignment::Center),
+            );
+            size_col = size_col.push(
+                text("Drag the box to resize. Use ↺ for the default size.")
+                    .size((scale_sz(0.5)) as f32)
+                    .color(theme.text),
+            );
+        }
+
+        // Tray controls
+        let mut extras = column![].spacing(8.0 * scale).width(Length::Fill);
+        if id == "tray" {
+            extras = extras.push(
+                text("TRAY OPTIONS")
+                    .size((scale_sz(0.52)) as f32)
+                    .bold()
+                    .color(theme.text),
+            );
+            extras = extras.push(labeled_slider(
+                "Width",
+                format!("{}px", settings.bar.tray_width),
+                theme,
+                0.68,
+                segmented_slider(
+                    theme,
+                    30..=400,
+                    settings.bar.tray_width,
+                    SettingsMessage::TrayWidth,
+                )
+                .on_release(SettingsMessage::CommitLive)
+                .width(Length::Fill),
+            ));
+            extras = extras.push(labeled_slider(
+                "Icon size",
+                format!("{}px", settings.bar.tray_icon_size),
+                theme,
+                0.68,
+                segmented_slider(
+                    theme,
+                    12..=48,
+                    settings.bar.tray_icon_size,
+                    SettingsMessage::TrayIconSize,
+                )
+                .on_release(SettingsMessage::CommitLive)
+                .width(Length::Fill),
+            ));
+            extras = extras.push(labeled_slider(
+                "Timeout",
+                format!("{}s", settings.bar.tray_timeout_sec),
+                theme,
+                0.68,
+                segmented_slider(
+                    theme,
+                    0..=30,
+                    settings.bar.tray_timeout_sec,
+                    SettingsMessage::TrayTimeout,
+                )
+                .on_release(SettingsMessage::CommitLive)
+                .width(Length::Fill),
+            ));
+        }
+
+        if id == "alarm" {
+            extras = extras.push(
+                text("ALARM OPTIONS")
+                    .size((scale_sz(0.52)) as f32)
+                    .bold()
+                    .color(theme.text),
+            );
+            extras = extras.push(
+                text_input(
+                    "filename.mp3",
+                    settings.notifications.alarm_sound.as_deref().unwrap_or(""),
+                )
+                .on_input(SettingsMessage::AlarmSoundChanged)
+                .padding(4.0 * scale)
+                .size((scale_sz(0.65)) as f32)
+                .width(Length::Fill),
+            );
+            extras = extras.push(
+                row![
+                    button(
+                        text("Import")
+                            .size((scale_sz(0.62)) as f32)
+                            .bold()
+                            .color(theme.text)
+                    )
+                    .on_press(SettingsMessage::ImportAlarmSound)
+                    .padding([4.0 * scale, 8.0 * scale])
+                    .style(opt_btn(
+                        Some(theme.background),
+                        theme.text,
+                        1.0,
+                        4.0
+                    )),
+                    button(
+                        text("Test")
+                            .size((scale_sz(0.62)) as f32)
+                            .bold()
+                            .color(theme.text)
+                    )
+                    .on_press(SettingsMessage::TestAlarmSound)
+                    .padding([4.0 * scale, 8.0 * scale])
+                    .style(opt_btn(
+                        Some(theme.background),
+                        theme.text,
+                        1.0,
+                        4.0
+                    )),
+                ]
+                .spacing(6.0 * scale),
+            );
+            extras = extras.push(labeled_slider(
+                "Duration",
+                format!("{}s", settings.notifications.alarm_sound_duration_sec),
+                theme,
+                0.62,
+                segmented_slider(
+                    theme,
+                    1..=60,
+                    settings.notifications.alarm_sound_duration_sec,
+                    SettingsMessage::AlarmSoundDurationChanged,
+                )
+                .on_release(SettingsMessage::CommitLive)
+                .width(Length::Fill),
+            ));
+            extras = extras.push(labeled_slider(
+                "Volume",
+                format!("{}%", settings.notifications.alarm_sound_volume),
+                theme,
+                0.62,
+                segmented_slider(
+                    theme,
+                    0..=100,
+                    settings.notifications.alarm_sound_volume,
+                    SettingsMessage::AlarmSoundVolumeChanged,
+                )
+                .on_release(SettingsMessage::CommitLive)
+                .width(Length::Fill),
+            ));
+        }
+
+        if id == "unified" {
+            extras = extras.push(
+                row![
+                    text(format!(
+                        "Custom readout modules: {}",
+                        settings.modules.unified_items.len()
+                    ))
+                    .size((scale_sz(0.65)) as f32)
+                    .color(theme.text),
+                    row![].width(Length::Fill),
+                    button(
+                        text("Edit modules")
+                            .size((scale_sz(0.62)) as f32)
+                            .bold()
+                            .color(theme.success),
+                    )
+                    .on_press(SettingsMessage::OpenUnifiedEditor)
+                    .padding([4.0 * scale, 8.0 * scale])
+                    .style(solid_btn(
+                        theme.background,
+                        theme.success,
+                        1.0,
+                        4.0
+                    )),
+                ]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            );
+        }
+
+        if let Some(cm) = settings.custom_module(id) {
+            extras = extras.push(
+                row![
+                    text(format!("Custom module ({})", cm.name))
+                        .size((scale_sz(0.62)) as f32)
+                        .color(theme.text),
+                    row![].width(Length::Fill),
+                    button(
+                        text("Edit")
+                            .size((scale_sz(0.62)) as f32)
+                            .bold()
+                            .color(theme.success),
+                    )
+                    .on_press(SettingsMessage::OpenCustomEditor(Some(cm.id.clone())))
+                    .padding([4.0 * scale, 8.0 * scale])
+                    .style(solid_btn(
+                        theme.background,
+                        theme.success,
+                        1.0,
+                        4.0
+                    )),
+                    button(
+                        text("Delete")
+                            .size((scale_sz(0.62)) as f32)
+                            .bold()
+                            .color(theme.danger),
+                    )
+                    .on_press(SettingsMessage::DeleteCustomModule(cm.id.clone()))
+                    .padding([4.0 * scale, 8.0 * scale])
+                    .style(solid_btn(theme.background, theme.danger, 1.0, 4.0)),
+                ]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            );
+        }
+
+        container(
+            column![head, row_section, pos_row, vis_section, size_col, extras]
+                .spacing(14.0 * scale)
+                .width(Length::Fill),
+        )
+        .padding(Padding::from([12.0 * scale, 12.0 * scale]))
+        .width(Length::Fill)
+        .style(opt_box(Some(theme.background), theme.text, 1.5, 8.0))
+        .into()
+    }
+
+    fn view_bar_layout_style<'a>(
+        &'a self,
+        settings: &'a ShellSettings,
+        theme: &'a ShellTheme,
+    ) -> Element<'a, SettingsMessage> {
+        let scale = theme.scale;
+        let scale_sz = font_scaler(theme);
 
         let mk_toggle = move |label: &'static str, active: bool, msg: SettingsMessage| {
             let bg = if active {
@@ -24,13 +926,13 @@ impl SettingsOverlay {
             let border = if active { theme.success } else { theme.text };
             button(text(label).size((scale_sz(0.7)) as f32).bold().color(fg))
                 .on_press(msg)
-                .padding([4.0 * theme.scale, 10.0 * theme.scale])
+                .padding([4.0 * scale, 10.0 * scale])
                 .style(solid_btn(bg, border, 1.0, 4.0))
         };
 
         // ── Monitor picker ────────────────────────────────
         let mut mon_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
-            .spacing(8.0 * theme.scale)
+            .spacing(8.0 * scale)
             .align_y(Alignment::Center)
             .push(
                 text("Bar Monitor:")
@@ -38,14 +940,20 @@ impl SettingsOverlay {
                     .bold()
                     .color(theme.text),
             );
-        for m in ["All", "DP-1", "DP-2", "HDMI-A-1", "HDMI-A-2"] {
+        let mut monitors = vec!["All".to_string()];
+        monitors.extend(crate::bar::tooltip_spawn::cached_output_names());
+        let current = settings.notifications.bar_monitor.clone();
+        if !current.is_empty() && !monitors.contains(&current) {
+            monitors.push(current);
+        }
+        for m in monitors {
             mon_row = mon_row.push(select_pill(
-                m,
+                m.clone(),
                 settings.notifications.bar_monitor == m,
                 scale_sz(0.65) as f32,
                 [3, 10],
                 theme,
-                SettingsMessage::SelectBarMonitor(m.to_string()),
+                SettingsMessage::SelectBarMonitor(m),
             ));
         }
 
@@ -75,7 +983,7 @@ impl SettingsOverlay {
                 SettingsMessage::SelectBarShape("flat".into())
             ),
         ]
-        .spacing(8.0 * theme.scale)
+        .spacing(8.0 * scale)
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .wrap()
@@ -104,7 +1012,7 @@ impl SettingsOverlay {
                 SettingsMessage::SelectSlantMode("right".into())
             ),
         ]
-        .spacing(8.0 * theme.scale)
+        .spacing(8.0 * scale)
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .wrap()
@@ -136,84 +1044,157 @@ impl SettingsOverlay {
                 SettingsMessage::SelectModuleShape("flat".into())
             ),
         ]
-        .spacing(8.0 * theme.scale)
+        .spacing(8.0 * scale)
         .align_y(Alignment::Center)
         .width(Length::Fill)
         .wrap()
         .into();
 
+        let burn_minutes = (settings.bar.burn_in_interval_sec / 60).clamp(1, 60);
+        let burn_px = settings.bar.burn_in_shift_px.clamp(1, BURN_IN_MAX_SHIFT_PX);
+        let burn_deg = settings
+            .bar
+            .burn_in_color_shift
+            .clamp(0, BURN_IN_MAX_COLOR_SHIFT_DEG);
+        let burn_in_card: Element<'a, SettingsMessage> = container(
+            column![
+                row![
+                    text("ANTI-BURN-IN")
+                        .size((scale_sz(0.85)) as f32)
+                        .bold()
+                        .color(theme.success),
+                    select_pill(
+                        "Off",
+                        !settings.bar.burn_in_enabled,
+                        scale_sz(0.65) as f32,
+                        [3, 10],
+                        theme,
+                        SettingsMessage::SetBurnInEnabled(false),
+                    ),
+                    select_pill(
+                        "On",
+                        settings.bar.burn_in_enabled,
+                        scale_sz(0.65) as f32,
+                        [3, 10],
+                        theme,
+                        SettingsMessage::SetBurnInEnabled(true),
+                    ),
+                    text("Moves the bar a few pixels so bright parts do not stay in one place.")
+                        .size((scale_sz(0.55)) as f32)
+                        .color(theme.muted),
+                ]
+                .spacing(8.0 * scale)
+                .align_y(Alignment::Center)
+                .width(Length::Fill)
+                .wrap(),
+                row![
+                    slider_row!(
+                        "Shift Every",
+                        format!("{} min", burn_minutes),
+                        theme,
+                        0.8,
+                        1..=60,
+                        burn_minutes as u32,
+                        |v: u32| SettingsMessage::BurnInInterval(v as u64 * 60),
+                    )
+                    .width(Length::FillPortion(1)),
+                    slider_row!(
+                        "Shift Distance",
+                        format!("{} px", burn_px),
+                        theme,
+                        0.8,
+                        1..=BURN_IN_MAX_SHIFT_PX,
+                        burn_px,
+                        SettingsMessage::BurnInShiftPx,
+                    )
+                    .width(Length::FillPortion(1)),
+                    slider_row!(
+                        "Color Shift",
+                        format!("{}°", burn_deg),
+                        theme,
+                        0.8,
+                        0..=BURN_IN_MAX_COLOR_SHIFT_DEG,
+                        burn_deg,
+                        SettingsMessage::BurnInColorShift,
+                    )
+                    .width(Length::FillPortion(1)),
+                ]
+                .spacing(20.0 * scale)
+                .width(Length::Fill),
+            ]
+            .spacing(10.0 * scale)
+            .width(Length::Fill),
+        )
+        .padding([10.0 * scale, 14.0 * scale])
+        .style(opt_box(
+            Some(Color::from_rgb8(18, 20, 26)),
+            theme.border,
+            1.5,
+            6.0,
+        ))
+        .into();
+
         let top_sliders: Element<'a, SettingsMessage> = column![
             row![
-                labeled_slider(
+                slider_row!(
                     "Top Bar Height",
                     format!("{}px", settings.bar.bar_height),
                     theme,
                     0.8,
-                    slider(28..=90, settings.bar.bar_height, SettingsMessage::BarHeight)
-                        .width(Length::Fill),
+                    28..=90,
+                    settings.bar.bar_height,
+                    SettingsMessage::BarHeight,
                 )
                 .width(Length::FillPortion(1)),
-                labeled_slider(
+                slider_row!(
                     "Global Font Size",
                     format!("{}px", settings.bar.global_font_size),
                     theme,
                     0.8,
-                    slider(
-                        8..=32,
-                        settings.bar.global_font_size,
-                        SettingsMessage::GlobalFontSize
-                    )
-                    .width(Length::Fill),
+                    8..=32,
+                    settings.bar.global_font_size,
+                    SettingsMessage::GlobalFontSize,
                 )
                 .width(Length::FillPortion(1)),
             ]
-            .spacing(20.0 * theme.scale)
+            .spacing(20.0 * scale)
             .width(Length::Fill),
             row![
-                labeled_slider(
+                slider_row!(
                     "Capsule Spacing",
-                    format!("{}px", settings.bar.capsule_spacing),
+                    format!("{}px", settings.bar.safe_capsule_spacing()),
                     theme,
                     0.8,
-                    slider(
-                        -50..=40,
-                        settings.bar.capsule_spacing,
-                        SettingsMessage::CapsuleSpacing
-                    )
-                    .width(Length::Fill),
+                    settings.bar.min_capsule_spacing()..=40,
+                    settings.bar.safe_capsule_spacing(),
+                    SettingsMessage::CapsuleSpacing,
                 )
                 .width(Length::FillPortion(1)),
-                labeled_slider(
+                slider_row!(
                     "Capsule Slant Width",
                     format!("{}px", settings.bar.slant_width as u32),
                     theme,
                     0.8,
-                    slider(
-                        0..=40,
-                        settings.bar.slant_width as u32,
-                        SettingsMessage::SlantWidth
-                    )
-                    .width(Length::Fill),
+                    0..=40,
+                    settings.bar.slant_width as u32,
+                    SettingsMessage::SlantWidth,
                 )
                 .width(Length::FillPortion(1)),
-                labeled_slider(
+                slider_row!(
                     "Capsule Internal Padding",
                     format!("{}px", settings.bar.capsule_internal_padding),
                     theme,
                     0.8,
-                    slider(
-                        0..=60,
-                        settings.bar.capsule_internal_padding,
-                        SettingsMessage::CapsuleInternalPadding
-                    )
-                    .width(Length::Fill),
+                    0..=60,
+                    settings.bar.capsule_internal_padding,
+                    SettingsMessage::CapsuleInternalPadding,
                 )
                 .width(Length::FillPortion(1)),
             ]
-            .spacing(20.0 * theme.scale)
+            .spacing(20.0 * scale)
             .width(Length::Fill),
         ]
-        .spacing(12.0 * theme.scale)
+        .spacing(12.0 * scale)
         .width(Length::Fill)
         .into();
 
@@ -241,9 +1222,9 @@ impl SettingsOverlay {
                         .size((scale_sz(0.8)) as f32)
                         .bold()
                         .color(theme.text),
-                    button(text(if auto { " " } else { "↺" }).size(11.0 * theme.scale))
+                    button(text(if auto { " " } else { "↺" }).size(11.0 * scale))
                         .on_press_maybe(if auto { None } else { Some(on_reset) })
-                        .padding([2.0 * theme.scale, 6.0 * theme.scale])
+                        .padding([2.0 * scale, 6.0 * scale])
                         .style(opt_btn_text(
                             if auto { None } else { Some(theme.surface_alt) },
                             theme.warning,
@@ -252,11 +1233,13 @@ impl SettingsOverlay {
                             if auto { theme.text } else { theme.warning }
                         )),
                 ]
-                .spacing(4.0 * theme.scale)
+                .spacing(4.0 * scale)
                 .align_y(Alignment::Center),
-                slider(-50..=100, eff, on_change).width(Length::Fill),
+                segmented_slider(theme, -50..=100, eff, on_change)
+                    .on_release(SettingsMessage::CommitLive)
+                    .width(Length::Fill),
             ]
-            .spacing(3.0 * theme.scale)
+            .spacing(3.0 * scale)
             .width(Length::FillPortion(1))
             .into()
         };
@@ -276,490 +1259,82 @@ impl SettingsOverlay {
                 SettingsMessage::TooltipOffsetRightReset,
             ),
         ]
-        .spacing(20.0 * theme.scale)
+        .spacing(20.0 * scale)
         .width(Length::Fill)
         .into();
         let anim_sliders: Element<'a, SettingsMessage> = column![
             row![
-                labeled_slider(
+                slider_row!(
                     "Tooltip Drop Speed",
                     format!("{}ms", settings.tooltip.tooltip_drop_ms),
                     theme,
                     0.8,
-                    slider(
-                        5..=100,
-                        (settings.tooltip.tooltip_drop_ms / 10).clamp(5, 100),
-                        |v: u32| SettingsMessage::TooltipDropMs(v * 10)
-                    )
-                    .width(Length::Fill),
+                    5..=100,
+                    (settings.tooltip.tooltip_drop_ms / 10).clamp(5, 100),
+                    |v: u32| SettingsMessage::TooltipDropMs(v * 10),
                 )
                 .width(Length::FillPortion(1)),
-                labeled_slider(
+                slider_row!(
                     "Tooltip Expand Speed",
                     format!("{}ms", settings.tooltip.tooltip_expand_ms),
                     theme,
                     0.8,
-                    slider(
-                        5..=100,
-                        (settings.tooltip.tooltip_expand_ms / 10).clamp(5, 100),
-                        |v: u32| SettingsMessage::TooltipExpandMs(v * 10)
-                    )
-                    .width(Length::Fill),
+                    5..=100,
+                    (settings.tooltip.tooltip_expand_ms / 10).clamp(5, 100),
+                    |v: u32| SettingsMessage::TooltipExpandMs(v * 10),
                 )
                 .width(Length::FillPortion(1)),
             ]
-            .spacing(20.0 * theme.scale)
+            .spacing(20.0 * scale)
             .width(Length::Fill),
             row![
-                labeled_slider(
+                slider_row!(
                     "Tooltip Pause Time",
                     format!("{}ms", settings.tooltip.tooltip_pause_ms),
                     theme,
                     0.8,
-                    slider(
-                        0..=100,
-                        (settings.tooltip.tooltip_pause_ms / 10).min(100),
-                        |v: u32| SettingsMessage::TooltipPauseMs(v * 10)
-                    )
-                    .width(Length::Fill),
+                    0..=100,
+                    (settings.tooltip.tooltip_pause_ms / 10).min(100),
+                    |v: u32| SettingsMessage::TooltipPauseMs(v * 10),
                 )
                 .width(Length::FillPortion(1)),
-                labeled_slider(
+                slider_row!(
                     "Tooltip Text Size",
                     format!("{}px", settings.bar.tooltip_font_size),
                     theme,
                     0.8,
-                    slider(
-                        8..=28,
-                        settings.bar.tooltip_font_size,
-                        SettingsMessage::TooltipFontSize
-                    )
-                    .width(Length::Fill),
+                    8..=28,
+                    settings.bar.tooltip_font_size,
+                    SettingsMessage::TooltipFontSize,
                 )
                 .width(Length::FillPortion(1)),
             ]
-            .spacing(20.0 * theme.scale)
+            .spacing(20.0 * scale)
             .width(Length::Fill),
             offsets_row,
         ]
-        .spacing(12.0 * theme.scale)
+        .spacing(12.0 * scale)
         .width(Length::Fill)
         .into();
 
-        let render_row = |id_str: &str, is_visible: bool| -> Element<'a, SettingsMessage> {
-            let id = id_str.to_string();
-            let (w_val, h_val) = settings.tooltip_size(id_str);
-            let has_override = settings.tooltip.tooltip_sizes.contains_key(id_str);
-
-            let up = button(text("▲").size((scale_sz(0.6)) as f32).color(theme.text))
-                .on_press(SettingsMessage::MoveCapsuleUp(id.clone()))
-                .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                .style(flat_btn);
-            let down = button(text("▼").size((scale_sz(0.6)) as f32).color(theme.text))
-                .on_press(SettingsMessage::MoveCapsuleDown(id.clone()))
-                .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                .style(flat_btn);
-
-            let (min_w, min_h): (u32, u32) = min_size_for(id_str);
-            // These dropdowns measure their own rows, so a configured box is
-            // ignored: show that instead of a resizer that does nothing.
-            let content_sized = matches!(
-                id_str,
-                "calendar" | "music" | "net" | "unified" | "clock" | "custom"
-            ) || settings.custom_module(id_str).is_some();
-
-            let size_controls = if id_str == "tray" {
-                row![
-                    text("W:").size((scale_sz(0.6)) as f32).color(theme.text),
-                    slider(
-                        30..=400,
-                        settings.bar.tray_width,
-                        SettingsMessage::TrayWidth
-                    )
-                    .width(Length::Fixed(80.0 * theme.scale)),
-                    text(format!("{}", settings.bar.tray_width))
-                        .size((scale_sz(0.6)) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(25.0 * theme.scale)),
-                    text("I:").size((scale_sz(0.6)) as f32).color(theme.text),
-                    slider(
-                        12..=48,
-                        settings.bar.tray_icon_size,
-                        SettingsMessage::TrayIconSize
-                    )
-                    .width(Length::Fixed(80.0 * theme.scale)),
-                    text(format!("{}px", settings.bar.tray_icon_size))
-                        .size((scale_sz(0.6)) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(25.0 * theme.scale)),
-                    text("T:").size((scale_sz(0.6)) as f32).color(theme.text),
-                    slider(
-                        0..=30,
-                        settings.bar.tray_timeout_sec,
-                        SettingsMessage::TrayTimeout
-                    )
-                    .width(Length::Fixed(80.0 * theme.scale)),
-                    text(format!("{}s", settings.bar.tray_timeout_sec))
-                        .size((scale_sz(0.6)) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(25.0 * theme.scale)),
-                ]
-                .spacing(4.0 * theme.scale)
-                .align_y(Alignment::Center)
-            } else if content_sized {
-                let mut row = row![text("Fits content")
-                    .size((scale_sz(0.6)) as f32)
-                    .color(theme.text),]
-                .spacing(6.0 * theme.scale)
-                .align_y(Alignment::Center);
-                // A size saved before this dropdown became content-sized is
-                // ignored now, so keep a way to clear it.
-                if has_override {
-                    row = row.push(
-                        button(text("↺").size((scale_sz(0.7)) as f32).color(theme.warning))
-                            .on_press(SettingsMessage::ResetTooltipSize(id.clone()))
-                            .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                            .style(opt_btn(Some(theme.background), theme.warning, 1.0, 3.0)),
-                    );
-                }
-                row
-            } else {
-                let resizer = crate::overlays::size_resizer::SizeResizer {
-                    id: id_str.to_string(),
-                    w: w_val,
-                    h: h_val,
-                    min_w,
-                    min_h,
-                    max_w: 1200,
-                    max_h: 1000,
-                    bg: theme.background,
-                    fg: theme.text,
-                    border: theme.border,
-                    muted: theme.text,
-                    display_w: 180.0,
-                    display_h: 150.0,
-                };
-                row![
-                    resizer.view(),
-                    button(
-                        text(if has_override { "×" } else { "·" })
-                            .size((scale_sz(0.7)) as f32)
-                            .color(if has_override {
-                                theme.danger
-                            } else {
-                                theme.text
-                            })
-                    )
-                    .on_press(SettingsMessage::ResetTooltipSize(id.clone()))
-                    .padding([2.0 * theme.scale, 6.0 * theme.scale])
-                    .style(opt_btn(
-                        Some(theme.background),
-                        if has_override {
-                            theme.danger
-                        } else {
-                            theme.border
-                        },
-                        1.0,
-                        3.0
-                    )),
-                ]
-                .spacing(6.0 * theme.scale)
-                .align_y(Alignment::Center)
-            };
-
-            let btn_text = if is_visible { "HIDE" } else { "SHOW" };
-            let btn_bg = if is_visible {
-                theme.danger
-            } else {
-                theme.success
-            };
-            let toggle_btn = button(
-                text(btn_text)
-                    .size((scale_sz(0.65)) as f32)
-                    .bold()
-                    .color(Color::BLACK),
-            )
-            .on_press(SettingsMessage::ToggleCapsuleVisible(id.clone()))
-            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-            .style(solid_btn(btn_bg, btn_bg, 1.0, 4.0));
-            let mk_move = |lbl: &'static str, target: &'static str| {
-                button(text(lbl).size((scale_sz(0.55)) as f32).color(theme.text))
-                    .on_press(SettingsMessage::MoveCapsuleTo(id.clone(), target.into()))
-                    .padding([2.0 * theme.scale, 4.0 * theme.scale])
-                    .style(solid_btn(theme.background, theme.text, 1.0, 3.0))
-            };
-            let controls = row![
-                mk_move("L", "left"),
-                mk_move("C", "center"),
-                mk_move("R", "right"),
-                toggle_btn
-            ]
-            .spacing(4.0 * theme.scale)
-            .align_y(Alignment::Center);
-
-            let base_row = row![
-                row![up, down].spacing(4.0 * theme.scale),
-                text(id_str.to_uppercase())
-                    .size((scale_sz(0.7)) as f32)
-                    .bold()
-                    .color(theme.text)
-                    .width(Length::Fixed(110.0 * theme.scale)),
-                size_controls,
-                controls
-            ]
-            .spacing(8.0 * theme.scale)
-            .align_y(Alignment::Center)
-            .wrap();
-
-            let mut content_col = column![base_row]
-                .spacing(8.0 * theme.scale)
-                .width(Length::Fill);
-
-            if id_str == "alarm" {
-                let audio_ui = column![
-                    row![
-                        text("Sound:")
-                            .size((scale_sz(0.7)) as f32)
-                            .color(theme.text)
-                            .width(Length::Fixed(55.0 * theme.scale)),
-                        text_input(
-                            "filename.mp3",
-                            settings.notifications.alarm_sound.as_deref().unwrap_or("")
-                        )
-                        .on_input(SettingsMessage::AlarmSoundChanged)
-                        .padding(4.0 * theme.scale)
-                        .size((scale_sz(0.7)) as f32)
-                        .width(Length::Fill),
-                        button(
-                            text("Import")
-                                .size((scale_sz(0.65)) as f32)
-                                .bold()
-                                .color(theme.text)
-                        )
-                        .on_press(SettingsMessage::ImportAlarmSound)
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                        .style(opt_btn(
-                            Some(theme.background),
-                            theme.text,
-                            1.0,
-                            4.0
-                        )),
-                        button(
-                            text("Test")
-                                .size((scale_sz(0.65)) as f32)
-                                .bold()
-                                .color(theme.text)
-                        )
-                        .on_press(SettingsMessage::TestAlarmSound)
-                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                        .style(opt_btn(
-                            Some(theme.background),
-                            theme.text,
-                            1.0,
-                            4.0
-                        )),
-                    ]
-                    .spacing(8.0 * theme.scale)
-                    .align_y(Alignment::Center),
-                    row![
-                        text("Duration:")
-                            .size((scale_sz(0.7)) as f32)
-                            .color(theme.text)
-                            .width(Length::Fixed(55.0 * theme.scale)),
-                        slider(
-                            1..=60,
-                            settings.notifications.alarm_sound_duration_sec,
-                            SettingsMessage::AlarmSoundDurationChanged
-                        )
-                        .width(Length::Fill),
-                        text(format!(
-                            "{}s",
-                            settings.notifications.alarm_sound_duration_sec
-                        ))
-                        .size((scale_sz(0.7)) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(25.0 * theme.scale)),
-                    ]
-                    .spacing(8.0 * theme.scale)
-                    .align_y(Alignment::Center),
-                    row![
-                        text("Volume:")
-                            .size((scale_sz(0.7)) as f32)
-                            .color(theme.text)
-                            .width(Length::Fixed(55.0 * theme.scale)),
-                        slider(
-                            0..=100,
-                            settings.notifications.alarm_sound_volume,
-                            SettingsMessage::AlarmSoundVolumeChanged
-                        )
-                        .width(Length::Fill),
-                        text(format!("{}%", settings.notifications.alarm_sound_volume))
-                            .size((scale_sz(0.7)) as f32)
-                            .color(theme.text)
-                            .width(Length::Fixed(25.0 * theme.scale)),
-                    ]
-                    .spacing(8.0 * theme.scale)
-                    .align_y(Alignment::Center),
-                ]
-                .spacing(6.0 * theme.scale)
-                .width(Length::Fill);
-
-                content_col = content_col.push(audio_ui);
-            }
-
-            if id_str == "unified" {
-                let custom_count = settings.modules.unified_items.len();
-                let bg_col = theme.background;
-                let suc_col = theme.success;
-                let unified_ui = row![
-                    text(format!("Custom Readout Modules: {}", custom_count))
-                        .size((scale_sz(0.7)) as f32)
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    button(
-                        text("+/- Edit Modules")
-                            .size((scale_sz(0.68)) as f32)
-                            .bold()
-                            .color(suc_col)
-                    )
-                    .on_press(SettingsMessage::OpenUnifiedEditor)
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(solid_btn(bg_col, suc_col, 1.0, 4.0)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center)
-                .width(Length::Fill);
-                content_col = content_col.push(unified_ui);
-            }
-
-            if let Some(cm) = settings.custom_module(id_str) {
-                let cm_id = cm.id.clone();
-                let cm_del = cm.id.clone();
-                let bg_col = theme.background;
-                let suc_col = theme.success;
-                let danger_col = theme.danger;
-                let mode_lbl = match cm.exec_mode {
-                    crate::libraries::config::settings::CustomExecMode::Stream => "Stream",
-                    crate::libraries::config::settings::CustomExecMode::Poll => "Poll",
-                };
-                let custom_ui = row![
-                    text(format!("Custom: {} ({})", cm.name, mode_lbl))
-                        .size((scale_sz(0.7)) as f32)
-                        .color(theme.text),
-                    row![].width(Length::Fill),
-                    button(
-                        text("Edit")
-                            .size((scale_sz(0.68)) as f32)
-                            .bold()
-                            .color(suc_col)
-                    )
-                    .on_press(SettingsMessage::OpenCustomEditor(Some(cm_id)))
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(solid_btn(bg_col, suc_col, 1.0, 4.0)),
-                    button(
-                        text("Delete")
-                            .size((scale_sz(0.68)) as f32)
-                            .bold()
-                            .color(danger_col)
-                    )
-                    .on_press(SettingsMessage::DeleteCustomModule(cm_del))
-                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                    .style(solid_btn(bg_col, danger_col, 1.0, 4.0)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center)
-                .width(Length::Fill);
-                content_col = content_col.push(custom_ui);
-            }
-
-            container(content_col)
-                .padding([8.0 * theme.scale, 10.0 * theme.scale])
-                .width(Length::Fill)
-                .style(border_box(theme.text, 1.0, 6.0))
-                .into()
-        };
-
-        let section_header = |title: &'static str, color: Color| {
-            container(row![
-                text(title)
-                    .size((scale_sz(0.85)) as f32)
-                    .bold()
-                    .color(color),
-                row![].width(Length::Fill),
-            ])
-            .padding([4.0 * theme.scale, 12.0 * theme.scale])
-            .style(border_box(color, 1.5, 6.0))
-            .width(Length::Fill)
-        };
-
-        let mut sections: iced::widget::Column<'a, SettingsMessage> = iced::widget::Column::new()
-            .spacing(16.0 * theme.scale)
-            .width(Length::Fill);
-
-        sections = sections.push(section_header("LEFT BAR SECTION", theme.success));
-        for id in &settings.modules.bar_left {
-            if settings.capsule_enabled(id) {
-                sections = sections.push(render_row(id, true));
-            }
-        }
-        sections = sections.push(section_header("CENTER BAR SECTION", theme.success));
-        for id in &settings.modules.bar_center {
-            if settings.capsule_enabled(id) {
-                sections = sections.push(render_row(id, true));
-            }
-        }
-        sections = sections.push(section_header("RIGHT BAR SECTION", theme.success));
-        for id in &settings.modules.bar_right {
-            if settings.capsule_enabled(id) {
-                sections = sections.push(render_row(id, true));
-            }
-        }
-        sections = sections.push(section_header("HIDDEN MODULES", theme.danger));
-        for id_str in all_capsules.iter().copied().chain(
-            settings
-                .modules
-                .custom_modules
-                .iter()
-                .map(|m| m.id.as_str()),
-        ) {
-            // Compare by &str: no String per capsule, per frame.
-            let is_vis = settings.capsule_enabled(id_str);
-            let in_left = settings.modules.bar_left.iter().any(|x| x == id_str);
-            let in_center = settings.modules.bar_center.iter().any(|x| x == id_str);
-            let in_right = settings.modules.bar_right.iter().any(|x| x == id_str);
-            if !is_vis || (!in_left && !in_center && !in_right) {
-                sections = sections.push(render_row(id_str, false));
-            }
-        }
-
-        let new_custom_btn = button(
-            text("+ Create Custom Bar / Overlay Module")
-                .size((scale_sz(0.75)) as f32)
-                .bold()
-                .color(theme.success),
-        )
-        .on_press(SettingsMessage::OpenCustomEditor(None))
-        .padding([6.0 * theme.scale, 14.0 * theme.scale])
-        .style(solid_btn(theme.background, theme.success, 1.5, 4.0));
-
         tab_scroll(
             column![
-                text("BAR GEOMETRY, CAPSULE SHAPES & LAYOUT")
+                text("BAR GEOMETRY, SHAPES & TOOLTIPS")
                     .size((scale_sz(1.0)) as f32)
                     .bold()
                     .color(theme.success),
-                new_custom_btn,
                 mon_row.wrap(),
                 bg_bar_row,
                 module_slants_row,
                 module_shape_row,
+                burn_in_card,
                 top_sliders,
                 anim_sliders,
-                sections,
             ]
-            .spacing(16.0 * theme.scale)
+            .spacing(16.0 * scale)
             .width(Length::Fill),
             settings,
+            theme,
         )
     }
 }

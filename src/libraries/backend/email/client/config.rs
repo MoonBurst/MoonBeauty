@@ -83,8 +83,7 @@ impl Default for EmailConfig {
 }
 
 pub fn config_path() -> PathBuf {
-    let base = crate::libraries::process::config_dir();
-    base.join("moonbeauty").join("email.json")
+    crate::libraries::process::config_path("email.json")
 }
 
 pub fn resolve_password(cfg: &EmailConfig) -> String {
@@ -104,6 +103,11 @@ pub fn resolve_password(cfg: &EmailConfig) -> String {
     pass.trim().to_string()
 }
 
+/// Gmail rejects a burst of parallel logins with a temporary auth error.
+/// Limit how many login handshakes can run at the same time.
+const MAX_CONCURRENT_LOGINS: usize = 2;
+static LOGIN_SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+
 pub(crate) async fn connect_and_login(
     host: &str,
     port: u16,
@@ -120,6 +124,8 @@ pub(crate) async fn connect_and_login(
             "email password is not set; open the email overlay and connect an account".into(),
         );
     }
+    let slots = LOGIN_SLOTS.get_or_init(|| tokio::sync::Semaphore::new(MAX_CONCURRENT_LOGINS));
+    let _slot = slots.acquire().await.map_err(|e| e.to_string())?;
     let tcp = TcpStream::connect((host, port))
         .await
         .map_err(|e| format!("TCP connect to {host}:{port}: {e}"))?;
@@ -141,21 +147,16 @@ pub(crate) async fn connect_and_login(
 }
 
 fn find_sops() -> String {
-    let mut fallbacks = vec![
-        "/run/current-system/sw/bin/sops".to_string(),
-        "/usr/bin/sops".to_string(),
-        "/usr/local/bin/sops".to_string(),
-    ];
-    fallbacks.push(
-        crate::libraries::process::home_dir()
-            .join(".nix-profile/bin/sops")
-            .to_string_lossy()
-            .into_owned(),
-    );
-    let refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
-    crate::libraries::process::find_bin("sops", &refs)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "sops".into())
+    crate::libraries::process::find_bin_with_home(
+        "sops",
+        &[
+            "/run/current-system/sw/bin/sops",
+            "/usr/bin/sops",
+            "/usr/local/bin/sops",
+        ],
+    )
+    .map(|p| p.to_string_lossy().into_owned())
+    .unwrap_or_else(|| "sops".into())
 }
 
 pub fn save_config(cfg: &EmailConfig, use_sops: bool) -> Result<(), String> {
@@ -216,7 +217,8 @@ pub fn save_config(cfg: &EmailConfig, use_sops: bool) -> Result<(), String> {
                             }
                             if !found_key && content.contains("AGE-SECRET-KEY-1") {
                                 if let Ok(out) = std::process::Command::new("age-keygen")
-                                    .args(["-y", p.to_str().unwrap()])
+                                    .arg("-y")
+                                    .arg(&p)
                                     .output()
                                 {
                                     if out.status.success() {
@@ -252,7 +254,7 @@ pub fn save_config(cfg: &EmailConfig, use_sops: bool) -> Result<(), String> {
             }
         }
 
-        cmd.arg(tmp.to_str().unwrap());
+        cmd.arg(&tmp);
         let out = cmd
             .output()
             .map_err(|e| format!("Failed to run sops: {}", e))?;
@@ -347,7 +349,7 @@ pub fn load_config() -> EmailConfig {
             }
             cmd.env("SOPS_AGE_KEY_FILE", final_path);
         }
-        cmd.args(["--decrypt", enc_path.to_str().unwrap()]);
+        cmd.arg("--decrypt").arg(&enc_path);
         let out = cmd.output().ok();
         out.and_then(|o| {
             if o.status.success() {

@@ -66,10 +66,10 @@ impl SettingsOverlay {
                         "moonbeauty --notify \"Title\" \"Body\"",
                     ),
                     (
-                        "Focus the app that sent the newest toast",
+                        "Focus the app that sent the oldest toast",
                         "moonbeauty --activate-latest-notif",
                     ),
-                    ("Dismiss the newest toast", "moonbeauty --dismiss-notif"),
+                    ("Dismiss the oldest toast", "moonbeauty --dismiss-notif"),
                     (
                         "Toggle the notification history panel",
                         "moonbeauty --notif-history",
@@ -195,6 +195,6 @@ impl SettingsOverlay {
             col = col.push(section_col);
         }
 
-        tab_scroll(col, settings)
+        tab_scroll(col, settings, theme)
     }
 }

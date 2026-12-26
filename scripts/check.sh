@@ -19,12 +19,8 @@ status=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Inside the flake's dev shell cargo works as it is; outside it needs nix,
-# which marks its shells with IN_NIX_SHELL.
-if [ -n "${IN_NIX_SHELL:-}" ]; then cargo_run=(); else cargo_run=(nix develop -c); fi
-
 echo "== 1. build check (clippy, all targets) =="
-clippy_out=$("${cargo_run[@]}" cargo clippy --all-targets --message-format short 2>&1 |
+clippy_out=$(cargo clippy --all-targets --message-format short 2>&1 |
     grep -E '^(error|warning|src/)' | grep -v 'Git tree')
 if [ -n "$clippy_out" ]; then
     echo "$clippy_out"

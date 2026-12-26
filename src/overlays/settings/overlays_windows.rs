@@ -46,15 +46,14 @@ impl SettingsOverlay {
         .spacing(8.0 * theme.scale);
 
         col = col.push(settings_card(
-            labeled_slider(
+            slider_row!(
                 "Overlay Window Font Size",
                 format!("{}px", settings.bar.overlay_font_size),
                 theme,
                 0.8,
-                slider(11..=32, settings.bar.overlay_font_size as u32, |v| {
-                    SettingsMessage::OverlayFontSize(v as u16)
-                })
-                .width(Length::Fill),
+                11..=32,
+                settings.bar.overlay_font_size as u32,
+                |v| SettingsMessage::OverlayFontSize(v as u16),
             ),
             theme.border,
         ));
@@ -70,11 +69,13 @@ impl SettingsOverlay {
                         .size(scale_sz(0.85) as f32)
                         .bold()
                         .color(theme.text),
-                    slider(
+                    segmented_slider(
+                        theme,
                         0..=200,
                         settings.overlay.overlay_cut,
                         SettingsMessage::OverlayCut
                     )
+                    .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                     text(format!("{}px", settings.overlay.overlay_cut))
                         .size(scale_sz(0.85) as f32)
@@ -88,11 +89,13 @@ impl SettingsOverlay {
                         .size(scale_sz(0.85) as f32)
                         .bold()
                         .color(theme.text),
-                    slider(
+                    segmented_slider(
+                        theme,
                         5..=85,
                         settings.overlay.overlay_angle,
                         SettingsMessage::OverlayAngle
                     )
+                    .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                     text(format!("{}°", settings.overlay.overlay_angle))
                         .size(scale_sz(0.85) as f32)
@@ -209,12 +212,14 @@ impl SettingsOverlay {
                         .size(scale_sz(0.85) as f32)
                         .bold()
                         .color(theme.text),
-                    slider(
+                    segmented_slider(
+                        theme,
                         500..=2000,
                         settings.overlay.overlay_width.clamp(500, 2000),
                         SettingsMessage::OverlayWidth
                     )
                     .step(25u32)
+                    .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                     text(format!("{}px", settings.overlay.overlay_width))
                         .size(scale_sz(0.85) as f32)
@@ -228,12 +233,14 @@ impl SettingsOverlay {
                         .size(scale_sz(0.85) as f32)
                         .bold()
                         .color(theme.text),
-                    slider(
+                    segmented_slider(
+                        theme,
                         500..=1500,
                         settings.overlay.overlay_height.clamp(500, 1500),
                         SettingsMessage::OverlayHeight
                     )
                     .step(25u32)
+                    .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                     text(format!("{}px", settings.overlay.overlay_height))
                         .size(scale_sz(0.85) as f32)
@@ -247,11 +254,13 @@ impl SettingsOverlay {
                         .size(scale_sz(0.85) as f32)
                         .bold()
                         .color(theme.text),
-                    slider(
+                    segmented_slider(
+                        theme,
                         48..=160,
                         settings.bar.launcher_icon_size,
                         SettingsMessage::LauncherIconSize
                     )
+                    .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                     text(format!("{}px", settings.bar.launcher_icon_size))
                         .size(scale_sz(0.85) as f32)
@@ -262,6 +271,59 @@ impl SettingsOverlay {
                 .align_y(Alignment::Center),
             ]
             .spacing(8.0 * theme.scale),
+            theme.border,
+        ));
+
+        // ── Magnifier lens ───────────────────────────────────
+        let zoom = settings.overlay.magnifier_zoom.clamp(1.0, 8.0);
+        let radius = settings.overlay.magnifier_radius.clamp(32, 1000);
+        col = col.push(settings_card(
+            column![
+                text("🔍 Magnifier Lens (Super+M)")
+                    .size(scale_sz(0.8) as f32)
+                    .bold()
+                    .color(theme.success),
+                text("Changes apply to Sway's round lens right away.")
+                    .size(scale_sz(0.85) as f32)
+                    .color(theme.text),
+                labeled_slider(
+                    "Zoom Scale",
+                    format!("{zoom:.2}x"),
+                    theme,
+                    0.8,
+                    segmented_slider(theme, 1.0f32..=8.0f32, zoom, SettingsMessage::MagnifierZoom,)
+                        .step(0.25f32)
+                        .on_release(SettingsMessage::CommitLive)
+                        .width(Length::Fill),
+                ),
+                labeled_slider(
+                    "Lens Size",
+                    format!("{radius}px"),
+                    theme,
+                    0.8,
+                    segmented_slider(
+                        theme,
+                        32u32..=1000u32,
+                        radius,
+                        SettingsMessage::MagnifierRadius,
+                    )
+                    .step(8u32)
+                    .on_release(SettingsMessage::CommitLive)
+                    .width(Length::Fill),
+                ),
+                row![button(
+                    text("↺ Reset to 2.0x / 140px")
+                        .size(scale_sz(0.85) as f32)
+                        .bold()
+                        .color(theme.text),
+                )
+                .on_press(SettingsMessage::ResetMagnifier)
+                .padding([3.0 * theme.scale, 8.0 * theme.scale])
+                .style(opt_btn(Some(theme.surface_alt), theme.border, 1.0, 4.0)),]
+                .spacing(8.0 * theme.scale)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(6.0 * theme.scale),
             theme.border,
         ));
 
@@ -303,6 +365,6 @@ impl SettingsOverlay {
             theme.border,
         ));
 
-        tab_scroll(col, settings)
+        tab_scroll(col, settings, theme)
     }
 }

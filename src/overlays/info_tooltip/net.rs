@@ -77,13 +77,13 @@ impl App {
         let proc_h = crate::overlays::tooltip_common::proc_h(fs);
         let proc_gap = crate::overlays::tooltip_common::PROC_GAP;
         let mut procs_col = column![].spacing(proc_gap).width(Length::Fill);
-        let q = self.search_query.to_lowercase();
+        let q = self.search_query.as_str();
         let inner_w = spec.inner_w().max(10.0);
         let mut shown = 0usize;
         for p in net
             .top_procs
             .iter()
-            .filter(|p| crate::libraries::util::contains_ignore_case(&p.name, &q))
+            .filter(|p| crate::libraries::util::contains_ignore_case(&p.name, q))
         {
             if shown == PROCS_SHOWN {
                 break;

@@ -87,36 +87,46 @@ impl CustomModuleOverlay {
         }
     }
 
+    fn has_cmd(&self, field: impl Fn(&CustomModuleDef) -> Option<&str>) -> bool {
+        self.def
+            .as_ref()
+            .and_then(field)
+            .is_some_and(|s| !s.trim().is_empty())
+    }
+
     pub fn has_input(&self) -> bool {
-        self.def.as_ref().is_some_and(|d| {
-            d.input_prompt
-                .as_deref()
-                .is_some_and(|s| !s.trim().is_empty())
-        })
+        self.has_cmd(|d| d.input_prompt.as_deref())
     }
 
     pub fn has_input_cmd(&self) -> bool {
-        self.def
-            .as_ref()
-            .is_some_and(|d| d.input_cmd.as_deref().is_some_and(|s| !s.trim().is_empty()))
+        self.has_cmd(|d| d.input_cmd.as_deref())
     }
 
     pub fn has_list(&self) -> bool {
-        self.def
-            .as_ref()
-            .is_some_and(|d| d.list_cmd.as_deref().is_some_and(|s| !s.trim().is_empty()))
+        self.has_cmd(|d| d.list_cmd.as_deref())
+    }
+
+    /// Move the list selection forward or backward through the visible rows.
+    fn step_selection(&mut self, forward: bool) {
+        let vis: Vec<usize> = self.filtered_items().into_iter().map(|(i, _)| i).collect();
+        let cur = self
+            .selected_idx
+            .and_then(|s| vis.iter().position(|&i| i == s));
+        if let Some(p) = crate::libraries::util::step_wrap(cur, vis.len(), forward) {
+            self.selected_idx = Some(vis[p]);
+        }
     }
 
     pub fn filtered_items(&self) -> Vec<(usize, &String)> {
         let q = if self.has_input() && !self.has_input_cmd() {
-            self.input_text.trim().to_lowercase()
+            self.input_text.trim()
         } else {
-            String::new()
+            ""
         };
         self.list_items
             .iter()
             .enumerate()
-            .filter(|(_, s)| crate::libraries::util::contains_ignore_case(s, &q))
+            .filter(|(_, s)| crate::libraries::util::contains_ignore_case(s, q))
             .collect()
     }
 
@@ -154,32 +164,8 @@ impl CustomModuleOverlay {
                 }
                 Err(e) => self.error = Some(e),
             },
-            CustomOverlayMessage::SelectNext => {
-                let vis: Vec<usize> = self.filtered_items().into_iter().map(|(i, _)| i).collect();
-                if !vis.is_empty() {
-                    let next = match self
-                        .selected_idx
-                        .and_then(|s| vis.iter().position(|&i| i == s))
-                    {
-                        None => vis[0],
-                        Some(p) => vis[(p + 1) % vis.len()],
-                    };
-                    self.selected_idx = Some(next);
-                }
-            }
-            CustomOverlayMessage::SelectPrev => {
-                let vis: Vec<usize> = self.filtered_items().into_iter().map(|(i, _)| i).collect();
-                if !vis.is_empty() {
-                    let prev = match self
-                        .selected_idx
-                        .and_then(|s| vis.iter().position(|&i| i == s))
-                    {
-                        None | Some(0) => vis[vis.len() - 1],
-                        Some(p) => vis[p - 1],
-                    };
-                    self.selected_idx = Some(prev);
-                }
-            }
+            CustomOverlayMessage::SelectNext => self.step_selection(true),
+            CustomOverlayMessage::SelectPrev => self.step_selection(false),
             CustomOverlayMessage::SelectListItem(idx) => {
                 self.selected_idx = Some(idx);
             }

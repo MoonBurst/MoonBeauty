@@ -74,6 +74,11 @@ pub enum EmailMessage {
     BodyChanged(iced::widget::text_editor::Action),
     AttachmentsPicked(Vec<std::path::PathBuf>),
     SendMail,
+    SendFinished {
+        ok: bool,
+        error: Option<String>,
+    },
+    LoginSaved(Result<(), String>),
     AddAttachment,
     ManualAttachChanged(String),
     SubmitManualAttach,
@@ -135,6 +140,7 @@ pub enum EmailEffect {
     LoadMail {
         folder: String,
         id: String,
+        gen: u64,
     },
     FetchNetwork {
         folder: String,
@@ -166,6 +172,7 @@ pub enum EmailEffect {
         subject: String,
         body: String,
         attachments: Vec<std::path::PathBuf>,
+        draft_id: Option<String>,
     },
     AddAttachment,
     SaveContact,
@@ -214,14 +221,18 @@ pub struct EmailOverlay {
     pub is_searching: bool,
     pub search_query: String,
     pub status_notice: Option<String>,
-    /// In-memory parsed-email cache keyed by message id. Populated on
-    /// every successful load; cleared on folder switch. Eliminates the
+    /// In-memory parsed-email cache keyed by `(folder, message id)`. Populated
+    /// on every successful load; cleared on folder switch. Eliminates the
     /// Some->None->Some flicker when re-viewing an already-seen email.
-    pub parsed_cache: HashMap<String, crate::libraries::backend::email::client::ParsedEmail>,
+    pub parsed_cache:
+        HashMap<(String, String), crate::libraries::backend::email::client::ParsedEmail>,
     /// Tombstones for in-flight deletes, keyed `"<folder>|<id>"`. An
     /// optimistic delete inserts here so a poll that predates the IMAP ack
     /// can't resurrect the row. Pruned when a response omits the item.
     pub pending_deletes: std::collections::HashSet<String>,
+    /// Latest mail load request number. A quick scroll changes it many times;
+    /// older load tasks check it and stop before they open an IMAP session.
+    pub mail_load_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl Default for EmailOverlay {
@@ -279,6 +290,7 @@ impl EmailOverlay {
             status_notice: None,
             parsed_cache: HashMap::new(),
             pending_deletes: std::collections::HashSet::new(),
+            mail_load_gen: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
         }
     }
 
@@ -295,44 +307,22 @@ impl EmailOverlay {
         }
         Self {
             folders,
-            active_folder: "INBOX".into(),
-            active_folder_idx: 0,
-            envelopes: Vec::new(),
-            active_mail_id: None,
-            selected_index: 0,
-            focus_pane: 0,
-            parsed_email: None,
-            is_composing: false,
-            compose_to: String::new(),
-            compose_subject: String::new(),
-            compose_body: iced::widget::text_editor::Content::new(),
-            active_compose_field: 0,
-            compose_attachments: Vec::new(),
-            compose_manual_attach: String::new(),
             contacts: crate::libraries::backend::email::client::load_contacts(),
-            selected_autocomplete_idx: None,
-            is_loading: false,
-            imap_error: None,
             is_logging_in,
-            show_advanced_servers: false,
-            login_email: String::new(),
-            login_password: String::new(),
-            login_imap: "imap.gmail.com".into(),
-            login_smtp: "smtp.gmail.com".into(),
-            use_sops: false,
-            login_sops_key: String::new(),
-            login_error: None,
-            is_adding_folder: false,
-            new_folder_name: String::new(),
-            fullscreen_read: false,
-            reply_from_fullview: false,
-            editing_draft_id: None,
-            is_searching: false,
-            search_query: String::new(),
-            status_notice: None,
-            parsed_cache: HashMap::new(),
-            pending_deletes: std::collections::HashSet::new(),
+            ..Self::empty()
         }
+    }
+
+    /// Parsed message for `folder`/`id`, if it is still in the small cache.
+    fn cached_parsed(
+        &self,
+        folder: &str,
+        id: &str,
+    ) -> Option<&crate::libraries::backend::email::client::ParsedEmail> {
+        self.parsed_cache
+            .iter()
+            .find(|((f, i), _)| f == folder && i == id)
+            .map(|(_, mail)| mail)
     }
 
     pub fn visible_envelopes(
@@ -341,7 +331,7 @@ impl EmailOverlay {
         usize,
         &crate::libraries::backend::email::client::NativeEnvelope,
     )> {
-        let q = self.search_query.trim().to_lowercase();
+        let q = self.search_query.trim();
         self.envelopes
             .iter()
             .enumerate()
@@ -349,16 +339,14 @@ impl EmailOverlay {
                 if q.is_empty() {
                     return true;
                 }
-                if contains_ignore_case(&m.subject, &q)
-                    || contains_ignore_case(&m.sender, &q)
-                    || contains_ignore_case(&m.sender_email, &q)
+                if contains_ignore_case(&m.subject, q)
+                    || contains_ignore_case(&m.sender, q)
+                    || contains_ignore_case(&m.sender_email, q)
                 {
                     return true;
                 }
-                let cache_key = format!("{}|{}", self.active_folder, m.id);
-                self.parsed_cache
-                    .get(&cache_key)
-                    .is_some_and(|p| contains_ignore_case(&p.text, &q))
+                self.cached_parsed(&self.active_folder, &m.id)
+                    .is_some_and(|p| contains_ignore_case(&p.text, q))
             })
             .collect()
     }
@@ -453,13 +441,11 @@ impl EmailOverlay {
         if self.compose_to.is_empty() {
             return Vec::new();
         }
-        let q = self.compose_to.to_lowercase();
         self.contacts
             .iter()
             .filter(|c| {
-                // One lowercase copy per contact, not one for each test.
-                let c = c.to_lowercase();
-                c.contains(&q) && c != q
+                crate::libraries::util::contains_ignore_case(c, &self.compose_to)
+                    && !crate::libraries::util::eq_ignore_case(c, &self.compose_to)
             })
             .take(5)
             .cloned()
@@ -467,6 +453,8 @@ impl EmailOverlay {
     }
 
     fn select_folder(&mut self, f: String) -> EmailEffect {
+        self.mail_load_gen
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Some(idx) = self.folders.iter().position(|x| x == &f) {
             self.active_folder_idx = idx;
         }
@@ -516,13 +504,18 @@ impl EmailOverlay {
         }
         self.active_mail_id = Some(id.clone());
         self.parsed_email = None;
-        let cache_key = format!("{}|{}", self.active_folder, id);
-        if let Some(cached) = self.parsed_cache.get(&cache_key).cloned() {
+        let gen = self
+            .mail_load_gen
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1;
+        if let Some(cached) = self.cached_parsed(&self.active_folder, &id).cloned() {
             self.parsed_email = Some(cached);
+            return EmailEffect::None;
         }
         EmailEffect::LoadMail {
             folder: self.active_folder.clone(),
             id,
+            gen,
         }
     }
 
@@ -660,11 +653,10 @@ impl EmailOverlay {
 }
 
 #[cfg(test)]
-mod search_delete_tests {
-    use super::{EmailMessage, EmailOverlay};
+mod test_support {
     use crate::libraries::backend::email::client::NativeEnvelope;
 
-    fn env(id: &str, subject: &str) -> NativeEnvelope {
+    pub(super) fn env(id: &str, subject: &str) -> NativeEnvelope {
         NativeEnvelope {
             id: id.into(),
             subject: subject.into(),
@@ -675,6 +667,12 @@ mod search_delete_tests {
             dedup_key: String::new(),
         }
     }
+}
+
+#[cfg(test)]
+mod search_delete_tests {
+    use super::test_support::env;
+    use super::{EmailMessage, EmailOverlay};
 
     #[test]
     fn delete_tombstone_survives_cached_loads_and_stale_polls() {
@@ -862,20 +860,8 @@ mod contact_attach_tests {
 
 #[cfg(test)]
 mod effect_tests {
+    use super::test_support::env;
     use super::{EmailEffect, EmailMessage, EmailOverlay};
-    use crate::libraries::backend::email::client::NativeEnvelope;
-
-    fn env(id: &str, subject: &str) -> NativeEnvelope {
-        NativeEnvelope {
-            id: id.into(),
-            subject: subject.into(),
-            sender: "Sender".into(),
-            sender_email: "s@example.com".into(),
-            is_starred: false,
-            is_read: true,
-            dedup_key: String::new(),
-        }
-    }
 
     #[test]
     fn dismiss_idle_closes_and_folder_switch_requests_a_load() {

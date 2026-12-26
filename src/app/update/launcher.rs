@@ -5,7 +5,7 @@ impl MoonBeautyApp {
     pub(crate) fn handle_launcher(&mut self, msg: LauncherMessage) -> Command<Message> {
         match msg {
             LauncherMessage::EnterPressed => {
-                if self.launcher.search_query.trim().to_lowercase() == "music" {
+                if self.launcher.is_music_query() {
                     if self.launcher.music_focus_idx == 0 {
                         return self.handle_launcher(LauncherMessage::MusicPlaySelected);
                     } else {
@@ -26,14 +26,11 @@ impl MoonBeautyApp {
                 if let Some(result) = cmd.strip_prefix("math:") {
                     let result = result.to_string();
                     crate::dbg_log!("[launcher] math result -> wl-copy: {}", result);
-                    let _ = std::process::Command::new("notify-send")
-                        .args(["-a", "Launcher", "Copied", &result])
-                        .spawn();
                     return self.run_and_close_or_exit(async move {
-                        let _ = tokio::process::Command::new("wl-copy")
-                            .arg(&result)
-                            .status()
-                            .await;
+                        moonbeauty::libraries::util::copy_with_notice(
+                            &result, "Launcher", "Copied",
+                        )
+                        .await;
                     });
                 }
 
@@ -47,13 +44,8 @@ impl MoonBeautyApp {
                         "[launcher] dict copy: {}...",
                         def.chars().take(40).collect::<String>()
                     );
-                    let _ = std::process::Command::new("notify-send")
-                        .args(["-a", "Dictionary", "Copied", &def])
-                        .spawn();
                     return self.run_and_close_or_exit(async move {
-                        let _ = tokio::process::Command::new("wl-copy")
-                            .arg(&def)
-                            .status()
+                        moonbeauty::libraries::util::copy_with_notice(&def, "Dictionary", "Copied")
                             .await;
                     });
                 }
@@ -108,7 +100,7 @@ impl MoonBeautyApp {
                 let cmd = self.launcher.update(msg);
 
                 // If we are in music mode, the launcher update already returns a scroll task for "music_scroll"
-                if self.launcher.search_query.trim().to_lowercase() == "music" {
+                if self.launcher.is_music_query() {
                     return cmd.map(Message::Launcher);
                 }
 

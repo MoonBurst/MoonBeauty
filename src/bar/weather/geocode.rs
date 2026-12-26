@@ -66,17 +66,15 @@ async fn search(text: &str, limit: u8) -> Result<Vec<Place>, String> {
         "{SEARCH_URL}?format=jsonv2&limit={limit}&q={}",
         encode(text)
     );
-    let out = tokio::process::Command::new("curl")
-        .args(["-s", "--max-time", "8", "-A", USER_AGENT, &url])
-        .output()
+    let (ok, out) = crate::libraries::util::curl_get(&url, 8, Some(USER_AGENT))
         .await
         .map_err(|e| format!("could not run curl: {e}"))?;
-    if !out.status.success() {
+    if !ok {
         return Err("the address service did not answer".into());
     }
     // A server error or a redirect gives a body that does not parse, and the
     // parse error below is the sign of it.
-    let hits: Vec<Hit> = serde_json::from_slice(&out.stdout)
+    let hits: Vec<Hit> = serde_json::from_slice(&out)
         .map_err(|_| "the address service sent a bad answer".to_string())?;
     let mut places = Vec::with_capacity(hits.len());
     for hit in hits {

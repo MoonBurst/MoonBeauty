@@ -46,40 +46,35 @@ pub async fn poll_track() -> (Option<MprisTrack>, TrackSource) {
     }
 }
 
-pub async fn toggle_play_pause() {
+async fn dispatch_transport(
+    local: impl std::future::Future<Output = ()>,
+    mpris: impl std::future::Future<Output = ()>,
+) {
     let (_, src) = poll_track().await;
     match src {
-        TrackSource::Local => LocalMusicBackend::toggle_play_pause().await,
+        TrackSource::Local => local.await,
         TrackSource::Mpris => {
-            MprisBackend::toggle_play_pause().await;
+            mpris.await;
             MprisBackend::clear_cache();
         }
         TrackSource::None => {}
     }
+}
+
+pub async fn toggle_play_pause() {
+    dispatch_transport(
+        LocalMusicBackend::toggle_play_pause(),
+        MprisBackend::toggle_play_pause(),
+    )
+    .await;
 }
 
 pub async fn next_track() {
-    let (_, src) = poll_track().await;
-    match src {
-        TrackSource::Local => LocalMusicBackend::next().await,
-        TrackSource::Mpris => {
-            MprisBackend::next().await;
-            MprisBackend::clear_cache();
-        }
-        TrackSource::None => {}
-    }
+    dispatch_transport(LocalMusicBackend::next(), MprisBackend::next()).await;
 }
 
 pub async fn previous_track() {
-    let (_, src) = poll_track().await;
-    match src {
-        TrackSource::Local => LocalMusicBackend::previous().await,
-        TrackSource::Mpris => {
-            MprisBackend::previous().await;
-            MprisBackend::clear_cache();
-        }
-        TrackSource::None => {}
-    }
+    dispatch_transport(LocalMusicBackend::previous(), MprisBackend::previous()).await;
 }
 
 pub mod cli;
@@ -98,16 +93,24 @@ pub async fn cycle_and_poll() -> Option<MprisTrack> {
     clear_caches_and_poll().await
 }
 
-pub async fn seek_and_poll(secs: f64) -> Option<MprisTrack> {
-    let _ = MprisBackend::set_position(secs).await;
-    let _ = LocalMusicBackend::seek(secs).await;
+async fn poll_after(action: impl std::future::Future<Output = ()>) -> Option<MprisTrack> {
+    action.await;
     tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     clear_caches_and_poll().await
 }
 
+pub async fn seek_and_poll(secs: f64) -> Option<MprisTrack> {
+    poll_after(async move {
+        let _ = MprisBackend::set_position(secs).await;
+        let _ = LocalMusicBackend::seek(secs).await;
+    })
+    .await
+}
+
 pub async fn set_volume_and_poll(vol: u8) -> Option<MprisTrack> {
-    let _ = MprisBackend::set_volume(vol).await;
-    let _ = LocalMusicBackend::set_volume(vol).await;
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-    clear_caches_and_poll().await
+    poll_after(async move {
+        let _ = MprisBackend::set_volume(vol).await;
+        let _ = LocalMusicBackend::set_volume(vol).await;
+    })
+    .await
 }

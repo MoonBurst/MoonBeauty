@@ -111,7 +111,9 @@ fn with_state_lock<T>(path: &Path, f: impl FnOnce() -> T) -> T {
 
 pub fn send_notif_cmd_to(path: &Path, cmd: &NotifRuntimeCmd) -> std::io::Result<()> {
     let json = serde_json::to_vec(cmd).map_err(std::io::Error::other)?;
-    crate::libraries::process::atomic_write_private(path, &json)
+    with_state_lock(path, || {
+        crate::libraries::process::atomic_write_private(path, &json)
+    })
 }
 
 pub fn send_notif_cmd(cmd: &NotifRuntimeCmd) -> std::io::Result<()> {
@@ -119,11 +121,14 @@ pub fn send_notif_cmd(cmd: &NotifRuntimeCmd) -> std::io::Result<()> {
 }
 
 pub fn take_notif_cmd_from(path: &Path) -> Option<NotifRuntimeCmd> {
-    let cmd = crate::libraries::process::read_json_capped::<NotifRuntimeCmd>(path, MAX_CMD_BYTES);
-    if path.exists() {
-        let _ = fs::remove_file(path);
-    }
-    cmd
+    with_state_lock(path, || {
+        let cmd =
+            crate::libraries::process::read_json_capped::<NotifRuntimeCmd>(path, MAX_CMD_BYTES);
+        if path.exists() {
+            let _ = fs::remove_file(path);
+        }
+        cmd
+    })
 }
 
 pub fn take_notif_cmd() -> Option<NotifRuntimeCmd> {
@@ -150,7 +155,7 @@ fn mutate_state_at<R>(path: &Path, f: impl FnOnce(&mut NotifRuntimeState) -> R) 
     })
 }
 
-fn valid_active_count(state: &NotifRuntimeState) -> usize {
+pub fn valid_active_count(state: &NotifRuntimeState) -> usize {
     if state.active_count_epoch == 0 {
         return 0;
     }
@@ -160,22 +165,31 @@ fn valid_active_count(state: &NotifRuntimeState) -> usize {
     state.active_count
 }
 
+/// `(dnd_active, held_count + active_count)` from an already loaded state.
+pub fn bar_status_of(state: &NotifRuntimeState) -> (bool, usize) {
+    let total = state.held_notifs.len() + valid_active_count(state);
+    (state.dnd_active, total)
+}
+
 /// Read `(dnd_active, held_count + active_count)` in a single pass.
 pub fn read_bar_status() -> (bool, usize) {
     let state = load_state_at(&state_path());
-    let total = state.held_notifs.len() + valid_active_count(&state);
-    (state.dnd_active, total)
+    bar_status_of(&state)
 }
 
 pub fn dnd_active() -> bool {
     load_state_at(&state_path()).dnd_active
 }
 
-pub fn toggle_dnd() -> bool {
-    let next = mutate_state_at(&state_path(), |state| {
+pub fn toggle_dnd_at(path: &Path) -> bool {
+    mutate_state_at(path, |state| {
         state.dnd_active = !state.dnd_active;
         state.dnd_active
-    });
+    })
+}
+
+pub fn toggle_dnd() -> bool {
+    let next = toggle_dnd_at(&state_path());
     eprintln!("[dnd] paused={}", next);
     next
 }
@@ -216,8 +230,8 @@ pub fn read_active_count() -> usize {
 #[cfg(test)]
 mod tests {
     use super::{
-        load_state_at, mutate_state_at, send_notif_cmd_to, take_notif_cmd_from, valid_active_count,
-        NotifRuntimeCmd, NotifRuntimeState,
+        load_state_at, mutate_state_at, send_notif_cmd_to, take_notif_cmd_from, toggle_dnd_at,
+        valid_active_count, NotifRuntimeCmd, NotifRuntimeState,
     };
 
     #[test]
@@ -269,6 +283,31 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(valid_active_count(&stale), 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn toggle_dnd_flips_only_the_paused_flag() {
+        let dir = std::env::temp_dir().join(format!(
+            "mbs-notif-dnd-test-{}",
+            crate::libraries::process::random_token()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("moonbeauty-notif-state.json");
+        mutate_state_at(&path, |s| {
+            s.active_count = 2;
+            s.active_count_epoch = 7;
+        });
+
+        assert!(toggle_dnd_at(&path));
+        let loaded = load_state_at(&path);
+        assert!(loaded.dnd_active);
+        assert_eq!(loaded.active_count, 2);
+        assert_eq!(loaded.active_count_epoch, 7);
+
+        assert!(!toggle_dnd_at(&path));
+        assert!(!load_state_at(&path).dnd_active);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

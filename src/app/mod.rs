@@ -30,8 +30,6 @@ pub struct CollectedMetrics {
     pub cpu: CpuMetrics,
     pub ram: RamMetrics,
     pub gpu: GpuMetrics,
-    pub audio: AudioStatus,
-    pub mic: AudioStatus,
     pub mpris: Option<MprisTrack>,
     pub net: NetMetrics,
     pub borg: moonbeauty::libraries::backend::unified::borg::BorgStatus,
@@ -60,12 +58,22 @@ pub enum Message {
     WeatherLoaded(Result<moonbeauty::bar::weather::WeatherData, String>),
     TickClock,
     IdleTick,
+    BurnInTick,
     TickToasts,
     MetricsCollected(Box<CollectedMetrics>),
+    /// Fresh sink (`mic == false`) or source (`mic == true`) status, sent by
+    /// the hardware poll or a mute toggle without waiting for the other
+    /// hardware metrics.
+    AudioUpdated {
+        mic: bool,
+        status: AudioStatus,
+    },
     IpcReceived(IpcCommand),
     PollNotifs,
-    IncomingNotif(Box<moonbeauty::overlays::notifications::IncomingNotification>),
+    IncomingNotif(Box<moonbeauty::overlays::notifications::NotificationEvent>),
     ResizeNotifSurface(Option<iced::window::Id>, u32, u32),
+    SetExclusiveZone(Option<iced::window::Id>, i32),
+    TrackWindow(iced::window::Id, (u32, u32)),
     OpenNotifLayer(
         iced::window::Id,
         iced_layershell::reexport::NewLayerShellSettings,
@@ -135,6 +143,12 @@ impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message
                 Ok(iced_layershell::actions::LayershellCustomActionWithId::new(
                     id,
                     iced_layershell::actions::LayershellCustomAction::SizeChange((w, h)),
+                ))
+            }
+            Message::SetExclusiveZone(id, zone) => {
+                Ok(iced_layershell::actions::LayershellCustomActionWithId::new(
+                    id,
+                    iced_layershell::actions::LayershellCustomAction::ExclusiveZoneChange(zone),
                 ))
             }
             Message::SetToastInputRegion(id, rects) => {
@@ -237,12 +251,17 @@ pub use moonbeauty::libraries::overlay_surface::OverlaySurface;
 pub struct MoonBeautyApp {
     pub settings: ShellSettings,
     pub theme: ShellTheme,
+    /// The theme the bar draws with: `theme` with the anti-burn-in hue
+    /// shift applied. Overlays keep `theme` unchanged.
+    pub bar_theme: ShellTheme,
     /// `theme` with its type sizes scaled to the overlay size; used for
     /// overlay views so resizing an overlay scales its type with it.
     pub overlay_theme: ShellTheme,
     pub telemetry: UnifiedTelemetry,
     /// In-process overlay surface and the window that shows it.
     pub overlays: OverlaySurface,
+    /// Logical size of the mapped overlay surface, from its Opened event.
+    pub overlay_surface_px: Option<(u32, u32)>,
     pub is_standalone: bool,
     pub system_collector: std::sync::Arc<std::sync::Mutex<SystemCollector>>,
     pub standalone_child: Option<(OverlayTarget, std::process::Child)>,
@@ -251,6 +270,16 @@ pub struct MoonBeautyApp {
     /// bar may own the IPC socket, the tray name and the toast surface.
     pub is_bar_sibling: bool,
     pub settings_json_mtime: Option<std::time::SystemTime>,
+    /// The bar's own layer window, so resize actions target it and not the
+    /// notification layer that shares this process.
+    pub main_window_id: Option<iced::window::Id>,
+    /// Anti-burn-in pixel shift in force now, as (sideways, down) pixels
+    /// from the bar's normal place.
+    pub bar_shift: (i32, i32),
+    /// Xorshift state that picks each new burn-in shift.
+    pub burn_in_rng: u64,
+    /// Hue angle the bar's colors are turned by right now, in degrees.
+    pub burn_in_hue: f32,
     pub notif_surface_size: (u32, u32),
     pub notif_window_id: Option<iced::window::Id>,
     pub closing_notif_id: Option<iced::window::Id>,
@@ -261,6 +290,9 @@ pub struct MoonBeautyApp {
     /// A capsule clicked while another dropdown was retracting. It opens as
     /// soon as that surface is gone, so two dropdowns never overlap on screen.
     pub pending_tooltip: Option<String>,
+    /// Month (and optional day) the calendar tooltip asked the calendar
+    /// overlay to open on. Consumed by `build_overlay_init_cmd`.
+    pub pending_calendar_date: Option<(i32, u32, Option<u32>)>,
     pub tray_expanded: bool,
     pub tray_items: Vec<moonbeauty::bar::tray::TrayItem>,
     pub tray_anim_width: f32,
@@ -308,6 +340,9 @@ pub struct MoonBeautyApp {
     /// change; heartbeat every 3s so the file's mtime stays fresh and
     /// the bar's staleness check never trips while we're alive.
     pub last_active_pending_written: Option<(usize, std::time::Instant)>,
+    /// Last time the notif surface checked files (settings mtime, CLI cmd,
+    /// state). Throttled to 4x/s while toasts animate at 60 Hz.
+    pub last_notif_file_poll: Option<std::time::Instant>,
 }
 
 pub mod restart;

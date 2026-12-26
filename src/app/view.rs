@@ -91,11 +91,12 @@ impl MoonBeautyApp {
         if !self.is_standalone && !self.is_notif_surface {
             return TopBar::view(
                 &self.settings,
-                &self.theme,
+                &self.bar_theme,
                 &self.telemetry,
                 self.tray_expanded,
                 &self.tray_items,
                 self.tray_anim_width,
+                self.bar_shift.0,
             )
             .map(Message::TopBar);
         }
@@ -233,11 +234,12 @@ impl MoonBeautyApp {
 
         let bar_view = TopBar::view(
             &self.settings,
-            &self.theme,
+            &self.bar_theme,
             &self.telemetry,
             self.tray_expanded,
             &self.tray_items,
             self.tray_anim_width,
+            self.bar_shift.0,
         )
         .map(Message::TopBar);
 

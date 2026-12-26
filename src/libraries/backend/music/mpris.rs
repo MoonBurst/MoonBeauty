@@ -76,9 +76,8 @@ pub(super) fn bus_allowed_by_sources(bus: &str, sources: &super::cycle::MusicSou
 }
 
 impl MprisBackend {
-    async fn get_active_player() -> Option<(Connection, String)> {
-        let conn = session_conn().await?;
-
+    /// MPRIS player bus names, capped at 20 to bound D-Bus probe calls.
+    async fn bus_names(conn: &Connection) -> Option<Vec<String>> {
         let reply = conn
             .call_method(
                 Some("org.freedesktop.DBus"),
@@ -89,16 +88,24 @@ impl MprisBackend {
             )
             .await
             .ok()?;
-
         let names: Vec<String> = reply.body().deserialize().ok()?;
+        Some(
+            names
+                .into_iter()
+                .filter(|n| n.starts_with("org.mpris.MediaPlayer2."))
+                .filter(|n| !n.ends_with(".playerctld"))
+                .take(20)
+                .collect(),
+        )
+    }
+
+    async fn get_active_player() -> Option<(Connection, String)> {
+        let conn = session_conn().await?;
+        let names = Self::bus_names(&conn).await?;
         let sources = super::cycle::MusicSources::load();
-        // Cap enumeration at 20 to bound D-Bus probe calls.
         let mpris_names: Vec<String> = names
             .into_iter()
-            .filter(|n| n.starts_with("org.mpris.MediaPlayer2."))
-            .filter(|n| !n.ends_with(".playerctld"))
             .filter(|n| bus_allowed_by_sources(n, &sources))
-            .take(20)
             .collect();
 
         if mpris_names.is_empty() {
@@ -287,27 +294,7 @@ impl MprisBackend {
         let Some(conn) = session_conn().await else {
             return Vec::new();
         };
-        let Ok(reply) = conn
-            .call_method(
-                Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
-                Some("org.freedesktop.DBus"),
-                "ListNames",
-                &(),
-            )
-            .await
-        else {
-            return Vec::new();
-        };
-        let Ok(names) = reply.body().deserialize::<Vec<String>>() else {
-            return Vec::new();
-        };
-        names
-            .into_iter()
-            .filter(|n| n.starts_with("org.mpris.MediaPlayer2."))
-            .filter(|n| !n.ends_with(".playerctld"))
-            .take(20)
-            .collect()
+        Self::bus_names(&conn).await.unwrap_or_default()
     }
 
     /// Poll a specific player by bus name. Used by the music cycle;
@@ -400,7 +387,7 @@ impl MprisBackend {
                         "[open-folder] SUCCESS (file exists), opening parent: {:?}",
                         parent
                     );
-                    let _ = Command::new("xdg-open").arg(parent).spawn();
+                    crate::libraries::util::open_external(parent);
                     return;
                 }
             }
@@ -412,7 +399,7 @@ impl MprisBackend {
                         "[open-folder] PARTIAL SUCCESS (parent dir exists), opening: {:?}",
                         parent
                     );
-                    let _ = Command::new("xdg-open").arg(parent).spawn();
+                    crate::libraries::util::open_external(parent);
                     return;
                 }
             }
@@ -423,13 +410,13 @@ impl MprisBackend {
                 "[open-folder] FAILED to find exact path, falling back to root: {:?}",
                 base
             );
-            let _ = Command::new("xdg-open").arg(base).spawn();
+            crate::libraries::util::open_external(base);
             return;
         }
 
         let base = crate::libraries::backend::music::local::get_music_dir();
         crate::dbg_log!("[open-folder] NO URL PROVIDED, opening root: {:?}", base);
-        let _ = Command::new("xdg-open").arg(base).spawn();
+        crate::libraries::util::open_external(base);
     }
 
     pub async fn trash_current_track(url_opt: Option<&str>) -> bool {

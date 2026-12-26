@@ -121,6 +121,13 @@ fn profile(readout: Option<&str>, rules: &[&str]) -> FriendProfile {
 }
 
 #[test]
+fn saved_settings_do_not_embed_friend_profiles() {
+    let mut settings = defaults();
+    settings.friend_profiles = vec![profile(None, &[])];
+    assert!(value(&settings).get("friend_profiles").is_none());
+}
+
+#[test]
 fn migration_repairs_leaked_readout_placeholders() {
     let mut profiles = vec![
         profile(Some("a new voice message from {sender}"), &[]),

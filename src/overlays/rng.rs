@@ -24,7 +24,6 @@ pub struct RollHistoryItem {
     pub time_str: String,
     pub type_str: String,
     pub total: i32,
-    pub avg: f32,
     pub summary: String,
 }
 
@@ -93,8 +92,8 @@ impl RngOverlay {
         }
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .subsec_nanos()
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0)
     }
 
     pub fn roll(&mut self) {
@@ -180,7 +179,6 @@ impl RngOverlay {
                 time_str: Local::now().format("%H:%M:%S").to_string(),
                 type_str: self.last_type_str.clone(),
                 total: self.last_total,
-                avg: self.last_avg,
                 summary: summary.join(", "),
             },
         );
@@ -588,10 +586,11 @@ pub fn resolve_rng_key(
     use iced::keyboard::{key::Named, Key};
     match key {
         Key::Named(Named::Enter) => Some(RngMessage::ExecuteRoll),
+        Key::Named(Named::ArrowLeft) | Key::Named(Named::Tab) if modifiers.shift() => {
+            Some(RngMessage::CycleFieldPrev)
+        }
+        Key::Named(Named::Tab) | Key::Named(Named::ArrowRight) => Some(RngMessage::CycleFieldNext),
         Key::Named(Named::ArrowLeft) => Some(RngMessage::CycleFieldPrev),
-        Key::Named(Named::ArrowRight) => Some(RngMessage::CycleFieldNext),
-        Key::Named(Named::Tab) if modifiers.shift() => Some(RngMessage::CycleFieldPrev),
-        Key::Named(Named::Tab) => Some(RngMessage::CycleFieldNext),
         Key::Named(Named::ArrowUp) => Some(RngMessage::AdjustField(true)),
         Key::Named(Named::ArrowDown) => Some(RngMessage::AdjustField(false)),
         _ => None,

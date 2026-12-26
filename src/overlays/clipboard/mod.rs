@@ -193,7 +193,7 @@ impl Default for ClipboardOverlay {
 
 impl ClipboardOverlay {
     pub fn filtered_ids(&self) -> Vec<u64> {
-        let q = self.search_query.to_lowercase();
+        let q = self.search_query.as_str();
         self.entries
             .iter()
             .filter(|e| match self.filter {
@@ -201,7 +201,7 @@ impl ClipboardOverlay {
                 ClipFilter::Text => !e.is_image,
                 ClipFilter::Images => e.is_image,
             })
-            .filter(|e| crate::libraries::util::contains_ignore_case(&e.text, &q))
+            .filter(|e| crate::libraries::util::contains_ignore_case(&e.text, q))
             .map(|e| e.id)
             .collect()
     }
@@ -247,6 +247,46 @@ impl ClipboardOverlay {
         }
     }
 
+    /// Serialize index read-modify-write across clipboard CLI processes and
+    /// the overlay. The lock is held until the returned file is dropped.
+    pub fn index_lock(dir: &std::path::Path) -> Option<std::fs::File> {
+        use std::os::unix::io::AsRawFd as _;
+        let path = dir.join("index.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .ok()?;
+        unsafe {
+            libc::flock(file.as_raw_fd(), libc::LOCK_EX);
+        }
+        Some(file)
+    }
+
+    /// Read the clipboard index for a read-modify-write. A missing index is
+    /// an empty list; an unreadable or corrupt index is an error so callers do
+    /// not overwrite it and purge the cached files.
+    pub fn load_index_for_update(index_path: &std::path::Path) -> Result<Vec<ClipItem>, String> {
+        match std::fs::read_to_string(index_path) {
+            Ok(content) => serde_json::from_str(&content)
+                .map_err(|e| format!("cannot parse {}: {e}", index_path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(format!("cannot read {}: {e}", index_path.display())),
+        }
+    }
+
+    /// Next unique numeric clipboard id: current milliseconds, but always
+    /// larger than every id already in the index.
+    pub fn next_id(items: &[ClipItem]) -> u64 {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let max = items.iter().map(|i| i.id).max().unwrap_or(0);
+        now.max(max.saturating_add(1))
+    }
+
     /// Ingest a file into the index by reference. Used by annotator
     /// save and URI-list ingest. Sync — no tokio runtime needed.
     pub fn add_entry(source: &std::path::Path, display_name: Option<String>) -> Option<u64> {
@@ -278,15 +318,15 @@ impl ClipboardOverlay {
         let dir = Self::clipboard_dir();
         std::fs::create_dir_all(&dir).ok()?;
         let index_path = dir.join("index.json");
-        let mut items: Vec<ClipItem> = std::fs::read_to_string(&index_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        // One timestamp is both the dedup clock and the new id.
-        let id = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
+        let _guard = Self::index_lock(&dir);
+        let mut items = match Self::load_index_for_update(&index_path) {
+            Ok(items) => items,
+            Err(e) => {
+                eprintln!("[clipboard-add] {e}; keeping the existing cache");
+                return None;
+            }
+        };
+        let id = Self::next_id(&items);
         // Dedup: check the last 5 items. If the same hash exists and was
         // inserted within the last 5 seconds, it's a race condition duplicate.
         if items.iter().take(5).any(|t| {
@@ -526,22 +566,27 @@ impl ClipboardOverlay {
     pub fn delete(id: u64) {
         let dir = Self::clipboard_dir();
         let index_path = dir.join("index.json");
+        let _guard = Self::index_lock(&dir);
 
-        let mut ext_opt: Option<String> = None;
-        if let Ok(content) = std::fs::read_to_string(&index_path) {
-            if let Ok(mut items) = serde_json::from_str::<Vec<ClipItem>>(&content) {
-                ext_opt = items
-                    .iter()
-                    .find(|i| i.id == id)
-                    .and_then(|i| i.ext.clone());
-                items.retain(|i| i.id != id);
-                if let Ok(new_json) = serde_json::to_string(&items) {
-                    let _ = crate::libraries::process::atomic_write_private(
-                        &index_path,
-                        new_json.as_bytes(),
-                    );
-                }
+        let mut items = match Self::load_index_for_update(&index_path) {
+            Ok(items) => items,
+            Err(e) => {
+                eprintln!("[clipboard] {e}; keeping the existing cache");
+                return;
             }
+        };
+        let Some(pos) = items.iter().position(|i| i.id == id) else {
+            return;
+        };
+        let ext_opt = items.remove(pos).ext;
+        let Ok(new_json) = serde_json::to_string(&items) else {
+            return;
+        };
+        if let Err(e) =
+            crate::libraries::process::atomic_write_private(&index_path, new_json.as_bytes())
+        {
+            eprintln!("[clipboard] could not save the index: {e}; keeping the cached file");
+            return;
         }
 
         if let Some(path) = Self::get_file_path_with_ext(&dir, id, ext_opt.as_deref()) {
@@ -776,7 +821,7 @@ impl ClipboardOverlay {
 
         // Left Pane (List)
         let mut list_col = column![].spacing(u * 0.8);
-        let q = self.search_query.to_lowercase();
+        let q = self.search_query.as_str();
         let selected_pos = self.selected_id.and_then(|sel| {
             self.entries
                 .iter()
@@ -785,7 +830,7 @@ impl ClipboardOverlay {
                     ClipFilter::Text => !e.is_image,
                     ClipFilter::Images => e.is_image,
                 })
-                .filter(|e| crate::libraries::util::contains_ignore_case(&e.text, &q))
+                .filter(|e| crate::libraries::util::contains_ignore_case(&e.text, q))
                 .position(|e| e.id == sel)
         });
         let render_limit = selected_pos.map_or(100, |p| (p + 25).max(100));
@@ -801,7 +846,7 @@ impl ClipboardOverlay {
                 }
             }
 
-            if !q.is_empty() && !item.text.to_lowercase().contains(&q) {
+            if !crate::libraries::util::contains_ignore_case(&item.text, q) {
                 continue;
             }
             if rendered >= render_limit {
@@ -1021,6 +1066,22 @@ mod tests {
         assert!(ov.preview_text.is_empty());
         // Text items remain untouched
         assert_eq!(ov.entries.len(), 2);
+    }
+
+    #[test]
+    fn index_read_keeps_a_corrupt_file_as_an_error() {
+        let dir = std::env::temp_dir().join(format!(
+            "mbs-clip-index-{}",
+            crate::libraries::process::random_token()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("index.json");
+        assert!(ClipboardOverlay::load_index_for_update(&path)
+            .unwrap()
+            .is_empty());
+        std::fs::write(&path, b"not json").unwrap();
+        assert!(ClipboardOverlay::load_index_for_update(&path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -426,10 +426,10 @@ impl App {
     /// collected them. The header's tally, the list and the scroll length all
     /// count these same rows.
     fn matching<'a>(&self, procs: &'a [ProcessItem]) -> Vec<&'a ProcessItem> {
-        let q = self.search_query.to_lowercase();
+        let q = self.search_query.as_str();
         procs
             .iter()
-            .filter(|p| crate::libraries::util::contains_ignore_case(&p.name, &q))
+            .filter(|p| crate::libraries::util::contains_ignore_case(&p.name, q))
             .collect()
     }
 

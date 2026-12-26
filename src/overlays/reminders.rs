@@ -54,6 +54,7 @@ pub struct RemindersOverlay {
     pub scroll_y: f32,
     pub active_field: usize, // 0 = task, 1 = when
     pub selected_idx: Option<usize>,
+    pub error: Option<String>,
 }
 
 impl Default for RemindersOverlay {
@@ -65,12 +66,8 @@ impl Default for RemindersOverlay {
 impl RemindersOverlay {
     pub fn new() -> Self {
         Self {
-            task_text: String::new(),
-            when_text: String::new(),
             entries: Self::load(),
-            scroll_y: 0.0,
-            active_field: 0,
-            selected_idx: None,
+            ..Self::empty()
         }
     }
 
@@ -82,6 +79,7 @@ impl RemindersOverlay {
             scroll_y: 0.0,
             active_field: 0,
             selected_idx: None,
+            error: None,
         }
     }
 
@@ -102,97 +100,172 @@ impl RemindersOverlay {
         save_reminders(&self.entries);
     }
 
-    pub fn parse_when(when_expr: &str) -> (i64, String) {
+    pub fn parse_when(when_expr: &str) -> Result<(i64, String), String> {
         let now = Local::now();
         let expr = when_expr.trim().to_lowercase();
-
-        let mut minutes: i64 = 0;
-        let mut is_relative = false;
-
-        if !expr.contains("am") && !expr.contains("pm") {
-            let compact = expr.replace(' ', "");
-
-            if let Some(h_pos) = compact.find('h') {
-                if let Ok(h) = compact[..h_pos].parse::<i64>() {
-                    minutes += h * 60;
-                    is_relative = true;
-                }
-            }
-
-            let start = if let Some(h_pos) = compact.find('h') {
-                h_pos + 1
-            } else {
-                0
-            };
-            if let Some(m_pos) = compact[start..].find('m') {
-                let abs_m_pos = start + m_pos;
-                if let Ok(m) = compact[start..abs_m_pos].parse::<i64>() {
-                    minutes += m;
-                    is_relative = true;
-                }
-            }
+        if expr.is_empty() {
+            return Err("Enter a time, like 15m, 1 hour, or 5pm.".into());
         }
 
-        if is_relative && minutes > 0 {
+        if let Some(minutes) = Self::relative_minutes(&expr) {
             let target = now + Duration::minutes(minutes);
-            return (
+            return Ok((
                 target.timestamp(),
                 target.format("%a, %b %d %I:%M %p").to_string(),
-            );
+            ));
         }
 
         let is_tomorrow = expr.contains("tomorrow");
-        let target_date = if is_tomorrow {
+        let parts: Vec<&str> = expr.split_whitespace().collect();
+        let mut time_token: Option<String> = None;
+        for (i, part) in parts.iter().enumerate() {
+            let is_ampm = *part == "am" || *part == "pm";
+            let has_suffix = part.ends_with("am") || part.ends_with("pm");
+            if part.contains(':') || (has_suffix && !is_ampm) {
+                let mut token = (*part).to_string();
+                if !has_suffix {
+                    if let Some(next) = parts.get(i + 1) {
+                        if *next == "am" || *next == "pm" {
+                            token.push_str(next);
+                        }
+                    }
+                }
+                time_token = Some(token);
+                break;
+            }
+            if is_ampm && i > 0 {
+                time_token = Some(format!("{}{}", parts[i - 1], part));
+                break;
+            }
+        }
+        let Some(time_token) = time_token else {
+            return Err("Enter a duration (15m, 1 hour) or a time (5pm, tomorrow 9am).".into());
+        };
+        let (hour, min) = Self::parse_clock(&time_token)?;
+
+        let resolve = |date: chrono::NaiveDate| {
+            date.and_hms_opt(hour, min, 0)
+                .and_then(|t| t.and_local_timezone(Local).earliest())
+        };
+        let mut date = if is_tomorrow {
             now.date_naive() + Duration::days(1)
         } else {
             now.date_naive()
         };
+        let mut local_target = resolve(date)
+            .ok_or_else(|| "That time does not exist. Try 5pm or 17:00.".to_string())?;
+        if !is_tomorrow && local_target.timestamp() <= now.timestamp() {
+            date += Duration::days(1);
+            local_target = resolve(date)
+                .ok_or_else(|| "That time does not exist. Try 5pm or 17:00.".to_string())?;
+        }
+        Ok((
+            local_target.timestamp(),
+            local_target.format("%a, %b %d %I:%M %p").to_string(),
+        ))
+    }
 
-        if let Some(time_part) = expr
-            .split_whitespace()
-            .find(|s| s.contains(':') || s.ends_with("am") || s.ends_with("pm"))
-        {
-            let mut hour = 9;
-            let mut min = 0;
-
-            if let Some((h_str, m_str)) = time_part.split_once(':') {
-                let is_pm = m_str.ends_with("pm");
-                let is_am = m_str.ends_with("am");
-                let clean_m = m_str.trim_end_matches("am").trim_end_matches("pm");
-                hour = h_str.parse().unwrap_or(9);
-                min = clean_m.parse().unwrap_or(0);
-                if is_pm && hour < 12 {
-                    hour += 12;
-                }
-                if is_am && hour == 12 {
-                    hour = 0;
-                }
-            } else if time_part.ends_with("pm") {
-                hour = time_part.trim_end_matches("pm").parse().unwrap_or(9);
-                if hour < 12 {
-                    hour += 12;
-                }
-            } else if time_part.ends_with("am") {
-                hour = time_part.trim_end_matches("am").parse().unwrap_or(9);
-                if hour == 12 {
-                    hour = 0;
-                }
-            }
-
-            if let Some(target) = target_date.and_hms_opt(hour, min, 0) {
-                let local_target = target.and_local_timezone(Local).unwrap();
-                return (
-                    local_target.timestamp(),
-                    local_target.format("%a, %b %d %I:%M %p").to_string(),
-                );
+    /// Minutes from a relative duration such as `15m`, `1h 30m`,
+    /// `5 minutes`, or `in 2 hours`. `None` means the text is not a duration.
+    fn relative_minutes(expr: &str) -> Option<i64> {
+        let mut text = expr.trim();
+        for prefix in ["in ", "for "] {
+            if let Some(rest) = text.strip_prefix(prefix) {
+                text = rest.trim();
+                break;
             }
         }
+        if text.is_empty()
+            || text.contains(':')
+            || text.contains("am")
+            || text.contains("pm")
+            || text.contains("tomorrow")
+            || !text.chars().any(|c| c.is_ascii_digit())
+        {
+            return None;
+        }
+        // Split compact forms ("1h30m") into number and unit tokens.
+        let mut spaced = String::with_capacity(text.len() + 4);
+        let mut prev_digit: Option<bool> = None;
+        for ch in text.chars() {
+            if ch.is_whitespace() {
+                if !spaced.ends_with(' ') {
+                    spaced.push(' ');
+                }
+                prev_digit = None;
+                continue;
+            }
+            let is_digit = ch.is_ascii_digit();
+            if prev_digit.is_some_and(|prev| prev != is_digit) {
+                spaced.push(' ');
+            }
+            spaced.push(ch);
+            prev_digit = Some(is_digit);
+        }
+        let tokens: Vec<&str> = spaced.split_whitespace().collect();
+        if tokens.len() < 2 || !tokens.len().is_multiple_of(2) {
+            return None;
+        }
+        let mut total: i64 = 0;
+        for pair in tokens.chunks(2) {
+            let n: i64 = pair[0].parse().ok()?;
+            if n <= 0 {
+                return None;
+            }
+            let unit_minutes: i64 = match pair[1] {
+                "d" | "day" | "days" => 1440,
+                "h" | "hr" | "hrs" | "hour" | "hours" => 60,
+                "m" | "min" | "mins" | "minute" | "minutes" => 1,
+                _ => return None,
+            };
+            total = total.checked_add(n.checked_mul(unit_minutes)?)?;
+        }
+        (total > 0).then_some(total)
+    }
 
-        let fallback = now + Duration::minutes(30);
-        (
-            fallback.timestamp(),
-            fallback.format("%a, %b %d %I:%M %p").to_string(),
-        )
+    /// Parse a clock token such as `5pm`, `9:30 am`, or `17:45`.
+    fn parse_clock(token: &str) -> Result<(u32, u32), String> {
+        let err = || "That time is not valid. Use a form like 5pm, 17:30, or 09:00.".to_string();
+        let (body, is_pm, is_am) = if let Some(b) = token.strip_suffix("pm") {
+            (b, true, false)
+        } else if let Some(b) = token.strip_suffix("am") {
+            (b, false, true)
+        } else {
+            (token, false, false)
+        };
+        let (hour, min): (u32, u32) = if let Some((h, m)) = body.split_once(':') {
+            (h.parse().map_err(|_| err())?, m.parse().map_err(|_| err())?)
+        } else {
+            (body.parse().map_err(|_| err())?, 0)
+        };
+        if min > 59 {
+            return Err(err());
+        }
+        let hour = if is_pm {
+            if !(1..=12).contains(&hour) {
+                return Err(err());
+            }
+            if hour < 12 {
+                hour + 12
+            } else {
+                hour
+            }
+        } else if is_am {
+            if !(1..=12).contains(&hour) {
+                return Err(err());
+            }
+            if hour == 12 {
+                0
+            } else {
+                hour
+            }
+        } else {
+            if hour > 23 {
+                return Err(err());
+            }
+            hour
+        };
+        Ok((hour, min))
     }
 
     pub fn cycle_focus_forward(&mut self) {
@@ -207,9 +280,11 @@ impl RemindersOverlay {
         match message {
             ReminderMessage::TaskInputChanged(txt) => {
                 self.task_text = txt;
+                self.error = None;
             }
             ReminderMessage::WhenInputChanged(w) => {
                 self.when_text = w;
+                self.error = None;
             }
             ReminderMessage::AddReminder => {
                 let t = self.task_text.trim();
@@ -221,19 +296,24 @@ impl RemindersOverlay {
                     return;
                 }
                 if !t.is_empty() && !w.is_empty() {
-                    let (epoch, str_repr) = Self::parse_when(w);
-                    let max_id = self.entries.iter().map(|e| e.id).max().unwrap_or(0);
-                    self.entries.push(ReminderEntry {
-                        id: max_id + 1,
-                        target_epoch: epoch,
-                        text: t.to_string(),
-                        target_str: str_repr,
-                        alerted: false,
-                        play_sound: true,
-                    });
-                    self.task_text.clear();
-                    self.when_text.clear();
-                    self.save();
+                    match Self::parse_when(w) {
+                        Ok((epoch, str_repr)) => {
+                            let max_id = self.entries.iter().map(|e| e.id).max().unwrap_or(0);
+                            self.entries.push(ReminderEntry {
+                                id: max_id + 1,
+                                target_epoch: epoch,
+                                text: t.to_string(),
+                                target_str: str_repr,
+                                alerted: false,
+                                play_sound: true,
+                            });
+                            self.task_text.clear();
+                            self.when_text.clear();
+                            self.error = None;
+                            self.save();
+                        }
+                        Err(msg) => self.error = Some(msg),
+                    }
                 }
             }
             ReminderMessage::DeleteReminder(id) => {
@@ -479,7 +559,11 @@ impl RemindersOverlay {
 
         let when_row = row![when_input, sched_btn].align_y(iced::alignment::Vertical::Center);
 
-        let input_area = container(column![task_input, when_row])
+        let mut input_col = column![task_input, when_row];
+        if let Some(err) = &self.error {
+            input_col = input_col.push(text(err.as_str()).size(fs_sm).color(theme.danger));
+        }
+        let input_area = container(input_col)
             .width(Length::Fill)
             .padding(inset_x(body_inset));
 
@@ -514,8 +598,59 @@ impl RemindersOverlay {
 }
 
 pub fn save_reminders(entries: &[ReminderEntry]) {
-    let path = RemindersOverlay::storage_path();
-    if let Ok(data) = serde_json::to_string_pretty(entries) {
-        let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
+    crate::libraries::process::write_json_private(&RemindersOverlay::storage_path(), &entries);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RemindersOverlay;
+
+    #[test]
+    fn relative_times_accept_compact_and_spelled_units() {
+        let now = chrono::Local::now().timestamp();
+        for (text, minutes) in [
+            ("15m", 15),
+            ("1h30m", 90),
+            ("1h 30m", 90),
+            ("5 minutes", 5),
+            ("1 hour", 60),
+            ("2 hours 15 minutes", 135),
+            ("in 10 mins", 10),
+            ("for 1 day", 1440),
+        ] {
+            let (epoch, _) = RemindersOverlay::parse_when(text).unwrap();
+            let diff = epoch - now;
+            assert!((diff - minutes * 60).abs() <= 2, "{text}: diff={diff}");
+        }
+    }
+
+    #[test]
+    fn bad_times_are_rejected() {
+        for text in ["", "soon", "25:00", "13pm", "1 fortnight", "0m"] {
+            assert!(RemindersOverlay::parse_when(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_past_clock_time_moves_to_tomorrow() {
+        let now = chrono::Local::now();
+        let past = now - chrono::Duration::hours(1);
+        let text = past.format("%I:%M%p").to_string();
+        let (epoch, _) = RemindersOverlay::parse_when(&text).unwrap();
+        assert!(epoch > now.timestamp(), "{text} fired in the past");
+        assert!(epoch <= now.timestamp() + 25 * 3600, "{text} moved too far");
+    }
+
+    #[test]
+    fn tomorrow_clock_time_uses_tomorrow() {
+        use chrono::TimeZone as _;
+        let now = chrono::Local::now();
+        let (epoch, _) = RemindersOverlay::parse_when("tomorrow 9am").unwrap();
+        let local = chrono::Local.timestamp_opt(epoch, 0).unwrap();
+        assert_eq!(
+            local.date_naive(),
+            now.date_naive() + chrono::Duration::days(1)
+        );
+        assert_eq!(local.format("%H:%M").to_string(), "09:00");
     }
 }

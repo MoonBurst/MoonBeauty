@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use tokio::process::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WeatherAlert {
@@ -34,8 +33,11 @@ struct CurrentMeteo {
 
 #[derive(Deserialize)]
 struct HourlyMeteo {
+    #[serde(default)]
     time: Vec<String>,
+    #[serde(default)]
     temperature_2m: Vec<f32>,
+    #[serde(default)]
     weather_code: Vec<u16>,
     precipitation_probability: Option<Vec<u8>>,
     precipitation: Option<Vec<f32>>,
@@ -52,21 +54,19 @@ impl WeatherBackend {
             lat, lon
         );
 
-        let output = Command::new("curl")
-            .args(["-s", "--max-time", "6", &url])
-            .output()
+        let (ok, stdout) = crate::libraries::util::curl_get(&url, 6, None)
             .await
             .map_err(|e| format!("could not run curl: {e}"))?;
 
-        if !output.status.success() {
+        if !ok {
             return Err("weather request failed (curl error)".into());
         }
-        if output.stdout.is_empty() {
+        if stdout.is_empty() {
             return Err("weather request returned no data".into());
         }
 
         let res: OpenMeteoResponse =
-            serde_json::from_slice(&output.stdout).map_err(|e| format!("bad weather data: {e}"))?;
+            serde_json::from_slice(&stdout).map_err(|e| format!("bad weather data: {e}"))?;
         let cur = res.current.ok_or("weather data has no current section")?;
         let hourly = res.hourly.ok_or("weather data has no hourly section")?;
 
@@ -79,18 +79,9 @@ impl WeatherBackend {
         let (cur_desc, cur_icon) = Self::wmo_info(cur_code);
         let cur_wind = cur.wind_speed_10m.unwrap_or(0.0) as i32;
 
-        let now_iso = cur
-            .time
-            .as_deref()
-            .unwrap_or("")
-            .get(0..13)
-            .unwrap_or("")
-            .to_string();
-        let start_idx = hourly
-            .time
-            .iter()
-            .position(|t| t.get(0..13) == Some(&now_iso))
-            .unwrap_or(0);
+        let now_iso = cur.time.as_deref().and_then(|t| t.get(0..13));
+        let start_idx =
+            now_iso.and_then(|now| hourly.time.iter().position(|t| t.get(0..13) == Some(now)));
 
         let mut alert = WeatherAlert::None;
         let mut lines = Vec::new();
@@ -100,66 +91,69 @@ impl WeatherBackend {
             cur_icon, cur_f, cur_c, cur_desc, cur_wind
         ));
 
-        // Scan 24h and format lines
-        for offset in 1..=24 {
-            let idx = start_idx + offset;
-            if idx >= hourly.time.len() {
-                break;
-            }
+        // Scan 24h and format lines. Without a matching hour, show only the
+        // current reading instead of stale hours from the start of the list.
+        if let Some(start_idx) = start_idx {
+            for offset in 1..=24 {
+                let idx = start_idx + offset;
+                if idx >= hourly.time.len() {
+                    break;
+                }
 
-            let Some(temp) = hourly.temperature_2m.get(idx).copied() else {
-                break;
-            };
-            let Some(code) = hourly.weather_code.get(idx).copied() else {
-                break;
-            };
-            let tc = temp.round() as i32;
-            let tf = (tc as f32 * 9.0 / 5.0 + 32.0).round() as i32;
-            let (desc, icon) = Self::wmo_info(code);
-            let prob = hourly
-                .precipitation_probability
-                .as_ref()
-                .and_then(|p| p.get(idx).copied())
-                .unwrap_or(0);
-            let p_mm = hourly
-                .precipitation
-                .as_ref()
-                .and_then(|p| p.get(idx).copied())
-                .unwrap_or(0.0);
-            let wind = hourly
-                .wind_speed_10m
-                .as_ref()
-                .and_then(|w| w.get(idx).copied())
-                .unwrap_or(0.0);
+                let Some(temp) = hourly.temperature_2m.get(idx).copied() else {
+                    break;
+                };
+                let Some(code) = hourly.weather_code.get(idx).copied() else {
+                    break;
+                };
+                let tc = temp.round() as i32;
+                let tf = (tc as f32 * 9.0 / 5.0 + 32.0).round() as i32;
+                let (desc, icon) = Self::wmo_info(code);
+                let prob = hourly
+                    .precipitation_probability
+                    .as_ref()
+                    .and_then(|p| p.get(idx).copied())
+                    .unwrap_or(0);
+                let p_mm = hourly
+                    .precipitation
+                    .as_ref()
+                    .and_then(|p| p.get(idx).copied())
+                    .unwrap_or(0.0);
+                let wind = hourly
+                    .wind_speed_10m
+                    .as_ref()
+                    .and_then(|w| w.get(idx).copied())
+                    .unwrap_or(0.0);
 
-            // Evaluate hazards (ported from Lua/Python)
-            let (hazard, cause) = Self::evaluate_hazard(tf, code, p_mm, prob, wind);
+                // Evaluate hazards (ported from Lua/Python)
+                let (hazard, cause) = Self::evaluate_hazard(tf, code, p_mm, prob, wind);
 
-            // Update global alert
-            if hazard == "danger" {
-                if offset <= 1 {
-                    alert = WeatherAlert::Danger(cause.clone());
-                } else if offset <= 3 && alert == WeatherAlert::None {
+                // Update global alert
+                if hazard == "danger" {
+                    if offset <= 1 {
+                        alert = WeatherAlert::Danger(cause.clone());
+                    } else if offset <= 3 && alert == WeatherAlert::None {
+                        alert = WeatherAlert::Upcoming(format!("{} in {}h", cause, offset));
+                    }
+                } else if hazard == "warning" && offset <= 3 && alert == WeatherAlert::None {
                     alert = WeatherAlert::Upcoming(format!("{} in {}h", cause, offset));
                 }
-            } else if hazard == "warning" && offset <= 3 && alert == WeatherAlert::None {
-                alert = WeatherAlert::Upcoming(format!("{} in {}h", cause, offset));
+
+                let t_raw = &hourly.time[idx];
+                let hour_str = t_raw.get(11..16).unwrap_or("12:00");
+                let prefix = if hazard == "danger" {
+                    "⚠ "
+                } else if hazard == "warning" {
+                    "· "
+                } else {
+                    ""
+                };
+
+                lines.push(format!(
+                    "{}: {}{} {}°F / {}°C, {} ({}%)",
+                    hour_str, prefix, icon, tf, tc, desc, prob
+                ));
             }
-
-            let t_raw = &hourly.time[idx];
-            let hour_str = t_raw.get(11..16).unwrap_or("12:00");
-            let prefix = if hazard == "danger" {
-                "⚠ "
-            } else if hazard == "warning" {
-                "· "
-            } else {
-                ""
-            };
-
-            lines.push(format!(
-                "{}: {}{} {}°F / {}°C, {} ({}%)",
-                hour_str, prefix, icon, tf, tc, desc, prob
-            ));
         }
 
         Ok(WeatherData {
@@ -195,12 +189,10 @@ impl WeatherBackend {
             return Ok(cached);
         }
 
-        let out = Command::new("curl")
-            .args(["-s", "--max-time", "3", "https://ipapi.co/json/"])
-            .output()
+        let (_, out) = crate::libraries::util::curl_get("https://ipapi.co/json/", 3, None)
             .await
             .map_err(|e| format!("no location ({e})"))?;
-        let val: serde_json::Value = serde_json::from_slice(&out.stdout)
+        let val: serde_json::Value = serde_json::from_slice(&out)
             .map_err(|_| "no location (a bad network answer)".to_string())?;
         let (Some(lat), Some(lon)) = (val["latitude"].as_f64(), val["longitude"].as_f64()) else {
             return Err("no location (no coordinates)".to_string());

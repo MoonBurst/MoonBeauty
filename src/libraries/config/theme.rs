@@ -39,93 +39,139 @@ pub struct Base16Palette {
     pub base0f: String,
 }
 
-fn default_base00() -> String {
-    "#0f0f0f".to_string()
-}
-fn default_base01() -> String {
-    "#0f0f0f".to_string()
-}
-fn default_base02() -> String {
-    "#1a1a1a".to_string()
-}
-fn default_base03() -> String {
-    "#003399".to_string()
-}
-fn default_base04() -> String {
-    "#4d4e93".to_string()
-}
-fn default_base05() -> String {
-    "#f7f700".to_string()
-}
-fn default_base06() -> String {
-    "#ebdbb2".to_string()
-}
-fn default_base07() -> String {
-    "#cccccc".to_string()
-}
-fn default_base08() -> String {
-    "#ff0000".to_string()
-}
-fn default_base09() -> String {
-    "#fe8019".to_string()
-}
-fn default_base0a() -> String {
-    "#fabd2f".to_string()
-}
-fn default_base0b() -> String {
-    "#545454".to_string()
-}
-fn default_base0c() -> String {
-    "#04f100".to_string()
-}
-fn default_base0d() -> String {
-    "#003399".to_string()
-}
-fn default_base0e() -> String {
-    "#675ddb".to_string()
-}
-fn default_base0f() -> String {
-    "#ff8019".to_string()
+/// One list for each palette slot: field name, serde default function and
+/// fallback colour.
+macro_rules! base16_defaults {
+    ($(($field:ident, $default:ident, $value:literal)),* $(,)?) => {
+        $(
+            fn $default() -> String {
+                $value.to_string()
+            }
+        )*
+
+        impl Default for Base16Palette {
+            fn default() -> Self {
+                Self { $($field: $default()),* }
+            }
+        }
+    };
 }
 
-impl Default for Base16Palette {
-    fn default() -> Self {
-        Self {
-            base00: default_base00(),
-            base01: default_base01(),
-            base02: default_base02(),
-            base03: default_base03(),
-            base04: default_base04(),
-            base05: default_base05(),
-            base06: default_base06(),
-            base07: default_base07(),
-            base08: default_base08(),
-            base09: default_base09(),
-            base0a: default_base0a(),
-            base0b: default_base0b(),
-            base0c: default_base0c(),
-            base0d: default_base0d(),
-            base0e: default_base0e(),
-            base0f: default_base0f(),
+base16_defaults! {
+    (base00, default_base00, "#0f0f0f"),
+    (base01, default_base01, "#0f0f0f"),
+    (base02, default_base02, "#1a1a1a"),
+    (base03, default_base03, "#003399"),
+    (base04, default_base04, "#4d4e93"),
+    (base05, default_base05, "#f7f700"),
+    (base06, default_base06, "#ebdbb2"),
+    (base07, default_base07, "#cccccc"),
+    (base08, default_base08, "#ff0000"),
+    (base09, default_base09, "#fe8019"),
+    (base0a, default_base0a, "#fabd2f"),
+    (base0b, default_base0b, "#545454"),
+    (base0c, default_base0c, "#04f100"),
+    (base0d, default_base0d, "#003399"),
+    (base0e, default_base0e, "#675ddb"),
+    (base0f, default_base0f, "#ff8019"),
+}
+
+/// Parse `#RRGGBB` or `#RRGGBBAA` into channels. Invalid text gives white.
+fn parse_hex(hex: &str) -> (u8, u8, u8, u8) {
+    let clean = hex.trim().trim_start_matches('#');
+    if clean.is_ascii() && (clean.len() == 6 || clean.len() == 8) {
+        let parse = |a: usize, b: usize| u8::from_str_radix(&clean[a..b], 16);
+        if let (Ok(r), Ok(g), Ok(b)) = (parse(0, 2), parse(2, 4), parse(4, 6)) {
+            let a = if clean.len() == 8 {
+                parse(6, 8).unwrap_or(255)
+            } else {
+                255
+            };
+            return (r, g, b, a);
         }
     }
+    (255, 255, 255, 255)
+}
+
+/// Parse a hex color to its RGB channels, ignoring alpha.
+pub fn hex_to_rgb(hex: &str) -> (u8, u8, u8) {
+    let (r, g, b, _) = parse_hex(hex);
+    (r, g, b)
 }
 
 pub fn hex_to_color(hex: &str) -> Color {
-    let clean = hex.trim().trim_start_matches('#');
-    if clean.len() == 6 {
-        let r = u8::from_str_radix(&clean[0..2], 16).unwrap_or(0);
-        let g = u8::from_str_radix(&clean[2..4], 16).unwrap_or(0);
-        let b = u8::from_str_radix(&clean[4..6], 16).unwrap_or(0);
+    let (r, g, b, a) = parse_hex(hex);
+    if a == 255 {
         Color::from_rgb8(r, g, b)
-    } else if clean.len() == 8 {
-        let r = u8::from_str_radix(&clean[0..2], 16).unwrap_or(0);
-        let g = u8::from_str_radix(&clean[2..4], 16).unwrap_or(0);
-        let b = u8::from_str_radix(&clean[4..6], 16).unwrap_or(0);
-        let a = u8::from_str_radix(&clean[6..8], 16).unwrap_or(255);
-        Color::from_rgba8(r, g, b, (a as f32) / 255.0)
     } else {
-        Color::WHITE
+        Color::from_rgba8(r, g, b, (a as f32) / 255.0)
+    }
+}
+
+fn rgb_to_hsv(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let hue = if delta <= f32::EPSILON {
+        0.0
+    } else if max == r {
+        60.0 * (((g - b) / delta).rem_euclid(6.0))
+    } else if max == g {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    let sat = if max <= f32::EPSILON {
+        0.0
+    } else {
+        delta / max
+    };
+    (hue.rem_euclid(360.0), sat, max)
+}
+
+fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
+    let h = h.rem_euclid(360.0);
+    let c = v * s;
+    let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
+    let m = v - c;
+    let (r, g, b) = match (h / 60.0).floor() as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    (
+        (r + m).clamp(0.0, 1.0),
+        (g + m).clamp(0.0, 1.0),
+        (b + m).clamp(0.0, 1.0),
+    )
+}
+
+/// Turn the hue of `color` by `degrees` and keep saturation and alpha.
+///
+/// Black, white and grey have no hue, so a hue turn alone leaves them the
+/// same. Every color also gets a small tint toward a hue set by `degrees`
+/// and a small brightness change, so those pixels move too.
+/// `COLOR_SHIFT_MAX_DEG` is the largest angle the setting allows; it scales
+/// the tint and brightness so a bigger setting gives a bigger change.
+pub const COLOR_SHIFT_MAX_DEG: f32 = super::settings::BURN_IN_MAX_COLOR_SHIFT_DEG as f32;
+
+pub fn shift_hue(color: Color, degrees: f32) -> Color {
+    let (h, s, v) = rgb_to_hsv(color.r, color.g, color.b);
+    let (r, g, b) = hsv_to_rgb(h + degrees, s, v);
+    // Tint and brightness follow the angle, in [-1, 1].
+    let amount = (degrees / COLOR_SHIFT_MAX_DEG).clamp(-1.0, 1.0);
+    // Up to 0.08 (~20/255) of tint and +-12% brightness at the max angle.
+    let tint = 0.08 * amount.abs();
+    let (tr, tg, tb) = hsv_to_rgb(degrees.rem_euclid(360.0), 1.0, 1.0);
+    let bright = 1.0 + 0.12 * amount;
+    Color {
+        r: (r * bright + tr * tint).clamp(0.0, 1.0),
+        g: (g * bright + tg * tint).clamp(0.0, 1.0),
+        b: (b * bright + tb * tint).clamp(0.0, 1.0),
+        a: color.a,
     }
 }
 
@@ -180,6 +226,30 @@ impl ShellTheme {
         scaled.font_size_normal = ((scaled.font_size_normal as f32) * f).round().max(6.0) as u16;
         scaled.font_size_overlay = ((scaled.font_size_overlay as f32) * f).round().max(6.0) as u16;
         scaled
+    }
+
+    /// Copy of this theme with every color hue turned by `degrees`.
+    ///
+    /// The anti-burn-in color shift uses this. Saturation, brightness and
+    /// alpha stay the same, so only the tint changes.
+    pub fn with_hue_shift(&self, degrees: f32) -> Self {
+        if degrees.abs() < f32::EPSILON {
+            return self.clone();
+        }
+        let mut shifted = self.clone();
+        shifted.background = shift_hue(shifted.background, degrees);
+        shifted.surface = shift_hue(shifted.surface, degrees);
+        shifted.surface_alt = shift_hue(shifted.surface_alt, degrees);
+        shifted.border = shift_hue(shifted.border, degrees);
+        shifted.muted = shift_hue(shifted.muted, degrees);
+        shifted.text = shift_hue(shifted.text, degrees);
+        shifted.text_strong = shift_hue(shifted.text_strong, degrees);
+        shifted.danger = shift_hue(shifted.danger, degrees);
+        shifted.warning = shift_hue(shifted.warning, degrees);
+        shifted.caution = shift_hue(shifted.caution, degrees);
+        shifted.success = shift_hue(shifted.success, degrees);
+        shifted.focus = shift_hue(shifted.focus, degrees);
+        shifted
     }
 
     pub fn from_settings(settings: &ShellSettings) -> Self {

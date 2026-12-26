@@ -182,9 +182,7 @@ impl MoonBeautyApp {
                                 .is_ok();
                             let _ = std::fs::remove_file(&tmp);
                             if ok {
-                                let _ = std::process::Command::new("xdg-open")
-                                    .arg(&out_path)
-                                    .spawn();
+                                moonbeauty::libraries::util::open_external(&out_path);
                             }
                         }
                     }

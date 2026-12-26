@@ -206,10 +206,12 @@ fn urandom_bytes<const N: usize>() -> [u8; N] {
 
 /// 16-hex-char random token suitable for unpredictable filename suffixes.
 pub fn random_token() -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let bytes = urandom_bytes::<8>();
     let mut out = String::with_capacity(16);
     for b in bytes {
-        out.push_str(&format!("{:02x}", b));
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
     }
     out
 }
@@ -345,6 +347,40 @@ pub fn config_dir() -> PathBuf {
 /// cache files into the current directory.
 pub fn cache_dir() -> PathBuf {
     xdg_or_private(dirs::cache_dir(), "mbs-cache", ".cache")
+}
+
+/// A file under the shell's data folder: `$XDG_DATA_HOME/moonbeauty/<rel>`.
+pub fn data_path(rel: &str) -> PathBuf {
+    data_dir().join("moonbeauty").join(rel)
+}
+
+/// A file under the shell's cache folder: `$XDG_CACHE_HOME/moonbeauty/<rel>`.
+pub fn cache_path(rel: &str) -> PathBuf {
+    cache_dir().join("moonbeauty").join(rel)
+}
+
+/// A file under the shell's config folder: `$XDG_CONFIG_HOME/moonbeauty/<rel>`.
+pub fn config_path(rel: &str) -> PathBuf {
+    config_dir().join("moonbeauty").join(rel)
+}
+
+/// Modification time, inode and length of `path`; `None` when unreadable.
+pub fn file_sig(path: &std::path::Path) -> Option<(Option<std::time::SystemTime>, u64, u64)> {
+    use std::os::unix::fs::MetadataExt as _;
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok(), meta.ino(), meta.len()))
+}
+
+/// Lock a mutex and recover the data when a writer panicked while holding it.
+pub fn lock_or_recover<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Pretty-print `value` as JSON and write it to `path` at mode 0600.
+pub fn write_json_private<T: serde::Serialize>(path: &std::path::Path, value: &T) {
+    if let Ok(json) = serde_json::to_string_pretty(value) {
+        let _ = atomic_write_private(path, json.as_bytes());
+    }
 }
 
 /// Move a cache file written by an older build to its namespaced location.
@@ -523,6 +559,15 @@ pub fn read_json_capped<T: serde::de::DeserializeOwned>(
         }
         Err(_) => None,
     }
+}
+
+/// A `sh -c` command with the shell's PATH and no stdin.
+pub fn shell_command(script: &str) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new("sh");
+    cmd.args(["-c", script])
+        .env("PATH", augmented_path())
+        .stdin(std::process::Stdio::null());
+    cmd
 }
 
 /// Spawn a command and reap it in a detached thread to prevent zombie accumulation.
@@ -987,15 +1032,11 @@ mod unique_tmp_tests {
 pub fn tighten_user_state_files() {
     use std::os::unix::fs::PermissionsExt as _;
     fn chmod(p: &std::path::Path, mode: u32) {
-        let Ok(meta) = std::fs::metadata(p) else {
-            return;
-        };
-        let mut perms = meta.permissions();
-        if perms.mode() & 0o777 != mode {
-            perms.set_mode(mode);
-            if std::fs::set_permissions(p, perms).is_ok() {
-                eprintln!("[perms] tightened {} -> {:o}", p.display(), mode);
-            }
+        let before = std::fs::metadata(p)
+            .ok()
+            .map(|m| m.permissions().mode() & 0o777);
+        if before.is_some_and(|m| m != mode) && chmod_mode(p, mode).is_ok() {
+            eprintln!("[perms] tightened {} -> {:o}", p.display(), mode);
         }
     }
     if let Some(config) = dirs::config_dir() {
@@ -1353,4 +1394,13 @@ pub fn find_bin(name: &str, fallbacks: &[&str]) -> Option<std::path::PathBuf> {
         }
     }
     None
+}
+
+/// Find `name` in `fallbacks`, then `~/.nix-profile/bin`, then `$PATH`.
+pub fn find_bin_with_home(name: &str, fallbacks: &[&str]) -> Option<std::path::PathBuf> {
+    let home_bin = home_dir().join(".nix-profile/bin").join(name);
+    let home_str = home_bin.to_string_lossy().into_owned();
+    let mut all: Vec<&str> = fallbacks.to_vec();
+    all.push(&home_str);
+    find_bin(name, &all)
 }

@@ -46,8 +46,7 @@ pub(crate) use config::connect_and_login;
 pub(crate) use store::get_cache_dir;
 
 pub fn folders_cache_path() -> std::path::PathBuf {
-    let base = crate::libraries::process::data_dir();
-    base.join("moonbeauty/email_cache/folders.json")
+    crate::libraries::process::data_path("email_cache/folders.json")
 }
 
 pub fn load_folders_cache() -> Vec<String> {
@@ -70,9 +69,7 @@ pub fn save_folders_cache(folders: &[String]) {
 
 pub fn contacts_path() -> PathBuf {
     // `data_dir` keeps the path private instead of falling back to cwd or /tmp.
-    crate::libraries::process::data_dir()
-        .join("moonbeauty")
-        .join("contacts.txt")
+    crate::libraries::process::data_path("contacts.txt")
 }
 
 pub fn load_contacts() -> Vec<String> {

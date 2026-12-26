@@ -60,6 +60,7 @@ pub fn compute_height(id: &str, settings: &ShellSettings, telemetry: &UnifiedTel
 struct OutputsCacheEntry {
     fetched_at: std::time::Instant,
     primary_or_focused: Option<String>,
+    names: Vec<String>,
     widths: std::collections::HashMap<String, u32>,
     focused_width: u32,
 }
@@ -71,6 +72,7 @@ fn outputs_cache() -> &'static std::sync::Mutex<Option<OutputsCacheEntry>> {
 }
 
 fn fetch_outputs() -> OutputsCacheEntry {
+    let mut names = Vec::new();
     let mut widths = std::collections::HashMap::new();
     let mut focused_width = 1920u32;
     let mut primary_name: Option<String> = None;
@@ -83,6 +85,7 @@ fn fetch_outputs() -> OutputsCacheEntry {
             focused_name = Some(out.name.clone());
         }
         let w = if out.width > 0 { out.width } else { 1920 };
+        names.push(out.name.clone());
         widths.insert(out.name, w);
         if out.focused {
             focused_width = w;
@@ -91,6 +94,7 @@ fn fetch_outputs() -> OutputsCacheEntry {
     OutputsCacheEntry {
         fetched_at: std::time::Instant::now(),
         primary_or_focused: primary_name.or(focused_name),
+        names,
         widths,
         focused_width,
     }
@@ -116,15 +120,88 @@ pub fn resolve_primary_output() -> Option<String> {
         .and_then(|e| e.primary_or_focused.clone())
 }
 
+/// `MBS_OUTPUT` is set once before the app starts and never changes after, so
+/// read it once instead of on every view.
+fn env_output() -> Option<&'static str> {
+    static ENV_OUTPUT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ENV_OUTPUT
+        .get_or_init(|| {
+            std::env::var("MBS_OUTPUT")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .as_deref()
+}
+
 /// Output the bar is drawn on, which is the coordinate space its tooltips
 /// must be measured and placed in. This is `bar_monitor`, not the notification
 /// screen: with the two on different monitors the dropdowns used to open on
 /// the wrong one, offset by the difference in screen width.
 pub fn bar_output(settings: &crate::libraries::config::ShellSettings) -> Option<String> {
-    match settings.notifications.bar_monitor.trim() {
-        "" | "All" => resolve_primary_output(),
-        name => Some(name.to_string()),
+    let configured = settings.notifications.bar_monitor.trim();
+    if matches!(configured, "" | "All" | "Auto" | "Auto (Primary)") {
+        // In "All" mode every bar process is bound to its own output; that is
+        // the coordinate space for its capsules and dropdowns, not the primary.
+        if let Some(name) = env_output() {
+            return Some(name.to_string());
+        }
+        return resolve_primary_output();
     }
+    let name = configured;
+    let guard = outputs();
+    if let Some(entry) = guard.as_ref() {
+        if entry.widths.contains_key(name) {
+            return Some(name.to_string());
+        }
+        if let Some(alias) = moonbeauty::libraries::compositor::alias_output_name(name) {
+            if entry.widths.contains_key(&alias) {
+                return Some(alias);
+            }
+        }
+    }
+    Some(name.to_string())
+}
+
+/// Width of the output the bar draws on, without cloning the output name.
+/// Gives the same answer as `get_screen_width_for(bar_output(settings))`.
+pub fn bar_screen_width(settings: &crate::libraries::config::ShellSettings) -> u32 {
+    let guard = outputs();
+    let Some(entry) = guard.as_ref() else {
+        return 1920;
+    };
+    let configured = settings.notifications.bar_monitor.trim();
+    if matches!(configured, "" | "All" | "Auto" | "Auto (Primary)") {
+        if let Some(name) = env_output() {
+            return entry
+                .widths
+                .get(name)
+                .copied()
+                .unwrap_or(entry.focused_width);
+        }
+        return entry
+            .primary_or_focused
+            .as_deref()
+            .and_then(|name| entry.widths.get(name).copied())
+            .unwrap_or(entry.focused_width);
+    }
+    entry
+        .widths
+        .get(configured)
+        .copied()
+        .or_else(|| {
+            moonbeauty::libraries::compositor::alias_output_name(configured)
+                .and_then(|alias| entry.widths.get(&alias).copied())
+        })
+        .unwrap_or(entry.focused_width)
+}
+
+/// Output names the compositor reports, in compositor order, from the cache.
+pub fn cached_output_names() -> Vec<String> {
+    outputs()
+        .as_ref()
+        .map(|e| e.names.clone())
+        .unwrap_or_default()
 }
 
 pub fn get_screen_width_for(output: Option<&str>) -> u32 {

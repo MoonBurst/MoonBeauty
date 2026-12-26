@@ -8,7 +8,44 @@ impl MoonBeautyApp {
     pub(crate) fn handle_annotator(&mut self, msg: AnnotatorMessage) -> Command<Message> {
         let is_text_press =
             matches!(msg, AnnotatorMessage::Pressed(_)) && self.annotator.tool == Tool::Text;
+        let was_release = matches!(msg, AnnotatorMessage::Released(_));
         match msg {
+            AnnotatorMessage::OcrDone(res) => {
+                match res {
+                    Ok(text) => {
+                        self.annotator.status = format!(
+                            "Copied {} chars · Ctrl+V pastes into Text",
+                            text.chars().count()
+                        );
+                    }
+                    Err(e) => self.annotator.status = format!("OCR: {e}"),
+                }
+                return Command::none();
+            }
+            AnnotatorMessage::PasteRequested => {
+                return Command::perform(
+                    async move {
+                        tokio::task::spawn_blocking(|| {
+                            std::process::Command::new("wl-paste")
+                                .arg("--no-newline")
+                                .output()
+                                .ok()
+                                .filter(|o| o.status.success())
+                                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                                .unwrap_or_default()
+                        })
+                        .await
+                        .unwrap_or_default()
+                    },
+                    |text| Message::Annotator(AnnotatorMessage::PasteText(text)),
+                );
+            }
+            AnnotatorMessage::PasteText(text) => {
+                if !text.is_empty() {
+                    self.annotator.insert_text(&text);
+                }
+                return Command::none();
+            }
             AnnotatorMessage::ToggleReveal => {
                 self.annotator.reveal_mode = !self.annotator.reveal_mode;
                 if !self.annotator.reveal_mode {
@@ -120,6 +157,35 @@ impl MoonBeautyApp {
             }
             AnnotatorMessage::Cancel => return self.close_or_exit(),
             other => self.annotator.update(other),
+        }
+        if was_release {
+            if let Some((start, end)) = self.annotator.take_text_selection() {
+                let Some(source) = self.annotator.source_path.clone() else {
+                    self.annotator.status = "OCR: no source image".into();
+                    return Command::none();
+                };
+                return Command::perform(
+                    async move {
+                        let res = tokio::task::spawn_blocking(move || {
+                            screenshot::ocr::ocr_region(&source, start, end)
+                        })
+                        .await
+                        .map_err(|e| e.to_string())
+                        .and_then(|r| r);
+                        match res {
+                            Ok(text) => {
+                                if moonbeauty::libraries::util::copy_to_clipboard(&text).await {
+                                    Ok(text)
+                                } else {
+                                    Err("could not write to clipboard".into())
+                                }
+                            }
+                            Err(e) => Err(e),
+                        }
+                    },
+                    |res| Message::Annotator(AnnotatorMessage::OcrDone(res)),
+                );
+            }
         }
         if is_text_press {
             return Command::none();

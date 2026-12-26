@@ -12,6 +12,7 @@ use super::view::{history_row_height, HISTORY_ROW_GAP};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::AngledHexGeometry;
+use crate::libraries::util::contains_ignore_case;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationToast {
@@ -41,10 +42,17 @@ pub struct NotificationToast {
     pub created_at: Instant,
     #[serde(skip)]
     pub exit_started_at: Option<Instant>,
+    /// Start time of the dismiss countdown, or None while the toast waits for
+    /// older cards to leave. Only the front toast runs its timer.
     #[serde(skip)]
     pub hold_reset_at: Option<Instant>,
     #[serde(skip)]
     pub slot_shift_start: Option<Instant>,
+    /// Slot index the toast was displayed at when the last stack reflow
+    /// started. The view interpolates from this slot to the current index so
+    /// cards never jump when one or more cards leave the deck.
+    #[serde(skip)]
+    pub slot_shift_from: Option<f32>,
     #[serde(default)]
     pub tts_summary: String,
     #[serde(default)]
@@ -81,6 +89,7 @@ pub enum NotifMessage {
     HistoryActivateSelected,
     FinishHistoryActivation,
     ClearHistory,
+    HistorySelect(u32),
     HistorySelectNext,
     HistorySelectPrev,
     HistoryDeleteSelected,
@@ -105,6 +114,31 @@ pub struct NotificationOverlay {
     logged_icons: Mutex<HashSet<u32>>,
 }
 
+/// Slot reflow animation length, shared by the timer and the view.
+pub(super) const TOAST_SLOT_SHIFT_MS: f32 = 200.0;
+/// How many toasts can wait for a free slot. 100 lets a 100-notification
+/// burst wait its turn instead of dropping the oldest queued toast.
+pub const MAX_PENDING_TOASTS: usize = 100;
+/// How many toasts can be held while DND is on. Beyond this, the oldest held
+/// toast is dropped so the runtime state file cannot grow without a limit.
+pub const MAX_HELD_NOTIFS: usize = MAX_PENDING_TOASTS;
+
+/// Append a held toast and return IDs dropped from the front when `held` is
+/// already at `cap`.
+fn hold_toast_capped(
+    held: &mut Vec<NotificationToast>,
+    item: NotificationToast,
+    cap: usize,
+) -> Vec<u32> {
+    let cap = cap.max(1);
+    let mut dropped = Vec::new();
+    while held.len() >= cap {
+        dropped.push(held.remove(0).id);
+    }
+    held.push(item);
+    dropped
+}
+
 impl Default for NotificationOverlay {
     fn default() -> Self {
         Self::new()
@@ -124,9 +158,7 @@ impl NotificationOverlay {
     }
 
     fn history_file_sig() -> Option<(Option<std::time::SystemTime>, u64, u64)> {
-        use std::os::unix::fs::MetadataExt as _;
-        let meta = std::fs::metadata(Self::history_path()).ok()?;
-        Some((meta.modified().ok(), meta.ino(), meta.len()))
+        crate::libraries::process::file_sig(&Self::history_path())
     }
 
     pub fn sync_history_from_disk_if_changed(&mut self) {
@@ -171,9 +203,7 @@ impl NotificationOverlay {
 
     fn history_path() -> PathBuf {
         // Keep notification history out of world-readable /tmp (may contain OTPs/URLs).
-        crate::libraries::process::cache_dir()
-            .join("moonbeauty")
-            .join("notification_history.json")
+        crate::libraries::process::cache_path("notification_history.json")
     }
 
     /// Pixel offset from the end of the list that brings the selected
@@ -267,12 +297,7 @@ impl NotificationOverlay {
                         );
                     }
                     if migrated {
-                        if let Ok(data) = serde_json::to_string_pretty(&items) {
-                            let _ = crate::libraries::process::atomic_write_private(
-                                &path,
-                                data.as_bytes(),
-                            );
-                        }
+                        crate::libraries::process::write_json_private(&path, &items);
                     }
                     return items;
                 }
@@ -286,11 +311,8 @@ impl NotificationOverlay {
             return;
         }
         let path = Self::history_path();
-        if let Ok(data) = serde_json::to_string_pretty(&self.history) {
-            if crate::libraries::process::atomic_write_private(&path, data.as_bytes()).is_ok() {
-                self.history_file_sig = Self::history_file_sig();
-            }
-        }
+        crate::libraries::process::write_json_private(&path, &self.history);
+        self.history_file_sig = Self::history_file_sig();
     }
 
     pub fn push_to_history(&mut self, item: NotificationToast) {
@@ -309,6 +331,33 @@ impl NotificationOverlay {
             .cloned()
     }
 
+    /// Dismiss the front active toast, or the oldest queued toast when every
+    /// visible toast is already exiting.
+    pub fn dismiss_one(&mut self) -> Option<u32> {
+        if let Some(t) = self.oldest_active_toast() {
+            self.dismiss_toast_ui(t.id);
+            Some(t.id)
+        } else {
+            self.pending_toasts.pop_front().map(|t| t.id)
+        }
+    }
+
+    /// Remove a notification closed by its client. Returns true when it was
+    /// active or queued.
+    pub fn close_from_client(&mut self, id: u32) -> bool {
+        let was_open_active = self
+            .active_toasts
+            .iter()
+            .any(|t| t.id == id && t.exit_started_at.is_none());
+        let before = self.pending_toasts.len();
+        self.pending_toasts.retain(|t| t.id != id);
+        let was_pending = self.pending_toasts.len() != before;
+        if was_open_active {
+            self.dismiss_toast_ui(id);
+        }
+        was_open_active || was_pending
+    }
+
     pub fn push_notification_with_meta(
         &mut self,
         id: u32,
@@ -323,22 +372,20 @@ impl NotificationOverlay {
         room_id: Option<String>,
         event_id: Option<String>,
         settings: &ShellSettings,
-    ) {
+    ) -> Vec<u32> {
         // Payloads are pre-capped at NotifServer::notify ingress.
         self.active_toasts.retain(|t| t.id != id);
         self.pending_toasts.retain(|t| t.id != id);
 
-        // Lower-case the payload once, not once per profile.
-        let summary_lc = summary.to_lowercase();
-        let app_lc = app_name.to_lowercase();
         // An empty pattern matches every notification, so a profile with no
         // summary would take every toast (its name, colour, sound and TTS).
-        // Skip empty patterns instead.
+        // Skip empty patterns instead. ASCII text is compared in place, so no
+        // profile pattern needs a lowercased copy per notification.
         let matched_profile = settings.friend_profiles.iter().find(|p| {
             let prof_summary = p.summary.trim();
             let prof_name = p.name.trim();
-            (!prof_summary.is_empty() && summary_lc.contains(&prof_summary.to_lowercase()))
-                || (!prof_name.is_empty() && app_lc.contains(&prof_name.to_lowercase()))
+            (!prof_summary.is_empty() && contains_ignore_case(summary, prof_summary))
+                || (!prof_name.is_empty() && contains_ignore_case(app_name, prof_name))
         });
 
         if let Some(p) = matched_profile {
@@ -398,10 +445,10 @@ impl NotificationOverlay {
 
         // Apply custom content rules if they match the summary or body
         if let Some(p) = matched_profile {
-            let body_lc = body.to_lowercase();
             for rule in &p.content_rules {
-                let pat = rule.pattern.to_lowercase();
-                if summary_lc.contains(&pat) || body_lc.contains(&pat) {
+                if contains_ignore_case(summary, &rule.pattern)
+                    || contains_ignore_case(body, &rule.pattern)
+                {
                     tts_readout = Some(rule.readout.clone());
                     break;
                 }
@@ -435,6 +482,7 @@ impl NotificationOverlay {
             exit_started_at: None,
             hold_reset_at: None,
             slot_shift_start: None,
+            slot_shift_from: None,
             tts_summary: summary.to_string(),
             tts_body: body.to_string(),
             tts_readout,
@@ -454,21 +502,25 @@ impl NotificationOverlay {
             );
             self.push_to_history(item.clone());
             let mut held = super::state::load_held_notifs();
-            held.push(item);
+            let dropped = hold_toast_capped(&mut held, item, MAX_HELD_NOTIFS);
             super::state::save_held_notifs(&held);
             crate::dbg_log!("[dnd] total notifications held: {}", held.len());
-            return;
+            return dropped;
         }
 
         // Route to active if there's room, else to the pending queue.
         // 4 concurrent toasts is the visible limit; the 5th+ wait their
         // turn and are pulled in by `tick_toasts` when a slot frees.
-        const MAX_PENDING_TOASTS: usize = 50;
-        if self.active_toasts.len() < 4 {
+        let mut evicted = Vec::new();
+        // A new toast must queue behind older pending ones, even when a slot
+        // is free, so old and new notifications never arrive out of order.
+        if self.active_toasts.len() < 4 && self.pending_toasts.is_empty() {
             self.active_toasts.push(item.clone());
         } else {
             if self.pending_toasts.len() >= MAX_PENDING_TOASTS {
-                self.pending_toasts.pop_front();
+                if let Some(old) = self.pending_toasts.pop_front() {
+                    evicted.push(old.id);
+                }
             }
             self.pending_toasts.push_back(item.clone());
             eprintln!(
@@ -479,6 +531,32 @@ impl NotificationOverlay {
         }
 
         self.push_to_history(item);
+        evicted
+    }
+
+    /// Insert held toasts released from DND into the active and pending
+    /// queues. Returns the IDs dropped because the pending queue was full.
+    pub fn release_held_toasts(&mut self, held: Vec<NotificationToast>) -> Vec<u32> {
+        let now = Instant::now();
+        let mut dropped = Vec::new();
+        for mut item in held {
+            item.created_at = now;
+            item.hold_reset_at = None;
+            item.exit_started_at = None;
+            item.slot_shift_start = None;
+            item.slot_shift_from = None;
+            if self.active_toasts.len() < 4 && self.pending_toasts.is_empty() {
+                self.active_toasts.push(item);
+            } else {
+                if self.pending_toasts.len() >= MAX_PENDING_TOASTS {
+                    if let Some(old) = self.pending_toasts.pop_front() {
+                        dropped.push(old.id);
+                    }
+                }
+                self.pending_toasts.push_back(item);
+            }
+        }
+        dropped
     }
 
     pub fn play_sound(path: String, volume: u32) {
@@ -491,30 +569,32 @@ impl NotificationOverlay {
         });
     }
 
-    pub fn tick_toasts(&mut self, hold_duration_sec: u64, volume: u32) {
+    /// Advance toast timers. Returns the IDs of toasts that just timed out
+    /// so the caller can emit `NotificationClosed`.
+    pub fn tick_toasts(&mut self, hold_duration_sec: u64, volume: u32) -> Vec<u32> {
         let hold_limit = std::time::Duration::from_secs(hold_duration_sec.max(1));
         let exit_duration = std::time::Duration::from_millis(300);
         let now = Instant::now();
 
-        let any_exiting = self
+        // Remember where each card sits right now (mid-shift included) so
+        // survivors can animate from their real position after a removal.
+        let old_slots: Vec<(u32, f32)> = self
             .active_toasts
             .iter()
-            .any(|t| t.exit_started_at.is_some());
-        if !any_exiting {
-            let oldest_expired = self
-                .active_toasts
-                .iter_mut()
-                .filter(|t| {
-                    let hold_ref = t.hold_reset_at.unwrap_or(t.created_at);
-                    !t.is_urgent && t.exit_started_at.is_none() && hold_ref.elapsed() >= hold_limit
-                })
-                .min_by_key(|t| t.hold_reset_at.unwrap_or(t.created_at));
-            if let Some(t) = oldest_expired {
-                t.exit_started_at = Some(now);
-            }
-        }
+            .enumerate()
+            .map(|(i, t)| {
+                let current = i as f32;
+                let from = t.slot_shift_from.unwrap_or(current);
+                let progress = t
+                    .slot_shift_start
+                    .map(|s| (s.elapsed().as_millis() as f32 / TOAST_SLOT_SHIFT_MS).min(1.0))
+                    .unwrap_or(1.0);
+                let ease = 1.0 - (1.0 - progress).powi(3);
+                (t.id, current + (from - current) * (1.0 - ease))
+            })
+            .collect();
 
-        let mut removed_any = false;
+        let mut removed_count = 0usize;
         self.active_toasts.retain(|t| {
             // Do not skip is_urgent here so explicitly dismissed urgent toasts
             // finish their exit animation and get removed.
@@ -523,7 +603,7 @@ impl NotificationOverlay {
                     if start.elapsed() < exit_duration {
                         true
                     } else {
-                        removed_any = true;
+                        removed_count += 1;
                         false
                     }
                 }
@@ -531,26 +611,39 @@ impl NotificationOverlay {
             }
         });
 
-        if removed_any {
+        if removed_count > 0 {
             let now = Instant::now();
-            for t in self.active_toasts.iter_mut() {
-                t.hold_reset_at = Some(now);
-                t.exit_started_at = None;
-                t.slot_shift_start = Some(now);
+            for (i, t) in self.active_toasts.iter_mut().enumerate() {
+                let Some(&(_, old_slot)) = old_slots.iter().find(|(id, _)| *id == t.id) else {
+                    continue;
+                };
+                let new_slot = i as f32;
+                // Survivors keep their own hold timers; only the new front
+                // toast starts a fresh timer (below). Animate each survivor
+                // from the slot it was showing; a card whose index did not
+                // change must stay still (dismissing a newer toast used to
+                // jump the older ones up by one peek).
+                if (old_slot - new_slot).abs() > 0.001 {
+                    t.slot_shift_from = Some(old_slot);
+                    t.slot_shift_start = Some(now);
+                }
             }
 
-            // Fill freed slots from the pending queue. Reset timers so the
-            // newly-promoted toast starts its full hold duration and its
-            // slide-in animation from the current instant, not from when
-            // it was originally queued.
-            while self.active_toasts.len() < 4 {
+            // One queued toast replaces each toast that left, at the top slot.
+            // This keeps the stack full and moves it in one smooth cycle
+            // instead of refilling four at once when the stack drains.
+            // Reset created_at so the promoted toast's slide-in animation
+            // starts now; leave hold_reset_at empty so its dismiss timer waits
+            // until it reaches the front.
+            for _ in 0..removed_count {
                 let Some(mut next) = self.pending_toasts.pop_front() else {
                     break;
                 };
                 next.created_at = now;
-                next.hold_reset_at = Some(now);
+                next.hold_reset_at = None;
                 next.exit_started_at = None;
-                next.slot_shift_start = Some(now);
+                next.slot_shift_start = None;
+                next.slot_shift_from = None;
                 eprintln!(
                     "[queue] promoting queued toast to active: {:?}",
                     next.summary
@@ -559,10 +652,31 @@ impl NotificationOverlay {
             }
         }
 
+        // Only the oldest, topmost card runs a dismiss timer. Newer cards wait
+        // until every older card is removed; their timer starts fresh on the
+        // tick that removes the front card. An urgent or resident front card
+        // never auto-dismisses, so it holds the cards behind it until it is
+        // dismissed.
+        let mut expired = Vec::new();
+        if let Some(front) = self.active_toasts.first_mut() {
+            if front.exit_started_at.is_none() && !front.is_urgent && !front.is_resident {
+                if front.hold_reset_at.is_none() {
+                    front.hold_reset_at = Some(now);
+                }
+                if front
+                    .hold_reset_at
+                    .is_some_and(|start| start.elapsed() >= hold_limit)
+                {
+                    front.exit_started_at = Some(now);
+                    expired.push(front.id);
+                }
+            }
+        }
+
         let front_id = self
             .active_toasts
             .iter()
-            .filter(|t| t.exit_started_at.is_none())
+            .filter(|t| t.exit_started_at.is_none() && t.tts_pending && !t.tts_spoken)
             .min_by_key(|t| t.created_at)
             .map(|t| t.id);
         if let Some(fid) = front_id {
@@ -598,6 +712,7 @@ impl NotificationOverlay {
                 );
             }
         }
+        expired
     }
 
     pub fn has_animating_toasts(&self, settings: &ShellSettings) -> bool {
@@ -611,7 +726,7 @@ impl NotificationOverlay {
             t.exit_started_at.is_some()
                 || t.created_at.elapsed().as_millis() < enter_ms
                 || t.slot_shift_start
-                    .is_some_and(|s| s.elapsed().as_millis() < 220)
+                    .is_some_and(|s| s.elapsed().as_millis() < TOAST_SLOT_SHIFT_MS as u128 + 20)
         })
     }
 
@@ -680,6 +795,11 @@ impl NotificationOverlay {
                     g.clear();
                 }
             }
+            NotifMessage::HistorySelect(id) => {
+                if self.history.iter().any(|t| t.id == id) {
+                    self.selected_history_id = Some(id);
+                }
+            }
             NotifMessage::HistorySelectNext => self.step_selection(-1),
             NotifMessage::HistorySelectPrev => self.step_selection(1),
             NotifMessage::HistoryDeleteSelected => {
@@ -719,7 +839,10 @@ impl NotificationOverlay {
 
 #[cfg(test)]
 mod tests {
-    use super::{NotificationOverlay, NotificationToast};
+    use super::{
+        hold_toast_capped, NotificationOverlay, NotificationToast, MAX_HELD_NOTIFS,
+        MAX_PENDING_TOASTS,
+    };
     use std::time::Instant;
 
     fn toast(id: u32) -> NotificationToast {
@@ -743,6 +866,7 @@ mod tests {
             exit_started_at: None,
             hold_reset_at: None,
             slot_shift_start: None,
+            slot_shift_from: None,
             tts_summary: String::new(),
             tts_body: String::new(),
             tts_readout: None,
@@ -777,5 +901,292 @@ mod tests {
 
         ov.active_toasts[0].exit_started_at = Some(Instant::now());
         assert_eq!(ov.oldest_active_toast().unwrap().id, 20);
+    }
+
+    #[test]
+    fn tick_expires_one_due_toast_at_a_time() {
+        let mut ov = NotificationOverlay::empty();
+        let old = Instant::now() - std::time::Duration::from_secs(10);
+        for id in [1, 2, 3] {
+            let mut t = toast(id);
+            t.created_at = old;
+            ov.active_toasts.push(t);
+        }
+        // First tick starts only the front timer, even with old created_at.
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert!(ov.active_toasts[0].hold_reset_at.is_some());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+        assert!(ov.active_toasts[2].hold_reset_at.is_none());
+
+        ov.active_toasts[0].hold_reset_at = Some(old);
+        assert_eq!(ov.tick_toasts(5, 0), vec![1]);
+        assert!(ov.active_toasts[0].exit_started_at.is_some());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+
+        ov.active_toasts[0].exit_started_at =
+            Some(Instant::now() - std::time::Duration::from_millis(400));
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert_eq!(ov.active_toasts.len(), 2);
+        assert!(ov.active_toasts[0].hold_reset_at.is_some());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+
+        ov.active_toasts[0].hold_reset_at = Some(old);
+        assert_eq!(ov.tick_toasts(5, 0), vec![2]);
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+    }
+
+    #[test]
+    fn newer_toasts_wait_for_the_front_toast_before_their_timer_starts() {
+        let mut ov = NotificationOverlay::empty();
+        let old = Instant::now() - std::time::Duration::from_secs(10);
+        for id in [1, 2] {
+            ov.active_toasts.push(toast(id));
+        }
+        ov.active_toasts[0].created_at = old;
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert!(ov.active_toasts[0].hold_reset_at.is_some());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+
+        // While the front card exits, the next timer stays stopped.
+        ov.active_toasts[0].hold_reset_at = Some(old);
+        assert_eq!(ov.tick_toasts(5, 0), vec![1]);
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+
+        // It starts fresh only on the tick that removes the front card.
+        ov.active_toasts[0].exit_started_at =
+            Some(Instant::now() - std::time::Duration::from_millis(400));
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert_eq!(ov.active_toasts.len(), 1);
+        let started = ov.active_toasts[0].hold_reset_at.unwrap();
+        assert!(started.elapsed().as_millis() < 50);
+        assert!(ov.tick_toasts(5, 0).is_empty());
+    }
+
+    #[test]
+    fn urgent_front_toast_holds_the_timers_behind_it() {
+        let mut ov = NotificationOverlay::empty();
+        let old = Instant::now() - std::time::Duration::from_secs(10);
+        let mut urgent = toast(1);
+        urgent.is_urgent = true;
+        urgent.created_at = old;
+        let mut normal = toast(2);
+        normal.created_at = old;
+        ov.active_toasts.push(urgent);
+        ov.active_toasts.push(normal);
+
+        // The urgent card stays, and the normal card behind it waits.
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert!(ov.active_toasts[0].exit_started_at.is_none());
+        assert!(ov.active_toasts[1].exit_started_at.is_none());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+
+        // While the urgent card slides out, the next timer stays stopped.
+        ov.active_toasts[0].exit_started_at = Some(Instant::now());
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert!(ov.active_toasts[1].hold_reset_at.is_none());
+
+        // Once the urgent card is removed, the normal timer starts fresh.
+        ov.active_toasts[0].exit_started_at =
+            Some(Instant::now() - std::time::Duration::from_millis(400));
+        let before = Instant::now();
+        assert!(ov.tick_toasts(5, 0).is_empty());
+        assert_eq!(ov.active_toasts.len(), 1);
+        assert!(ov.active_toasts[0].exit_started_at.is_none());
+        let started = ov.active_toasts[0].hold_reset_at.unwrap();
+        assert!(started >= before);
+        // The old created_at does not shorten the fresh timer.
+        assert!(ov.tick_toasts(5, 0).is_empty());
+    }
+
+    #[test]
+    fn removing_a_toast_starts_the_next_timer_without_resetting_created_at() {
+        let mut ov = NotificationOverlay::empty();
+        let mut exiting = toast(1);
+        exiting.exit_started_at = Some(Instant::now() - std::time::Duration::from_millis(400));
+        let mut other = toast(2);
+        other.created_at = Instant::now() - std::time::Duration::from_secs(4);
+        other.hold_reset_at = None;
+        ov.active_toasts.push(exiting);
+        ov.active_toasts.push(other);
+        let before = ov.active_toasts[1].created_at;
+
+        ov.tick_toasts(5, 0);
+        assert_eq!(ov.active_toasts.len(), 1);
+        assert_eq!(ov.active_toasts[0].id, 2);
+        assert_eq!(ov.active_toasts[0].created_at, before);
+        let started = ov.active_toasts[0].hold_reset_at.unwrap();
+        assert!(started.elapsed().as_millis() < 50);
+        // The old created_at does not shorten the fresh hold timer.
+        assert!(ov.tick_toasts(5, 0).is_empty());
+    }
+
+    #[test]
+    fn dismiss_one_falls_back_to_the_pending_queue() {
+        let mut ov = NotificationOverlay::empty();
+        let mut exiting = toast(1);
+        exiting.exit_started_at = Some(Instant::now());
+        ov.active_toasts.push(exiting);
+        ov.pending_toasts.push_back(toast(2));
+        ov.pending_toasts.push_back(toast(3));
+
+        assert_eq!(ov.dismiss_one(), Some(2));
+        assert_eq!(ov.pending_toasts.len(), 1);
+
+        ov.active_toasts.clear();
+        assert_eq!(ov.dismiss_one(), Some(3));
+        assert!(ov.pending_toasts.is_empty());
+    }
+
+    #[test]
+    fn removing_several_toasts_animates_survivors_from_their_old_slots() {
+        let mut ov = NotificationOverlay::empty();
+        let old = Instant::now() - std::time::Duration::from_secs(10);
+        for id in [1, 2] {
+            let mut t = toast(id);
+            t.created_at = old;
+            ov.active_toasts.push(t);
+        }
+        ov.active_toasts.push(toast(3));
+        ov.active_toasts.push(toast(4));
+        let done_exit = Instant::now() - std::time::Duration::from_millis(400);
+        ov.active_toasts[0].exit_started_at = Some(done_exit);
+        ov.active_toasts[1].exit_started_at = Some(done_exit);
+
+        ov.tick_toasts(5, 0);
+
+        assert_eq!(ov.active_toasts.len(), 2);
+        assert_eq!(ov.active_toasts[0].id, 3);
+        assert_eq!(ov.active_toasts[1].id, 4);
+        assert_eq!(ov.active_toasts[0].slot_shift_from, Some(2.0));
+        assert_eq!(ov.active_toasts[1].slot_shift_from, Some(3.0));
+        assert!(ov.active_toasts[0].slot_shift_start.is_some());
+        assert!(ov.active_toasts[1].slot_shift_start.is_some());
+    }
+
+    #[test]
+    fn removing_a_newer_toast_keeps_older_cards_still() {
+        let mut ov = NotificationOverlay::empty();
+        for id in 1..=3 {
+            ov.active_toasts.push(toast(id));
+        }
+        ov.active_toasts[2].exit_started_at =
+            Some(Instant::now() - std::time::Duration::from_millis(400));
+
+        ov.tick_toasts(5, 0);
+
+        assert_eq!(ov.active_toasts.len(), 2);
+        assert!(ov.active_toasts.iter().all(|t| t.slot_shift_from.is_none()));
+        assert!(ov
+            .active_toasts
+            .iter()
+            .all(|t| t.slot_shift_start.is_none()));
+    }
+
+    #[test]
+    fn removing_one_toast_promotes_one_from_pending() {
+        let mut ov = NotificationOverlay::empty();
+        for id in 1..=4 {
+            ov.active_toasts.push(toast(id));
+        }
+        for id in 5..=8 {
+            ov.pending_toasts.push_back(toast(id));
+        }
+        ov.active_toasts[0].exit_started_at =
+            Some(Instant::now() - std::time::Duration::from_millis(400));
+
+        ov.tick_toasts(5, 0);
+
+        let ids: Vec<u32> = ov.active_toasts.iter().map(|t| t.id).collect();
+        assert_eq!(ids, vec![2, 3, 4, 5]);
+        assert_eq!(ov.pending_toasts.len(), 3);
+        assert_eq!(ov.pending_toasts[0].id, 6);
+        let promoted = ov.active_toasts.last().unwrap();
+        assert!(promoted.created_at.elapsed().as_millis() < 50);
+        assert!(promoted.hold_reset_at.is_none());
+        assert!(promoted.slot_shift_from.is_none());
+    }
+
+    #[test]
+    fn removing_a_toast_promotes_while_another_is_still_exiting() {
+        let mut ov = NotificationOverlay::empty();
+        for id in 1..=4 {
+            ov.active_toasts.push(toast(id));
+        }
+        for id in 5..=6 {
+            ov.pending_toasts.push_back(toast(id));
+        }
+        let done_exit = Instant::now() - std::time::Duration::from_millis(400);
+        ov.active_toasts[0].exit_started_at = Some(done_exit);
+        ov.active_toasts[1].exit_started_at = Some(Instant::now());
+
+        ov.tick_toasts(5, 0);
+
+        let ids: Vec<u32> = ov.active_toasts.iter().map(|t| t.id).collect();
+        assert_eq!(ids, vec![2, 3, 4, 5]);
+        assert!(ov.active_toasts[0].exit_started_at.is_some());
+        assert_eq!(ov.pending_toasts.len(), 1);
+        assert_eq!(ov.pending_toasts[0].id, 6);
+    }
+
+    #[test]
+    fn closing_an_open_notification_reports_it_once() {
+        let mut ov = NotificationOverlay::empty();
+        ov.active_toasts.push(toast(1));
+        ov.pending_toasts.push_back(toast(2));
+
+        assert!(ov.close_from_client(1));
+        assert!(!ov.close_from_client(1));
+        assert!(ov.close_from_client(2));
+        assert!(!ov.close_from_client(2));
+    }
+
+    #[test]
+    fn held_toasts_are_capped_and_keep_the_newest() {
+        let mut held = Vec::new();
+        for id in 1..=(MAX_HELD_NOTIFS as u32 + 2) {
+            let dropped = hold_toast_capped(&mut held, toast(id), MAX_HELD_NOTIFS);
+            if id <= MAX_HELD_NOTIFS as u32 {
+                assert!(dropped.is_empty());
+            } else {
+                assert_eq!(dropped, vec![id - MAX_HELD_NOTIFS as u32]);
+            }
+        }
+        assert_eq!(held.len(), MAX_HELD_NOTIFS);
+        assert_eq!(held.first().unwrap().id, 3);
+        assert_eq!(held.last().unwrap().id, MAX_HELD_NOTIFS as u32 + 2);
+    }
+
+    #[test]
+    fn releasing_held_toasts_fills_active_then_pending_and_drops_oldest_pending() {
+        let mut ov = NotificationOverlay::empty();
+        let mut held: Vec<_> = (1..=3).map(toast).collect();
+        for item in &mut held {
+            item.hold_reset_at = Some(Instant::now());
+            item.exit_started_at = Some(Instant::now());
+            item.slot_shift_start = Some(Instant::now());
+            item.slot_shift_from = Some(1.0);
+        }
+        assert!(ov.release_held_toasts(held).is_empty());
+        let active_ids: Vec<u32> = ov.active_toasts.iter().map(|t| t.id).collect();
+        assert_eq!(active_ids, vec![1, 2, 3]);
+        assert!(ov.active_toasts.iter().all(|t| t.exit_started_at.is_none()
+            && t.hold_reset_at.is_none()
+            && t.slot_shift_start.is_none()
+            && t.slot_shift_from.is_none()));
+
+        let mut full = NotificationOverlay::empty();
+        for id in 10..=13 {
+            full.active_toasts.push(toast(id));
+        }
+        for id in 20..(20 + MAX_PENDING_TOASTS as u32) {
+            full.pending_toasts.push_back(toast(id));
+        }
+        let dropped = full.release_held_toasts(vec![toast(100), toast(101)]);
+        assert_eq!(dropped, vec![20, 21]);
+        assert_eq!(full.pending_toasts.len(), MAX_PENDING_TOASTS);
+        assert_eq!(full.pending_toasts.front().unwrap().id, 22);
+        assert_eq!(full.pending_toasts.back().unwrap().id, 101);
+        assert_eq!(full.active_toasts.len(), 4);
     }
 }

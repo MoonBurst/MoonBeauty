@@ -31,6 +31,28 @@ fn is_safe_ingest_root(path: &std::path::Path) -> bool {
     })
 }
 
+/// Decode a `file://` URI line into a local path. Percent escapes such as
+/// `%20` are decoded; `file://localhost/...` maps to `/...`.
+fn uri_to_path(line: &str) -> Option<std::path::PathBuf> {
+    let rest = line.strip_prefix("file://").unwrap_or(line);
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let bytes = rest.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = bytes.get(i + 1..i + 3)?;
+            let text = std::str::from_utf8(hex).ok()?;
+            out.push(u8::from_str_radix(text, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok().map(std::path::PathBuf::from)
+}
+
 pub fn run(args: &[String]) {
     if args.iter().any(|a| a == "--clipboard-ingest") {
         use std::io::Read;
@@ -53,11 +75,6 @@ pub fn run(args: &[String]) {
             let _ = std::fs::create_dir_all(&dir);
             let index_path = dir.join("index.json");
 
-            let id = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_millis() as u64;
-
             // URI-list ingest (annotator saves, file-manager copies).
             if bytes.starts_with(b"file:") {
                 let text = String::from_utf8_lossy(&bytes);
@@ -67,8 +84,10 @@ pub fn run(args: &[String]) {
                     if line.is_empty() || line.starts_with('#') {
                         continue;
                     }
-                    let path_str = line.strip_prefix("file://").unwrap_or(line);
-                    let path = std::path::PathBuf::from(path_str);
+                    let Some(path) = uri_to_path(line) else {
+                        eprintln!("[clipboard-ingest] invalid URI: {}", line);
+                        continue;
+                    };
                     if !path.is_file() {
                         continue;
                     }
@@ -114,26 +133,21 @@ pub fn run(args: &[String]) {
             } else {
                 "txt"
             };
-            let path = dir.join(format!("{}.{}", id, ext));
-            let _ = crate::libraries::process::private_write_file(&path, &bytes);
-
-            // Pre-generate the 512x512 preview so the long-running UI
-            // process never has to decode the full 4K image later.
-            if is_image {
-                let _ = crate::overlays::clipboard::ensure_image_preview(&path);
-            }
-
-            let mut items: Vec<crate::overlays::clipboard::ClipItem> = Vec::new();
-            if let Ok(content) = std::fs::read_to_string(&index_path) {
-                if let Ok(parsed) = serde_json::from_str(&content) {
-                    items = parsed;
-                }
-            }
-            let text_preview = if is_image {
-                String::new()
-            } else {
-                String::from_utf8_lossy(&bytes[..bytes.len().min(100)]).to_string()
-            };
+            // Serialize read-modify-write of index.json across concurrent
+            // clipboard hooks. Read the index before writing the new file: a
+            // corrupt index must not be replaced by a one-item list, because
+            // the purge that follows would delete the whole cache.
+            let _guard = crate::overlays::clipboard::ClipboardOverlay::index_lock(&dir);
+            let mut items =
+                match crate::overlays::clipboard::ClipboardOverlay::load_index_for_update(
+                    &index_path,
+                ) {
+                    Ok(items) => items,
+                    Err(e) => {
+                        eprintln!("[clipboard-ingest] {e}; keeping the existing cache");
+                        std::process::exit(1);
+                    }
+                };
 
             // Dedupe by content hash. `wl-paste --watch` can fire more
             // than once per wl-copy (fork-mode ownership change), which
@@ -168,6 +182,24 @@ pub fn run(args: &[String]) {
                 std::process::exit(0);
             }
 
+            let id = crate::overlays::clipboard::ClipboardOverlay::next_id(&items);
+            let path = dir.join(format!("{}.{}", id, ext));
+            if crate::libraries::process::private_write_file(&path, &bytes).is_err() {
+                eprintln!("[clipboard-ingest] could not write the cache file");
+                std::process::exit(1);
+            }
+
+            // Pre-generate the 512x512 preview so the long-running UI
+            // process never has to decode the full 4K image later.
+            if is_image {
+                let _ = crate::overlays::clipboard::ensure_image_preview(&path);
+            }
+            let text_preview = if is_image {
+                String::new()
+            } else {
+                String::from_utf8_lossy(&bytes[..bytes.len().min(100)]).to_string()
+            };
+
             items.insert(
                 0,
                 crate::overlays::clipboard::ClipItem {
@@ -198,5 +230,27 @@ pub fn run(args: &[String]) {
             }
         }
         std::process::exit(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::uri_to_path;
+
+    #[test]
+    fn uri_paths_decode_percent_escapes() {
+        assert_eq!(
+            uri_to_path("file:///home/u/My%20File.png").unwrap(),
+            std::path::PathBuf::from("/home/u/My File.png")
+        );
+        assert_eq!(
+            uri_to_path("file://localhost/tmp/a%23b").unwrap(),
+            std::path::PathBuf::from("/tmp/a#b")
+        );
+        assert_eq!(
+            uri_to_path("/tmp/plain").unwrap(),
+            std::path::PathBuf::from("/tmp/plain")
+        );
+        assert!(uri_to_path("file:///tmp/bad%ZZ").is_none());
     }
 }

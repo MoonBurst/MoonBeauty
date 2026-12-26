@@ -151,26 +151,24 @@ pub fn get_music_dir() -> PathBuf {
 /// Write `value` as JSON to `path` at mode 0600: a temp file beside it, then a
 /// rename, so a crash never leaves half a file behind.
 fn save_json<T: serde::Serialize>(path: &std::path::Path, value: &T) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    if let Ok(json) = serde_json::to_vec(value) {
+        let _ = crate::libraries::process::atomic_write_private(path, &json);
     }
-    let Ok(json) = serde_json::to_vec(value) else {
-        return;
-    };
-    let tmp = path.with_extension("json.tmp");
-    if crate::libraries::process::private_write_file(&tmp, &json).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
-    }
+}
+
+fn music_cache_path(file: &str) -> PathBuf {
+    dirs::cache_dir()
+        .unwrap_or_else(crate::libraries::process::mbs_runtime_dir)
+        .join("moonbeauty")
+        .join(file)
 }
 
 fn index_cache_path() -> PathBuf {
-    let base = dirs::cache_dir().unwrap_or_else(crate::libraries::process::mbs_runtime_dir);
-    base.join("moonbeauty").join("music_index.json")
+    music_cache_path("music_index.json")
 }
 
 fn music_state_path() -> PathBuf {
-    let base = dirs::cache_dir().unwrap_or_else(crate::libraries::process::mbs_runtime_dir);
-    base.join("moonbeauty").join("music_state.json")
+    music_cache_path("music_state.json")
 }
 
 fn socket_path() -> PathBuf {

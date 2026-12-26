@@ -8,7 +8,7 @@ use crate::libraries::config::settings::{
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::{bordered_box, close_button, solid_btn, TextExt};
-use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton};
+use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
 
 pub const UNIFIED_NAME_ID: &str = "unified_module_name";
 
@@ -63,6 +63,20 @@ pub struct UnifiedEditorOverlay {
 impl Default for UnifiedEditorOverlay {
     fn default() -> Self {
         Self::empty()
+    }
+}
+
+impl EditorDraft for UnifiedEditorOverlay {
+    fn draft_buttons_mut(&mut self) -> &mut Vec<DraftButton> {
+        &mut self.draft_buttons
+    }
+
+    fn editing_idx_mut(&mut self) -> &mut Option<usize> {
+        &mut self.editing_idx
+    }
+
+    fn on_button_edit(&mut self) {
+        self.error = None;
     }
 }
 
@@ -131,24 +145,6 @@ impl UnifiedEditorOverlay {
         self.error = None;
         self.status = None;
         self.test_result = None;
-    }
-
-    /// Apply one button edit to the draft and clear the error line.
-    fn edit_button(&mut self, edit: ButtonEdit) {
-        editor_shell::edit_buttons(&mut self.draft_buttons, edit);
-        self.error = None;
-    }
-
-    /// Move a module and save only when the order changed.
-    fn move_selection(&mut self, settings: &mut ShellSettings, idx: usize, up: bool) {
-        if editor_shell::move_item(
-            &mut settings.modules.unified_items,
-            &mut self.editing_idx,
-            idx,
-            up,
-        ) {
-            let _ = settings.save();
-        }
     }
 
     /// Change one draft event rule and clear the error line.
@@ -345,8 +341,12 @@ impl UnifiedEditorOverlay {
                     self.test_result = None;
                 }
             }
-            UnifiedEditorMessage::MoveUp(idx) => self.move_selection(settings, idx, true),
-            UnifiedEditorMessage::MoveDown(idx) => self.move_selection(settings, idx, false),
+            UnifiedEditorMessage::MoveUp(idx) => {
+                self.move_selection(settings, |s| &mut s.modules.unified_items, idx, true)
+            }
+            UnifiedEditorMessage::MoveDown(idx) => {
+                self.move_selection(settings, |s| &mut s.modules.unified_items, idx, false)
+            }
             UnifiedEditorMessage::TestResult(res) => {
                 self.test_result = res;
             }

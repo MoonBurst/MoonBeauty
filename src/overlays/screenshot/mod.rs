@@ -44,6 +44,7 @@ fn probe_magick() -> Option<&'static str> {
 pub mod annotator;
 pub mod capture;
 pub mod fragment;
+pub mod ocr;
 pub mod output;
 
 pub use annotator::{save_annotated_image, AnnotatorMessage, AnnotatorOverlay};

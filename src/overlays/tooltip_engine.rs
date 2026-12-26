@@ -262,8 +262,17 @@ impl ItemBg {
     }
 }
 
+/// Bounds plus every value the outline is drawn from.
+type ItemBgKey = (Rectangle, CapsuleItem, Color, Color, f32);
+
+#[derive(Default)]
+pub struct ItemBgState {
+    key: std::cell::Cell<Option<ItemBgKey>>,
+    cache: canvas::Cache,
+}
+
 impl<Message> canvas::Program<Message> for ItemBg {
-    type State = Option<(Rectangle, f32, f32, f32, f32)>;
+    type State = ItemBgState;
 
     fn update(
         &self,
@@ -272,15 +281,10 @@ impl<Message> canvas::Program<Message> for ItemBg {
         bounds: Rectangle,
         _cursor: iced::mouse::Cursor,
     ) -> Option<iced::widget::Action<Message>> {
-        let key = (
-            bounds,
-            self.item.body_h,
-            self.item.ext,
-            self.item.cap_w,
-            self.item.cap_h,
-        );
-        if *state != Some(key) {
-            *state = Some(key);
+        let key = self.key(bounds);
+        if state.key.get() != Some(key) {
+            state.key.set(Some(key));
+            state.cache.clear();
             return Some(iced::widget::Action::request_redraw());
         }
         None
@@ -288,21 +292,42 @@ impl<Message> canvas::Program<Message> for ItemBg {
 
     fn draw(
         &self,
-        _s: &Self::State,
+        state: &Self::State,
         renderer: &iced::Renderer,
         _t: &Theme,
         bounds: Rectangle,
         _c: iced::mouse::Cursor,
     ) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        draw_capsule_item(
-            &mut frame,
-            &self.item,
+        let key = self.key(bounds);
+        if state.key.get() != Some(key) {
+            state.key.set(Some(key));
+            state.cache.clear();
+        }
+        // Cache the outline: Iced's damage tracker clips live strokes to the
+        // path bounds (not the stroke), which cut the outer half off the
+        // body's border. A cached geometry repaints its whole bounds instead.
+        let geom = state.cache.draw(renderer, bounds.size(), |frame| {
+            draw_capsule_item(
+                frame,
+                &self.item,
+                self.background,
+                self.border_color,
+                self.border_width,
+            );
+        });
+        vec![geom]
+    }
+}
+
+impl ItemBg {
+    fn key(&self, bounds: Rectangle) -> ItemBgKey {
+        (
+            bounds,
+            self.item,
             self.background,
             self.border_color,
             self.border_width,
-        );
-        vec![frame.into_geometry()]
+        )
     }
 }
 
@@ -407,6 +432,13 @@ impl TooltipShell {
         self.geo = cfg.clone();
     }
 
+    /// Follow a live size change while Settings previews the box.
+    pub fn set_live_size(&mut self, cfg: &crate::overlays::tooltip_common::InBarTooltipConfig) {
+        self.geo = cfg.clone();
+        self.w = cfg.w;
+        self.h = cfg.h;
+    }
+
     fn border(&self) -> f32 {
         self.theme.control_border_width
     }
@@ -470,15 +502,15 @@ impl TooltipShell {
         }
     }
 
-    /// The chamfer on a keystone panel's corners: the capsule's own edge run
-    /// across its box, so the panel's cuts are parallel to the module's edges.
+    /// The chamfer on a keystone panel's corners: the same cut angle as the
+    /// launcher's overlay hexagon (`overlay_angle`), measured from horizontal.
     fn corner_cut(&self) -> (f32, f32) {
         if !matches!(self.geo.shape, TooltipShape::Keystone) {
             return (0.0, 0.0);
         }
         let run = self.runs().0.abs();
-        let slope = self.capsule_angle().slope();
-        let down = if slope > 0.0 { run / slope } else { 0.0 };
+        let angle = self.settings.overlay.overlay_angle.clamp(5, 85) as f32;
+        let down = (run * angle.to_radians().tan()).clamp(0.0, (self.h as f32 * 0.45).max(1.0));
         (run, down)
     }
 
@@ -514,7 +546,14 @@ impl TooltipShell {
         match self.geo.shape {
             TooltipShape::Keystone => self.corner_cut(),
             TooltipShape::Rounded { radius } => (radius as f32, radius as f32),
-            TooltipShape::Hexagon { cut } => (cut as f32, cut as f32),
+            TooltipShape::Hexagon { cut, angle_deg } => {
+                let rad = (angle_deg as f32).to_radians();
+                let cut_f = cut as f32;
+                (
+                    cut_f * rad.cos() * std::f32::consts::SQRT_2,
+                    cut_f * rad.sin() * std::f32::consts::SQRT_2,
+                )
+            }
             TooltipShape::Slant | TooltipShape::Flat => (0.0, 0.0),
         }
     }
@@ -530,6 +569,7 @@ impl TooltipShell {
             self.lean(),
             self.settings.bar.control_border_width,
             self.corner_cut().0,
+            self.theme.overlay_angle,
         )
     }
 

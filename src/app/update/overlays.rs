@@ -16,16 +16,18 @@ async fn copy_pass_key(key: String) {
         .args(["-c", clean])
         .status()
         .await;
-    let _ = tokio::process::Command::new("notify-send")
-        .args(["-a", "Password Store", "Credential Copied", clean])
-        .spawn();
+    moonbeauty::libraries::util::notify("Password Store", "Credential Copied", clean);
 }
 
 async fn execute_power_action(action: PowerAction) {
     use tokio::process::Command as TokioCommand;
     match action {
         PowerAction::Lock => {
-            // Triggers session lockscreen
+            let mut cmd = std::process::Command::new("systemctl");
+            cmd.args(["--user", "start", "moonbeauty-lockscreen.service"]);
+            if let Err(e) = moonbeauty::libraries::process::spawn_and_reap(&mut cmd) {
+                eprintln!("[power] lock service start failed: {e}");
+            }
         }
         PowerAction::Sleep => {
             let _ = TokioCommand::new("systemctl").arg("suspend").status().await;
@@ -54,7 +56,12 @@ impl MoonBeautyApp {
             }
             CalcMessage::CopyResult(val) => {
                 return self.run_and_close_or_exit(async move {
-                    CalculatorOverlay::copy_to_clipboard(&val).await;
+                    moonbeauty::libraries::util::copy_with_notice(
+                        &val,
+                        "Calculator",
+                        "Copied to Clipboard",
+                    )
+                    .await;
                 });
             }
             _ => self.calc.update(msg),
@@ -71,13 +78,12 @@ impl MoonBeautyApp {
             NotesMessage::CopyNote(content) => {
                 return Command::perform(
                     async move {
-                        let _ = tokio::process::Command::new("wl-copy")
-                            .arg(&content)
-                            .status()
-                            .await;
-                        let _ = tokio::process::Command::new("notify-send")
-                            .args(["-a", "Notes", "Note Copied", &content])
-                            .spawn();
+                        moonbeauty::libraries::util::copy_with_notice(
+                            &content,
+                            "Notes",
+                            "Note Copied",
+                        )
+                        .await;
                     },
                     |_| Message::Noop,
                 );
@@ -142,10 +148,7 @@ impl MoonBeautyApp {
             }
             DictMessage::CopyDefinition(def) => {
                 return self.run_and_close_or_exit(async move {
-                    let _ = tokio::process::Command::new("wl-copy")
-                        .arg(&def)
-                        .status()
-                        .await;
+                    let _ = moonbeauty::libraries::util::copy_to_clipboard(&def).await;
                 });
             }
             _ => self.dict.update(msg),

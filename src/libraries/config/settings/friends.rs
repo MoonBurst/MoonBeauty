@@ -37,8 +37,7 @@ pub fn find_friend_profiles_path() -> PathBuf {
     // XDG data only (no cwd-relative fallback): `data_dir` falls back to the
     // runtime dir and then `$HOME`, so a missing `XDG_DATA_HOME` cannot put
     // this file next to the current directory.
-    let base = crate::libraries::process::data_dir();
-    let target = base.join("moonbeauty").join("friend_profiles.json");
+    let target = crate::libraries::process::data_path("friend_profiles.json");
     // One-shot migration: only when target absent AND source parses as
     // Vec<FriendProfile>. Rejects arbitrary files.
     if !target.exists() {

@@ -34,9 +34,21 @@ thread_local! {
     static FIT_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
 }
 
+/// Fit factor shared across threads: tooltip geometry is measured in the
+/// update loop, while the bar records it during view.
+static FIT_SCALE_SHARED: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
 /// Tell the capsules how much the bar had to shrink them this frame.
 pub fn set_fit_scale(f: f32) {
-    FIT_SCALE.with(|c| c.set(f.clamp(0.1, 1.0)));
+    let f = f.clamp(0.1, 1.0);
+    FIT_SCALE.with(|c| c.set(f));
+    FIT_SCALE_SHARED.store(f.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Last fit factor the bar laid its capsules out with.
+pub fn current_fit_scale() -> f32 {
+    f32::from_bits(FIT_SCALE_SHARED.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 fn bar_fit_scale() -> f32 {
@@ -56,6 +68,10 @@ fn label<'a, Message: 'a>(segments: Vec<(String, Color)>, size: u16) -> Element<
     let mut r: Row<'a, Message, iced::Theme, iced::Renderer> = Row::new();
     r = r.spacing(0).align_y(Alignment::Center);
     let mut total_w = 0.0;
+    // Shrink the text with the capsule when the bar has to squeeze modules
+    // to fit the output. The natural width estimate stays at the base size
+    // so the fit factor cannot feed back into itself.
+    let draw_size = (size as f32 * bar_fit_scale()).max(1.0);
     for (txt, col) in segments {
         total_w += est_text_width(&txt, size);
         if txt.is_empty() {
@@ -63,7 +79,7 @@ fn label<'a, Message: 'a>(segments: Vec<(String, Color)>, size: u16) -> Element<
         }
         r = r.push(
             text(txt)
-                .size(size as f32)
+                .size(draw_size)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .font(shell_font(iced::font::Weight::Bold))
                 .color(col),
@@ -73,73 +89,75 @@ fn label<'a, Message: 'a>(segments: Vec<(String, Color)>, size: u16) -> Element<
     r.into()
 }
 
-static CAPSULE_WIDTHS: OnceLock<Mutex<std::collections::HashMap<String, f32>>> = OnceLock::new();
+/// Map from capsule id to one value, shared between the bar and its tooltips.
+struct CapsuleMap<T> {
+    map: OnceLock<Mutex<std::collections::HashMap<String, T>>>,
+}
+
+impl<T: Copy + PartialEq> CapsuleMap<T> {
+    const fn new() -> Self {
+        Self {
+            map: OnceLock::new(),
+        }
+    }
+
+    fn get(&self, id: &str) -> Option<T> {
+        let map = self.map.get()?.lock().ok()?;
+        map.get(id).copied()
+    }
+
+    /// Store `value` when it differs from the last one; returns whether it changed.
+    fn set(&self, id: &str, value: T) -> bool {
+        let cell = self
+            .map
+            .get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+        let mut map = crate::libraries::process::lock_or_recover(cell);
+        if map.get(id).copied() == Some(value) {
+            return false;
+        }
+        map.insert(id.to_string(), value);
+        true
+    }
+}
+
+static CAPSULE_WIDTHS: CapsuleMap<f32> = CapsuleMap::new();
 /// Width each capsule would take with room to spare, before the bar's fit
 /// factor. Kept apart from [`CAPSULE_WIDTHS`] so the shrink factor cannot feed
 /// back into itself frame after frame.
-static CAPSULE_NATURAL_W: OnceLock<Mutex<std::collections::HashMap<String, f32>>> = OnceLock::new();
-
-fn natural_map() -> &'static Mutex<std::collections::HashMap<String, f32>> {
-    CAPSULE_NATURAL_W.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
-}
+static CAPSULE_NATURAL_W: CapsuleMap<f32> = CapsuleMap::new();
+static CAPSULE_ACCENTS: CapsuleMap<Color> = CapsuleMap::new();
 
 pub fn record_natural_width(id: &str, w: f32) {
-    if let Ok(mut m) = natural_map().lock() {
-        if m.get(id).copied() == Some(w) {
-            return;
-        }
-        m.insert(id.to_string(), w);
-    }
+    CAPSULE_NATURAL_W.set(id, w);
 }
 
 /// Unsqueezed width of a capsule: what it needs for its label. The bar sums
 /// these to decide how much it has to shrink, and falls back to the drawn
 /// width before the first frame has measured anything.
 pub fn natural_width(id: &str) -> f32 {
-    natural_map()
-        .lock()
-        .ok()
-        .and_then(|m| m.get(id).copied())
+    CAPSULE_NATURAL_W
+        .get(id)
         .unwrap_or_else(|| capsule_actual_width(id))
 }
 
-fn widths_map() -> &'static Mutex<std::collections::HashMap<String, f32>> {
-    CAPSULE_WIDTHS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
-}
-
 pub fn record_width(id: &str, w: f32) {
-    if let Ok(mut m) = widths_map().lock() {
-        // Called for every capsule on every view; the width rarely changes, so
-        // don't allocate an id String and rewrite the map when it hasn't.
-        if m.get(id).copied() == Some(w) {
-            return;
-        }
+    // Called for every capsule on every view; the width rarely changes, so
+    // don't allocate an id String and rewrite the map when it hasn't.
+    if CAPSULE_WIDTHS.set(id, w) {
         crate::dbg_log!("[capsule-width] {} = {:.1}px", id, w);
-        m.insert(id.to_string(), w);
     }
-}
-
-static CAPSULE_ACCENTS: OnceLock<Mutex<std::collections::HashMap<String, Color>>> = OnceLock::new();
-
-fn accents_map() -> &'static Mutex<std::collections::HashMap<String, Color>> {
-    CAPSULE_ACCENTS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
 }
 
 /// The outline colour the bar last drew a capsule with. The dropdown redraws
 /// that capsule's outline while it is open and reads it back here, so the
 /// normal/warning/danger accent carries over instead of being guessed.
 pub fn record_accent(id: &str, color: Color) {
-    if let Ok(mut m) = accents_map().lock() {
-        // Same as `record_width`: only rewrite when the colour actually moved.
-        if m.get(id).copied() == Some(color) {
-            return;
-        }
-        m.insert(id.to_string(), color);
-    }
+    // Same as `record_width`: only rewrite when the colour actually moved.
+    CAPSULE_ACCENTS.set(id, color);
 }
 
 pub fn lookup_accent(id: &str) -> Option<Color> {
-    accents_map().lock().ok().and_then(|m| m.get(id).copied())
+    CAPSULE_ACCENTS.get(id)
 }
 
 // ══════════════ A capsule and its tooltip ══════════════
@@ -175,6 +193,9 @@ pub struct TooltipSpec {
     pub slant_r: SlantSide,
     /// Outline the dropdown body draws under the capsule: the module shape.
     pub shape: TooltipShape,
+    /// Top of the capsule inside the bar surface: second-row modules start
+    /// one bar height lower so their dropdown opens from the right row.
+    pub cap_top: f32,
 }
 
 /// A bar capsule: its id, how it draws in the bar, which tooltip program serves
@@ -210,6 +231,26 @@ impl Capsule {
         }
     }
 
+    /// Whether a press on this capsule opens an in-bar dropdown.
+    pub fn opens_tooltip(id: &str) -> bool {
+        if id.starts_with("custom:") {
+            return true;
+        }
+        matches!(
+            id,
+            "weather"
+                | "cpu"
+                | "gpu"
+                | "ram"
+                | "calendar"
+                | "music"
+                | "unified"
+                | "net"
+                | "custom"
+                | "clock"
+        )
+    }
+
     /// Program that renders this capsule's dropdown.
     pub fn tooltip_program(&self) -> TooltipProgram {
         if self.id == "weather" {
@@ -235,6 +276,19 @@ impl Capsule {
         (0, 0)
     }
 
+    /// Whether a module's dropdown grows to the right (toward the screen
+    /// middle). Modules on the right side mirror the other way.
+    pub fn grows_right(settings: &ShellSettings, id: &str) -> bool {
+        if settings.modules.bar_left.iter().any(|x| x == id) {
+            return true;
+        }
+        if settings.modules.bar_right.iter().any(|x| x == id) {
+            return false;
+        }
+        let sw = crate::bar::tooltip_spawn::bar_screen_width(settings);
+        capsule_center_x(settings, sw, id) < (sw as i32) / 2
+    }
+
     /// Everything the tooltip layer needs: size, anchor inputs and program.
     pub fn tooltip(
         &self,
@@ -244,13 +298,12 @@ impl Capsule {
     ) -> TooltipSpec {
         let output = crate::bar::tooltip_spawn::bar_output(settings);
         let sw = crate::bar::tooltip_spawn::get_screen_width_for(output.as_deref());
-        let in_left = settings.modules.bar_left.contains(&self.id);
-        let in_right = settings.modules.bar_right.contains(&self.id);
         let cx = capsule_center_x(settings, sw, &self.id);
         let cap_w = capsule_actual_width(&self.id);
-        let grow_right = if in_left {
+        // Same rule as `grows_right`, from the width and centre already read.
+        let grow_right = if settings.modules.bar_left.iter().any(|x| x == &self.id) {
             true
-        } else if in_right {
+        } else if settings.modules.bar_right.iter().any(|x| x == &self.id) {
             false
         } else {
             cx < (sw as i32) / 2
@@ -265,11 +318,13 @@ impl Capsule {
                 &crate::libraries::backend::ClockBackend::compute_calendar(0, 0),
             )
         });
-        let (configured_w, _) = settings.tooltip_size(&self.id);
+        let (configured_w, configured_h) = settings.tooltip_size(&self.id);
         // A box the user dragged to a size is that size: the boost exists so
         // the default width holds the content, and adding it on top of a
         // dragged width drew the panel wider than the box the user set.
         let user_sized = settings.tooltip.tooltip_sizes.contains_key(&self.id);
+        // The unified list takes the dragged box instead of fitting content.
+        let unified_sized = user_sized && self.id == "unified";
         let boosted = if user_sized {
             configured_w
         } else {
@@ -285,16 +340,23 @@ impl Capsule {
         }
         let (min_w, min_h) = self.tooltip_floor();
         let max_w = sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32);
-        let width = match (&calendar, &info) {
-            (Some(c), _) => c.w.max(cap_w as u32),
-            (None, Some(i)) => i.w.max(cap_w as u32).min(max_w),
-            _ => boosted.max(cap_w as u32).max(min_w).min(max_w),
+        let width = if unified_sized {
+            configured_w.max(cap_w as u32).max(min_w).min(max_w)
+        } else {
+            match (&calendar, &info) {
+                (Some(c), _) => c.w.max(cap_w as u32),
+                (None, Some(i)) => i.w.max(cap_w as u32).min(max_w),
+                _ => boosted.max(cap_w as u32).max(min_w).min(max_w),
+            }
         };
-        let height = match (&calendar, &info) {
-            (Some(c), _) => c.h,
-            (None, Some(i)) => i.h,
-            _ => {
-                crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry).max(min_h)
+        let height = if unified_sized {
+            configured_h.max(min_h)
+        } else {
+            match (&calendar, &info) {
+                (Some(c), _) => c.h,
+                (None, Some(i)) => i.h,
+                _ => crate::bar::tooltip_spawn::compute_height(&self.id, settings, telemetry)
+                    .max(min_h),
             }
         };
         let (slant_l, slant_r, keystone_slot) =
@@ -315,6 +377,7 @@ impl Capsule {
             theme.slant_width,
             cap_h,
             is_keystone,
+            settings.overlay.overlay_angle as u16,
         );
         let angle = crate::libraries::style::SlantAngle::for_capsules(theme.slant_width, bar_h);
         let run = angle.run((cap_h - theme.control_border_width).max(1.0));
@@ -360,6 +423,8 @@ impl Capsule {
             slant_l,
             slant_r,
             shape,
+            cap_top: crate::bar::geometry::capsule_row_top(settings, &self.id)
+                + crate::bar::geometry::capsule_box_top(),
         }
     }
 }
@@ -367,7 +432,7 @@ impl Capsule {
 /// How much wider than the configured size a tooltip is drawn.
 const TOOLTIP_WIDTH_BOOST: f32 = 1.2;
 pub fn lookup_width(id: &str) -> Option<f32> {
-    widths_map().lock().ok().and_then(|m| m.get(id).copied())
+    CAPSULE_WIDTHS.get(id)
 }
 
 pub fn compute_expanded_visible_width(settings: &ShellSettings, item_count: usize) -> f32 {
@@ -485,6 +550,7 @@ impl CapsuleRenderer {
             theme.slant_width,
             crate::bar::geometry::capsule_box_height(settings.bar.bar_height.max(1) as f32),
             false,
+            45,
         )
         .as_shape_type(slant_left, slant_right);
 

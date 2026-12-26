@@ -1,11 +1,14 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, tooltip};
+use iced::widget::{
+    button, column, container, row, scrollable, text, text_input, tooltip, Stack,
+};
 use iced::{Alignment, Element, Length, Padding};
-use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
-use crate::libraries::style::{bordered_box, flat_btn, inset_top_bottom, inset_x, opt_box};
+use crate::libraries::style::shape_box::{
+    hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
+};
+use crate::libraries::style::{flat_btn, inset_top_bottom, inset_x};
 use crate::libraries::util::truncate_tail;
 
 #[derive(Debug, Clone)]
@@ -432,38 +435,23 @@ impl UnicodeOverlay {
         self.filtered().get(idx).map(|e| e.symbol)
     }
 
+    /// Move the grid selection forward or backward by one cell.
+    fn step_selection(&mut self, forward: bool) {
+        if !self.search_query.is_empty() {
+            return;
+        }
+        let n = self.filtered().len();
+        self.selected_idx = crate::libraries::util::step_wrap(self.selected_idx, n, forward);
+    }
+
     pub fn update(&mut self, message: UnicodeMessage) {
         match message {
             UnicodeMessage::SearchChanged(q) => {
                 self.search_query = q;
                 self.selected_idx = None;
             }
-            UnicodeMessage::SelectNext => {
-                if !self.search_query.is_empty() {
-                    return;
-                }
-                let n = self.filtered().len();
-                if n == 0 {
-                    return;
-                }
-                let cur = self.selected_idx.unwrap_or(usize::MAX);
-                self.selected_idx = Some(if cur == usize::MAX { 0 } else { (cur + 1) % n });
-            }
-            UnicodeMessage::SelectPrev => {
-                if !self.search_query.is_empty() {
-                    return;
-                }
-                let n = self.filtered().len();
-                if n == 0 {
-                    return;
-                }
-                let cur = self.selected_idx.unwrap_or(usize::MAX);
-                self.selected_idx = Some(if cur == usize::MAX {
-                    n.saturating_sub(1)
-                } else {
-                    (cur + n - 1) % n
-                });
-            }
+            UnicodeMessage::SelectNext => self.step_selection(true),
+            UnicodeMessage::SelectPrev => self.step_selection(false),
             UnicodeMessage::SelectNextRow => {
                 let n = self.filtered().len();
                 if n == 0 {
@@ -493,10 +481,7 @@ impl UnicodeOverlay {
     }
 
     pub async fn copy(symbol: &str) {
-        let _ = Command::new("wl-copy").arg(symbol).status().await;
-        let _ = Command::new("notify-send")
-            .args(["-a", "Unicode", "Glyph Copied", symbol])
-            .spawn();
+        crate::libraries::util::copy_with_notice(symbol, "Unicode", "Glyph Copied").await;
     }
 
     pub fn view<'a>(
@@ -543,9 +528,9 @@ impl UnicodeOverlay {
                 let sym = entry.symbol;
 
                 let bg = if is_sel {
-                    Some(theme.surface_alt)
+                    theme.surface_alt
                 } else {
-                    None
+                    iced::Color::TRANSPARENT
                 };
                 let border_col = if is_sel { theme.text } else { theme.border };
                 let border_w = if is_sel {
@@ -569,15 +554,28 @@ impl UnicodeOverlay {
                 .align_x(Alignment::Center)
                 .spacing(2.0 * theme.scale);
 
+                // The highlight is drawn in the same chamfered shape as the
+                // other list modules, not a rounded rectangle.
+                let cell_bg = ShapeBox::new()
+                    .shape(ShapeType::Hexagon {
+                        cut: (16.0 * theme.scale).round() as u16,
+                    })
+                    .background(bg)
+                    .border(border_col, border_w)
+                    .size(Length::Fill, Length::Fill);
+
                 let item_btn = button(
-                    container(item_content)
-                        .padding([pad_y, pad_x])
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .clip(true)
-                        .style(opt_box(bg, border_col, border_w, 4.0)),
+                    Stack::new()
+                        .push(
+                            container(item_content)
+                                .padding([pad_y, pad_x])
+                                .width(Length::Fill)
+                                .height(Length::Fill)
+                                .center_x(Length::Fill)
+                                .center_y(Length::Fill)
+                                .clip(true),
+                        )
+                        .push_under(cell_bg.view()),
                 )
                 .on_press(UnicodeMessage::CopySymbol(sym))
                 .padding(0.0 * theme.scale)
@@ -588,14 +586,21 @@ impl UnicodeOverlay {
                 // The cell holds two short lines, so a long use phrase is cut
                 // there. The hover text carries the whole phrase and the mark's
                 // other names, so the reader can tell what the glyph is for.
-                let cell = tooltip(
-                    item_btn,
-                    container(text(entry.name).size(label_size).color(theme.text))
-                        .padding(6.0 * theme.scale)
-                        .max_width(item_w * 1.8)
-                        .style(bordered_box(theme.surface_alt, theme.border, 1.0, 4.0)),
-                    tooltip::Position::Top,
-                );
+                let tip_content = container(text(entry.name).size(label_size).color(theme.text))
+                    .padding([8.0 * theme.scale, 16.0 * theme.scale])
+                    .max_width(item_w * 1.8);
+                let tip_bg = ShapeBox::new()
+                    .shape(ShapeType::Hexagon {
+                        cut: (12.0 * theme.scale).round() as u16,
+                    })
+                    .background(theme.surface_alt)
+                    .border(theme.border, 1.0)
+                    .size(Length::Fill, Length::Fill);
+                let tip = Stack::new()
+                    .push(tip_content)
+                    .push_under(tip_bg.view());
+
+                let cell = tooltip(item_btn, tip, tooltip::Position::Top);
 
                 grid_row = grid_row.push(cell);
             }

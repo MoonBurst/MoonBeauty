@@ -21,14 +21,7 @@ pub enum Message {
     Refocus,
 }
 
-impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message {
-    type Error = Message;
-    fn try_into(
-        self,
-    ) -> Result<iced_layershell::actions::LayershellCustomActionWithId, Self::Error> {
-        Err(self)
-    }
-}
+crate::no_layershell_action!(Message);
 
 struct AskpassApp {
     prompt: String,
@@ -90,16 +83,7 @@ impl AskpassApp {
     }
 
     fn subscription(&self) -> iced::Subscription<Message> {
-        iced::event::listen_with(|event, _status, _window| {
-            let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = event else {
-                return None;
-            };
-            if key == iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape) {
-                Some(Message::Cancel)
-            } else {
-                None
-            }
-        })
+        crate::escape_subscription!(Message::Cancel)
     }
 
     fn view(&self) -> Element<'_, Message> {

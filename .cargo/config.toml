@@ -3,8 +3,6 @@
 # the rest of the machine stays responsive while it runs.
 jobs = 8
 
-[target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "link-arg=-fuse-ld=mold"]
-
-[target.aarch64-unknown-linux-gnu]
-rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+# Use the system C compiler and linker by default, so a build works on
+# non-Nix systems. On NixOS the flake dev shell supplies the libraries and
+# sets RUSTFLAGS for mold and the runtime library path.

@@ -1,5 +1,5 @@
 use chrono::Local;
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -7,9 +7,11 @@ use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{
+    hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
+};
 use crate::libraries::style::{
-    close_button, flat_btn, inset_top_bottom, inset_x, opt_box, opt_btn_text,
+    close_button, flat_btn, inset_top_bottom, inset_x, opt_btn_text,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,10 +76,8 @@ impl Default for NotesOverlay {
 impl NotesOverlay {
     pub fn new() -> Self {
         Self {
-            input_text: String::new(),
             notes: Self::load(),
-            selected_id: None,
-            sort_mode: SortMode::Newest,
+            ..Self::empty()
         }
     }
 
@@ -97,7 +97,7 @@ impl NotesOverlay {
             .iter()
             .filter(|n| {
                 query.is_empty()
-                    || n.content.to_lowercase().contains(&query)
+                    || crate::libraries::util::contains_ignore_case(&n.content, &query)
                     || n.ts.contains(&query)
             })
             .collect();
@@ -107,6 +107,17 @@ impl NotesOverlay {
             SortMode::Oldest => notes.sort_by_key(|a| a.id),
         }
         notes.into_iter().map(|n| n.id).collect()
+    }
+
+    /// Move the list selection forward or backward through the visible notes.
+    fn step_selection(&mut self, forward: bool) {
+        let visible = self.visible_notes();
+        let cur = self
+            .selected_id
+            .and_then(|id| visible.iter().position(|v| *v == id));
+        if let Some(i) = crate::libraries::util::step_wrap(cur, visible.len(), forward) {
+            self.selected_id = Some(visible[i]);
+        }
     }
 
     fn delete_note_advance(&mut self, id: u64) {
@@ -131,27 +142,39 @@ impl NotesOverlay {
     }
 
     fn storage_path() -> PathBuf {
-        let base = crate::libraries::process::data_dir();
-        base.join("moonbeauty").join("notes.json")
+        crate::libraries::process::data_path("notes.json")
     }
 
     pub fn load() -> Vec<NoteItem> {
-        let path = Self::storage_path();
-        if path.exists() {
-            if let Ok(raw) = fs::read_to_string(&path) {
-                if let Ok(items) = serde_json::from_str::<Vec<NoteItem>>(&raw) {
-                    return items;
-                }
-            }
+        Self::load_from(&Self::storage_path())
+    }
+
+    fn load_from(path: &std::path::Path) -> Vec<NoteItem> {
+        if !path.exists() {
+            return Vec::new();
+        }
+        // 8 MB cap, the same as the todo list.
+        if let Some(items) =
+            crate::libraries::process::read_json_capped::<Vec<NoteItem>>(path, 8 * 1024 * 1024)
+        {
+            return items;
+        }
+        let backup = path.with_extension("json.corrupt");
+        match fs::rename(path, &backup) {
+            Ok(()) => eprintln!(
+                "[notes] unreadable notes moved aside to {}; starting with an empty list",
+                backup.display()
+            ),
+            Err(e) => eprintln!(
+                "[notes] unreadable notes at {} could not be moved aside: {e}",
+                path.display()
+            ),
         }
         Vec::new()
     }
 
     pub fn save(&self) {
-        let path = Self::storage_path();
-        if let Ok(data) = serde_json::to_string_pretty(&self.notes) {
-            let _ = crate::libraries::process::atomic_write_private(&path, data.as_bytes());
-        }
+        crate::libraries::process::write_json_private(&Self::storage_path(), &self.notes);
     }
 
     pub fn update(&mut self, message: NotesMessage) {
@@ -179,32 +202,8 @@ impl NotesOverlay {
             NotesMessage::DeleteNote(id) => {
                 self.delete_note_advance(id);
             }
-            NotesMessage::SelectNext => {
-                let visible = self.visible_notes();
-                if visible.is_empty() {
-                    return;
-                }
-                let cur = self
-                    .selected_id
-                    .and_then(|id| visible.iter().position(|v| *v == id));
-                self.selected_id = Some(match cur {
-                    None => visible[0],
-                    Some(i) => visible[(i + 1) % visible.len()],
-                });
-            }
-            NotesMessage::SelectPrev => {
-                let visible = self.visible_notes();
-                if visible.is_empty() {
-                    return;
-                }
-                let cur = self
-                    .selected_id
-                    .and_then(|id| visible.iter().position(|v| *v == id));
-                self.selected_id = Some(match cur {
-                    Some(0) | None => visible[visible.len() - 1],
-                    Some(i) => visible[i - 1],
-                });
-            }
+            NotesMessage::SelectNext => self.step_selection(true),
+            NotesMessage::SelectPrev => self.step_selection(false),
             NotesMessage::DeleteSelected => {
                 if !self.input_text.is_empty() {
                     return;
@@ -277,25 +276,32 @@ impl NotesOverlay {
             .align_y(Alignment::Center);
 
             let bg = if is_sel {
-                Some(theme.surface_alt)
+                theme.surface_alt
             } else {
-                None
+                theme.background
             };
             // Every note gets a visible box; the selected one only changes
-            // its colour.
+            // its colour. The chamfered row matches the other list modules;
+            // the content is the base layer so it sets the row height.
             let border_col = if is_sel { theme.text } else { theme.border };
             let border_w = theme.control_border_width;
 
-            let note_card = button(
-                container(row_item)
-                    .padding([10.0 * theme.scale, 14.0 * theme.scale])
-                    .width(Length::Fill)
-                    .style(opt_box(bg, border_col, border_w, 4.0 * theme.scale)),
-            )
-            .on_press(NotesMessage::CopyNote(content_clone))
-            .padding(0.0 * theme.scale)
-            .width(Length::Fill)
-            .style(flat_btn);
+            let row_content = container(row_item)
+                .padding([10.0 * theme.scale, 14.0 * theme.scale])
+                .width(Length::Fill);
+            let row_bg = ShapeBox::new()
+                .shape(ShapeType::Hexagon {
+                    cut: (16.0 * theme.scale).round() as u16,
+                })
+                .background(bg)
+                .border(border_col, border_w)
+                .size(Length::Fill, Length::Fill);
+
+            let note_card = button(Stack::new().push(row_content).push_under(row_bg.view()))
+                .on_press(NotesMessage::CopyNote(content_clone))
+                .padding(0.0 * theme.scale)
+                .width(Length::Fill)
+                .style(flat_btn);
 
             // Inset the row slightly so highlight doesn't touch corners
             list_col = list_col.push(container(note_card).padding(Padding {
@@ -365,5 +371,55 @@ impl NotesOverlay {
                 .spacing(14.0 * theme.scale)
                 .padding(inset_top_bottom(20.0, 20.0)),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NoteItem, NotesOverlay};
+
+    fn temp_file(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "mbs-notes-{}-{}",
+            tag,
+            crate::libraries::process::random_token()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("notes.json");
+        (dir, path)
+    }
+
+    #[test]
+    fn unreadable_notes_are_moved_aside() {
+        let (dir, path) = temp_file("corrupt");
+        std::fs::write(&path, b"{ not json").unwrap();
+        assert!(NotesOverlay::load_from(&path).is_empty());
+        assert!(!path.exists());
+        assert!(dir.join("notes.json.corrupt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oversized_notes_are_moved_aside() {
+        let (dir, path) = temp_file("large");
+        std::fs::write(&path, vec![b' '; 9 * 1024 * 1024]).unwrap();
+        assert!(NotesOverlay::load_from(&path).is_empty());
+        assert!(dir.join("notes.json.corrupt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn valid_notes_load() {
+        let (dir, path) = temp_file("valid");
+        let notes = vec![NoteItem {
+            id: 1,
+            content: "hello".into(),
+            ts: "2026-01-01 10:00".into(),
+        }];
+        std::fs::write(&path, serde_json::to_string(&notes).unwrap()).unwrap();
+        let loaded = NotesOverlay::load_from(&path);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].content, "hello");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

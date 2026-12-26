@@ -71,6 +71,12 @@ const COMMANDS: &[Command] = &[
         run: Run::Terminal(moonbeauty::overlays::lockscreen::cli::run),
     },
     Command {
+        name: "magnifier",
+        flags: "--magnifier [on|off|toggle|reset|factor <1-8>|radius <32-1000>]",
+        hidden: false,
+        run: Run::Terminal(moonbeauty::libraries::magnifier::run),
+    },
+    Command {
         name: "notifications",
         flags:
             "--notify <summary> [body], --activate-latest-notif, --dismiss-notif, --notif-history",

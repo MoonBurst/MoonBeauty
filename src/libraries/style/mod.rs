@@ -19,6 +19,40 @@ pub fn clear_window<S, T>(_state: &S, _theme: &T) -> iced::theme::Style {
     }
 }
 
+/// Scrollbar style shared by the overlays: stacked dark blocks as the track,
+/// purple lit blocks as the thumb, and a yellow outline on the thumb.
+pub fn overlay_scroll_style(
+    theme: &crate::libraries::config::theme::ShellTheme,
+) -> impl Fn(&iced::Theme, iced::widget::scrollable::Status) -> iced::widget::scrollable::Style + 'static
+{
+    let rail_col = iced::Color::from_rgb8(15, 15, 15);
+    let edge = theme.border;
+    let lit = crate::libraries::config::theme::hex_to_color(&theme.palette.base0d);
+    let tip = theme.text;
+    move |t, s| {
+        let mut style = iced::widget::scrollable::default(t, s);
+        let rail = iced::widget::scrollable::Rail {
+            background: Some(iced::Background::Color(rail_col)),
+            border: iced::Border {
+                color: edge,
+                width: 1.2,
+                radius: 2.0.into(),
+            },
+            scroller: iced::widget::scrollable::Scroller {
+                background: iced::Background::Color(lit),
+                border: iced::Border {
+                    color: tip,
+                    width: 1.0,
+                    radius: 2.0.into(),
+                },
+            },
+        };
+        style.vertical_rail = rail;
+        style.horizontal_rail = rail;
+        style
+    }
+}
+
 /// No vertical padding, the same inset left and right. Overlay cards inset
 /// their header, body and footer rows this way.
 pub fn inset_x(inset: f32) -> iced::Padding {

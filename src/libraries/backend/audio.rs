@@ -1,9 +1,137 @@
+use std::io::BufRead;
+use std::process::Stdio;
+use std::sync::OnceLock;
 use tokio::process::Command;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AudioStatus {
     pub volume_pct: u8,
     pub is_muted: bool,
+}
+
+/// Path of the shared audio status file. `$XDG_RUNTIME_DIR` is tmpfs (RAM),
+/// so this never touches the disk.
+pub fn state_path() -> std::path::PathBuf {
+    crate::libraries::process::runtime_dir().join("moonbeauty-audio.json")
+}
+
+/// One pushed change: `(mic, status)`. `mic == false` is the sink.
+pub type AudioUpdate = (bool, AudioStatus);
+
+static AUDIO_TX: OnceLock<tokio::sync::mpsc::Sender<AudioUpdate>> = OnceLock::new();
+static LAST_STATE_FILE: OnceLock<std::sync::Mutex<Option<String>>> = OnceLock::new();
+
+/// Create the channel the watcher thread pushes changes into.
+pub fn init_audio_channel() -> tokio::sync::mpsc::Receiver<AudioUpdate> {
+    let (tx, rx) = tokio::sync::mpsc::channel(32);
+    let _ = AUDIO_TX.set(tx);
+    rx
+}
+
+/// Write the status file only when its content changed, using an atomic rename
+/// so a reader never sees half a file.
+fn write_state_file(sink: &AudioStatus, mic: &AudioStatus) {
+    let content = serde_json::json!({
+        "sink": { "volume_pct": sink.volume_pct, "is_muted": sink.is_muted },
+        "mic": { "volume_pct": mic.volume_pct, "is_muted": mic.is_muted },
+    })
+    .to_string();
+    let cell = LAST_STATE_FILE.get_or_init(|| std::sync::Mutex::new(None));
+    let mut last = crate::libraries::process::lock_or_recover(cell);
+    if last.as_deref() == Some(content.as_str()) {
+        return;
+    }
+    if crate::libraries::process::atomic_write_private(&state_path(), content.as_bytes()).is_ok() {
+        *last = Some(content);
+    }
+}
+
+fn probe_wpctl_sync(target: &str) -> Option<AudioStatus> {
+    let out = std::process::Command::new("wpctl")
+        .args(["get-volume", target])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(AudioBackend::parse_wpctl(&String::from_utf8_lossy(
+        &out.stdout,
+    )))
+}
+
+/// Re-read sink and source. Push each side only when it changed.
+fn refresh_audio(
+    tx: &tokio::sync::mpsc::Sender<AudioUpdate>,
+    last_sink: &mut Option<AudioStatus>,
+    last_mic: &mut Option<AudioStatus>,
+) {
+    if let Some(s) = probe_wpctl_sync("@DEFAULT_AUDIO_SINK@") {
+        if last_sink.as_ref() != Some(&s) {
+            *last_sink = Some(s.clone());
+            let _ = tx.try_send((false, s));
+        }
+    }
+    if let Some(s) = probe_wpctl_sync("@DEFAULT_AUDIO_SOURCE@") {
+        if last_mic.as_ref() != Some(&s) {
+            *last_mic = Some(s.clone());
+            let _ = tx.try_send((true, s));
+        }
+    }
+    if last_sink.is_some() || last_mic.is_some() {
+        let sink = last_sink.clone().unwrap_or_default();
+        let mic = last_mic.clone().unwrap_or_default();
+        write_state_file(&sink, &mic);
+    }
+}
+
+fn audio_watch_loop(tx: tokio::sync::mpsc::Sender<AudioUpdate>) {
+    let mut last_sink: Option<AudioStatus> = None;
+    let mut last_mic: Option<AudioStatus> = None;
+    // First probe: create the file at once and sync the bar.
+    refresh_audio(&tx, &mut last_sink, &mut last_mic);
+
+    loop {
+        let child = std::process::Command::new("pactl")
+            .arg("subscribe")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        let Ok(mut child) = child else {
+            // No pactl: the slow hardware poll still works.
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            continue;
+        };
+        if let Some(stdout) = child.stdout.take() {
+            let reader = std::io::BufReader::new(stdout);
+            for line in reader.lines().map_while(Result::ok) {
+                // Only sink/source/server changes affect the readout. Ignore
+                // per-app streams (sink-input / source-output).
+                let relevant = line.contains(" on sink ")
+                    || line.contains(" on source ")
+                    || line.contains(" on server ");
+                if !relevant {
+                    continue;
+                }
+                // Let a burst of events land, then read the final value once.
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                refresh_audio(&tx, &mut last_sink, &mut last_mic);
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+}
+
+/// Start the background audio watcher. It runs `pactl subscribe`, writes the
+/// state file to RAM only on change, and pushes each change to the app.
+pub fn start_watcher() {
+    let Some(tx) = AUDIO_TX.get().cloned() else {
+        return;
+    };
+    let _ = std::thread::Builder::new()
+        .name("audio-watch".into())
+        .spawn(move || audio_watch_loop(tx));
 }
 
 /// Spawn an audio player from the pw-play -> paplay -> aplay fallback
@@ -53,25 +181,28 @@ pub fn spawn_audio_player(
 
 pub struct AudioBackend;
 
+type AudioCache = std::collections::HashMap<&'static str, (std::time::Instant, AudioStatus)>;
+
+fn cache() -> &'static std::sync::Mutex<AudioCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<AudioCache>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(AudioCache::new()))
+}
+
+/// Short cache only: the hardware poll runs at least every 500 ms and `wpctl`
+/// takes about 10 ms, so a long cache made external volume changes (media
+/// keys, other apps) show up seconds late.
+const CACHE_TTL: std::time::Duration = std::time::Duration::from_millis(250);
+
 fn cached(which: &'static str) -> Option<AudioStatus> {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    use std::time::Instant;
-    static CACHE: OnceLock<Mutex<HashMap<&'static str, (Instant, AudioStatus)>>> = OnceLock::new();
-    let c = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let g = c.lock().unwrap();
+    let g = crate::libraries::process::lock_or_recover(cache());
     g.get(which)
-        .filter(|(t, _)| t.elapsed().as_secs() < 15)
+        .filter(|(t, _)| t.elapsed() < CACHE_TTL)
         .map(|(_, s)| s.clone())
 }
 
 fn store(which: &'static str, status: AudioStatus) {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    use std::time::Instant;
-    static CACHE: OnceLock<Mutex<HashMap<&'static str, (Instant, AudioStatus)>>> = OnceLock::new();
-    let c = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    c.lock().unwrap().insert(which, (Instant::now(), status));
+    crate::libraries::process::lock_or_recover(cache())
+        .insert(which, (std::time::Instant::now(), status));
 }
 
 impl AudioBackend {
@@ -94,13 +225,8 @@ impl AudioBackend {
     }
 
     async fn get_sink_uncached() -> AudioStatus {
-        if let Ok(out) = Command::new("wpctl")
-            .args(["get-volume", "@DEFAULT_AUDIO_SINK@"])
-            .output()
-            .await
-        {
-            let text = String::from_utf8_lossy(&out.stdout);
-            return Self::parse_wpctl(&text);
+        if let Some(status) = Self::probe_wpctl("@DEFAULT_AUDIO_SINK@").await {
+            return status;
         }
 
         if let Ok(out) = Command::new("pactl")
@@ -131,31 +257,45 @@ impl AudioBackend {
     }
 
     async fn get_source_uncached() -> AudioStatus {
-        if let Ok(out) = Command::new("wpctl")
-            .args(["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
+        Self::probe_wpctl("@DEFAULT_AUDIO_SOURCE@")
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn probe_wpctl(target: &str) -> Option<AudioStatus> {
+        let out = Command::new("wpctl")
+            .args(["get-volume", target])
             .output()
             .await
-        {
-            let text = String::from_utf8_lossy(&out.stdout);
-            return Self::parse_wpctl(&text);
-        }
-        AudioStatus::default()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        Some(Self::parse_wpctl(&text))
     }
-    pub async fn toggle_sink_mute() {
+    /// Toggle the sink mute and return the new status, so the caller can
+    /// update the bar at once instead of waiting for the cached poll.
+    pub async fn toggle_sink_mute() -> AudioStatus {
+        Self::toggle_wpctl_mute("@DEFAULT_AUDIO_SINK@").await;
+        let s = Self::get_sink_uncached().await;
+        store("sink", s.clone());
+        s
+    }
+
+    /// Toggle the source mute and return the new status (see above).
+    pub async fn toggle_source_mute() -> AudioStatus {
+        Self::toggle_wpctl_mute("@DEFAULT_AUDIO_SOURCE@").await;
+        let s = Self::get_source_uncached().await;
+        store("source", s.clone());
+        s
+    }
+
+    async fn toggle_wpctl_mute(target: &str) {
         let _ = Command::new("wpctl")
-            .args(["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+            .args(["set-mute", target, "toggle"])
             .status()
             .await;
     }
 
-    pub async fn toggle_source_mute() {
-        let _ = Command::new("wpctl")
-            .args(["set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"])
-            .status()
-            .await;
-    }
-
-    fn parse_wpctl(text: &str) -> AudioStatus {
+    pub(crate) fn parse_wpctl(text: &str) -> AudioStatus {
         let is_muted = text.contains("[MUTED]");
         let mut volume_pct = 0;
         if let Some(vol_str) = text.strip_prefix("Volume:") {

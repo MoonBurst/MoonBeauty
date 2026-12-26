@@ -3,7 +3,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use crate::libraries::style::{fill_box, hover_btn};
-use iced::widget::{button, column, container, text, Stack};
+use iced::widget::{button, column, container, scrollable, text, Stack};
 use iced::{Element, Length, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
@@ -14,14 +14,7 @@ pub enum Message {
     ClickItem(i32),
 }
 
-impl TryInto<iced_layershell::actions::LayershellCustomActionWithId> for Message {
-    type Error = Message;
-    fn try_into(
-        self,
-    ) -> Result<iced_layershell::actions::LayershellCustomActionWithId, Self::Error> {
-        Err(self)
-    }
-}
+crate::no_layershell_action!(Message);
 
 pub struct App {
     items: Vec<TrayMenuItem>,
@@ -53,36 +46,26 @@ impl App {
                 std::process::exit(0);
             }
             Message::ClickItem(id) => {
-                let bus = self.bus.clone();
-                let menu_path = self.menu_path.clone();
-                let _ = std::thread::spawn(move || {
-                    if let Ok(rt) = tokio::runtime::Runtime::new() {
-                        rt.block_on(async {
-                            let _ =
-                                crate::bar::tray::watcher::trigger_menu_item(&bus, &menu_path, id)
-                                    .await;
-                        });
-                    }
-                })
-                .join();
+                if let Ok(rt) = tokio::runtime::Runtime::new() {
+                    let _ = rt.block_on(async {
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(2),
+                            crate::bar::tray::watcher::trigger_menu_item(
+                                &self.bus,
+                                &self.menu_path,
+                                id,
+                            ),
+                        )
+                        .await
+                    });
+                }
                 std::process::exit(0);
             }
         }
     }
 
     fn subscription(&self) -> iced::Subscription<Message> {
-        iced::event::listen_with(|event, _status, _window| {
-            let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) = event else {
-                return None;
-            };
-            {
-                if key == iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape) {
-                    Some(Message::Dismiss)
-                } else {
-                    None
-                }
-            }
-        })
+        crate::escape_subscription!(Message::Dismiss)
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -141,7 +124,9 @@ impl App {
             .border(theme.text, 1.5)
             .size(Length::Fill, Length::Fill);
 
-        let content = Stack::new().push(bg_shape.view()).push(col);
+        let content = Stack::new()
+            .push(bg_shape.view())
+            .push(scrollable(col).width(Length::Fill).height(Length::Fill));
         container(content)
             .width(Length::Fill)
             .height(Length::Fill)

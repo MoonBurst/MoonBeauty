@@ -9,7 +9,7 @@ impl EmailOverlay {
     /// bound on memory, not a use-tracking cache.
     fn cache_parsed(
         &mut self,
-        cache_key: String,
+        cache_key: (String, String),
         mail: crate::libraries::backend::email::client::ParsedEmail,
     ) {
         if self.parsed_cache.len() >= 5 && !self.parsed_cache.contains_key(&cache_key) {
@@ -92,10 +92,12 @@ impl EmailOverlay {
                 EmailEffect::None
             }
             EmailMessage::MessageLoadedFor(folder, id, b) => {
-                let cache_key = format!("{}|{}", folder, id);
                 let total_att_bytes: usize = b.attachments.iter().map(|(_, d)| d.len()).sum();
-                if total_att_bytes <= 1024 * 1024 {
-                    self.cache_parsed(cache_key, b.clone());
+                // Never cache a fetch error. A later open must try again
+                // instead of showing the old error for the rest of the session.
+                let is_fetch_error = b.text.starts_with("Failed to fetch message:");
+                if !is_fetch_error && total_att_bytes <= 1024 * 1024 {
+                    self.cache_parsed((folder.clone(), id.clone()), b.clone());
                 }
                 if self.active_folder == folder
                     && self.active_mail_id.as_deref() == Some(id.as_str())
@@ -110,8 +112,7 @@ impl EmailOverlay {
                 let total_att_bytes: usize = b.attachments.iter().map(|(_, d)| d.len()).sum();
                 if !is_synthetic && total_att_bytes <= 1024 * 1024 {
                     if let Some(id) = self.active_mail_id.clone() {
-                        let cache_key = format!("{}|{}", self.active_folder, id);
-                        self.cache_parsed(cache_key, b.clone());
+                        self.cache_parsed((self.active_folder.clone(), id), b.clone());
                     }
                 }
                 self.parsed_email = Some(b);
@@ -202,7 +203,9 @@ impl EmailOverlay {
                 EmailEffect::None
             }
             EmailMessage::RemoveAttachment(i) => {
-                self.compose_attachments.remove(i);
+                if i < self.compose_attachments.len() {
+                    self.compose_attachments.remove(i);
+                }
                 EmailEffect::None
             }
             EmailMessage::SendMail => {
@@ -211,25 +214,8 @@ impl EmailOverlay {
                     subject: self.compose_subject.clone(),
                     body: self.compose_body.text().to_string(),
                     attachments: self.compose_attachments.clone(),
+                    draft_id: self.editing_draft_id.take(),
                 };
-                if let Some(draft_id) = self.editing_draft_id.take() {
-                    if let Err(e) =
-                        crate::libraries::backend::email::client::delete_draft(&draft_id)
-                    {
-                        eprintln!("[draft] delete failed for {}: {e}", draft_id);
-                        self.imap_error = Some(format!("Draft delete failed: {e}"));
-                    }
-                    if self.active_folder == "Drafts" {
-                        self.envelopes = crate::libraries::backend::email::client::load_drafts();
-                        if self.selected_index >= self.envelopes.len() && !self.envelopes.is_empty()
-                        {
-                            self.selected_index = self.envelopes.len() - 1;
-                        }
-                        self.active_mail_id = None;
-                        self.parsed_email = None;
-                        self.parsed_cache.clear();
-                    }
-                }
                 self.is_composing = false;
                 self.compose_body = iced::widget::text_editor::Content::new();
                 self.active_compose_field = 0;
@@ -239,6 +225,40 @@ impl EmailOverlay {
                 self.reply_from_fullview = false;
                 effect
             }
+            EmailMessage::SendFinished { ok, error } => {
+                let text = if ok {
+                    if self.active_folder == "Drafts" {
+                        self.envelopes = crate::libraries::backend::email::client::load_drafts();
+                        if self.selected_index >= self.envelopes.len() && !self.envelopes.is_empty()
+                        {
+                            self.selected_index = self.envelopes.len() - 1;
+                        }
+                        self.active_mail_id = None;
+                        self.parsed_cache.clear();
+                    }
+                    "✓ Message sent.".to_string()
+                } else {
+                    format!("✗ Send failed: {}", error.unwrap_or_default())
+                };
+                self.parsed_email = Some(crate::libraries::backend::email::client::ParsedEmail {
+                    text,
+                    images: Vec::new(),
+                    attachments: Vec::new(),
+                    links: Vec::new(),
+                });
+                EmailEffect::None
+            }
+            EmailMessage::LoginSaved(res) => match res {
+                Ok(()) => {
+                    self.is_logging_in = false;
+                    self.login_error = None;
+                    EmailEffect::LoadFolder(self.active_folder.clone())
+                }
+                Err(e) => {
+                    self.login_error = Some(e);
+                    EmailEffect::None
+                }
+            },
             EmailMessage::OpenLogin => {
                 let cfg = crate::libraries::backend::email::client::load_config();
                 self.login_email = cfg.email;

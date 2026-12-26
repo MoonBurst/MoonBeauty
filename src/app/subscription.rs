@@ -65,7 +65,7 @@ fn ipc_stream() -> impl futures_util::Stream<Item = Message> {
 pub(crate) static NOTIF_RX: std::sync::OnceLock<
     std::sync::Arc<
         tokio::sync::Mutex<
-            tokio::sync::mpsc::Receiver<moonbeauty::overlays::notifications::IncomingNotification>,
+            tokio::sync::mpsc::Receiver<moonbeauty::overlays::notifications::NotificationEvent>,
         >,
     >,
 > = std::sync::OnceLock::new();
@@ -92,6 +92,21 @@ fn custom_stream() -> impl futures_util::Stream<Item = Message> {
     })
 }
 
+type AudioRx = std::sync::Arc<
+    tokio::sync::Mutex<
+        tokio::sync::mpsc::Receiver<moonbeauty::libraries::backend::audio::AudioUpdate>,
+    >,
+>;
+
+pub(crate) static AUDIO_RX: std::sync::OnceLock<AudioRx> = std::sync::OnceLock::new();
+
+fn audio_stream() -> impl futures_util::Stream<Item = Message> {
+    receiver_stream(&AUDIO_RX, |(mic, status)| Message::AudioUpdated {
+        mic,
+        status,
+    })
+}
+
 fn listen_if(
     cond: bool,
     f: fn(iced::Event, iced::event::Status, iced::window::Id) -> Option<Message>,
@@ -115,8 +130,12 @@ impl MoonBeautyApp {
         let is_bar = !self.is_standalone && !self.is_notif_surface;
         let mut subs = Vec::with_capacity(14);
 
-        if (self.is_notif_surface || self.notif_window_id.is_some())
-            && !self.notifs.active_toasts.is_empty()
+        // The notif surface drives toast animation from its one PollNotifs
+        // timer, which also runs the file checks. Only the in-process toast
+        // window (bar process) keeps a separate toast-only timer.
+        if !self.is_notif_surface
+            && self.notif_window_id.is_some()
+            && (!self.notifs.active_toasts.is_empty() || !self.notifs.pending_toasts.is_empty())
         {
             let interval = if self.notifs.has_animating_toasts(&self.settings) {
                 16
@@ -127,12 +146,27 @@ impl MoonBeautyApp {
         }
 
         if is_bar {
-            let poll_ms = self
-                .settings
-                .hardware
-                .hardware_poll_interval_ms
-                .clamp(500, 10_000);
+            subs.push(iced::event::listen_with(|event, _, window| {
+                if let iced::Event::Window(iced::window::Event::Opened { size, .. }) = event {
+                    Some(Message::TrackWindow(
+                        window,
+                        (size.width.round() as u32, size.height.round() as u32),
+                    ))
+                } else {
+                    None
+                }
+            }));
+            // Poll interval steps in 250 ms; round old stored values too.
+            let raw_ms = self.settings.hardware.hardware_poll_interval_ms;
+            let poll_ms = (((raw_ms + 125) / 250) * 250).clamp(500, 10_000);
             subs.push(every_ms(poll_ms, |_| Message::IdleTick));
+            if self.settings.bar.burn_in_enabled
+                && (self.settings.bar.burn_in_shift_px > 0
+                    || self.settings.bar.burn_in_color_shift > 0)
+            {
+                let secs = self.settings.bar.burn_in_interval_sec.clamp(10, 3600);
+                subs.push(every_ms(secs * 1000, |_| Message::BurnInTick));
+            }
             subs.push(every_ms(900_000, |_| Message::TickWeather));
             subs.push(iced::Subscription::run(ipc_stream));
             if moonbeauty::libraries::backend::email::client::config_exists() {
@@ -140,6 +174,9 @@ impl MoonBeautyApp {
             }
             if CUSTOM_STREAM_RX.get().is_some() {
                 subs.push(iced::Subscription::run(custom_stream));
+            }
+            if AUDIO_RX.get().is_some() {
+                subs.push(iced::Subscription::run(audio_stream));
             }
             let tray_visible = self.settings.is_capsule_active("tray");
             if tray_visible {

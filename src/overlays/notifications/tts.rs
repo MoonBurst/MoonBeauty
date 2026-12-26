@@ -32,15 +32,11 @@ impl TtsQueue {
     }
 
     fn lock(&self) -> MutexGuard<'_, VecDeque<(Instant, String, Utterance)>> {
-        self.pending
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::libraries::process::lock_or_recover(&self.pending)
     }
 
     fn in_flight(&self) -> MutexGuard<'_, Option<String>> {
-        self.in_flight
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::libraries::process::lock_or_recover(&self.in_flight)
     }
 
     /// Queue one utterance, skipping it when the same announcement is already

@@ -105,6 +105,15 @@ impl CalendarOverlay {
         Self::base(now.year(), now.month(), now.day())
     }
 
+    /// Overlay pinned to one month, with `day` selected (today's day when
+    /// `None`). Used when the calendar opens from the bar's calendar tooltip.
+    pub fn new_at(view_year: i32, view_month: u32, day: Option<u32>) -> Self {
+        let sel_day = day.unwrap_or_else(|| Local::now().date_naive().day());
+        let mut ov = Self::base(view_year, view_month, sel_day);
+        ov.refresh();
+        ov
+    }
+
     pub fn new() -> Self {
         let now = Local::now().date_naive();
         let (mut view_year, mut view_month, mut sel_day) = (now.year(), now.month(), now.day());
@@ -123,16 +132,17 @@ impl CalendarOverlay {
                 if (1..=31).contains(&parts[2]) {
                     sel_day = parts[2];
                 }
-            } else if parts.len() == 2 && (1..=12).contains(&parts[0]) {
-                view_month = parts[0];
-                if (1..=31).contains(&parts[1]) {
-                    sel_day = parts[1];
+            } else if parts.len() == 2 {
+                // `YYYY:M`: pin the visible month (README).
+                if parts[0] > 0 {
+                    view_year = parts[0] as i32;
+                }
+                if (1..=12).contains(&parts[1]) {
+                    view_month = parts[1];
                 }
             }
         }
-        let mut ov = Self::base(view_year, view_month, sel_day);
-        ov.refresh();
-        ov
+        Self::new_at(view_year, view_month, Some(sel_day))
     }
 
     pub fn refresh(&mut self) {

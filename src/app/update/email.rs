@@ -85,19 +85,34 @@ impl MoonBeautyApp {
                     move |envs| Message::Email(EmailMessage::EnvelopesLoaded(folder, envs)),
                 )
             }
-            EmailEffect::LoadMail { folder, id } => {
+            EmailEffect::LoadMail { folder, id, gen } => {
                 let source = moonbeauty::libraries::backend::email::local_sort::source_folder_for(
                     &id, &folder,
                 )
                 .unwrap_or_else(|| folder.clone());
                 let id_resp = id.clone();
+                let gen_state = self.email.mail_load_gen.clone();
                 Command::perform(
                     async move {
-                        moonbeauty::libraries::backend::email::client::read_message(&id, &source)
-                            .await
+                        // A quick scroll selects many rows in a row. Wait a
+                        // short moment so only the row the user stops on opens
+                        // an IMAP session.
+                        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+                        if gen_state.load(std::sync::atomic::Ordering::Relaxed) != gen {
+                            return None;
+                        }
+                        Some(
+                            moonbeauty::libraries::backend::email::client::read_message(
+                                &id, &source,
+                            )
+                            .await,
+                        )
                     },
-                    move |body| {
-                        Message::Email(EmailMessage::MessageLoadedFor(folder, id_resp, body))
+                    move |body| match body {
+                        Some(body) => {
+                            Message::Email(EmailMessage::MessageLoadedFor(folder, id_resp, body))
+                        }
+                        None => Message::Noop,
                     },
                 )
             }
@@ -135,27 +150,31 @@ impl MoonBeautyApp {
             EmailEffect::OpenLink(url) => {
                 let lower = url.trim().to_ascii_lowercase();
                 if lower.starts_with("https://") || lower.starts_with("http://") {
-                    let _ = moonbeauty::libraries::process::spawn_and_reap(
-                        std::process::Command::new("xdg-open").arg(url.trim()),
-                    );
+                    moonbeauty::libraries::util::open_external(url.trim());
                 }
                 Command::none()
             }
             EmailEffect::OpenInBrowser => {
                 if let Some(id) = &self.email.active_mail_id {
-                    let cache_file = crate::libraries::process::data_dir()
-                        .join("moonbeauty/email_cache")
-                        .join(&self.email.active_folder)
-                        .join(format!("{}.eml", id));
-                    if cache_file.exists() {
-                        return Command::perform(
-                            async move {
-                                let _ = tokio::process::Command::new("xdg-open")
-                                    .arg(cache_file)
-                                    .spawn();
-                            },
-                            |_| Message::Noop,
-                        );
+                    if moonbeauty::libraries::backend::email::client::is_safe_imap_uid(id) {
+                        let source =
+                            moonbeauty::libraries::backend::email::local_sort::source_folder_for(
+                                id,
+                                &self.email.active_folder,
+                            )
+                            .unwrap_or_else(|| self.email.active_folder.clone());
+                        let cache_file =
+                            moonbeauty::libraries::backend::email::client::message_cache_path(
+                                &source, id,
+                            );
+                        if cache_file.exists() {
+                            return Command::perform(
+                                async move {
+                                    moonbeauty::libraries::util::open_external(&cache_file);
+                                },
+                                |_| Message::Noop,
+                            );
+                        }
                     }
                 }
                 Command::none()
@@ -209,42 +228,27 @@ impl MoonBeautyApp {
                                         if moonbeauty::overlays::email::is_safe_to_auto_open(
                                             &out_path,
                                         ) {
-                                            let _ = moonbeauty::libraries::process::spawn_and_reap(
-                                                std::process::Command::new("notify-send").args([
-                                                    "-a",
-                                                    "Email",
-                                                    "Attachment Saved",
-                                                    &format!("Saved to {}", out_path.display()),
-                                                ]),
+                                            moonbeauty::libraries::util::notify(
+                                                "Email",
+                                                "Attachment Saved",
+                                                &format!("Saved to {}", out_path.display()),
                                             );
-                                            let _ = moonbeauty::libraries::process::spawn_and_reap(
-                                                std::process::Command::new("xdg-open")
-                                                    .arg(&out_path),
-                                            );
+                                            moonbeauty::libraries::util::open_external(&out_path);
                                         } else {
-                                            let _ = moonbeauty::libraries::process::spawn_and_reap(
-                                                std::process::Command::new("notify-send").args([
-                                                    "-a",
-                                                    "Email",
-                                                    "Attachment Saved",
-                                                    &format!(
-                                                        "Saved (not auto-opened for safety) → {}",
-                                                        out_path.display()
-                                                    ),
-                                                ]),
+                                            moonbeauty::libraries::util::notify(
+                                                "Email",
+                                                "Attachment Saved",
+                                                &format!(
+                                                    "Saved (not auto-opened for safety) → {}",
+                                                    out_path.display()
+                                                ),
                                             );
                                         }
                                     } else {
-                                        let _ = moonbeauty::libraries::process::spawn_and_reap(
-                                            std::process::Command::new("notify-send").args([
-                                                "-a",
-                                                "Email",
-                                                "Save Failed",
-                                                &format!(
-                                                    "Could not write to {}",
-                                                    out_path.display()
-                                                ),
-                                            ]),
+                                        moonbeauty::libraries::util::notify(
+                                            "Email",
+                                            "Save Failed",
+                                            &format!("Could not write to {}", out_path.display()),
                                         );
                                     }
                                 })
@@ -366,26 +370,20 @@ impl MoonBeautyApp {
                                 }
                                 let _ = child.wait().await;
                             }
-                            let _ = tokio::process::Command::new("notify-send")
-                                .args([
-                                    "-a",
-                                    "Email",
-                                    "Gmail Filter Copied",
-                                    "Paste into Gmail Settings → Filters → Create new filter",
-                                ])
-                                .spawn();
+                            moonbeauty::libraries::util::notify(
+                                "Email",
+                                "Gmail Filter Copied",
+                                "Paste into Gmail Settings → Filters → Create new filter",
+                            );
                         },
                         |_| Message::Email(EmailMessage::SyncDone),
                     );
                 } else {
-                    let _ = std::process::Command::new("notify-send")
-                        .args([
-                            "-a",
-                            "Email",
-                            "No filter available",
-                            "Select a locally-sorted folder (like Steam (local)) first",
-                        ])
-                        .spawn();
+                    moonbeauty::libraries::util::notify(
+                        "Email",
+                        "No filter available",
+                        "Select a locally-sorted folder (like Steam (local)) first",
+                    );
                 }
                 Command::none()
             }
@@ -436,10 +434,7 @@ impl MoonBeautyApp {
                     self.email.optimistic_delete(&folder, &id);
                     let next_id = self.email.select_after_removal(Some(vis_pos));
                     let mut cmds = self.email_post_remove_commands(next_id);
-                    moonbeauty::libraries::backend::email::client::save_index(
-                        "Spam",
-                        &self.email.envelopes,
-                    );
+                    self.remove_from_email_indexes(&id, &folder, &folder);
                     let key_folder = folder.clone();
                     let key_id = id.clone();
                     cmds.push(Command::perform(
@@ -465,55 +460,54 @@ impl MoonBeautyApp {
                 subject,
                 body,
                 attachments,
+                draft_id,
             } => {
-                let mut attachment_data = Vec::new();
-                for path in &attachments {
-                    crate::dbg_log!("[attach] reading {:?}", path);
-                    if let (Some(name), Ok(data)) = (path.file_name(), std::fs::read(path)) {
-                        crate::dbg_log!(
-                            "[attach] attached {} ({} bytes)",
-                            name.to_string_lossy(),
-                            data.len()
-                        );
-                        attachment_data.push((name.to_string_lossy().to_string(), data));
-                    } else {
-                        eprintln!("[attach] FAILED to read {:?}", path);
-                    }
-                }
-
                 crate::dbg_log!(
                     "[send] sending to={:?} subject={:?} attachments={}",
                     to,
                     subject,
-                    attachment_data.len()
+                    attachments.len()
                 );
                 Command::perform(
                     async move {
-                        moonbeauty::libraries::backend::email::client::send_message(
+                        let mut attachment_data = Vec::new();
+                        for path in &attachments {
+                            let name = path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .ok_or_else(|| {
+                                    format!("invalid attachment path: {}", path.display())
+                                })?;
+                            let data = tokio::fs::read(path).await.map_err(|e| {
+                                format!("cannot read attachment {}: {e}", path.display())
+                            })?;
+                            crate::dbg_log!("[attach] attached {} ({} bytes)", name, data.len());
+                            attachment_data.push((name, data));
+                        }
+                        let res = moonbeauty::libraries::backend::email::client::send_message(
                             &to,
                             &subject,
                             &body,
                             attachment_data,
                         )
-                        .await
+                        .await;
+                        // Remove the edited draft only after the mail really left.
+                        if res.is_ok() {
+                            if let Some(id) = draft_id {
+                                if let Err(e) =
+                                    moonbeauty::libraries::backend::email::client::delete_draft(&id)
+                                {
+                                    eprintln!("[draft] delete failed for {}: {e}", id);
+                                }
+                            }
+                        }
+                        res
                     },
-                    |res| match res {
-                        Ok(_) => Message::Email(EmailMessage::MessageLoaded(
-                            moonbeauty::libraries::backend::email::client::ParsedEmail {
-                                text: "✓ Message sent.".into(),
-                                images: Vec::new(),
-                                attachments: Vec::new(),
-                                links: Vec::new(),
-                            },
-                        )),
-                        Err(e) => Message::Email(EmailMessage::MessageLoaded(
-                            moonbeauty::libraries::backend::email::client::ParsedEmail {
-                                text: format!("✗ Send failed: {}", e),
-                                images: Vec::new(),
-                                attachments: Vec::new(),
-                                links: Vec::new(),
-                            },
-                        )),
+                    |res| {
+                        Message::Email(EmailMessage::SendFinished {
+                            ok: res.is_ok(),
+                            error: res.err(),
+                        })
                     },
                 )
             }
@@ -570,31 +564,18 @@ impl MoonBeautyApp {
                     },
                 };
                 let use_sops = self.email.use_sops;
-                match moonbeauty::libraries::backend::email::client::save_config(&cfg, use_sops) {
-                    Ok(_) => {
-                        self.email.is_logging_in = false;
-                        self.email.login_error = None;
-                        // Paint the cached INBOX immediately; EnvelopesLoaded
-                        // runs the one network refresh.
-                        Command::batch(vec![Command::perform(
-                            async {
-                                moonbeauty::libraries::backend::email::client::load_envelopes_cached(
-                                    "INBOX",
-                                )
-                            },
-                            |envs| {
-                                Message::Email(EmailMessage::EnvelopesLoaded(
-                                    "INBOX".to_string(),
-                                    envs,
-                                ))
-                            },
-                        )])
-                    }
-                    Err(e) => {
-                        self.email.login_error = Some(e);
-                        Command::none()
-                    }
-                }
+                Command::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            moonbeauty::libraries::backend::email::client::save_config(
+                                &cfg, use_sops,
+                            )
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(format!("save task failed: {e}")))
+                    },
+                    |res| Message::Email(EmailMessage::LoginSaved(res)),
+                )
             }
         }
     }

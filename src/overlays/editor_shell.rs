@@ -177,6 +177,35 @@ fn set_button(buttons: &mut [DraftButton], i: usize, change: impl FnOnce(&mut Dr
     }
 }
 
+/// Draft state shared by the module editors: the editable button list and the
+/// selected item index.
+pub trait EditorDraft {
+    fn draft_buttons_mut(&mut self) -> &mut Vec<DraftButton>;
+    fn editing_idx_mut(&mut self) -> &mut Option<usize>;
+
+    /// Apply one button edit to the draft.
+    fn edit_button(&mut self, edit: ButtonEdit) {
+        edit_buttons(self.draft_buttons_mut(), edit);
+        self.on_button_edit();
+    }
+
+    /// Hook called after `edit_button`. Does nothing by default.
+    fn on_button_edit(&mut self) {}
+
+    /// Move a list item and save the settings only when the order changed.
+    fn move_selection<T>(
+        &mut self,
+        settings: &mut ShellSettings,
+        select: fn(&mut ShellSettings) -> &mut Vec<T>,
+        idx: usize,
+        up: bool,
+    ) {
+        if move_item(select(settings), self.editing_idx_mut(), idx, up) {
+            let _ = settings.save();
+        }
+    }
+}
+
 /// Colour for a readout severity pill.
 pub fn severity_color(severity: ReadoutSeverity, l: &EditorLayout<'_>) -> Color {
     match severity {
