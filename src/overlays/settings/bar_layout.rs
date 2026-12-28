@@ -916,7 +916,7 @@ impl SettingsOverlay {
                 .width(Length::Fill)
                 .wrap(),
                 row![
-                    slider_row!(
+                    slider_half!(
                         "Shift Every",
                         format!("{} min", burn_minutes),
                         theme,
@@ -924,9 +924,8 @@ impl SettingsOverlay {
                         1..=60,
                         burn_minutes as u32,
                         |v: u32| SettingsMessage::BurnInInterval(v as u64 * 60),
-                    )
-                    .width(Length::FillPortion(1)),
-                    slider_row!(
+                    ),
+                    slider_half!(
                         "Shift Distance",
                         format!("{} px", burn_px),
                         theme,
@@ -934,9 +933,8 @@ impl SettingsOverlay {
                         1..=BURN_IN_MAX_SHIFT_PX,
                         burn_px,
                         SettingsMessage::BurnInShiftPx,
-                    )
-                    .width(Length::FillPortion(1)),
-                    slider_row!(
+                    ),
+                    slider_half!(
                         "Color Shift",
                         format!("{}°", burn_deg),
                         theme,
@@ -944,8 +942,7 @@ impl SettingsOverlay {
                         0..=BURN_IN_MAX_COLOR_SHIFT_DEG,
                         burn_deg,
                         SettingsMessage::BurnInColorShift,
-                    )
-                    .width(Length::FillPortion(1)),
+                    ),
                 ]
                 .spacing(20.0 * scale)
                 .width(Length::Fill),
@@ -958,7 +955,7 @@ impl SettingsOverlay {
 
         let top_sliders: Element<'a, SettingsMessage> = column![
             row![
-                slider_row!(
+                slider_half!(
                     "Top Bar Height",
                     format!("{}px", settings.bar.bar_height),
                     theme,
@@ -966,9 +963,8 @@ impl SettingsOverlay {
                     28..=90,
                     settings.bar.bar_height,
                     SettingsMessage::BarHeight,
-                )
-                .width(Length::FillPortion(1)),
-                slider_row!(
+                ),
+                slider_half!(
                     "Global Font Size",
                     format!("{}px", settings.bar.global_font_size),
                     theme,
@@ -976,13 +972,12 @@ impl SettingsOverlay {
                     8..=32,
                     settings.bar.global_font_size,
                     SettingsMessage::GlobalFontSize,
-                )
-                .width(Length::FillPortion(1)),
+                ),
             ]
             .spacing(20.0 * scale)
             .width(Length::Fill),
             row![
-                slider_row!(
+                slider_half!(
                     "Capsule Spacing",
                     format!("{}px", settings.bar.safe_capsule_spacing()),
                     theme,
@@ -990,9 +985,8 @@ impl SettingsOverlay {
                     settings.bar.min_capsule_spacing()..=40,
                     settings.bar.safe_capsule_spacing(),
                     SettingsMessage::CapsuleSpacing,
-                )
-                .width(Length::FillPortion(1)),
-                slider_row!(
+                ),
+                slider_half!(
                     "Capsule Slant Width",
                     format!("{}px", settings.bar.slant_width as u32),
                     theme,
@@ -1000,9 +994,8 @@ impl SettingsOverlay {
                     0..=40,
                     settings.bar.slant_width as u32,
                     SettingsMessage::SlantWidth,
-                )
-                .width(Length::FillPortion(1)),
-                slider_row!(
+                ),
+                slider_half!(
                     "Capsule Internal Padding",
                     format!("{}px", settings.bar.capsule_internal_padding),
                     theme,
@@ -1010,8 +1003,7 @@ impl SettingsOverlay {
                     0..=60,
                     settings.bar.capsule_internal_padding,
                     SettingsMessage::CapsuleInternalPadding,
-                )
-                .width(Length::FillPortion(1)),
+                ),
             ]
             .spacing(20.0 * scale)
             .width(Length::Fill),
@@ -1075,7 +1067,7 @@ impl SettingsOverlay {
         .into();
         let anim_sliders: Element<'a, SettingsMessage> = column![
             row![
-                slider_row!(
+                slider_half!(
                     "Tooltip Drop Speed",
                     format!("{}ms", settings.tooltip.tooltip_drop_ms),
                     theme,
@@ -1083,9 +1075,8 @@ impl SettingsOverlay {
                     5..=100,
                     (settings.tooltip.tooltip_drop_ms / 10).clamp(5, 100),
                     |v: u32| SettingsMessage::TooltipDropMs(v * 10),
-                )
-                .width(Length::FillPortion(1)),
-                slider_row!(
+                ),
+                slider_half!(
                     "Tooltip Expand Speed",
                     format!("{}ms", settings.tooltip.tooltip_expand_ms),
                     theme,
@@ -1093,13 +1084,12 @@ impl SettingsOverlay {
                     5..=100,
                     (settings.tooltip.tooltip_expand_ms / 10).clamp(5, 100),
                     |v: u32| SettingsMessage::TooltipExpandMs(v * 10),
-                )
-                .width(Length::FillPortion(1)),
+                ),
             ]
             .spacing(20.0 * scale)
             .width(Length::Fill),
             row![
-                slider_row!(
+                slider_half!(
                     "Tooltip Pause Time",
                     format!("{}ms", settings.tooltip.tooltip_pause_ms),
                     theme,
@@ -1107,9 +1097,8 @@ impl SettingsOverlay {
                     0..=100,
                     (settings.tooltip.tooltip_pause_ms / 10).min(100),
                     |v: u32| SettingsMessage::TooltipPauseMs(v * 10),
-                )
-                .width(Length::FillPortion(1)),
-                slider_row!(
+                ),
+                slider_half!(
                     "Tooltip Text Size",
                     format!("{}px", settings.bar.tooltip_font_size),
                     theme,
@@ -1117,8 +1106,7 @@ impl SettingsOverlay {
                     8..=28,
                     settings.bar.tooltip_font_size,
                     SettingsMessage::TooltipFontSize,
-                )
-                .width(Length::FillPortion(1)),
+                ),
             ]
             .spacing(20.0 * scale)
             .width(Length::Fill),

@@ -428,12 +428,7 @@ impl LockCoordinator {
             let socket_tty = socket_path.clone();
             let primary_tty = primary_output.clone();
             tokio::spawn(async move {
-                let read_tty = || {
-                    std::fs::read_to_string("/sys/class/tty/tty0/active")
-                        .ok()
-                        .map(|s| s.trim().to_string())
-                };
-                let desktop_tty = match read_tty() {
+                let desktop_tty = match crate::libraries::util::active_tty() {
                     Some(v) => v,
                     None => {
                         crate::dbg_log!(
@@ -450,7 +445,7 @@ impl LockCoordinator {
                 let mut last_tty = Some(desktop_tty.clone());
                 loop {
                     tokio::time::sleep(Duration::from_millis(250)).await;
-                    let now_tty = read_tty();
+                    let now_tty = crate::libraries::util::active_tty();
                     if now_tty == last_tty {
                         continue;
                     }

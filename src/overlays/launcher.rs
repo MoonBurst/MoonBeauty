@@ -9,12 +9,9 @@ use crate::libraries::backend::music::MusicSources;
 use crate::libraries::backend::{poll_track, LocalMusicBackend, MprisTrack};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    inset_row, themed_hex_card, AngledHexGeometry, ShapeBox, ShapeType,
-};
+use crate::libraries::style::shape_box::{inset_row, AngledHexGeometry, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    box_cut, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_scroll_style, slider_style,
-    TextExt,
+    box_cut, flat_btn, hex_button, inset_top_bottom, overlay_scroll_style, slider_style, TextExt,
 };
 
 /// The message handler and the window, each in its own file.

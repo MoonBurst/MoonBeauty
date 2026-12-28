@@ -3,7 +3,7 @@ use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
+use crate::libraries::style::shape_box::{inset_row, AngledHexGeometry};
 use crate::libraries::style::{inset_x, TextExt};
 
 #[derive(Debug, Clone)]
@@ -219,13 +219,8 @@ impl CalculatorOverlay {
             footer_inset,
         );
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![
                 header_row,
                 input_row,
                 container(result_display)
@@ -234,7 +229,7 @@ impl CalculatorOverlay {
                 footer_row,
             ]
             .spacing(16.0 * theme.scale)
-            .padding(20.0 * theme.scale),
-        )
+            .padding(20.0 * theme.scale)
+        }
     }
 }

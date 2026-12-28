@@ -6,10 +6,11 @@ use std::io::Read;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_card_insets, inset_row};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    box_cut, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll, FillCenter,
+    active_bg, box_cut, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll,
+    FillCenter,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,11 +266,7 @@ impl RngOverlay {
                        idx: usize|
          -> Element<'a, RngMessage> {
             let border = if active { theme.success } else { theme.border };
-            let bg = if active {
-                theme.surface_alt
-            } else {
-                theme.background
-            };
+            let bg = active_bg(theme, active);
             let stepper_row = container(
                 row![
                     button(text("−").styled(fs, theme.text))
@@ -340,11 +337,7 @@ impl RngOverlay {
 
         let mode_btn = |m: KeepMode, label: &'static str| -> Element<'a, RngMessage> {
             let is_sel = self.keep_mode == m;
-            let bg = if is_sel {
-                theme.surface_alt
-            } else {
-                theme.background
-            };
+            let bg = active_bg(theme, is_sel);
             let border = if is_sel { theme.text } else { theme.border };
             crate::hex_btn! {
                 text(label).heading(fs_sm, theme.text), Some(RngMessage::SetKeepMode(m)), bg, border, 1.0,
@@ -517,13 +510,8 @@ impl RngOverlay {
             .into()
         };
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![
                 header_row,
                 main_body,
                 container(
@@ -540,8 +528,8 @@ impl RngOverlay {
                 })
             ]
             .spacing(14.0 * theme.scale)
-            .padding(inset_top_bottom(20.0, 20.0)),
-        )
+            .padding(inset_top_bottom(20.0, 20.0))
+        }
     }
 }
 

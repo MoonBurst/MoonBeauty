@@ -4,12 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
-};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    flat_btn, inset_top_bottom, inset_x, overlay_panel, overlay_row, overlay_scroll,
+    active_bg, flat_btn, inset_top_bottom, inset_x, overlay_panel, overlay_row, overlay_scroll,
     overlay_scroll_style,
 };
 
@@ -472,13 +470,7 @@ impl TodoOverlay {
             // Row bg is applied to a narrower wrapper than the row
             // content itself (below), so at the top of the list the
             // highlight can't touch the octagon corners.
-            let bg = if is_editing {
-                theme.background
-            } else if is_sel {
-                theme.surface_alt
-            } else {
-                theme.background
-            };
+            let bg = active_bg(theme, is_sel && !is_editing);
             let border_col = if is_editing {
                 theme.success
             } else if is_sel {
@@ -594,16 +586,11 @@ impl TodoOverlay {
             .width(Length::Fill)
             .padding(inset_x(footer_inset));
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header_row, input_row, list_container, filter_container]
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![header_row, input_row, list_container, filter_container]
                 .spacing(14.0 * theme.scale)
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
-        )
+                .padding(inset_top_bottom(pad_top, pad_bottom))
+        }
     }
 }
 

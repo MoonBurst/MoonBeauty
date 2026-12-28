@@ -113,14 +113,9 @@ impl EmailOverlay {
                 .spacing(16.0 * theme.scale)
                 .padding(40.0 * theme.scale)
                 .width(Length::Fixed(500.0 * theme.scale));
-            return themed_hex_card(
-                win_w,
-                win_h,
-                cut_f,
-                angle_deg,
-                theme,
-                container(login_form).fill_center(),
-            );
+            return crate::hex_card! {
+                win_w, win_h, cut_f, angle_deg, theme, container(login_form).fill_center()
+            };
         }
 
         // Main Mail UI
@@ -634,12 +629,7 @@ impl EmailOverlay {
                 .width(Length::Fill),
             )
             .width(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            });
+            .padding(inset_x(body_inset));
             column![fullscreen_header, preview_pane]
                 .spacing(12.0 * theme.scale)
                 .height(Length::Fill)
@@ -705,34 +695,18 @@ impl EmailOverlay {
             text("Ctrl+↑/↓: Folders  •  ↑/↓: Navigate  •  Enter: Open  •  Ctrl+F: Search  •  n: New  •  s: Star  •  d: Delete  •  c: Save Contact").styled(us * 11.0, theme.muted)
         ).width(Length::Fill).align_x(iced::alignment::Horizontal::Center);
 
-        let header_container =
-            container(header_row.wrap())
-                .width(Length::Fill)
-                .padding(iced::Padding {
-                    top: 0.0,
-                    right: header_inset,
-                    bottom: 0.0,
-                    left: header_inset,
-                });
+        let header_container = container(header_row.wrap())
+            .width(Length::Fill)
+            .padding(inset_x(header_inset));
 
         let main_row_container = container(main_row)
             .width(Length::Fill)
             .height(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            });
+            .padding(inset_x(body_inset));
 
         let footer_container = container(footer)
             .width(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: footer_inset,
-                bottom: 0.0,
-                left: footer_inset,
-            });
+            .padding(inset_x(footer_inset));
 
         let mut root_col = column![header_container].spacing(12.0 * theme.scale);
         if self.is_searching && !self.is_composing && !self.is_logging_in {
@@ -757,23 +731,13 @@ impl EmailOverlay {
                 .align_y(iced::alignment::Vertical::Center),
             )
             .width(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: body_inset,
-                bottom: 0.0,
-                left: body_inset,
-            });
+            .padding(inset_x(body_inset));
             root_col = root_col.push(search_bar);
         }
         root_col = root_col.push(main_row_container).push(footer_container);
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            root_col.padding(inset_top_bottom(20.0, 20.0)),
-        )
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, root_col.padding(inset_top_bottom(20.0, 20.0))
+        }
     }
 }

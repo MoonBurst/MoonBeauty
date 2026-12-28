@@ -341,7 +341,7 @@ fn mbs_dbg(msg: &str) {
 }
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{
-    box_cut, hex_box, hex_button, inset_row, themed_hex_card, AngledHexGeometry,
+    box_cut, hex_box, hex_button, inset_row, AngledHexGeometry,
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{flat_btn, inset_x, overlay_scroll_style};
@@ -373,6 +373,14 @@ macro_rules! slider_row {
                 .on_release(SettingsMessage::CommitLive)
                 .width(iced::Length::Fill),
         )
+    };
+}
+
+/// A labeled slider for one column of a two- or three-slider row.
+macro_rules! slider_half {
+    ($label:expr, $val:expr, $theme:expr, $factor:expr, $range:expr, $value:expr, $on_change:expr $(,)?) => {
+        slider_row!($label, $val, $theme, $factor, $range, $value, $on_change)
+            .width(iced::Length::FillPortion(1))
     };
 }
 
@@ -1639,13 +1647,8 @@ impl SettingsOverlay {
             footer_inset,
         );
 
-        themed_hex_card(
-            card_w,
-            card_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![
+        crate::hex_card! {
+            card_w, card_h, cut_f, angle_deg, theme, column![
                 header_row,
                 tab_container,
                 container(body_content)
@@ -1655,8 +1658,8 @@ impl SettingsOverlay {
                 footer_container,
             ]
             .spacing(8.0 * theme.scale)
-            .padding(20.0 * theme.scale),
-        )
+            .padding(20.0 * theme.scale)
+        }
     }
 }
 

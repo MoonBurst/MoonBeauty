@@ -397,6 +397,22 @@ pub(crate) enum SideSlot<'s> {
     Spacer(f32),
 }
 
+fn plain_slots<'s>(
+    entries: &[(&'s String, bool)],
+    width: &dyn Fn(&String) -> f32,
+) -> Vec<SideSlot<'s>> {
+    entries
+        .iter()
+        .map(|(id, tall)| {
+            if *tall {
+                SideSlot::Spacer(width(id))
+            } else {
+                SideSlot::Capsule(id)
+            }
+        })
+        .collect()
+}
+
 /// Lay out the items of a left side group in order. When the other row has a
 /// tall module, items that would hit it jump to after its right edge, so the
 /// group wraps around the tall slot instead of shifting the whole group.
@@ -408,16 +424,7 @@ pub(crate) fn left_children<'s>(
     width: &dyn Fn(&String) -> f32,
 ) -> Vec<SideSlot<'s>> {
     if obstacles.is_empty() || own.iter().any(|(_, tall)| *tall) {
-        return own
-            .iter()
-            .map(|(id, tall)| {
-                if *tall {
-                    SideSlot::Spacer(width(id))
-                } else {
-                    SideSlot::Capsule(id)
-                }
-            })
-            .collect();
+        return plain_slots(own, width);
     }
     let obs: Vec<(f32, f32)> = obstacles.iter().map(|(_, x, w)| (*x, *x + *w)).collect();
     let mut out = Vec::new();
@@ -450,16 +457,7 @@ pub(crate) fn right_children<'s>(
     clear: f32,
     width: &dyn Fn(&String) -> f32,
 ) -> Vec<SideSlot<'s>> {
-    let mut slots: Vec<SideSlot<'s>> = entries
-        .iter()
-        .map(|(id, tall)| {
-            if *tall {
-                SideSlot::Spacer(width(id))
-            } else {
-                SideSlot::Capsule(id)
-            }
-        })
-        .collect();
+    let mut slots = plain_slots(entries, width);
     if clear > 0.5 {
         slots.push(SideSlot::Spacer(clear));
     }

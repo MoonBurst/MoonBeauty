@@ -262,30 +262,31 @@ fn output_name(o: &Value) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-fn parse_sway_outputs(v: &Value) -> Vec<Output> {
+fn outputs_from(v: &Value, map: impl Fn(&Value) -> Option<Output>) -> Vec<Output> {
     let Some(arr) = v.as_array() else {
         return Vec::new();
     };
-    let mut outs: Vec<Output> = arr
-        .iter()
-        .filter_map(|o| {
-            let name = output_name(o)?;
-            let rect = o.get("rect");
-            let num = |key: &str| rect.and_then(|r| r.get(key)).and_then(|v| v.as_i64());
-            Some(Output {
-                name,
-                x: num("x").unwrap_or(0) as i32,
-                y: num("y").unwrap_or(0) as i32,
-                width: num("width").unwrap_or(0).max(0) as u32,
-                height: num("height").unwrap_or(0).max(0) as u32,
-                active: o.get("active").and_then(|b| b.as_bool()).unwrap_or(true),
-                primary: o.get("primary").and_then(|b| b.as_bool()).unwrap_or(false),
-                focused: o.get("focused").and_then(|b| b.as_bool()).unwrap_or(false),
-            })
-        })
-        .collect();
+    let mut outs: Vec<Output> = arr.iter().filter_map(map).collect();
     ensure_focused(&mut outs);
     outs
+}
+
+fn parse_sway_outputs(v: &Value) -> Vec<Output> {
+    outputs_from(v, |o| {
+        let name = output_name(o)?;
+        let rect = o.get("rect");
+        let num = |key: &str| rect.and_then(|r| r.get(key)).and_then(|v| v.as_i64());
+        Some(Output {
+            name,
+            x: num("x").unwrap_or(0) as i32,
+            y: num("y").unwrap_or(0) as i32,
+            width: num("width").unwrap_or(0).max(0) as u32,
+            height: num("height").unwrap_or(0).max(0) as u32,
+            active: o.get("active").and_then(|b| b.as_bool()).unwrap_or(true),
+            primary: o.get("primary").and_then(|b| b.as_bool()).unwrap_or(false),
+            focused: o.get("focused").and_then(|b| b.as_bool()).unwrap_or(false),
+        })
+    })
 }
 
 fn miracle_outputs() -> Option<Vec<Output>> {
@@ -295,9 +296,6 @@ fn miracle_outputs() -> Option<Vec<Output>> {
 }
 
 fn parse_miracle_outputs(outputs: &Value, tree: &Value) -> Vec<Output> {
-    let Some(arr) = outputs.as_array() else {
-        return Vec::new();
-    };
     let focused = tree
         .get("nodes")
         .and_then(|n| n.as_array())
@@ -310,57 +308,44 @@ fn parse_miracle_outputs(outputs: &Value, tree: &Value) -> Vec<Output> {
         .and_then(|o| o.get("name"))
         .and_then(|n| n.as_str())
         .map(str::to_string);
-    let mut outs: Vec<Output> = arr
-        .iter()
-        .filter_map(|o| {
-            let name = output_name(o)?;
-            let rect = o.get("rect");
-            let num = |key: &str| rect.and_then(|r| r.get(key)).and_then(|v| v.as_i64());
-            let width = num("width").unwrap_or(0).max(0) as u32;
-            let height = num("height").unwrap_or(0).max(0) as u32;
-            Some(Output {
-                focused: focused.as_deref() == Some(name.as_str()),
-                name,
-                x: num("x").unwrap_or(0) as i32,
-                y: num("y").unwrap_or(0) as i32,
-                width,
-                height,
-                // Miracle 0.9 reports some mapped outputs as inactive (for
-                // example DisplayPort-1). A real rectangle means it is live.
-                active: width > 0 && height > 0,
-                primary: o.get("primary").and_then(|b| b.as_bool()).unwrap_or(false),
-            })
+    outputs_from(outputs, |o| {
+        let name = output_name(o)?;
+        let rect = o.get("rect");
+        let num = |key: &str| rect.and_then(|r| r.get(key)).and_then(|v| v.as_i64());
+        let width = num("width").unwrap_or(0).max(0) as u32;
+        let height = num("height").unwrap_or(0).max(0) as u32;
+        Some(Output {
+            focused: focused.as_deref() == Some(name.as_str()),
+            name,
+            x: num("x").unwrap_or(0) as i32,
+            y: num("y").unwrap_or(0) as i32,
+            width,
+            height,
+            // Miracle 0.9 reports some mapped outputs as inactive (for
+            // example DisplayPort-1). A real rectangle means it is live.
+            active: width > 0 && height > 0,
+            primary: o.get("primary").and_then(|b| b.as_bool()).unwrap_or(false),
         })
-        .collect();
-    ensure_focused(&mut outs);
-    outs
+    })
 }
 
 fn parse_hyprland_outputs(v: &Value) -> Vec<Output> {
-    let Some(arr) = v.as_array() else {
-        return Vec::new();
-    };
-    let mut outs: Vec<Output> = arr
-        .iter()
-        .filter_map(|m| {
-            let name = output_name(m)?;
-            // `hyprctl monitors` lists enabled outputs; `disabled` only shows
-            // up when the caller asked for `monitors all`.
-            let disabled = m.get("disabled").and_then(|b| b.as_bool()).unwrap_or(false);
-            Some(Output {
-                name,
-                x: m.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                y: m.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
-                width: m.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-                height: m.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-                active: !disabled,
-                primary: false,
-                focused: m.get("focused").and_then(|b| b.as_bool()).unwrap_or(false),
-            })
+    outputs_from(v, |m| {
+        let name = output_name(m)?;
+        // `hyprctl monitors` lists enabled outputs; `disabled` only shows
+        // up when the caller asked for `monitors all`.
+        let disabled = m.get("disabled").and_then(|b| b.as_bool()).unwrap_or(false);
+        Some(Output {
+            name,
+            x: m.get("x").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+            y: m.get("y").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+            width: m.get("width").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+            height: m.get("height").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+            active: !disabled,
+            primary: false,
+            focused: m.get("focused").and_then(|b| b.as_bool()).unwrap_or(false),
         })
-        .collect();
-    ensure_focused(&mut outs);
-    outs
+    })
 }
 
 fn parse_niri_outputs(v: &Value) -> Vec<Output> {
@@ -393,52 +378,44 @@ fn parse_niri_outputs(v: &Value) -> Vec<Output> {
 }
 
 fn parse_wlr_randr_outputs(v: &Value) -> Vec<Output> {
-    let Some(arr) = v.as_array() else {
-        return Vec::new();
-    };
-    let mut outs: Vec<Output> = arr
-        .iter()
-        .filter_map(|o| {
-            let name = output_name(o)?;
-            let pos = o.get("position");
-            let scale = o
-                .get("scale")
-                .and_then(|s| s.as_f64())
-                .filter(|s| *s > 0.0)
-                .unwrap_or(1.0);
-            let modes = o.get("modes").and_then(|m| m.as_array());
-            let current = modes.and_then(|m| {
-                m.iter()
-                    .find(|m| m.get("current").and_then(|c| c.as_bool()) == Some(true))
-                    .or_else(|| m.first())
-            });
-            let dim = |key: &str| {
-                current
-                    .and_then(|m| m.get(key))
-                    .and_then(|v| v.as_u64())
-                    .map(|v| (v as f64 / scale).round() as u32)
-                    .unwrap_or(0)
-            };
-            Some(Output {
-                name,
-                x: pos
-                    .and_then(|p| p.get("x"))
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0) as i32,
-                y: pos
-                    .and_then(|p| p.get("y"))
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0) as i32,
-                width: dim("width"),
-                height: dim("height"),
-                active: o.get("enabled").and_then(|b| b.as_bool()).unwrap_or(true),
-                primary: false,
-                focused: o.get("focused").and_then(|b| b.as_bool()).unwrap_or(false),
-            })
+    outputs_from(v, |o| {
+        let name = output_name(o)?;
+        let pos = o.get("position");
+        let scale = o
+            .get("scale")
+            .and_then(|s| s.as_f64())
+            .filter(|s| *s > 0.0)
+            .unwrap_or(1.0);
+        let modes = o.get("modes").and_then(|m| m.as_array());
+        let current = modes.and_then(|m| {
+            m.iter()
+                .find(|m| m.get("current").and_then(|c| c.as_bool()) == Some(true))
+                .or_else(|| m.first())
+        });
+        let dim = |key: &str| {
+            current
+                .and_then(|m| m.get(key))
+                .and_then(|v| v.as_u64())
+                .map(|v| (v as f64 / scale).round() as u32)
+                .unwrap_or(0)
+        };
+        Some(Output {
+            name,
+            x: pos
+                .and_then(|p| p.get("x"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0) as i32,
+            y: pos
+                .and_then(|p| p.get("y"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0) as i32,
+            width: dim("width"),
+            height: dim("height"),
+            active: o.get("enabled").and_then(|b| b.as_bool()).unwrap_or(true),
+            primary: false,
+            focused: o.get("focused").and_then(|b| b.as_bool()).unwrap_or(false),
         })
-        .collect();
-    ensure_focused(&mut outs);
-    outs
+    })
 }
 
 /// Sway marks one output primary; Hyprland, niri and wlr-randr have no such

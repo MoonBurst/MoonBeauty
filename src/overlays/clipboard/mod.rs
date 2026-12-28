@@ -5,7 +5,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    flat_btn, inset_x, inset_y, overlay_scroll_style, FillCenter, TextExt,
+    active_bg, flat_btn, inset_x, inset_y, overlay_scroll_style, FillCenter, TextExt,
 };
 
 pub const CLIPBOARD_SEARCH_ID: &str = "clipboard_search";
@@ -805,11 +805,7 @@ impl ClipboardOverlay {
          -> Element<'a, ClipboardMessage> {
             let is_active = self.filter == filter;
             let is_focused = self.focused_tab == Some(tab);
-            let bg = if is_active || is_focused {
-                theme.surface_alt
-            } else {
-                theme.background
-            };
+            let bg = active_bg(theme, is_active || is_focused);
             let border = if is_focused {
                 theme.danger
             } else if is_active {
@@ -840,11 +836,7 @@ impl ClipboardOverlay {
         };
 
         let reveal_focused = self.focused_tab == Some(ClipTab::Reveal);
-        let reveal_bg_col = if is_image_selected || reveal_focused {
-            theme.surface_alt
-        } else {
-            theme.background
-        };
+        let reveal_bg_col = active_bg(theme, is_image_selected || reveal_focused);
         let reveal_border_col = if reveal_focused {
             theme.danger
         } else if is_image_selected {

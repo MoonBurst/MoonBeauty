@@ -59,6 +59,17 @@ macro_rules! hex_box {
     };
 }
 
+/// Compact call form for [`libraries::style::shape_box::themed_hex_card`].
+/// Curly braces keep the argument list on a few lines under rustfmt.
+#[macro_export]
+macro_rules! hex_card {
+    ($win_w:expr, $win_h:expr, $cut:expr, $angle:expr, $theme:expr, $content:expr $(,)?) => {
+        $crate::libraries::style::shape_box::themed_hex_card(
+            $win_w, $win_h, $cut, $angle, $theme, $content,
+        )
+    };
+}
+
 /// Compact call form for an overlay text input with the shell font, caller
 /// padding and the shared overlay style. With three arguments it uses the
 /// shared overlay padding.

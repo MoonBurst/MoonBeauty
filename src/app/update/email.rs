@@ -103,6 +103,37 @@ impl MoonBeautyApp {
         cmds
     }
 
+    fn mark_selected_mail(&mut self, vis_pos: usize, op: RemoveOp) -> Command<Message> {
+        let Some(mail) = self.email.envelopes.get(self.email.selected_index) else {
+            return Command::none();
+        };
+        let id = mail.id.clone();
+        let mail_clone = mail.clone();
+        let removed_index = self.email.selected_index;
+        let folder = self.email.active_folder.clone();
+        let source = if matches!(op, RemoveOp::MarkSpam) {
+            moonbeauty::libraries::backend::email::local_sort::source_folder_for(&id, &folder)
+                .unwrap_or_else(|| folder.clone())
+        } else {
+            folder.clone()
+        };
+        self.email.optimistic_delete(&folder, &id);
+        if source != folder {
+            self.email.optimistic_delete(&source, &id);
+        }
+        let next_id = self.email.select_after_removal(Some(vis_pos));
+        let mut cmds = self.email_post_remove_commands(next_id);
+        cmds.push(email_remove_task(
+            op,
+            folder,
+            source,
+            id,
+            mail_clone,
+            removed_index,
+        ));
+        Command::batch(cmds)
+    }
+
     pub(crate) fn handle_email(&mut self, msg: EmailMessage) -> Command<Message> {
         let effect = self.email.update(msg);
         self.run_email_effect(effect)
@@ -422,54 +453,10 @@ impl MoonBeautyApp {
                 Command::none()
             }
             EmailEffect::MarkSpam { vis_pos } => {
-                if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
-                    let id = mail.id.clone();
-                    let mail_clone = mail.clone();
-                    let removed_index = self.email.selected_index;
-                    let folder = self.email.active_folder.clone();
-                    let source =
-                        moonbeauty::libraries::backend::email::local_sort::source_folder_for(
-                            &id, &folder,
-                        )
-                        .unwrap_or_else(|| folder.clone());
-                    self.email.optimistic_delete(&folder, &id);
-                    if source != folder {
-                        self.email.optimistic_delete(&source, &id);
-                    }
-                    let next_id = self.email.select_after_removal(Some(vis_pos));
-                    let mut cmds = self.email_post_remove_commands(next_id);
-                    cmds.push(email_remove_task(
-                        RemoveOp::MarkSpam,
-                        folder,
-                        source,
-                        id,
-                        mail_clone,
-                        removed_index,
-                    ));
-                    return Command::batch(cmds);
-                }
-                Command::none()
+                self.mark_selected_mail(vis_pos, RemoveOp::MarkSpam)
             }
             EmailEffect::MarkNotSpam { vis_pos } => {
-                if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
-                    let id = mail.id.clone();
-                    let mail_clone = mail.clone();
-                    let removed_index = self.email.selected_index;
-                    let folder = self.email.active_folder.clone();
-                    self.email.optimistic_delete(&folder, &id);
-                    let next_id = self.email.select_after_removal(Some(vis_pos));
-                    let mut cmds = self.email_post_remove_commands(next_id);
-                    cmds.push(email_remove_task(
-                        RemoveOp::MarkNotSpam,
-                        folder.clone(),
-                        folder,
-                        id,
-                        mail_clone,
-                        removed_index,
-                    ));
-                    return Command::batch(cmds);
-                }
-                Command::none()
+                self.mark_selected_mail(vis_pos, RemoveOp::MarkNotSpam)
             }
             EmailEffect::SendMail {
                 to,

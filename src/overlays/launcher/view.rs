@@ -1,8 +1,7 @@
 //! The launcher window: the search field, the result list and the footer.
 
 use super::*;
-use crate::libraries::style::overlay_scroll;
-use crate::libraries::style::FillCenter;
+use crate::libraries::style::{active_bg, inset_x, overlay_scroll, FillCenter};
 // The glob brings `column` in twice, as a function and as a macro; name it
 // once so `column![...]` resolves.
 use iced::widget::column;
@@ -69,13 +68,7 @@ impl AppLauncher {
                         theme.border
                     }
                 };
-                let focus_bg = |idx: usize| {
-                    if self.music_focus_idx == idx {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    }
-                };
+                let focus_bg = |idx: usize| active_bg(theme, self.music_focus_idx == idx);
 
                 let seek_bar = iced::widget::slider(
                     0.0..=m.length_sec.max(1.0),
@@ -308,18 +301,13 @@ impl AppLauncher {
                     left: list_side_inset,
                 });
 
-            return themed_hex_card(
-                win_w,
-                win_h,
-                cut_f,
-                angle_deg,
-                theme,
-                column![input_row, music_list, bottom_footer]
+            return crate::hex_card! {
+                win_w, win_h, cut_f, angle_deg, theme, column![input_row, music_list, bottom_footer]
                     .spacing(12)
                     .padding(inset_top_bottom(pad_top, pad_bottom))
                     .width(Length::Fill)
-                    .height(Length::Fill),
-            );
+                    .height(Length::Fill)
+            };
         }
 
         // One pass over the results: the maths tiles keep their own count,
@@ -358,11 +346,7 @@ impl AppLauncher {
                         item.name.split(" = ").next().unwrap_or("").to_string()
                     };
 
-                    let bg = if is_selected {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    };
+                    let bg = active_bg(theme, is_selected);
                     let border_c = if is_selected {
                         theme.text
                     } else {
@@ -441,11 +425,7 @@ impl AppLauncher {
                     .shape(ShapeType::Hexagon {
                         cut: (18.0 * us).round() as u16,
                     })
-                    .background(if is_selected {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    })
+                    .background(active_bg(theme, is_selected))
                     .border(
                         if is_selected {
                             theme.text
@@ -508,12 +488,7 @@ impl AppLauncher {
                     icon_stack,
                     container(info_col)
                         .width(Length::Fill)
-                        .padding(iced::Padding {
-                            top: 0.0,
-                            right: us * 20.0,
-                            bottom: 0.0,
-                            left: us * 20.0
-                        })
+                        .padding(inset_x(us * 20.0))
                 ]
                 .spacing(0)
                 .align_y(iced::alignment::Vertical::Center)
@@ -557,17 +532,12 @@ impl AppLauncher {
         .height(Length::Fill)
         .padding(inset_x(list_side_inset));
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![input_row, list_container, bottom_footer]
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![input_row, list_container, bottom_footer]
                 .spacing(us * 12.0)
                 .padding(inset_top_bottom(pad_top, pad_bottom))
                 .width(Length::Fill)
-                .height(Length::Fill),
-        )
+                .height(Length::Fill)
+        }
     }
 }

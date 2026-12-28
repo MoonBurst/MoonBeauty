@@ -245,14 +245,18 @@ impl App {
         self.addr_open
     }
 
+    fn clear_suggestions(&mut self) {
+        self.suggestions.clear();
+        self.selected_suggestion = None;
+        self.typing_round += 1;
+    }
+
     /// Show the address box and put the cursor in it.
     fn open_address(&mut self) -> Task<Message> {
         self.addr_open = true;
         self.note = None;
         self.addr_error = None;
-        self.suggestions.clear();
-        self.selected_suggestion = None;
-        self.typing_round += 1;
+        self.clear_suggestions();
         // The field is created by this same frame, so the first focus may run
         // before it exists. The ticks below try again while it takes hold.
         self.focus_left = FOCUS_TRIES;
@@ -265,9 +269,7 @@ impl App {
         self.address = text;
         self.shell.touch();
         // The old list belongs to text that is no longer there.
-        self.suggestions.clear();
-        self.selected_suggestion = None;
-        self.typing_round += 1;
+        self.clear_suggestions();
         let round = self.typing_round;
         if self.address.trim().chars().count() < 3 {
             return Task::none();
@@ -416,9 +418,7 @@ impl App {
             }
             Message::PickPlace(place) => {
                 self.address = place.label.clone();
-                self.suggestions.clear();
-                self.selected_suggestion = None;
-                self.typing_round += 1;
+                self.clear_suggestions();
                 self.shell.touch();
                 return self.set_location(place);
             }
@@ -435,9 +435,7 @@ impl App {
                     self.addr_error = Some("Type an address or a place.".into());
                     return Task::none();
                 }
-                self.suggestions.clear();
-                self.selected_suggestion = None;
-                self.typing_round += 1;
+                self.clear_suggestions();
                 self.searching = true;
                 self.addr_error = None;
                 self.note = None;

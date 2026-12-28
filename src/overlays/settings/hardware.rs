@@ -142,7 +142,7 @@ impl SettingsOverlay {
             column![
                 text("CPU & RAM WARNINGS").heading(sz(0.68), theme.success),
                 row![
-                    slider_row!(
+                    slider_half!(
                         "CPU Temp Warning (°C)",
                         format!("{}°C", settings.hardware.cpu_temp_warn),
                         theme,
@@ -150,9 +150,8 @@ impl SettingsOverlay {
                         40..=95,
                         settings.hardware.cpu_temp_warn,
                         SettingsMessage::CpuTempWarn,
-                    )
-                    .width(Length::FillPortion(1)),
-                    slider_row!(
+                    ),
+                    slider_half!(
                         "CPU Temp Danger (°C)",
                         format!("{}°C", settings.hardware.cpu_temp_danger),
                         theme,
@@ -160,12 +159,11 @@ impl SettingsOverlay {
                         50..=105,
                         settings.hardware.cpu_temp_danger,
                         SettingsMessage::CpuTempDanger,
-                    )
-                    .width(Length::FillPortion(1)),
+                    ),
                 ]
                 .spacing(gap),
                 row![
-                    slider_row!(
+                    slider_half!(
                         "CPU Usage Warning (%)",
                         format!("{}%", settings.hardware.cpu_usage_warn),
                         theme,
@@ -173,9 +171,8 @@ impl SettingsOverlay {
                         10..=99,
                         settings.hardware.cpu_usage_warn,
                         SettingsMessage::CpuUsageWarn,
-                    )
-                    .width(Length::FillPortion(1)),
-                    slider_row!(
+                    ),
+                    slider_half!(
                         "CPU Usage Danger (%)",
                         format!("{}%", settings.hardware.cpu_usage_danger),
                         theme,
@@ -183,12 +180,11 @@ impl SettingsOverlay {
                         20..=100,
                         settings.hardware.cpu_usage_danger,
                         SettingsMessage::CpuUsageDanger,
-                    )
-                    .width(Length::FillPortion(1)),
+                    ),
                 ]
                 .spacing(gap),
                 row![
-                    slider_row!(
+                    slider_half!(
                         "RAM Remaining Warning (GiB)",
                         format!("{} GiB", settings.hardware.ram_warn_gib),
                         theme,
@@ -196,9 +192,8 @@ impl SettingsOverlay {
                         1..=32,
                         settings.hardware.ram_warn_gib,
                         SettingsMessage::RamWarnGib,
-                    )
-                    .width(Length::FillPortion(1)),
-                    slider_row!(
+                    ),
+                    slider_half!(
                         "RAM Remaining Danger (GiB)",
                         format!("{} GiB", settings.hardware.ram_danger_gib),
                         theme,
@@ -206,8 +201,7 @@ impl SettingsOverlay {
                         1..=32,
                         settings.hardware.ram_danger_gib,
                         SettingsMessage::RamDangerGib,
-                    )
-                    .width(Length::FillPortion(1)),
+                    ),
                 ]
                 .spacing(gap),
             ]
@@ -254,7 +248,7 @@ impl SettingsOverlay {
                 column![
                     text(section_label).heading(sz(0.68), theme.success),
                     row![
-                        slider_row!(
+                        slider_half!(
                             "Temp Warning (°C)",
                             format!("{}°C", th.temp_warn),
                             theme,
@@ -262,9 +256,8 @@ impl SettingsOverlay {
                             40..=95,
                             th.temp_warn,
                             tw_fn,
-                        )
-                        .width(Length::FillPortion(1)),
-                        slider_row!(
+                        ),
+                        slider_half!(
                             "Temp Danger (°C)",
                             format!("{}°C", th.temp_danger),
                             theme,
@@ -272,12 +265,11 @@ impl SettingsOverlay {
                             50..=105,
                             th.temp_danger,
                             td_fn,
-                        )
-                        .width(Length::FillPortion(1)),
+                        ),
                     ]
                     .spacing(gap),
                     row![
-                        slider_row!(
+                        slider_half!(
                             "Free VRAM Warning (GiB)",
                             format!("{} GiB", th.vram_warn),
                             theme,
@@ -285,9 +277,8 @@ impl SettingsOverlay {
                             1..=16,
                             th.vram_warn,
                             vw_fn,
-                        )
-                        .width(Length::FillPortion(1)),
-                        slider_row!(
+                        ),
+                        slider_half!(
                             "Free VRAM Danger (GiB)",
                             format!("{} GiB", th.vram_danger),
                             theme,
@@ -295,8 +286,7 @@ impl SettingsOverlay {
                             0..=8,
                             th.vram_danger,
                             vd_fn,
-                        )
-                        .width(Length::FillPortion(1)),
+                        ),
                     ]
                     .spacing(gap),
                 ]

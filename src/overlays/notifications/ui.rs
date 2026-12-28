@@ -242,9 +242,10 @@ impl NotificationOverlay {
         }
     }
 
-    pub fn new() -> Self {
-        let history = Self::load_history();
-        let history_file_sig = Self::history_file_sig();
+    fn with_history(
+        history: Vec<NotificationToast>,
+        history_file_sig: Option<(Option<std::time::SystemTime>, u64, u64)>,
+    ) -> Self {
         let selected_history_index = (!history.is_empty()).then_some(0);
         Self {
             icon_cache: std::collections::HashMap::new(),
@@ -259,18 +260,14 @@ impl NotificationOverlay {
         }
     }
 
+    pub fn new() -> Self {
+        let history = Self::load_history();
+        let history_file_sig = Self::history_file_sig();
+        Self::with_history(history, history_file_sig)
+    }
+
     pub fn empty() -> Self {
-        Self {
-            icon_cache: std::collections::HashMap::new(),
-            active_toasts: Vec::new(),
-            pending_toasts: VecDeque::new(),
-            history: Vec::new(),
-            selected_history_index: None,
-            history_viewport: None,
-            state_reader: super::state::NotifStateReader::new(),
-            history_file_sig: None,
-            logged_icons: Mutex::new(HashSet::new()),
-        }
+        Self::with_history(Vec::new(), None)
     }
 
     fn history_path() -> PathBuf {

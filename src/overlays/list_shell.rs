@@ -7,7 +7,7 @@ use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_search_insets, themed_hex_card, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{hex_search_insets, ShapeBox, ShapeType};
 use crate::libraries::style::{
     box_cut, flat_btn, inset_top_bottom, inset_x, overlay_scroll, TextExt,
 };
@@ -127,17 +127,12 @@ impl ListFrame {
         )
         .width(Length::Fill);
 
-        themed_hex_card(
-            self.win_w,
-            self.win_h,
-            self.cut,
-            self.angle,
-            theme,
-            column![input_row, list_container, footer]
+        crate::hex_card! {
+            self.win_w, self.win_h, self.cut, self.angle, theme, column![input_row, list_container, footer]
                 .spacing(12.0 * scale)
                 .padding(inset_top_bottom(18.0, 16.0))
                 .width(Length::Fill)
-                .height(Length::Fill),
-        )
+                .height(Length::Fill)
+        }
     }
 }

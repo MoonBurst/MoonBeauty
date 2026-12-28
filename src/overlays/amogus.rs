@@ -4,7 +4,7 @@ use tokio::process::Command;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
-use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_card_insets, inset_row};
 use crate::libraries::style::{
     box_cut, close_button, hex_box, hex_button, inset_top_bottom, overlay_panel, overlay_scroll,
     TextExt,
@@ -627,16 +627,11 @@ impl AmogusOverlay {
             footer_inset,
         );
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header_row, grid_container, footer_row]
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![header_row, grid_container, footer_row]
                 .spacing(14.0 * theme.scale)
-                .padding(inset_top_bottom(20.0, 20.0)),
-        )
+                .padding(inset_top_bottom(20.0, 20.0))
+        }
     }
 }
 

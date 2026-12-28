@@ -3,9 +3,7 @@ use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
-};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, ShapeBox, ShapeType};
 use crate::libraries::style::{
     box_cut, close_button, flat_btn, hex_box, hex_button, inset_y, overlay_panel, overlay_scroll,
     overlay_scroll_style, TextExt,
@@ -384,15 +382,10 @@ impl CustomModuleOverlay {
             footer_inset,
         );
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header_row, body_container, footer_row]
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![header_row, body_container, footer_row]
                 .spacing(12.0 * theme.scale)
-                .padding(inset_y(20.0)),
-        )
+                .padding(inset_y(20.0))
+        }
     }
 }

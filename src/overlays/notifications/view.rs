@@ -11,11 +11,11 @@ use super::ui::{NotifMessage, NotificationOverlay, NotificationToast, TOAST_SLOT
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{
-    hex_card_insets, inset_row, point_in_shape, themed_hex_card, ShapeBox, ShapeType, SlantSide,
+    hex_card_insets, inset_row, point_in_shape, ShapeBox, ShapeType, SlantSide,
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    box_cut, flat_btn, hex_button, hover_btn_text, inset_top_bottom, overlay_panel,
+    active_bg, box_cut, flat_btn, hex_button, hover_btn_text, inset_top_bottom, overlay_panel,
     overlay_scroll_style, FillCenter,
 };
 
@@ -750,11 +750,7 @@ pub fn render_history<'a>(
                 .shape(ShapeType::Hexagon {
                     cut: box_cut(theme.scale),
                 })
-                .background(if is_sel {
-                    theme.surface_alt
-                } else {
-                    theme.background
-                })
+                .background(active_bg(theme, is_sel))
                 .border(border_col, border_w)
                 .size(Length::Fixed(row_w), Length::Fixed(row_h));
 
@@ -848,16 +844,11 @@ pub fn render_history<'a>(
         footer_inset,
     );
 
-    themed_hex_card(
-        win_w,
-        win_h,
-        cut_f,
-        angle_deg,
-        theme,
-        column![header_row, list_container, footer_row]
+    crate::hex_card! {
+        win_w, win_h, cut_f, angle_deg, theme, column![header_row, list_container, footer_row]
             .spacing(14)
-            .padding(inset_top_bottom(20.0, 20.0)),
-    )
+            .padding(inset_top_bottom(20.0, 20.0))
+    }
 }
 
 // ── Avatar masking ────────────────────────────────────────────────

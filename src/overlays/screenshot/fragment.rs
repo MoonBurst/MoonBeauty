@@ -28,6 +28,13 @@ impl std::fmt::Debug for Message {
     }
 }
 
+fn next_i32(lines: &mut std::str::Lines<'_>) -> i32 {
+    lines
+        .next()
+        .and_then(|s| s.trim().parse::<i32>().ok())
+        .unwrap_or(0)
+}
+
 pub fn read_state_file(path: &std::path::Path) -> (String, i32, i32, i32, i32) {
     // Cap state-file read at 1KB (expected ~30 bytes); metadata check avoids
     // allocation on oversized files.
@@ -44,22 +51,10 @@ pub fn read_state_file(path: &std::path::Path) -> (String, i32, i32, i32, i32) {
     };
     let mut it = content.lines();
     let state = it.next().unwrap_or("idle").trim().to_string();
-    let sx = it
-        .next()
-        .and_then(|s| s.trim().parse::<i32>().ok())
-        .unwrap_or(0);
-    let sy = it
-        .next()
-        .and_then(|s| s.trim().parse::<i32>().ok())
-        .unwrap_or(0);
-    let cx = it
-        .next()
-        .and_then(|s| s.trim().parse::<i32>().ok())
-        .unwrap_or(0);
-    let cy = it
-        .next()
-        .and_then(|s| s.trim().parse::<i32>().ok())
-        .unwrap_or(0);
+    let sx = next_i32(&mut it);
+    let sy = next_i32(&mut it);
+    let cx = next_i32(&mut it);
+    let cy = next_i32(&mut it);
     (state, sx, sy, cx, cy)
 }
 

@@ -112,6 +112,12 @@ async fn match_event_rule(
     message: &str,
 ) -> Option<(String, ReadoutSeverity)> {
     let cond = rule.condition.trim();
+    let with_readout = |message: &str| {
+        Some((
+            format_readout_template(&rule.readout, item_name, message),
+            rule.severity,
+        ))
+    };
     match rule.trigger {
         ReadoutTrigger::Command => {
             if cond.is_empty() {
@@ -124,10 +130,7 @@ async fn match_event_rule(
                 } else {
                     cond_out.as_str()
                 };
-                Some((
-                    format_readout_template(&rule.readout, item_name, out),
-                    rule.severity,
-                ))
+                with_readout(out)
             } else {
                 None
             }
@@ -136,10 +139,7 @@ async fn match_event_rule(
             let text_ok =
                 cond.is_empty() || crate::libraries::util::contains_ignore_case(message, cond);
             if is_ok && text_ok {
-                Some((
-                    format_readout_template(&rule.readout, item_name, message),
-                    rule.severity,
-                ))
+                with_readout(message)
             } else {
                 None
             }
@@ -148,20 +148,14 @@ async fn match_event_rule(
             let text_ok =
                 cond.is_empty() || crate::libraries::util::contains_ignore_case(message, cond);
             if !is_ok && text_ok {
-                Some((
-                    format_readout_template(&rule.readout, item_name, message),
-                    rule.severity,
-                ))
+                with_readout(message)
             } else {
                 None
             }
         }
         ReadoutTrigger::OutputContains => {
             if !cond.is_empty() && crate::libraries::util::contains_ignore_case(message, cond) {
-                Some((
-                    format_readout_template(&rule.readout, item_name, message),
-                    rule.severity,
-                ))
+                with_readout(message)
             } else {
                 None
             }

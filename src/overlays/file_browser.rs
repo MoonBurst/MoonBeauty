@@ -83,6 +83,13 @@ fn has_wanted_ext(path: &std::path::Path, exts: &[&str]) -> bool {
         .is_some_and(|ext| exts.iter().any(|k| ext.eq_ignore_ascii_case(k)))
 }
 
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string()
+}
+
 fn sort_by_name(v: &mut [std::path::PathBuf]) {
     v.sort_by_cached_key(|p| {
         p.file_name()
@@ -369,11 +376,7 @@ where
         }
     } else {
         for entry in &browser.dirs {
-            let name = entry
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("")
-                .to_string();
+            let name = file_name(entry);
             let mut row_item = row![crate::hex_btn! {
                 text(format!("📁 {}", name)).styled(fs_lbl, text_col), Some(on_nav(entry.clone())), row_bg,
                 border_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
@@ -389,11 +392,7 @@ where
             list_col = list_col.push(row_item);
         }
         for file in &browser.files {
-            let name = file
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("")
-                .to_string();
+            let name = file_name(file);
             list_col = list_col.push(crate::hex_btn! {
                 row![text(format!("{} {}", kind.image_icon(), name)).styled(fs_lbl, success_col), row![].width(Length::Fill), text(file_action).styled(fs_lbl, text_col),].align_y(Alignment::Center),
                 Some(on_pick(file.clone())), row_bg, success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]),

@@ -9,9 +9,7 @@ use crate::libraries::config::settings::{
     CustomModuleDef, ReadoutSeverity, ShellSettings, UnifiedButton, UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    box_cut, hex_box, hex_button, hex_insets, inset_row, themed_hex_card,
-};
+use crate::libraries::style::shape_box::{box_cut, hex_box, hex_button, hex_insets, inset_row};
 use crate::libraries::style::{
     close_button, flat_btn, inset_top_bottom, inset_x, overlay_scroll_style, TextExt,
 };
@@ -651,16 +649,11 @@ pub fn card<'a, M: Clone + 'a + 'static>(
         l.footer_inset,
     );
 
-    themed_hex_card(
-        l.win_w,
-        l.win_h,
-        l.cut,
-        l.angle,
-        l.theme,
-        column![header, body_row, footer_row]
+    crate::hex_card! {
+        l.win_w, l.win_h, l.cut, l.angle, l.theme, column![header, body_row, footer_row]
             .spacing(12.0 * scale)
-            .padding(inset_top_bottom(20.0, 20.0)),
-    )
+            .padding(inset_top_bottom(20.0, 20.0))
+    }
 }
 
 /// Push the standard Test/Save action row and wrap the form and item list in

@@ -60,6 +60,13 @@ pub fn expand_tilde(raw: &str) -> std::path::PathBuf {
     }
 }
 
+/// Name of the active Linux virtual console, for example `tty2`.
+pub fn active_tty() -> Option<String> {
+    std::fs::read_to_string("/sys/class/tty/tty0/active")
+        .ok()
+        .map(|s| s.trim().to_string())
+}
+
 /// Case-insensitive substring test. `needle` may be in any case, and an empty
 /// needle matches everything.
 ///

@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_card_insets, themed_hex_card, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{hex_card_insets, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    box_cut, close_button, flat_btn, hex_box, hex_button, inset_top_bottom, overlay_scroll_style,
-    TextExt,
+    box_cut, close_button, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x,
+    overlay_scroll_style, TextExt,
 };
 
 pub const COMPOSE_TO_ID: &str = "compose_to";
@@ -247,6 +247,14 @@ pub struct EmailOverlay {
     pub mail_load_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
+fn merge_cached_folders(folders: &mut Vec<String>) {
+    for f in crate::libraries::backend::email::client::load_folders_cache() {
+        if !f.is_empty() && !folders.contains(&f) {
+            folders.push(f);
+        }
+    }
+}
+
 impl Default for EmailOverlay {
     fn default() -> Self {
         Self::new()
@@ -258,11 +266,7 @@ impl EmailOverlay {
     /// email overlay is not the target (spawning for another overlay).
     pub fn empty() -> Self {
         let mut folders: Vec<String> = vec!["INBOX".into()];
-        for f in crate::libraries::backend::email::client::load_folders_cache() {
-            if !f.is_empty() && !folders.contains(&f) {
-                folders.push(f);
-            }
-        }
+        merge_cached_folders(&mut folders);
         Self {
             folders,
             active_folder: "INBOX".into(),
@@ -312,11 +316,7 @@ impl EmailOverlay {
             .iter()
             .map(|s| (*s).to_string())
             .collect();
-        for f in crate::libraries::backend::email::client::load_folders_cache() {
-            if !f.is_empty() && !folders.contains(&f) {
-                folders.push(f);
-            }
-        }
+        merge_cached_folders(&mut folders);
         Self {
             folders,
             contacts: crate::libraries::backend::email::client::load_contacts(),

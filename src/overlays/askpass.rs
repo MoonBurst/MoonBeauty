@@ -6,7 +6,7 @@ use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{hex_insets, inset_row};
 use crate::libraries::style::{box_cut, hex_button, inset_top_bottom, TextExt};
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
@@ -151,16 +151,11 @@ impl AskpassApp {
             footer_inset,
         );
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header, body, footer]
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![header, body, footer]
                 .spacing(12.0 * theme.scale)
-                .padding(inset_top_bottom(18.0, 16.0)),
-        )
+                .padding(inset_top_bottom(18.0, 16.0))
+        }
     }
 }
 

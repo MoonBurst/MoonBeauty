@@ -1,3 +1,5 @@
+use crate::libraries::config::theme::ShellTheme;
+
 pub mod shape_box;
 pub mod slant;
 
@@ -79,6 +81,15 @@ pub fn overlay_row<'a, M>(
     iced::widget::container(content)
         .width(iced::Length::Fill)
         .padding(inset_x(body_inset))
+}
+
+/// Background of a selected or active row, tab or cell.
+pub fn active_bg(theme: &ShellTheme, active: bool) -> iced::Color {
+    if active {
+        theme.surface_alt
+    } else {
+        theme.background
+    }
 }
 
 /// No vertical padding, the same inset left and right. Overlay cards inset

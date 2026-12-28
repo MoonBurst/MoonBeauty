@@ -7,11 +7,10 @@ use crate::libraries::backend::clock::{
 };
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    box_cut, hex_box, hex_card_insets, inset_row, themed_hex_card,
-};
+use crate::libraries::style::shape_box::{box_cut, hex_box, hex_card_insets, inset_row};
 use crate::libraries::style::{
-    close_button, flat_btn, hex_button, inset_top_bottom, overlay_panel, overlay_scroll, TextExt,
+    active_bg, close_button, flat_btn, hex_button, inset_top_bottom, overlay_panel, overlay_scroll,
+    TextExt,
 };
 
 pub const CALENDAR_TITLE_ID: &str = "calendar_title_input";
@@ -433,11 +432,7 @@ impl CalendarOverlay {
                     } else {
                         theme.border
                     };
-                    let bg_col = if is_sel || is_today {
-                        theme.surface_alt
-                    } else {
-                        theme.background
-                    };
+                    let bg_col = active_bg(theme, is_sel || is_today);
                     let bw = if is_sel || is_today { 2.0 } else { 1.0 };
 
                     let mut cell_col = column![text(d.to_string()).heading(fs_sm, day_col)]
@@ -715,15 +710,10 @@ impl CalendarOverlay {
             footer_inset,
         );
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header_row, body_row, footer_row]
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![header_row, body_row, footer_row]
                 .spacing(12.0 * theme.scale)
-                .padding(inset_top_bottom(20.0, 20.0)),
-        )
+                .padding(inset_top_bottom(20.0, 20.0))
+        }
     }
 }

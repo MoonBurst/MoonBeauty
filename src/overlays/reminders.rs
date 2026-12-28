@@ -6,9 +6,7 @@ use std::path::PathBuf;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
-};
+use crate::libraries::style::shape_box::{hex_insets, inset_row, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
     box_cut, close_button, flat_btn, hex_button, inset_top_bottom, overlay_input_padding,
@@ -590,15 +588,10 @@ impl RemindersOverlay {
         .width(Length::Fill)
         .padding(Padding { top: 8.0, right: header_inset, bottom: 0.0, left: header_inset });
 
-        themed_hex_card(
-            win_w,
-            win_h,
-            cut_f,
-            angle_deg,
-            theme,
-            column![header_row, input_area, list_container, footer]
-                .padding(inset_top_bottom(pad_top, pad_bottom)),
-        )
+        crate::hex_card! {
+            win_w, win_h, cut_f, angle_deg, theme, column![header_row, input_area, list_container, footer]
+                .padding(inset_top_bottom(pad_top, pad_bottom))
+        }
     }
 }
 

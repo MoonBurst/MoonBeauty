@@ -110,12 +110,7 @@ impl MoonBeautyApp {
         // and keeps the lockscreen up.
         if !is_standalone && !is_notif_surface && !is_bar_sibling {
             std::thread::spawn(|| {
-                let read_tty = || {
-                    std::fs::read_to_string("/sys/class/tty/tty0/active")
-                        .ok()
-                        .map(|s| s.trim().to_string())
-                };
-                let desktop_tty = match read_tty() {
+                let desktop_tty = match moonbeauty::libraries::util::active_tty() {
                     Some(v) => v,
                     None => {
                         crate::dbg_log!(
@@ -129,7 +124,7 @@ impl MoonBeautyApp {
                 let mut last_tty = Some(desktop_tty.clone());
                 loop {
                     std::thread::sleep(std::time::Duration::from_millis(500));
-                    let now_tty = read_tty();
+                    let now_tty = moonbeauty::libraries::util::active_tty();
                     if now_tty == last_tty {
                         continue;
                     }

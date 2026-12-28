@@ -3,9 +3,9 @@ use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::flat_btn;
 use crate::libraries::style::shape_box::{box_cut, ShapeBox, ShapeType};
 use crate::libraries::style::TextExt;
+use crate::libraries::style::{active_bg, flat_btn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerAction {
@@ -167,11 +167,7 @@ impl PowerOverlay {
             } else {
                 theme.border
             };
-            let bg = if is_selected || is_confirming {
-                theme.surface_alt
-            } else {
-                theme.background
-            };
+            let bg = active_bg(theme, is_selected || is_confirming);
 
             let tile_bg = ShapeBox::new()
                 .shape(ShapeType::Hexagon { cut })
