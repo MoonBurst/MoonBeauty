@@ -5,7 +5,7 @@ use crate::libraries::config::settings::{
     CustomModuleDef, CustomTestItem, ReadoutSeverity, ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::util::{expand_tilde, now_epoch_ms, truncate_chars};
+use crate::libraries::util::{expand_tilde, file_stamp, now_epoch_ms, truncate_chars};
 use iced::{Color, Element};
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,16 +30,10 @@ fn test_cycle_index(count: usize, poll_ms: u64, now_ms: u128) -> usize {
     (test_cycle_step(poll_ms, now_ms) as usize) % count
 }
 
-struct GifFrame {
-    delay_ms: u64,
-    handle: iced::widget::image::Handle,
-}
-
 struct GifFrames {
     /// Modification time and byte length of the file the frames came from.
     stamp: (u128, u64),
-    total_ms: u64,
-    frames: Vec<GifFrame>,
+    playback: gif::Playback,
 }
 
 type GifCache = Mutex<HashMap<String, GifFrames>>;
@@ -79,15 +73,17 @@ fn load_gif_frames(path: &Path, stamp: (u128, u64)) -> Option<GifFrames> {
     for (delay_ms, buffer) in decoded {
         let (w, h) = buffer.dimensions();
         total_ms += delay_ms;
-        frames.push(GifFrame {
+        frames.push((
             delay_ms,
-            handle: iced::widget::image::Handle::from_rgba(w, h, buffer.into_raw()),
-        });
+            iced::widget::image::Handle::from_rgba(w, h, buffer.into_raw()),
+        ));
     }
     Some(GifFrames {
         stamp,
-        total_ms: total_ms.max(1),
-        frames,
+        playback: gif::Playback {
+            frames,
+            total_ms: total_ms.max(1),
+        },
     })
 }
 
@@ -95,7 +91,7 @@ fn load_gif_frames(path: &Path, stamp: (u128, u64)) -> Option<GifFrames> {
 /// or has changed.
 fn with_gif_frames<T>(path: &Path, f: impl FnOnce(&GifFrames) -> T) -> Option<T> {
     let key = path.to_string_lossy().into_owned();
-    let stamp = gif::file_stamp(path)?;
+    let stamp = file_stamp(path)?;
     let mut cache = gif_cache().lock().ok()?;
     let stale = cache.get(&key).is_none_or(|gif| gif.stamp != stamp);
     if stale {
@@ -111,30 +107,12 @@ fn with_gif_frames<T>(path: &Path, f: impl FnOnce(&GifFrames) -> T) -> Option<T>
 /// Current frame of a GIF at `now_ms`, decoding and caching it on first use or
 /// when the file changes.
 fn gif_frame_handle(path: &Path, now_ms: u128) -> Option<iced::widget::image::Handle> {
-    with_gif_frames(path, |cached| {
-        let (idx, _) = gif::loop_frame(
-            cached.frames.len(),
-            cached.total_ms,
-            |i| cached.frames[i].delay_ms,
-            now_ms,
-        )?;
-        cached.frames.get(idx).map(|frame| frame.handle.clone())
-    })
-    .flatten()
+    with_gif_frames(path, |cached| cached.playback.handle_at(now_ms)).flatten()
 }
 
 /// Milliseconds until the GIF changes from the frame visible at `now_ms`.
 fn gif_remaining_ms(path: &Path, now_ms: u128) -> Option<u64> {
-    with_gif_frames(path, |cached| {
-        gif::loop_frame(
-            cached.frames.len(),
-            cached.total_ms,
-            |i| cached.frames[i].delay_ms,
-            now_ms,
-        )
-        .map(|(_, remaining)| remaining.max(1))
-    })
-    .flatten()
+    with_gif_frames(path, |cached| cached.playback.wait_ms(now_ms)).flatten()
 }
 
 /// Timing of one active custom module test cycle for the bar's redraw stream.
@@ -325,8 +303,8 @@ mod tests {
         gif_remaining_ms, test_cycle_index, test_cycle_timers, test_cycle_wait_ms, with_gif_frames,
         TestCycleTimer,
     };
+    use crate::bar::gif;
     use crate::libraries::config::settings::ShellSettings;
-    use std::path::PathBuf;
 
     #[test]
     fn test_cycle_index_wraps_and_uses_the_poll_interval() {
@@ -386,35 +364,9 @@ mod tests {
         assert!((1..=250).contains(&wait), "wait {wait}");
     }
 
-    fn write_temp_gif(tag: &str, frames: &[(u8, u32)]) -> PathBuf {
-        write_temp_gif_sized(tag, 2, 2, frames)
-    }
-
-    fn write_temp_gif_sized(tag: &str, width: u32, height: u32, frames: &[(u8, u32)]) -> PathBuf {
-        use image::codecs::gif::GifEncoder;
-        use image::{Delay, Frame, Rgba, RgbaImage};
-        let mut bytes = Vec::new();
-        {
-            let mut encoder = GifEncoder::new(&mut bytes);
-            for (shade, delay_ms) in frames {
-                let image =
-                    RgbaImage::from_pixel(width, height, Rgba([*shade, *shade, *shade, 255]));
-                let frame =
-                    Frame::from_parts(image, 0, 0, Delay::from_numer_denom_ms(*delay_ms, 1));
-                encoder.encode_frame(frame).expect("encode gif frame");
-            }
-        }
-        let path = std::env::temp_dir().join(format!(
-            "moonbeauty-gif-test-{}-{tag}.gif",
-            std::process::id()
-        ));
-        std::fs::write(&path, &bytes).expect("write temp gif");
-        path
-    }
-
     #[test]
     fn gif_remaining_ms_follows_each_frame_delay_and_loops() {
-        let path = write_temp_gif("delays", &[(10, 20), (200, 80)]);
+        let path = gif::write_temp_gif("delays", 2, 2, &[(10, 20), (200, 80)]);
         assert_eq!(gif_remaining_ms(&path, 0), Some(20));
         assert_eq!(gif_remaining_ms(&path, 19), Some(1));
         assert_eq!(gif_remaining_ms(&path, 20), Some(80));
@@ -426,8 +378,8 @@ mod tests {
 
     #[test]
     fn large_gif_frames_scale_down_to_the_bar_cap() {
-        let path = write_temp_gif_sized("large", 300, 150, &[(10, 20), (200, 20)]);
-        let dims = with_gif_frames(&path, |gif| match &gif.frames[0].handle {
+        let path = gif::write_temp_gif("large", 300, 150, &[(10, 20), (200, 20)]);
+        let dims = with_gif_frames(&path, |cached| match &cached.playback.frames[0].1 {
             iced::widget::image::Handle::Rgba { width, height, .. } => (*width, *height),
             _ => (0, 0),
         });
@@ -437,7 +389,7 @@ mod tests {
 
     #[test]
     fn a_gif_missing_its_trailer_still_plays_its_frames() {
-        let path = write_temp_gif("notrailer", &[(10, 20), (200, 80)]);
+        let path = gif::write_temp_gif("notrailer", 2, 2, &[(10, 20), (200, 80)]);
         let mut bytes = std::fs::read(&path).expect("read temp gif");
         bytes.pop();
         let cut = std::env::temp_dir().join(format!(

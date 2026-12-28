@@ -93,6 +93,12 @@ mod tests {
     }
 }
 
+/// Cached `MBS_LOCK_DEBUG` flag, so a key press does not read the environment.
+fn lock_debug_enabled() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("MBS_LOCK_DEBUG").is_some())
+}
+
 pub fn handle_lock_keypress(
     event: iced::Event,
     status: iced::event::Status,
@@ -101,7 +107,7 @@ pub fn handle_lock_keypress(
     if status == iced::event::Status::Captured {
         return None;
     }
-    let debug = std::env::var_os("MBS_LOCK_DEBUG").is_some();
+    let debug = lock_debug_enabled();
     moonbeauty::overlays::lockscreen::resolve_lock_key(event).map(|k| {
         if debug {
             eprintln!("[lock-key] resolved: {:?}", k);

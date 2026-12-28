@@ -827,20 +827,11 @@ pub fn render_history<'a>(
                 .color(theme.text),
             iced::widget::space::horizontal(),
             text(pos_label).size(fs_sm).bold().color(theme.muted),
-            hex_button(
-                text("Clear All")
-                    .size(fs_sm)
-                    .bold()
-                    .color(theme.danger)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                Some(NotifMessage::ClearHistory),
-                theme.background,
-                theme.danger,
-                1.0,
-                box_cut(theme.scale),
-                Padding::from([8.0 * theme.scale, 16.0 * theme.scale]),
-                Length::Shrink,
-            ),
+            crate::hex_btn! {
+                text("Clear All").size(fs_sm).bold().color(theme.danger).wrapping(iced::widget::text::Wrapping::None),
+                Some(NotifMessage::ClearHistory), theme.background, theme.danger, 1.0, box_cut(theme.scale),
+                Padding::from([8.0 * theme.scale, 16.0 * theme.scale]), Length::Shrink,
+            },
         ]
         .align_y(iced::alignment::Vertical::Center),
         header_inset,
@@ -913,24 +904,6 @@ fn icon_mask_cache() -> &'static IconMaskCache {
     CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
-/// Nanosecond modification time and size of a file. A changed stamp gives
-/// the avatar mask a new cache key, so an edited image redraws without a
-/// service restart.
-fn avatar_file_stamp(path: &str) -> (u128, u64) {
-    match std::fs::metadata(path) {
-        Ok(m) => {
-            let modified = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
-            (modified, m.len())
-        }
-        Err(_) => (0, 0),
-    }
-}
-
 type AvatarStampCache =
     std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, (u128, u64))>>;
 
@@ -952,7 +925,7 @@ fn avatar_file_stamp_cached(path: &str) -> (u128, u64) {
             }
         }
     }
-    let stamp = avatar_file_stamp(path);
+    let stamp = crate::libraries::util::file_stamp(std::path::Path::new(path)).unwrap_or((0, 0));
     if let Ok(mut cache) = avatar_stamp_cache().lock() {
         if cache.len() >= 128 {
             cache.clear();
@@ -1350,10 +1323,12 @@ mod tests {
         std::fs::write(&file, b"one").unwrap();
         let path = file.to_string_lossy().into_owned();
         let (shape, box_size) = notif_icon_box_shape("hex", 80.0);
-        let first = avatar_mask_key(&path, avatar_file_stamp(&path), shape, box_size, 12.0, 6.0);
+        let stamp =
+            |p: &str| crate::libraries::util::file_stamp(std::path::Path::new(p)).unwrap_or((0, 0));
+        let first = avatar_mask_key(&path, stamp(&path), shape, box_size, 12.0, 6.0);
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&file, b"two-two").unwrap();
-        let second = avatar_mask_key(&path, avatar_file_stamp(&path), shape, box_size, 12.0, 6.0);
+        let second = avatar_mask_key(&path, stamp(&path), shape, box_size, 12.0, 6.0);
         assert_ne!(first, second);
         let _ = std::fs::remove_file(&file);
     }

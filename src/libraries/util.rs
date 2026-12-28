@@ -18,6 +18,19 @@ pub fn now_epoch_ms() -> u128 {
         .unwrap_or(0)
 }
 
+/// Modification time in nanoseconds and byte length of `path`. `None` when
+/// the file cannot be read.
+pub fn file_stamp(path: &std::path::Path) -> Option<(u128, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((modified, meta.len()))
+}
+
 /// Cut a string to at most `max` characters, never splitting a UTF-8 sequence.
 pub fn truncate_chars(s: &str, max: usize) -> String {
     truncate_tail(s, max, "")

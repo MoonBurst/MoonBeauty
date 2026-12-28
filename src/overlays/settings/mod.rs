@@ -438,16 +438,10 @@ pub(super) fn select_pill<'a>(
         Color::TRANSPARENT
     };
     let bc = if selected { theme.text } else { theme.border };
-    hex_button(
-        text(label.into()).size(sz).bold().color(fg),
-        Some(msg),
-        bg,
-        bc,
-        1.0,
-        box_cut(theme.scale),
-        Padding::from([pad[0] as f32, pad[1] as f32]),
-        Length::Shrink,
-    )
+    crate::hex_btn! {
+        text(label.into()).size(sz).bold().color(fg), Some(msg), bg, bc, 1.0, box_cut(theme.scale),
+        Padding::from([pad[0] as f32, pad[1] as f32]), Length::Shrink,
+    }
 }
 
 /// The scrolling body of a settings tab: fills the overlay, keeps the frame's
@@ -1559,20 +1553,11 @@ impl SettingsOverlay {
                 Color::TRANSPARENT
             };
 
-            let btn_item = hex_button(
-                text(label)
-                    .size((scale_sz(0.78)) as f32)
-                    .bold()
-                    .color(col)
-                    .align_x(Alignment::Center),
-                Some(SettingsMessage::SelectTab(tab)),
-                bg_col,
-                theme.text,
-                1.5,
-                cut,
-                Padding::from([8.0 * theme.scale, 10.0 * theme.scale]),
-                Length::Shrink,
-            );
+            let btn_item = crate::hex_btn! {
+                text(label).size((scale_sz(0.78)) as f32).bold().color(col).align_x(Alignment::Center),
+                Some(SettingsMessage::SelectTab(tab)), bg_col, theme.text, 1.5, cut,
+                Padding::from([8.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
+            };
 
             tab_row = tab_row.push(btn_item);
         }

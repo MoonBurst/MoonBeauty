@@ -349,16 +349,10 @@ impl RngOverlay {
                 theme.background
             };
             let border = if is_sel { theme.text } else { theme.border };
-            hex_button(
-                text(label).size(fs_sm).bold().color(theme.text),
-                Some(RngMessage::SetKeepMode(m)),
-                bg,
-                border,
-                1.0,
-                cut,
-                Padding::from([8.0 * theme.scale, 12.0 * theme.scale]),
-                Length::FillPortion(1),
-            )
+            crate::hex_btn! {
+                text(label).size(fs_sm).bold().color(theme.text), Some(RngMessage::SetKeepMode(m)), bg, border, 1.0,
+                cut, Padding::from([8.0 * theme.scale, 12.0 * theme.scale]), Length::FillPortion(1),
+            }
         };
 
         let mode_row = row![
@@ -391,16 +385,10 @@ impl RngOverlay {
                 };
                 let border = if is_sel { theme.text } else { theme.border };
                 let col = if is_sel { theme.text } else { theme.success };
-                r = r.push(hex_button(
-                    text(label).size(fs).bold().color(col),
-                    Some(RngMessage::SelectSides(sides)),
-                    bg,
-                    border,
-                    1.0,
-                    cut,
-                    Padding::from([8.0 * theme.scale, 0.0]),
-                    Length::FillPortion(1),
-                ));
+                r = r.push(crate::hex_btn! {
+                    text(label).size(fs).bold().color(col), Some(RngMessage::SelectSides(sides)), bg, border, 1.0, cut,
+                    Padding::from([8.0 * theme.scale, 0.0]), Length::FillPortion(1),
+                });
             }
             // Fill missing columns
             for _ in chunk.len()..4 {
@@ -409,19 +397,11 @@ impl RngOverlay {
             dice_grid = dice_grid.push(r);
         }
 
-        let roll_btn = hex_button(
-            text("🎲 ROLL OUTCOME")
-                .size(fs * 1.2)
-                .bold()
-                .color(theme.success),
-            Some(RngMessage::ExecuteRoll),
-            theme.background,
-            theme.success,
-            2.0,
-            cut,
-            Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
+        let roll_btn = crate::hex_btn! {
+            text("🎲 ROLL OUTCOME").size(fs * 1.2).bold().color(theme.success), Some(RngMessage::ExecuteRoll),
+            theme.background, theme.success, 2.0, cut, Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
             Length::Fill,
-        );
+        };
 
         // Results view
         let results_ui: Element<'a, RngMessage> = if self.show_history {
@@ -534,16 +514,10 @@ impl RngOverlay {
         };
 
         let header_btn = |label: String| -> Element<'a, RngMessage> {
-            hex_button(
-                text(label).size(fs_sm).bold().color(theme.text),
-                Some(RngMessage::ToggleHistory),
-                theme.surface_alt,
-                theme.border,
-                1.0,
-                cut,
-                Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-                Length::Shrink,
-            )
+            crate::hex_btn! {
+                text(label).size(fs_sm).bold().color(theme.text), Some(RngMessage::ToggleHistory), theme.surface_alt,
+                theme.border, 1.0, cut, Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+            }
         };
 
         let header_row = inset_row(

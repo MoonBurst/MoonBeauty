@@ -188,68 +188,27 @@ impl AppLauncher {
     }
 
     pub fn new() -> Self {
-        let mut all_apps = vec![
-            AppEntry {
-                name: "Settings & Options".into(),
-                exec: "internal:settings".into(),
-                icon: "⚙".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Clipboard Manager".into(),
-                exec: "internal:clip".into(),
-                icon: "📋".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Quick Notes".into(),
-                exec: "internal:notes".into(),
-                icon: "📝".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Password Store".into(),
-                exec: "internal:pass".into(),
-                icon: "🔑".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Power & Session".into(),
-                exec: "internal:power".into(),
-                icon: "⚡".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Tasks & Todos".into(),
-                exec: "internal:todo".into(),
-                icon: "✅".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Reminders & Alarms".into(),
-                exec: "internal:reminders".into(),
-                icon: "⏰".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Calendar & Events".into(),
-                exec: "internal:calendar".into(),
-                icon: "📅".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Unicode Glyphs".into(),
-                exec: "internal:unicode".into(),
-                icon: "🔣".into(),
-                icon_path: None,
-            },
-            AppEntry {
-                name: "Screenshot".into(),
-                exec: "moonbeauty --screenshot".into(),
-                icon: "📷".into(),
-                icon_path: None,
-            },
+        let builtins = [
+            ("Settings & Options", "internal:settings", "⚙"),
+            ("Clipboard Manager", "internal:clip", "📋"),
+            ("Quick Notes", "internal:notes", "📝"),
+            ("Password Store", "internal:pass", "🔑"),
+            ("Power & Session", "internal:power", "⚡"),
+            ("Tasks & Todos", "internal:todo", "✅"),
+            ("Reminders & Alarms", "internal:reminders", "⏰"),
+            ("Calendar & Events", "internal:calendar", "📅"),
+            ("Unicode Glyphs", "internal:unicode", "🔣"),
+            ("Screenshot", "moonbeauty --screenshot", "📷"),
         ];
+        let mut all_apps: Vec<AppEntry> = builtins
+            .into_iter()
+            .map(|(name, exec, icon)| AppEntry {
+                name: name.into(),
+                exec: exec.into(),
+                icon: icon.into(),
+                icon_path: None,
+            })
+            .collect();
         for cm in ShellSettings::load().modules.custom_modules {
             if cm.open_mode == crate::libraries::config::settings::CustomOpenMode::Overlay {
                 all_apps.push(AppEntry {
@@ -395,26 +354,27 @@ impl AppLauncher {
 
     pub fn scan_desktop_files_cached() -> Vec<AppEntry> {
         let started = std::time::Instant::now();
-        let mut apps = Vec::new();
+        // Keep the lowercased name beside each entry: it is the dedup key and
+        // the sort key, so no name is lowercased twice.
+        let mut apps: Vec<(String, AppEntry)> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for record in Self::desktop_records() {
-            let key = format!(
-                "{}|{}",
-                record.name.to_lowercase(),
-                record.exec.to_lowercase()
-            );
-            if seen.insert(key) {
-                apps.push(AppEntry {
-                    name: record.name,
-                    exec: record.exec,
-                    icon: "🚀".to_string(),
-                    icon_path: record.icon_path,
-                });
+            let name_lc = record.name.to_lowercase();
+            let exec_lc = record.exec.to_lowercase();
+            if seen.insert(format!("{name_lc}|{exec_lc}")) {
+                apps.push((
+                    name_lc,
+                    AppEntry {
+                        name: record.name,
+                        exec: record.exec,
+                        icon: "🚀".to_string(),
+                        icon_path: record.icon_path,
+                    },
+                ));
             }
         }
-        // Cached key: `sort_by_key` calls the closure on every comparison, so
-        // it would allocate a lowercased name O(n log n) times.
-        apps.sort_by_cached_key(|a| a.name.to_lowercase());
+        apps.sort_by(|a, b| a.0.cmp(&b.0));
+        let apps: Vec<AppEntry> = apps.into_iter().map(|(_, app)| app).collect();
         Self::log_timing("app list", apps.len(), started);
         apps
     }

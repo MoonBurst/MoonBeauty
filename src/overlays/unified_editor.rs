@@ -649,42 +649,24 @@ impl UnifiedEditorOverlay {
             form_col = form_col.push(line);
         }
 
-        let save_label = if self.editing_idx.is_some() {
-            "✓ Save"
-        } else {
-            "+ Add"
-        };
         let mut extras: Vec<Element<'a, Msg>> = Vec::new();
         if let Some(idx) = self.editing_idx {
-            extras.push(hex_button(
-                text("✕ Remove")
-                    .size(l.fs_sm)
-                    .bold()
-                    .color(l.danger)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                Some(Msg::DeleteItem(idx)),
-                l.bg,
-                l.danger,
-                1.0,
-                box_cut(scale),
-                Padding::from([6.0 * scale, 12.0 * scale]),
-                Length::Shrink,
-            ));
+            extras.push(crate::hex_btn! {
+                text("✕ Remove").size(l.fs_sm).bold().color(l.danger).wrapping(iced::widget::text::Wrapping::None),
+                Some(Msg::DeleteItem(idx)), l.bg, l.danger, 1.0, box_cut(scale),
+                Padding::from([6.0 * scale, 12.0 * scale]), Length::Shrink,
+            });
         }
-        form_col = form_col.push(editor_shell::action_row(
+        editor_shell::finish_card(
+            header,
+            left,
+            form_col,
             "▶ Test Check",
             Msg::TestCurrent,
             extras,
-            save_label,
             Msg::SaveItem,
-            &l,
-        ));
-
-        editor_shell::card(
-            header,
-            left,
-            editor_shell::form_pane(form_col, &l),
             "Use On|Off in Label + Else / If ○ for branched buttons  •  Blank Cmd = Reload  •  Enter saves",
+            self.editing_idx.is_some(),
             &l,
         )
     }

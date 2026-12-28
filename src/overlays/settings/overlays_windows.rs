@@ -19,19 +19,12 @@ impl SettingsOverlay {
         // One pill per preset angle; the active angle is highlighted.
         let preset_angle = |deg: u32| {
             let active = settings.overlay.overlay_angle == deg;
-            hex_button(
-                text(format!("{deg}°"))
-                    .size(scale_sz(0.85) as f32)
-                    .bold()
-                    .color(if active { theme.success } else { theme.text }),
-                Some(SettingsMessage::OverlayAngle(deg)),
-                theme.surface_alt,
-                if active { theme.focus } else { theme.border },
-                1.0,
-                cut,
-                iced::Padding::from([2.0 * theme.scale, 6.0 * theme.scale]),
-                Length::Shrink,
-            )
+            crate::hex_btn! {
+                text(format!("{deg}°")).size(scale_sz(0.85) as f32).bold().color(if active { theme.success } else { theme.text }),
+                Some(SettingsMessage::OverlayAngle(deg)), theme.surface_alt,
+                if active { theme.focus } else { theme.border }, 1.0, cut,
+                iced::Padding::from([2.0 * theme.scale, 6.0 * theme.scale]), Length::Shrink,
+            }
         };
 
         let mut col = column![
@@ -143,36 +136,21 @@ impl SettingsOverlay {
                     .size(scale_sz(0.8) as f32)
                     .bold()
                     .color(theme.success),
-                hex_button(
+                crate::hex_btn! {
                     text("📁 Browse…").size(scale_sz(0.85) as f32).bold().color(theme.background),
-                    Some(SettingsMessage::PickMusicDir),
-                    theme.text,
-                    theme.text,
-                    1.0,
-                    cut,
-                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
-                    Length::Shrink,
-                ),
-                hex_button(
+                    Some(SettingsMessage::PickMusicDir), theme.text, theme.text, 1.0, cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
+                },
+                crate::hex_btn! {
                     text("+ Add").size(scale_sz(0.85) as f32).bold().color(theme.success),
-                    Some(SettingsMessage::AddMusicDir),
-                    theme.surface_alt,
-                    theme.success,
-                    1.0,
-                    cut,
-                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
-                    Length::Shrink,
-                ),
-                hex_button(
+                    Some(SettingsMessage::AddMusicDir), theme.surface_alt, theme.success, 1.0, cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
+                },
+                crate::hex_btn! {
                     text("↻ Rescan").size(scale_sz(0.85) as f32).bold().color(theme.text),
-                    Some(SettingsMessage::RescanMusicLibrary),
-                    theme.surface_alt,
-                    theme.border,
-                    1.0,
-                    cut,
-                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
-                    Length::Shrink,
-                ),
+                    Some(SettingsMessage::RescanMusicLibrary), theme.surface_alt, theme.border, 1.0, cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
+                },
             ]
             .spacing(6.0 * theme.scale)
             .align_y(Alignment::Center)
@@ -200,19 +178,11 @@ impl SettingsOverlay {
                             .size(scale_sz(0.85) as f32)
                             .width(Length::Fill)
                             .style(overlay_input_style(theme)),
-                        hex_button(
-                            text("✕")
-                                .size(scale_sz(0.85) as f32)
-                                .bold()
-                                .color(theme.danger),
-                            Some(SettingsMessage::RemoveMusicDir(idx)),
-                            theme.surface_alt,
-                            theme.danger,
-                            1.0,
-                            cut,
-                            iced::Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
-                            Length::Shrink,
-                        ),
+                        crate::hex_btn! {
+                            text("✕").size(scale_sz(0.85) as f32).bold().color(theme.danger),
+                            Some(SettingsMessage::RemoveMusicDir(idx)), theme.surface_alt, theme.danger, 1.0, cut,
+                            iced::Padding::from([4.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
+                        },
                     ]
                     .spacing(6.0 * theme.scale)
                     .align_y(Alignment::Center),
@@ -332,19 +302,11 @@ impl SettingsOverlay {
                     .on_release(SettingsMessage::CommitLive)
                     .width(Length::Fill),
                 ),
-                row![hex_button(
-                    text("↺ Reset to 2.0x / 140px")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
-                    Some(SettingsMessage::ResetMagnifier),
-                    theme.surface_alt,
-                    theme.border,
-                    1.0,
-                    cut,
-                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]),
-                    Length::Shrink,
-                ),]
+                row![crate::hex_btn! {
+                    text("↺ Reset to 2.0x / 140px").size(scale_sz(0.85) as f32).bold().color(theme.text),
+                    Some(SettingsMessage::ResetMagnifier), theme.surface_alt, theme.border, 1.0, cut,
+                    iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
+                },]
                 .spacing(8.0 * theme.scale)
                 .align_y(Alignment::Center),
             ]

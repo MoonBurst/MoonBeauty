@@ -8,7 +8,7 @@ use crate::bar::gif;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{point_in_shape, ShapeType, SlantSide};
-use crate::libraries::util::{expand_tilde, now_epoch_ms};
+use crate::libraries::util::{expand_tilde, file_stamp, now_epoch_ms};
 use iced::widget::image::Handle;
 use iced::Color;
 use std::path::{Path, PathBuf};
@@ -39,9 +39,7 @@ struct BackgroundKey {
 
 struct BackgroundEntry {
     key: BackgroundKey,
-    total_ms: u64,
-    /// `(delay_ms, frame)`; a still image has one frame with delay 0.
-    frames: Vec<(u64, Handle)>,
+    playback: gif::Playback,
 }
 
 type BackgroundCache = Mutex<Option<BackgroundEntry>>;
@@ -75,7 +73,7 @@ pub fn capsule_fill(theme: &ShellTheme) -> Color {
 /// Path of the background GIF to animate, when the setting names a GIF.
 pub fn timer_path(settings: &ShellSettings) -> Option<String> {
     let path = configured_path(settings)?;
-    if !gif::is_gif_path(&path) || gif::file_stamp(&path).is_none() {
+    if !gif::is_gif_path(&path) || file_stamp(&path).is_none() {
         return None;
     }
     Some(path.to_string_lossy().into_owned())
@@ -110,7 +108,7 @@ pub fn frame_handle(
     let height = height.round().max(1.0) as u32;
     let bar_h = settings.bar.bar_height.max(1) as f32;
     let slant_width = theme.slant_width * 1.5 * (height as f32 / bar_h);
-    let stamp = gif::file_stamp(&path).unwrap_or((0, 0));
+    let stamp = file_stamp(&path).unwrap_or((0, 0));
     let key = BackgroundKey {
         path: path.to_string_lossy().into_owned(),
         stamp,
@@ -137,24 +135,15 @@ pub fn frame_handle(
                 slant_width,
             )
         };
-        let (total_ms, frames) = loaded.unwrap_or((0, Vec::new()));
         *guard = Some(BackgroundEntry {
             key: key.clone(),
-            total_ms,
-            frames,
+            playback: loaded.unwrap_or(gif::Playback {
+                frames: Vec::new(),
+                total_ms: 0,
+            }),
         });
     }
-    let entry = guard.as_ref()?;
-    if entry.frames.len() <= 1 || entry.total_ms == 0 {
-        return entry.frames.first().map(|(_, handle)| handle.clone());
-    }
-    let (idx, _) = gif::loop_frame(
-        entry.frames.len(),
-        entry.total_ms,
-        |i| entry.frames[i].0,
-        now_ms,
-    )?;
-    entry.frames.get(idx).map(|(_, handle)| handle.clone())
+    guard.as_ref()?.playback.handle_at(now_ms)
 }
 
 /// Milliseconds until the background GIF changes to its next frame. Retries
@@ -167,17 +156,10 @@ pub fn wait_ms(path: &str) -> u64 {
     let Some(entry) = guard.as_ref() else {
         return 100;
     };
-    if entry.key.path != path || entry.frames.len() <= 1 || entry.total_ms == 0 {
+    if entry.key.path != path {
         return 1000;
     }
-    gif::loop_frame(
-        entry.frames.len(),
-        entry.total_ms,
-        |i| entry.frames[i].0,
-        now_epoch_ms(),
-    )
-    .map(|(_, remaining)| remaining.max(1))
-    .unwrap_or(1000)
+    entry.playback.wait_ms(now_epoch_ms()).unwrap_or(1000)
 }
 
 /// Supersampled alpha mask (0..=255) of the bar shape at `w`×`h`.
@@ -266,8 +248,8 @@ fn max_background_frames(w: u32, h: u32) -> usize {
     ((MAX_BACKGROUND_BYTES / bytes_per_frame) as usize).clamp(1, MAX_BACKGROUND_FRAMES)
 }
 
-/// Decode the background file into ready-to-draw frames: `(total_ms, frames)`.
-/// A still image, or a one-frame GIF, has `total_ms == 0`.
+/// Decode the background file into ready-to-draw frames. A still image, or a
+/// one-frame GIF, has `total_ms == 0`.
 fn load_background_frames(
     path: &Path,
     stamp: (u128, u64),
@@ -276,7 +258,7 @@ fn load_background_frames(
     shape: ShapeType,
     border_width: f32,
     slant_width: f32,
-) -> Option<(u64, Vec<(u64, Handle)>)> {
+) -> Option<gif::Playback> {
     if width == 0 || height == 0 {
         return None;
     }
@@ -295,7 +277,7 @@ fn load_background_frames(
         if frames.len() <= 1 {
             total_ms = 0;
         }
-        Some((total_ms, frames))
+        Some(gif::Playback { frames, total_ms })
     } else {
         if stamp.1 > MAX_STILL_BYTES {
             return None;
@@ -311,7 +293,10 @@ fn load_background_frames(
         }
         let image = image::load_from_memory(&bytes).ok()?.to_rgba8();
         let masked = mask_and_fit(image, width, height, &mask);
-        Some((0, vec![(0, handle_from_image(masked))]))
+        Some(gif::Playback {
+            frames: vec![(0, handle_from_image(masked))],
+            total_ms: 0,
+        })
     }
 }
 
@@ -319,29 +304,6 @@ fn load_background_frames(
 mod tests {
     use super::*;
     use image::{Rgba, RgbaImage};
-    use std::path::PathBuf;
-
-    fn write_temp_gif(tag: &str, width: u32, height: u32, frames: &[(u8, u32)]) -> PathBuf {
-        use image::codecs::gif::GifEncoder;
-        use image::{Delay, Frame};
-        let mut bytes = Vec::new();
-        {
-            let mut encoder = GifEncoder::new(&mut bytes);
-            for (shade, delay_ms) in frames {
-                let image =
-                    RgbaImage::from_pixel(width, height, Rgba([*shade, *shade, *shade, 255]));
-                let frame =
-                    Frame::from_parts(image, 0, 0, Delay::from_numer_denom_ms(*delay_ms, 1));
-                encoder.encode_frame(frame).expect("encode gif frame");
-            }
-        }
-        let path = std::env::temp_dir().join(format!(
-            "moonbeauty-bar-bg-test-{}-{tag}.gif",
-            std::process::id()
-        ));
-        std::fs::write(&path, &bytes).expect("write temp gif");
-        path
-    }
 
     #[test]
     fn mask_clears_pixels_outside_the_bar_outline() {
@@ -376,9 +338,9 @@ mod tests {
 
     #[test]
     fn animated_gif_background_keeps_frame_delays() {
-        let path = write_temp_gif("animated", 8, 8, &[(30, 20), (220, 80)]);
-        let stamp = gif::file_stamp(&path).expect("stamp");
-        let (total_ms, frames) =
+        let path = gif::write_temp_gif("animated-bg", 8, 8, &[(30, 20), (220, 80)]);
+        let stamp = file_stamp(&path).expect("stamp");
+        let gif::Playback { frames, total_ms } =
             load_background_frames(&path, stamp, 32, 8, ShapeType::Flat, 0.0, 0.0)
                 .expect("load frames");
         assert_eq!(frames.len(), 2);

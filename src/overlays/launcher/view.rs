@@ -104,16 +104,10 @@ impl AppLauncher {
                            msg: LauncherMessage,
                            idx: usize|
                  -> Element<'_, LauncherMessage> {
-                    hex_button(
-                        text(label).size(us * 14.0).color(theme.text),
-                        Some(msg),
-                        focus_bg(idx),
-                        focus_border(idx),
-                        2.0,
-                        chip_cut,
-                        Padding::from([6.0, 12.0]),
-                        Length::Fill,
-                    )
+                    crate::hex_btn! {
+                        text(label).size(us * 14.0).color(theme.text), Some(msg), focus_bg(idx), focus_border(idx), 2.0,
+                        chip_cut, Padding::from([6.0, 12.0]), Length::Fill,
+                    }
                 };
 
                 let controls = row![
@@ -141,26 +135,15 @@ impl AppLauncher {
                     LauncherMessage::MusicTrashConfirm
                 };
                 let act_row = row![
-                    hex_button(
+                    crate::hex_btn! {
                         text("Folder").size(us * 14.0).color(theme.text),
-                        Some(LauncherMessage::MusicOpenFolder(m.url.clone())),
-                        focus_bg(7),
-                        focus_border(7),
-                        2.0,
-                        chip_cut,
-                        Padding::from([6.0, 12.0]),
-                        Length::Fill,
-                    ),
-                    hex_button(
-                        text(trash_label).size(us * 14.0).color(trash_col),
-                        Some(trash_msg),
-                        focus_bg(8),
-                        focus_border(8),
-                        2.0,
-                        chip_cut,
-                        Padding::from([6.0, 12.0]),
-                        Length::Fill,
-                    ),
+                        Some(LauncherMessage::MusicOpenFolder(m.url.clone())), focus_bg(7), focus_border(7), 2.0,
+                        chip_cut, Padding::from([6.0, 12.0]), Length::Fill,
+                    },
+                    crate::hex_btn! {
+                        text(trash_label).size(us * 14.0).color(trash_col), Some(trash_msg), focus_bg(8),
+                        focus_border(8), 2.0, chip_cut, Padding::from([6.0, 12.0]), Length::Fill,
+                    },
                 ]
                 .spacing(10)
                 .width(Length::Fill);
@@ -189,16 +172,11 @@ impl AppLauncher {
                         theme.text
                     };
 
-                    hex_button(
-                        text(label).size(us * 12.0).bold().color(fg),
-                        Some(LauncherMessage::MusicToggleSource(idx)),
-                        bg,
-                        if focused { theme.focus } else { theme.border },
-                        if focused { 3.0 } else { 1.0 },
-                        chip_cut,
-                        Padding::from([4.0, 10.0]),
-                        Length::Fill,
-                    )
+                    crate::hex_btn! {
+                        text(label).size(us * 12.0).bold().color(fg), Some(LauncherMessage::MusicToggleSource(idx)), bg,
+                        if focused { theme.focus } else { theme.border }, if focused { 3.0 } else { 1.0 }, chip_cut,
+                        Padding::from([4.0, 10.0]), Length::Fill,
+                    }
                 };
 
                 let src_row = row![

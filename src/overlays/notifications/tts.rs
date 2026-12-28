@@ -507,123 +507,39 @@ fn looks_like_clean_name(text: &str) -> bool {
     if words.is_empty() || words.len() > 4 {
         return false;
     }
-    const GENERIC: &[&str] = &[
-        "new",
-        "message",
-        "messages",
-        "voice",
-        "activity",
-        "notification",
-        "notifications",
-        "alert",
-        "alerts",
-        "system",
-        "test",
-        "app",
-        "you",
-        "have",
-        "a",
-        "an",
-        "the",
-        "this",
-        "that",
-        "incoming",
-        "audio",
-        "video",
-        "call",
-        "missed",
-        "recent",
-        "update",
-        "updates",
-        "reminder",
-        "warning",
-        "info",
-        "success",
-        "error",
-        "received",
-        "unread",
-        "from",
-        "to",
-        "in",
-        "on",
-        "at",
-        "by",
-        "here",
-        "there",
-    ];
+    const GENERIC: &str = "new message messages voice activity notification notifications alert \
+        alerts system test app you have a an the this that incoming audio video call missed \
+        recent update updates reminder warning info success error received unread from to in on \
+        at by here there";
     words.iter().all(|w| {
         let starts_upper = w.chars().next().map(|c| c.is_uppercase()).unwrap_or(false);
-        let is_generic = GENERIC.iter().any(|g| g.eq_ignore_ascii_case(w));
+        let is_generic = GENERIC
+            .split_whitespace()
+            .any(|g| g.eq_ignore_ascii_case(w));
         starts_upper && !is_generic
     })
 }
 
 fn looks_like_action(text: &str) -> bool {
-    const VERBS: &[&str] = &[
-        "spoke",
-        "speaks",
-        "said",
-        "says",
-        "sent",
-        "sends",
-        "started",
-        "starts",
-        "called",
-        "calls",
-        "joined",
-        "joins",
-        "left",
-        "leaves",
-        "replied",
-        "replies",
-        "mentioned",
-        "mentions",
-        "pinged",
-        "pings",
-        "posted",
-        "posts",
-        "reacted",
-        "reacts",
-        "uploaded",
-        "uploads",
-        "shared",
-        "shares",
-        "playing",
-        "paused",
-        "changed",
-        "updated",
-    ];
+    const VERBS: &str = "spoke speaks said says sent sends started starts called calls joined \
+        joins left leaves replied replies mentioned mentions pinged pings posted posts reacted \
+        reacts uploaded uploads shared shares playing paused changed updated";
     VERBS
-        .iter()
+        .split_whitespace()
         .any(|v| text.split_whitespace().any(|w| w.eq_ignore_ascii_case(v)))
 }
 
 /// Extract a leading name from "Alice spoke in room" -> "Alice".
 /// Rejects generic sentence prefixes ("New", "Voice", "Audio", …).
 fn extract_leading_name(text: &str) -> Option<String> {
-    const GENERIC_PREFIX: &[&str] = &[
-        "new",
-        "a",
-        "an",
-        "the",
-        "this",
-        "that",
-        "voice",
-        "audio",
-        "video",
-        "incoming",
-        "notification",
-        "system",
-        "app",
-        "activity",
-        "alert",
-    ];
+    const GENERIC_PREFIX: &str = "new a an the this that voice audio video incoming \
+        notification system app activity alert";
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.is_empty() {
         return None;
     }
     if GENERIC_PREFIX
-        .iter()
+        .split_whitespace()
         .any(|p| words[0].eq_ignore_ascii_case(p))
     {
         return None;

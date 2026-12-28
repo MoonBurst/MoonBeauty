@@ -190,7 +190,7 @@ fn search_below(root: &std::path::Path, kind: FileBrowserKind, needle: &str) -> 
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .into_owned();
-            let matched = label.to_lowercase().contains(needle);
+            let matched = crate::libraries::util::contains_ignore_case(&label, needle);
             if ft.is_dir() {
                 if matched {
                     hits.push(SearchHit {
@@ -255,16 +255,10 @@ where
     let cut = box_cut(scale);
 
     let nav_btn = |label: String, target: std::path::PathBuf| {
-        hex_button(
-            text(label).size(fs_lbl).bold().color(text_col),
-            Some(on_nav(target)),
-            surf_col,
-            border_col,
-            1.0,
-            cut,
-            Padding::from([4.0 * scale, 10.0 * scale]),
-            Length::Shrink,
-        )
+        crate::hex_btn! {
+            text(label).size(fs_lbl).bold().color(text_col), Some(on_nav(target)), surf_col, border_col, 1.0, cut,
+            Padding::from([4.0 * scale, 10.0 * scale]), Length::Shrink,
+        }
     };
 
     let mut nav_row = row![].spacing(8.0 * scale).align_y(Alignment::Center);
@@ -306,27 +300,15 @@ where
     }
     nav_row = nav_row.push(row![].width(Length::Fill));
     if let Some(msg) = on_select_current {
-        nav_row = nav_row.push(hex_button(
-            text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col),
-            Some(msg),
-            success_col,
-            success_col,
-            1.0,
-            cut,
-            Padding::from([5.0 * scale, 12.0 * scale]),
-            Length::Shrink,
-        ));
+        nav_row = nav_row.push(crate::hex_btn! {
+            text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col), Some(msg), success_col, success_col, 1.0, cut,
+            Padding::from([5.0 * scale, 12.0 * scale]), Length::Shrink,
+        });
     }
-    nav_row = nav_row.push(hex_button(
-        text("✕ Cancel").size(fs_lbl).bold().color(danger_col),
-        Some(on_cancel),
-        surf_col,
-        danger_col,
-        1.0,
-        cut,
-        Padding::from([5.0 * scale, 12.0 * scale]),
-        Length::Shrink,
-    ));
+    nav_row = nav_row.push(crate::hex_btn! {
+        text("✕ Cancel").size(fs_lbl).bold().color(danger_col), Some(on_cancel), surf_col, danger_col, 1.0, cut,
+        Padding::from([5.0 * scale, 12.0 * scale]), Length::Shrink,
+    });
 
     let clear_query_msg = on_query(String::new());
     let mut search_row = row![
@@ -347,16 +329,10 @@ where
     .align_y(Alignment::Center)
     .width(Length::Fill);
     if !browser.query.is_empty() {
-        search_row = search_row.push(hex_button(
-            text("Clear").size(fs_lbl).bold().color(text_col),
-            Some(clear_query_msg),
-            surf_col,
-            border_col,
-            1.0,
-            cut,
-            Padding::from([4.0 * scale, 10.0 * scale]),
-            Length::Shrink,
-        ));
+        search_row = search_row.push(crate::hex_btn! {
+            text("Clear").size(fs_lbl).bold().color(text_col), Some(clear_query_msg), surf_col, border_col, 1.0, cut,
+            Padding::from([4.0 * scale, 10.0 * scale]), Length::Shrink,
+        });
     }
 
     let mut list_col = column![].spacing(6.0 * scale);
@@ -366,51 +342,25 @@ where
     if searching {
         for hit in &browser.results {
             if hit.is_dir {
-                let mut row_item = row![hex_button(
-                    text(format!("📁 {}", hit.label))
-                        .size(fs_lbl)
-                        .color(text_col),
-                    Some(on_nav(hit.path.clone())),
-                    row_bg,
-                    border_col,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * scale, 10.0 * scale]),
-                    Length::Fill,
-                )]
+                let mut row_item = row![crate::hex_btn! {
+                    text(format!("📁 {}", hit.label)).size(fs_lbl).color(text_col), Some(on_nav(hit.path.clone())),
+                    row_bg, border_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
+                }]
                 .spacing(8.0 * scale)
                 .align_y(Alignment::Center);
                 if kind == FileBrowserKind::MusicDir {
-                    row_item = row_item.push(hex_button(
-                        text("+ Add").size(fs_lbl).bold().color(success_col),
-                        Some(on_pick(hit.path.clone())),
-                        surf_col,
-                        success_col,
-                        1.0,
-                        cut,
-                        Padding::from([6.0 * scale, 10.0 * scale]),
-                        Length::Shrink,
-                    ));
+                    row_item = row_item.push(crate::hex_btn! {
+                        text("+ Add").size(fs_lbl).bold().color(success_col), Some(on_pick(hit.path.clone())), surf_col,
+                        success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Shrink,
+                    });
                 }
                 list_col = list_col.push(row_item);
             } else {
-                list_col = list_col.push(hex_button(
-                    row![
-                        text(format!("{} {}", kind.image_icon(), hit.label))
-                            .size(fs_lbl)
-                            .color(success_col),
-                        row![].width(Length::Fill),
-                        text(file_action).size(fs_lbl).color(text_col),
-                    ]
-                    .align_y(Alignment::Center),
-                    Some(on_pick(hit.path.clone())),
-                    row_bg,
-                    success_col,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * scale, 10.0 * scale]),
-                    Length::Fill,
-                ));
+                list_col = list_col.push(crate::hex_btn! {
+                    row![text(format!("{} {}", kind.image_icon(), hit.label)).size(fs_lbl).color(success_col), row![].width(Length::Fill), text(file_action).size(fs_lbl).color(text_col),].align_y(Alignment::Center),
+                    Some(on_pick(hit.path.clone())), row_bg, success_col, 1.0, cut,
+                    Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
+                });
             }
         }
         if browser.results.is_empty() {
@@ -430,29 +380,17 @@ where
                 .and_then(|n| n.to_str())
                 .unwrap_or("")
                 .to_string();
-            let mut row_item = row![hex_button(
-                text(format!("📁 {}", name)).size(fs_lbl).color(text_col),
-                Some(on_nav(entry.clone())),
-                row_bg,
-                border_col,
-                1.0,
-                cut,
-                Padding::from([6.0 * scale, 10.0 * scale]),
-                Length::Fill,
-            )]
+            let mut row_item = row![crate::hex_btn! {
+                text(format!("📁 {}", name)).size(fs_lbl).color(text_col), Some(on_nav(entry.clone())), row_bg,
+                border_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
+            }]
             .spacing(8.0 * scale)
             .align_y(Alignment::Center);
             if kind == FileBrowserKind::MusicDir {
-                row_item = row_item.push(hex_button(
-                    text("+ Add").size(fs_lbl).bold().color(success_col),
-                    Some(on_pick(entry.clone())),
-                    surf_col,
-                    success_col,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * scale, 10.0 * scale]),
-                    Length::Shrink,
-                ));
+                row_item = row_item.push(crate::hex_btn! {
+                    text("+ Add").size(fs_lbl).bold().color(success_col), Some(on_pick(entry.clone())), surf_col,
+                    success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Shrink,
+                });
             }
             list_col = list_col.push(row_item);
         }
@@ -462,23 +400,11 @@ where
                 .and_then(|n| n.to_str())
                 .unwrap_or("")
                 .to_string();
-            list_col = list_col.push(hex_button(
-                row![
-                    text(format!("{} {}", kind.image_icon(), name))
-                        .size(fs_lbl)
-                        .color(success_col),
-                    row![].width(Length::Fill),
-                    text(file_action).size(fs_lbl).color(text_col),
-                ]
-                .align_y(Alignment::Center),
-                Some(on_pick(file.clone())),
-                row_bg,
-                success_col,
-                1.0,
-                cut,
-                Padding::from([6.0 * scale, 10.0 * scale]),
+            list_col = list_col.push(crate::hex_btn! {
+                row![text(format!("{} {}", kind.image_icon(), name)).size(fs_lbl).color(success_col), row![].width(Length::Fill), text(file_action).size(fs_lbl).color(text_col),].align_y(Alignment::Center),
+                Some(on_pick(file.clone())), row_bg, success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]),
                 Length::Fill,
-            ));
+            });
         }
         if browser.dirs.is_empty() && browser.files.is_empty() {
             let empty = match kind {

@@ -491,16 +491,11 @@ impl RemindersOverlay {
         .size(fs)
         .style(overlay_input_style(theme));
 
-        let sched_btn = hex_button(
-            text("+ Schedule").size(fs_sm).bold().color(theme.success),
-            Some(ReminderMessage::AddReminder),
-            theme.surface_alt,
-            theme.success,
-            1.5,
-            box_cut(theme.scale),
-            Padding::from([14.0 * theme.scale, 20.0 * theme.scale]),
-            Length::Shrink,
-        );
+        let sched_btn = crate::hex_btn! {
+            text("+ Schedule").size(fs_sm).bold().color(theme.success), Some(ReminderMessage::AddReminder),
+            theme.surface_alt, theme.success, 1.5, box_cut(theme.scale),
+            Padding::from([14.0 * theme.scale, 20.0 * theme.scale]), Length::Shrink,
+        };
 
         let now = Local::now().timestamp();
         let mut list_col = column![].spacing(8.0 * theme.scale);

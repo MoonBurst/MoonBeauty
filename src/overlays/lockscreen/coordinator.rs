@@ -161,6 +161,44 @@ fn sudo_is_nopasswd() -> bool {
 
 pub struct LockCoordinator;
 
+/// Why an authentication helper did not return its output.
+enum AuthToolError {
+    NotFound,
+    Spawn(std::io::Error),
+    Wait(std::io::Error),
+    Timeout,
+}
+
+/// Run `bin` with `args`, feed it `pass_line` on stdin, and collect its output
+/// within five seconds.
+async fn run_auth_tool(
+    bin: &Path,
+    args: &[&str],
+    pass_line: &[u8],
+) -> Result<std::process::Output, AuthToolError> {
+    let mut child = match tokio::process::Command::new(bin)
+        .args(args)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(AuthToolError::NotFound),
+        Err(e) => return Err(AuthToolError::Spawn(e)),
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(pass_line).await;
+        drop(stdin);
+    }
+    match tokio::time::timeout(std::time::Duration::from_secs(5), child.wait_with_output()).await {
+        Ok(Ok(out)) => Ok(out),
+        Ok(Err(e)) => Err(AuthToolError::Wait(e)),
+        Err(_) => Err(AuthToolError::Timeout),
+    }
+}
+
 impl LockCoordinator {
     pub fn spawn() -> ! {
         let runtime_dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| {
@@ -737,7 +775,6 @@ impl LockCoordinator {
     }
 
     async fn authenticate(password: &str) -> bool {
-        use tokio::io::AsyncWriteExt as _;
         let clean = password;
         if clean.is_empty() {
             crate::dbg_log!("[lock-coord] auth: empty password");
@@ -766,46 +803,36 @@ impl LockCoordinator {
             let pam_bin =
                 find_bin("pamtester").unwrap_or_else(|| std::path::PathBuf::from("pamtester"));
             crate::dbg_log!("[lock-coord] trying pamtester login {} authenticate", user);
-            match tokio::process::Command::new(&pam_bin)
-                .args(["login", &user, "authenticate"])
-                .kill_on_drop(true)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
+            match run_auth_tool(
+                &pam_bin,
+                &["login", &user, "authenticate"],
+                pass_line.as_bytes(),
+            )
+            .await
             {
-                Ok(mut c) => {
-                    if let Some(mut stdin) = c.stdin.take() {
-                        let _ = stdin.write_all(pass_line.as_bytes()).await;
-                        drop(stdin);
-                    }
-                    match tokio::time::timeout(
-                        std::time::Duration::from_secs(5),
-                        c.wait_with_output(),
-                    )
-                    .await
-                    {
-                        Ok(Ok(out)) => {
-                            let success = out.status.success();
-                            let err = String::from_utf8_lossy(&out.stderr);
-                            crate::dbg_log!(
-                                "[lock-coord] pamtester exit={:?} success={} stderr={:?}",
-                                out.status.code(),
-                                success,
-                                err.trim().chars().take(200).collect::<String>()
-                            );
-                            if success {
-                                return true;
-                            }
-                        }
-                        Ok(Err(e)) => crate::dbg_log!("[lock-coord] pamtester wait: {}", e),
-                        Err(_) => crate::dbg_log!("[lock-coord] pamtester TIMEOUT"),
+                Ok(out) => {
+                    let success = out.status.success();
+                    let err = String::from_utf8_lossy(&out.stderr);
+                    crate::dbg_log!(
+                        "[lock-coord] pamtester exit={:?} success={} stderr={:?}",
+                        out.status.code(),
+                        success,
+                        err.trim().chars().take(200).collect::<String>()
+                    );
+                    if success {
+                        return true;
                     }
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(AuthToolError::NotFound) => {
                     crate::dbg_log!("[lock-coord] pamtester not installed");
                 }
-                Err(e) => crate::dbg_log!("[lock-coord] pamtester spawn: {}", e),
+                Err(AuthToolError::Spawn(e)) => {
+                    crate::dbg_log!("[lock-coord] pamtester spawn: {}", e);
+                }
+                Err(AuthToolError::Wait(e)) => {
+                    crate::dbg_log!("[lock-coord] pamtester wait: {}", e);
+                }
+                Err(AuthToolError::Timeout) => crate::dbg_log!("[lock-coord] pamtester TIMEOUT"),
             }
         }
 
@@ -815,54 +842,38 @@ impl LockCoordinator {
         } else {
             let sudo_bin = find_bin("sudo").unwrap_or_else(|| std::path::PathBuf::from("sudo"));
             crate::dbg_log!("[lock-coord] trying sudo -v");
-            match tokio::process::Command::new(&sudo_bin)
-                .args(["-S", "-k", "-v"])
-                .kill_on_drop(true)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-            {
-                Ok(mut c) => {
-                    if let Some(mut stdin) = c.stdin.take() {
-                        let _ = stdin.write_all(pass_line.as_bytes()).await;
-                        drop(stdin);
-                    }
-                    match tokio::time::timeout(
-                        std::time::Duration::from_secs(5),
-                        c.wait_with_output(),
-                    )
-                    .await
-                    {
-                        Ok(Ok(out)) => {
-                            let success = out.status.success();
-                            let stderr = String::from_utf8_lossy(&out.stderr);
-                            crate::dbg_log!(
-                                "[lock-coord] sudo -v exit={:?} success={} stderr={:?}",
-                                out.status.code(),
-                                success,
-                                stderr.trim().chars().take(200).collect::<String>()
-                            );
-                            if success {
-                                // `sudo -v` renews the cached timestamp. Clear it so
-                                // no later process rides the unlock password.
-                                let _ = tokio::process::Command::new(&sudo_bin)
-                                    .arg("-k")
-                                    .stdout(Stdio::null())
-                                    .stderr(Stdio::null())
-                                    .status()
-                                    .await;
-                                return true;
-                            }
-                        }
-                        Ok(Err(e)) => crate::dbg_log!("[lock-coord] sudo wait: {}", e),
-                        Err(_) => crate::dbg_log!("[lock-coord] sudo TIMEOUT"),
+            match run_auth_tool(&sudo_bin, &["-S", "-k", "-v"], pass_line.as_bytes()).await {
+                Ok(out) => {
+                    let success = out.status.success();
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    crate::dbg_log!(
+                        "[lock-coord] sudo -v exit={:?} success={} stderr={:?}",
+                        out.status.code(),
+                        success,
+                        stderr.trim().chars().take(200).collect::<String>()
+                    );
+                    if success {
+                        // `sudo -v` renews the cached timestamp. Clear it so
+                        // no later process rides the unlock password.
+                        let _ = tokio::process::Command::new(&sudo_bin)
+                            .arg("-k")
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status()
+                            .await;
+                        return true;
                     }
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(AuthToolError::NotFound) => {
                     crate::dbg_log!("[lock-coord] sudo not installed");
                 }
-                Err(e) => crate::dbg_log!("[lock-coord] sudo spawn: {}", e),
+                Err(AuthToolError::Spawn(e)) => {
+                    crate::dbg_log!("[lock-coord] sudo spawn: {}", e);
+                }
+                Err(AuthToolError::Wait(e)) => {
+                    crate::dbg_log!("[lock-coord] sudo wait: {}", e);
+                }
+                Err(AuthToolError::Timeout) => crate::dbg_log!("[lock-coord] sudo TIMEOUT"),
             }
         }
 

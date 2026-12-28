@@ -7,9 +7,8 @@ use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::config::ShellSettings;
 
 use crate::libraries::style::flat_btn;
-use crate::libraries::style::inset_y;
 use crate::overlays::tooltip_common::{
-    header_row, proc_kill_row, slanted_search_bar, truncate_proc_name, BubbleStyle,
+    header_row, proc_kill_row, slanted_search_bar, tooltip_card, truncate_proc_name, BubbleStyle,
     DiagonalScrollbar, InBarTooltipConfig, SlantedRowSpec,
 };
 use crate::overlays::tooltip_engine::TooltipShell;
@@ -653,12 +652,7 @@ impl App {
             col = col.push(spec.row(header, y + header_h * 0.5, header_h));
         }
 
-        container(col)
-            .padding(inset_y(vpad))
-            .width(Length::Fixed(self.shell.geo.surface_w))
-            .height(Length::Fixed(self.shell.h as f32))
-            .clip(true)
-            .into()
+        tooltip_card(col, self.shell.geo.surface_w, self.shell.h as f32, vpad)
     }
 }
 

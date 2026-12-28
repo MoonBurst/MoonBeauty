@@ -228,26 +228,14 @@ impl CustomModuleOverlay {
             row![
                 text(title).size(fs * 1.1).bold().color(text_col),
                 iced::widget::space::horizontal(),
-                hex_button(
-                    text("⚙ Edit").size(fs_sm).bold().color(text_col),
-                    Some(CustomOverlayMessage::OpenEditor),
-                    surf_col,
-                    border_col,
-                    1.0,
-                    cut,
-                    iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
-                    Length::Shrink,
-                ),
-                hex_button(
-                    text("↻").size(fs).bold().color(suc_col),
-                    Some(CustomOverlayMessage::Refresh),
-                    surf_col,
-                    suc_col,
-                    1.0,
-                    cut,
-                    iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
-                    Length::Shrink,
-                ),
+                crate::hex_btn! {
+                    text("⚙ Edit").size(fs_sm).bold().color(text_col), Some(CustomOverlayMessage::OpenEditor), surf_col,
+                    border_col, 1.0, cut, iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
+                },
+                crate::hex_btn! {
+                    text("↻").size(fs).bold().color(suc_col), Some(CustomOverlayMessage::Refresh), surf_col, suc_col,
+                    1.0, cut, iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
+                },
                 close_button(
                     CustomOverlayMessage::Dismiss,
                     fs,
@@ -375,16 +363,11 @@ impl CustomModuleOverlay {
                             .trim()
                             .to_string()
                     };
-                    btns_row = btns_row.push(hex_button(
-                        text(lbl).size(fs_sm).bold().color(text_col),
-                        Some(CustomOverlayMessage::PressButton(i)),
-                        surf_col,
-                        text_col,
-                        1.0,
-                        cut,
-                        iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
+                    btns_row = btns_row.push(crate::hex_btn! {
+                        text(lbl).size(fs_sm).bold().color(text_col), Some(CustomOverlayMessage::PressButton(i)),
+                        surf_col, text_col, 1.0, cut, iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
                         Length::Shrink,
-                    ));
+                    });
                 }
                 body_col = body_col.push(btns_row.wrap());
             }

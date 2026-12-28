@@ -79,304 +79,86 @@ impl UnicodeOverlay {
     }
 
     fn build_catalog() -> Vec<UnicodeEntry> {
-        vec![
-            UnicodeEntry {
-                symbol: "✓",
-                name: "shows yes or done check mark tick pass ok",
-            },
-            UnicodeEntry {
-                symbol: "✔",
-                name: "shows a strong yes heavy check mark tick verified",
-            },
-            UnicodeEntry {
-                symbol: "✕",
-                name: "shows close or no multiplication x cross cancel delete",
-            },
-            UnicodeEntry {
-                symbol: "✖",
-                name: "shows a strong no heavy multiplication x cross delete",
-            },
-            UnicodeEntry {
-                symbol: "⚠",
-                name: "warns of danger warning caution alert notice",
-            },
-            UnicodeEntry {
-                symbol: "⚡",
-                name: "shows power or speed lightning bolt electric energy fast",
-            },
-            UnicodeEntry {
-                symbol: "🔒",
-                name: "shows locked data lock secure private encrypted",
-            },
-            UnicodeEntry {
-                symbol: "🔓",
-                name: "shows open data unlock insecure public",
-            },
-            UnicodeEntry {
-                symbol: "🔑",
-                name: "shows a key or login key password secret credential auth",
-            },
-            UnicodeEntry {
-                symbol: "★",
-                name: "marks a favourite black star bookmark rating",
-            },
-            UnicodeEntry {
-                symbol: "☆",
-                name: "marks a favourite outline white star rating",
-            },
-            UnicodeEntry {
-                symbol: "✦",
-                name: "marks new or sparkle four pointed black star shine",
-            },
-            UnicodeEntry {
-                symbol: "✧",
-                name: "marks an outline sparkle four pointed white star",
-            },
-            UnicodeEntry {
-                symbol: "♥",
-                name: "shows love or like heart favourite red",
-            },
-            UnicodeEntry {
-                symbol: "→",
-                name: "points to the next step right arrow forward pointer",
-            },
-            UnicodeEntry {
-                symbol: "←",
-                name: "points to the step back left arrow previous return",
-            },
-            UnicodeEntry {
-                symbol: "↑",
-                name: "points up or more up arrow top ascend increase",
-            },
-            UnicodeEntry {
-                symbol: "↓",
-                name: "points down or less down arrow bottom decrease",
-            },
-            UnicodeEntry {
-                symbol: "↺",
-                name: "reloads or undoes counterclockwise arrow refresh reset",
-            },
-            UnicodeEntry {
-                symbol: "↻",
-                name: "reloads or repeats clockwise arrow restart",
-            },
-            UnicodeEntry {
-                symbol: "▶",
-                name: "starts or plays play forward media resume",
-            },
-            UnicodeEntry {
-                symbol: "⏸",
-                name: "holds or pauses pause media suspend",
-            },
-            UnicodeEntry {
-                symbol: "⏹",
-                name: "stops or ends stop media finish terminate",
-            },
-            UnicodeEntry {
-                symbol: "⏮",
-                name: "goes to the start previous track media rewind",
-            },
-            UnicodeEntry {
-                symbol: "⏭",
-                name: "goes to the end next track media skip",
-            },
-            UnicodeEntry {
-                symbol: "∞",
-                name: "shows no limit infinity endless loop unlimited",
-            },
-            UnicodeEntry {
-                symbol: "≈",
-                name: "shows about equal approximately similar math",
-            },
-            UnicodeEntry {
-                symbol: "≠",
-                name: "shows not equal inequality math",
-            },
-            UnicodeEntry {
-                symbol: "≤",
-                name: "shows at most less than or equal math comparison",
-            },
-            UnicodeEntry {
-                symbol: "≥",
-                name: "shows at least greater than or equal math",
-            },
-            UnicodeEntry {
-                symbol: "±",
-                name: "shows give or take plus minus tolerance error math",
-            },
-            UnicodeEntry {
-                symbol: "∑",
-                name: "shows a total sum sigma summation math series",
-            },
-            UnicodeEntry {
-                symbol: "√",
-                name: "shows square root radical math",
-            },
-            UnicodeEntry {
-                symbol: "π",
-                name: "shows circle ratio 3.14 pi greek math constant",
-            },
-            UnicodeEntry {
-                symbol: "⬡",
-                name: "shows a six sided shape hexagon geometric polygon",
-            },
-            UnicodeEntry {
-                symbol: "▢",
-                name: "shows an empty box white square rounded rectangle shape",
-            },
-            UnicodeEntry {
-                symbol: "■",
-                name: "shows a filled box black square block solid shape",
-            },
-            UnicodeEntry {
-                symbol: "$",
-                name: "shows US money dollar sign currency usd",
-            },
-            UnicodeEntry {
-                symbol: "€",
-                name: "shows EU money euro sign currency eur",
-            },
-            UnicodeEntry {
-                symbol: "£",
-                name: "shows UK money pound sign currency gbp",
-            },
-            UnicodeEntry {
-                symbol: "¥",
-                name: "shows Japan money yen yuan sign currency jpy cny",
-            },
-            UnicodeEntry {
-                symbol: "₿",
-                name: "shows bitcoin money crypto currency btc",
-            },
-            UnicodeEntry {
-                symbol: "⸮",
-                name: "shows a joke or irony sarcasm mark irony percontation reversed question punctuation",
-            },
-            UnicodeEntry {
-                symbol: "‽",
-                name: "shows doubt or shock interrobang question exclaim surprise punctuation",
-            },
-            UnicodeEntry {
-                symbol: "⸘",
-                name: "shows Spanish doubt interrobang question exclaim inverted punctuation",
-            },
-            UnicodeEntry {
-                symbol: "⁇",
-                name: "shows open doubt double question mark rhetorical punctuation",
-            },
-            UnicodeEntry {
-                symbol: "⁈",
-                name: "shows doubt in a question exclaim markup punctuation",
-            },
-            UnicodeEntry {
-                symbol: "⁉",
-                name: "shows shock in a question exclaim surprise markup punctuation",
-            },
-            UnicodeEntry {
-                symbol: "‼",
-                name: "shouts a warning exclaim emphasis double alarm urgency punctuation",
-            },
-            UnicodeEntry {
-                symbol: "※",
-                name: "points to a note reference mark japanese footnote punctuation",
-            },
-            UnicodeEntry {
-                symbol: "⁂",
-                name: "divides text sections divider asterism dinkus stars ornament punctuation",
-            },
-            UnicodeEntry {
-                symbol: "☞",
-                name: "points to a note pointer manicule hand index margin punctuation",
-            },
-            UnicodeEntry {
-                symbol: "☜",
-                name: "points left to a note pointer manicule hand margin punctuation",
-            },
-            UnicodeEntry {
-                symbol: "❧",
-                name: "decorates a section end ornament fleuron hedera leaf divider punctuation",
-            },
-            UnicodeEntry {
-                symbol: "¶",
-                name: "starts a new paragraph pilcrow mark break punctuation",
-            },
-            UnicodeEntry {
-                symbol: "§",
-                name: "marks a law section sign legal paragraph punctuation",
-            },
-            UnicodeEntry {
-                symbol: "†",
-                name: "marks a second note after the star footnote dagger obelisk death punctuation",
-            },
-            UnicodeEntry {
-                symbol: "‡",
-                name: "marks a third note after the star footnote double dagger obelisk death punctuation",
-            },
-            UnicodeEntry {
-                symbol: "•",
-                name: "starts a list item bullet dot point separator punctuation",
-            },
-            UnicodeEntry {
-                symbol: "‣",
-                name: "starts a list item bullet triangle point separator punctuation",
-            },
-            UnicodeEntry {
-                symbol: "·",
-                name: "separates two words separator middle dot interpunct bullet",
-            },
-            UnicodeEntry {
-                symbol: "…",
-                name: "shows words left out ellipsis pause omission dots punctuation",
-            },
-            UnicodeEntry {
-                symbol: "—",
-                name: "adds a side remark em dash break long line pause punctuation",
-            },
-            UnicodeEntry {
-                symbol: "–",
-                name: "joins a range en dash short line compound punctuation",
-            },
-            UnicodeEntry {
-                symbol: "«",
-                name: "opens a French quote guillemet left angle quotation punctuation",
-            },
-            UnicodeEntry {
-                symbol: "»",
-                name: "closes a French quote guillemet right angle quotation punctuation",
-            },
-            UnicodeEntry {
-                symbol: "„",
-                name: "opens a German quote low german quotation punctuation",
-            },
-            UnicodeEntry {
-                symbol: "′",
-                name: "marks feet or minutes minute prime angle apostrophe punctuation",
-            },
-            UnicodeEntry {
-                symbol: "″",
-                name: "marks inches or seconds inch double prime angle punctuation",
-            },
-            UnicodeEntry {
-                symbol: "‰",
-                name: "shows per thousand per mille thousand rate ratio punctuation",
-            },
-            UnicodeEntry {
-                symbol: "№",
-                name: "shows a number numero sign abbreviation punctuation",
-            },
-            UnicodeEntry {
-                symbol: "¡",
-                name: "opens a Spanish shout exclaim inverted spanish punctuation",
-            },
-            UnicodeEntry {
-                symbol: "¿",
-                name: "opens a Spanish question inverted spanish punctuation",
-            },
-            UnicodeEntry {
-                symbol: "؟",
-                name: "ends an Arabic question arabic mark right to left punctuation",
-            },
-        ]
+        const CATALOG: &str = "\
+✓|shows yes or done check mark tick pass ok
+✔|shows a strong yes heavy check mark tick verified
+✕|shows close or no multiplication x cross cancel delete
+✖|shows a strong no heavy multiplication x cross delete
+⚠|warns of danger warning caution alert notice
+⚡|shows power or speed lightning bolt electric energy fast
+🔒|shows locked data lock secure private encrypted
+🔓|shows open data unlock insecure public
+🔑|shows a key or login key password secret credential auth
+★|marks a favourite black star bookmark rating
+☆|marks a favourite outline white star rating
+✦|marks new or sparkle four pointed black star shine
+✧|marks an outline sparkle four pointed white star
+♥|shows love or like heart favourite red
+→|points to the next step right arrow forward pointer
+←|points to the step back left arrow previous return
+↑|points up or more up arrow top ascend increase
+↓|points down or less down arrow bottom decrease
+↺|reloads or undoes counterclockwise arrow refresh reset
+↻|reloads or repeats clockwise arrow restart
+▶|starts or plays play forward media resume
+⏸|holds or pauses pause media suspend
+⏹|stops or ends stop media finish terminate
+⏮|goes to the start previous track media rewind
+⏭|goes to the end next track media skip
+∞|shows no limit infinity endless loop unlimited
+≈|shows about equal approximately similar math
+≠|shows not equal inequality math
+≤|shows at most less than or equal math comparison
+≥|shows at least greater than or equal math
+±|shows give or take plus minus tolerance error math
+∑|shows a total sum sigma summation math series
+√|shows square root radical math
+π|shows circle ratio 3.14 pi greek math constant
+⬡|shows a six sided shape hexagon geometric polygon
+▢|shows an empty box white square rounded rectangle shape
+■|shows a filled box black square block solid shape
+$|shows US money dollar sign currency usd
+€|shows EU money euro sign currency eur
+£|shows UK money pound sign currency gbp
+¥|shows Japan money yen yuan sign currency jpy cny
+₿|shows bitcoin money crypto currency btc
+⸮|shows a joke or irony sarcasm mark irony percontation reversed question punctuation
+‽|shows doubt or shock interrobang question exclaim surprise punctuation
+⸘|shows Spanish doubt interrobang question exclaim inverted punctuation
+⁇|shows open doubt double question mark rhetorical punctuation
+⁈|shows doubt in a question exclaim markup punctuation
+⁉|shows shock in a question exclaim surprise markup punctuation
+‼|shouts a warning exclaim emphasis double alarm urgency punctuation
+※|points to a note reference mark japanese footnote punctuation
+⁂|divides text sections divider asterism dinkus stars ornament punctuation
+☞|points to a note pointer manicule hand index margin punctuation
+☜|points left to a note pointer manicule hand margin punctuation
+❧|decorates a section end ornament fleuron hedera leaf divider punctuation
+¶|starts a new paragraph pilcrow mark break punctuation
+§|marks a law section sign legal paragraph punctuation
+†|marks a second note after the star footnote dagger obelisk death punctuation
+‡|marks a third note after the star footnote double dagger obelisk death punctuation
+•|starts a list item bullet dot point separator punctuation
+‣|starts a list item bullet triangle point separator punctuation
+·|separates two words separator middle dot interpunct bullet
+…|shows words left out ellipsis pause omission dots punctuation
+—|adds a side remark em dash break long line pause punctuation
+–|joins a range en dash short line compound punctuation
+«|opens a French quote guillemet left angle quotation punctuation
+»|closes a French quote guillemet right angle quotation punctuation
+„|opens a German quote low german quotation punctuation
+′|marks feet or minutes minute prime angle apostrophe punctuation
+″|marks inches or seconds inch double prime angle punctuation
+‰|shows per thousand per mille thousand rate ratio punctuation
+№|shows a number numero sign abbreviation punctuation
+¡|opens a Spanish shout exclaim inverted spanish punctuation
+¿|opens a Spanish question inverted spanish punctuation
+؟|ends an Arabic question arabic mark right to left punctuation";
+        CATALOG
+            .lines()
+            .filter_map(|line| line.split_once('|'))
+            .map(|(symbol, name)| UnicodeEntry { symbol, name })
+            .collect()
     }
 
     /// The start of a glyph name says when the mark is used. Two lines hold

@@ -17,12 +17,11 @@ use crate::libraries::backend::unified::checks::UnifiedItemStatus;
 use crate::libraries::backend::{ClockBackend, MprisTrack, SystemCollector};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::inset_y;
 use crate::libraries::style::TextExt;
 use chrono::Datelike as _;
 
 use crate::overlays::tooltip_common::{
-    shaped_bubble, shaped_button, BubbleStyle, InBarTooltipConfig, SlantedRowSpec,
+    shaped_bubble, shaped_button, tooltip_card, BubbleStyle, InBarTooltipConfig, SlantedRowSpec,
 };
 
 const AUTO_MS: u128 = 15_000;
@@ -186,6 +185,22 @@ impl App {
 
     pub fn take_open_custom_editor(&mut self) -> Option<Option<String>> {
         self.open_custom_editor.take()
+    }
+
+    /// Scroll the music result list to the selected row.
+    fn music_scroll_to_selected(&mut self) -> Task<Message> {
+        let target_y = music_result_scroll_y(self.music_selected_idx)
+            .min(music::results_max_scroll(self.music_search_results.len()));
+        self.music_scroll_y = target_y;
+        self.music_scroll_accum = 0.0;
+        iced::widget::operation::scroll_to(
+            iced::widget::Id::new("music_scroll"),
+            iced::widget::scrollable::AbsoluteOffset {
+                x: 0.0,
+                y: target_y,
+            },
+        )
+        .map(|_: ()| Message::Tick)
     }
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
@@ -483,35 +498,13 @@ impl App {
                 if !self.music_search_results.is_empty() {
                     self.music_selected_idx =
                         (self.music_selected_idx + 1).min(self.music_search_results.len() - 1);
-                    let target_y = music_result_scroll_y(self.music_selected_idx)
-                        .min(music::results_max_scroll(self.music_search_results.len()));
-                    self.music_scroll_y = target_y;
-                    self.music_scroll_accum = 0.0;
-                    return iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("music_scroll"),
-                        iced::widget::scrollable::AbsoluteOffset {
-                            x: 0.0,
-                            y: target_y,
-                        },
-                    )
-                    .map(|_: ()| Message::Tick);
+                    return self.music_scroll_to_selected();
                 }
             }
             Message::MusicSelectPrev => {
                 if !self.music_search_results.is_empty() {
                     self.music_selected_idx = self.music_selected_idx.saturating_sub(1);
-                    let target_y = music_result_scroll_y(self.music_selected_idx)
-                        .min(music::results_max_scroll(self.music_search_results.len()));
-                    self.music_scroll_y = target_y;
-                    self.music_scroll_accum = 0.0;
-                    return iced::widget::operation::scroll_to(
-                        iced::widget::Id::new("music_scroll"),
-                        iced::widget::scrollable::AbsoluteOffset {
-                            x: 0.0,
-                            y: target_y,
-                        },
-                    )
-                    .map(|_: ()| Message::Tick);
+                    return self.music_scroll_to_selected();
                 }
             }
             Message::MusicPlaySelected => {
@@ -720,12 +713,7 @@ impl App {
             col = col.push(spec.row(header, y + 16.0, 32.0));
         }
 
-        container(col)
-            .padding(inset_y(vpad))
-            .width(Length::Fixed(self.shell.geo.surface_w))
-            .height(Length::Fixed(self.shell.h as f32))
-            .clip(true)
-            .into()
+        tooltip_card(col, self.shell.geo.surface_w, self.shell.h as f32, vpad)
     }
 }
 

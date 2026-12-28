@@ -46,6 +46,73 @@ fn render_capsule_slot<'a>(
     )
 }
 
+/// Tall-module positions and child slots for both side groups, at one item
+/// width and spacing. The natural pass measures the bar; the drawn pass uses
+/// the fitted scale, and both share this layout code.
+struct SideLayout<'s> {
+    left1_tall: Vec<(&'s String, f32, f32)>,
+    left2_tall: Vec<(&'s String, f32, f32)>,
+    right1_tall: Vec<(&'s String, f32, f32)>,
+    right2_tall: Vec<(&'s String, f32, f32)>,
+    left1_slots: Vec<SideSlot<'s>>,
+    left2_slots: Vec<SideSlot<'s>>,
+    right1_slots: Vec<SideSlot<'s>>,
+    right2_slots: Vec<SideSlot<'s>>,
+}
+
+fn side_layout<'s>(
+    left1: &[(&'s String, bool)],
+    left2: &[(&'s String, bool)],
+    right1: &[(&'s String, bool)],
+    right2: &[(&'s String, bool)],
+    pad_x: f32,
+    bottom_pad: f32,
+    sw: f32,
+    spacing: f32,
+    item_w: &dyn Fn(&String) -> f32,
+) -> SideLayout<'s> {
+    let has_tall = |entries: &[(&String, bool)]| entries.iter().any(|(_, tall)| *tall);
+    let entries_w = |entries: &[(&String, bool)]| -> f32 {
+        if entries.is_empty() {
+            return 0.0;
+        }
+        let widths: f32 = entries.iter().map(|(id, _)| item_w(id)).sum();
+        widths + spacing * (entries.len() - 1) as f32
+    };
+    let left1_tall = left_tall_positions(left1, pad_x, spacing, item_w);
+    let left2_tall = left_tall_positions(left2, bottom_pad, spacing, item_w);
+    let right1_tall = right_tall_positions(right1, pad_x, sw, spacing, entries_w(right1), item_w);
+    let right2_tall =
+        right_tall_positions(right2, bottom_pad, sw, spacing, entries_w(right2), item_w);
+    let right_clear =
+        |own: &[(&String, bool)], other: &[(&String, f32, f32)], row_pad: f32| -> f32 {
+            if own.is_empty() || has_tall(own) || other.is_empty() {
+                return 0.0;
+            }
+            let min_left = other
+                .iter()
+                .map(|(_, x, _)| *x)
+                .fold(f32::INFINITY, f32::min);
+            ((sw - row_pad) - min_left).max(0.0)
+        };
+    let right1_clear = right_clear(right1, &right2_tall, pad_x);
+    let right2_clear = right_clear(right2, &right1_tall, bottom_pad);
+    let left1_slots = left_children(left1, &left2_tall, pad_x, spacing, item_w);
+    let left2_slots = left_children(left2, &left1_tall, bottom_pad, spacing, item_w);
+    let right1_slots = right_children(right1, right1_clear, item_w);
+    let right2_slots = right_children(right2, right2_clear, item_w);
+    SideLayout {
+        left1_tall,
+        left2_tall,
+        right1_tall,
+        right2_tall,
+        left1_slots,
+        left2_slots,
+        right1_slots,
+        right2_slots,
+    }
+}
+
 impl TopBar {
     pub fn view<'a>(
         settings: &ShellSettings,
@@ -107,49 +174,18 @@ impl TopBar {
         } else {
             Vec::new()
         };
-        let has_tall = |entries: &[(&String, bool)]| entries.iter().any(|(_, tall)| *tall);
-        let entries_natural_w = |entries: &[(&String, bool)]| -> f32 {
-            if entries.is_empty() {
-                return 0.0;
-            }
-            let widths: f32 = entries.iter().map(|(id, _)| item_natural_w(id)).sum();
-            widths + spacing_natural * (entries.len() - 1) as f32
-        };
-        let r1_left_tall_nat =
-            left_tall_positions(&r1_left, pad_x, spacing_natural, &|id| item_natural_w(id));
-        let r2_left_tall_nat = left_tall_positions(&r2_left, bottom_pad, spacing_natural, &|id| {
-            item_natural_w(id)
-        });
-        let r1_right_tall_nat = right_tall_positions(
+        let natural = side_layout(
+            &r1_left,
+            &r2_left,
             &r1_right,
-            pad_x,
-            sw,
-            spacing_natural,
-            entries_natural_w(&r1_right),
-            &|id| item_natural_w(id),
-        );
-        let r2_right_tall_nat = right_tall_positions(
             &r2_right,
+            pad_x,
             bottom_pad,
             sw,
             spacing_natural,
-            entries_natural_w(&r2_right),
             &|id| item_natural_w(id),
         );
-        let right_clear_nat =
-            |own: &[(&String, bool)], other: &[(&String, f32, f32)], row_pad: f32| -> f32 {
-                if own.is_empty() || has_tall(own) || other.is_empty() {
-                    return 0.0;
-                }
-                let min_left = other
-                    .iter()
-                    .map(|(_, x, _)| *x)
-                    .fold(f32::INFINITY, f32::min);
-                ((sw - row_pad) - min_left).max(0.0)
-            };
         let (avail1, avail2, row1_w, row2_w, side_fit) = {
-            let r1_right_clear = right_clear_nat(&r1_right, &r2_right_tall_nat, pad_x);
-            let r2_right_clear = right_clear_nat(&r2_right, &r1_right_tall_nat, bottom_pad);
             let row_total = |ids: &[String]| -> f32 {
                 let n = ids
                     .iter()
@@ -186,33 +222,12 @@ impl TopBar {
                 }
                 sum
             };
-            let r1_left_slots_nat =
-                left_children(&r1_left, &r2_left_tall_nat, pad_x, spacing_natural, &|id| {
-                    item_natural_w(id)
-                });
-            let r2_left_slots_nat = left_children(
-                &r2_left,
-                &r1_left_tall_nat,
-                bottom_pad,
-                spacing_natural,
-                &|id| item_natural_w(id),
-            );
-            let r1_right_slots_nat =
-                right_children(&r1_right, r1_right_clear, &|id| item_natural_w(id));
-            let r2_right_slots_nat =
-                right_children(&r2_right, r2_right_clear, &|id| item_natural_w(id));
-            let left1_w = slots_width(&r1_left_slots_nat, spacing_natural, &|id| {
-                item_natural_w(id)
-            });
-            let left2_w = slots_width(&r2_left_slots_nat, spacing_natural, &|id| {
-                item_natural_w(id)
-            });
-            let right1_w = slots_width(&r1_right_slots_nat, spacing_natural, &|id| {
-                item_natural_w(id)
-            });
-            let right2_w = slots_width(&r2_right_slots_nat, spacing_natural, &|id| {
-                item_natural_w(id)
-            });
+            let width_of =
+                |slots: &[SideSlot]| slots_width(slots, spacing_natural, &|id| item_natural_w(id));
+            let left1_w = width_of(&natural.left1_slots);
+            let left2_w = width_of(&natural.left2_slots);
+            let right1_w = width_of(&natural.right1_slots);
+            let right2_w = width_of(&natural.right2_slots);
             let center1_w = row_total(&settings.modules.bar_center);
             let center2_w = bottom_center_total;
             let row1 = left1_w + center1_w + right1_w;
@@ -257,45 +272,27 @@ impl TopBar {
             let nw = item_natural_w(id);
             (nw * fit).clamp(nw.min(crate::bar::geometry::FIT_MIN_CAPSULE_W), nw)
         };
-        let entries_drawn_w = |entries: &[(&String, bool)]| -> f32 {
-            if entries.is_empty() {
-                return 0.0;
-            }
-            let widths: f32 = entries.iter().map(|(id, _)| item_drawn_w(id)).sum();
-            widths + spacing_px * (entries.len() - 1) as f32
-        };
-        let r1_left_tall = left_tall_positions(&r1_left, pad_x, spacing_px, &|id| item_drawn_w(id));
-        let r2_left_tall =
-            left_tall_positions(&r2_left, bottom_pad, spacing_px, &|id| item_drawn_w(id));
-        let r1_right_tall = right_tall_positions(
+        let SideLayout {
+            left1_tall: r1_left_tall,
+            left2_tall: r2_left_tall,
+            right1_tall: r1_right_tall,
+            right2_tall: r2_right_tall,
+            left1_slots: r1_left_slots,
+            left2_slots: r2_left_slots,
+            right1_slots: r1_right_slots,
+            right2_slots: r2_right_slots,
+            ..
+        } = side_layout(
+            &r1_left,
+            &r2_left,
             &r1_right,
-            pad_x,
-            sw,
-            spacing_px,
-            entries_drawn_w(&r1_right),
-            &|id| item_drawn_w(id),
-        );
-        let r2_right_tall = right_tall_positions(
             &r2_right,
+            pad_x,
             bottom_pad,
             sw,
             spacing_px,
-            entries_drawn_w(&r2_right),
             &|id| item_drawn_w(id),
         );
-        let right_clear_drawn =
-            |own: &[(&String, bool)], other: &[(&String, f32, f32)], row_pad: f32| -> f32 {
-                if own.is_empty() || has_tall(own) || other.is_empty() {
-                    return 0.0;
-                }
-                let min_left = other
-                    .iter()
-                    .map(|(_, x, _)| *x)
-                    .fold(f32::INFINITY, f32::min);
-                ((sw - row_pad) - min_left).max(0.0)
-            };
-        let r1_right_clear = right_clear_drawn(&r1_right, &r2_right_tall, pad_x);
-        let r2_right_clear = right_clear_drawn(&r2_right, &r1_right_tall, bottom_pad);
         let spacer = |w: f32| -> Element<'a, TopBarMessage> {
             container(iced::widget::space::horizontal())
                 .width(Length::Fixed(w.max(0.0)))
@@ -307,14 +304,6 @@ impl TopBar {
         let (right_sl, right_sr, _) =
             region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
 
-        let r1_left_slots = left_children(&r1_left, &r2_left_tall, pad_x, spacing_px, &|id| {
-            item_drawn_w(id)
-        });
-        let r2_left_slots = left_children(&r2_left, &r1_left_tall, bottom_pad, spacing_px, &|id| {
-            item_drawn_w(id)
-        });
-        let r1_right_slots = right_children(&r1_right, r1_right_clear, &|id| item_drawn_w(id));
-        let r2_right_slots = right_children(&r2_right, r2_right_clear, &|id| item_drawn_w(id));
         let render_slots = |slots: &[SideSlot], is_left: bool| -> Row<'a, TopBarMessage> {
             let mut r = Row::new().spacing(spacing_px).align_y(Alignment::Center);
             for slot in slots {

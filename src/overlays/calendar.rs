@@ -328,16 +328,10 @@ impl CalendarOverlay {
         let c = &self.view_data;
         let cut = box_cut(theme.scale);
 
-        let today_btn = hex_button(
-            text("Today").size(fs_sm).bold().color(theme.text),
-            Some(CalendarMessage::JumpToday),
-            theme.surface_alt,
-            theme.border,
-            1.0,
-            cut,
-            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-            Length::Shrink,
-        );
+        let today_btn = crate::hex_btn! {
+            text("Today").size(fs_sm).bold().color(theme.text), Some(CalendarMessage::JumpToday), theme.surface_alt,
+            theme.border, 1.0, cut, Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+        };
 
         let close_btn = close_button(
             CalendarMessage::Dismiss,
@@ -368,16 +362,10 @@ impl CalendarOverlay {
 
         // ── Left Pane: Interactive Month Grid ──
         let nav_btn = |lbl: &'static str, msg: CalendarMessage| -> Element<'a, CalendarMessage> {
-            hex_button(
-                text(lbl).size(fs).bold().color(theme.text),
-                Some(msg),
-                theme.surface_alt,
-                theme.border,
-                1.0,
-                cut,
-                Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
-                Length::Shrink,
-            )
+            crate::hex_btn! {
+                text(lbl).size(fs).bold().color(theme.text), Some(msg), theme.surface_alt, theme.border, 1.0, cut,
+                Padding::from([6.0 * theme.scale, 14.0 * theme.scale]), Length::Shrink,
+            }
         };
 
         let month_bar = row![
@@ -526,23 +514,18 @@ impl CalendarOverlay {
                 .height(Length::Fill);
 
         // ── Right Pane: Perpetual Event Editor & List ──
-        let kind_btn =
-            |lbl: &'static str, kind: CalendarEventKind| -> Element<'a, CalendarMessage> {
-                let active = self.kind == kind;
-                let bg = if active { theme.text } else { theme.background };
-                let fg = if active { theme.background } else { theme.text };
-                let bc = if active { theme.text } else { theme.border };
-                hex_button(
-                    text(lbl).size(fs_sm).bold().color(fg),
-                    Some(CalendarMessage::KindSelected(kind)),
-                    bg,
-                    bc,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-                    Length::Shrink,
-                )
-            };
+        let kind_btn = |lbl: &'static str,
+                        kind: CalendarEventKind|
+         -> Element<'a, CalendarMessage> {
+            let active = self.kind == kind;
+            let bg = if active { theme.text } else { theme.background };
+            let fg = if active { theme.background } else { theme.text };
+            let bc = if active { theme.text } else { theme.border };
+            crate::hex_btn! {
+                text(lbl).size(fs_sm).bold().color(fg), Some(CalendarMessage::KindSelected(kind)), bg, bc, 1.0, cut,
+                Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+            }
+        };
 
         let active_offsets = Self::parse_notify_days(&self.notify_input).unwrap_or_default();
         let mut offset_chips = row![text("Alert:").size(fs_sm).color(theme.muted)]
@@ -562,16 +545,10 @@ impl CalendarOverlay {
             };
             let fg = if active { theme.background } else { theme.text };
             let bc = if active { theme.success } else { theme.border };
-            offset_chips = offset_chips.push(hex_button(
-                text(lbl).size(fs_xs).bold().color(fg),
-                Some(CalendarMessage::ToggleNotifyOffset(off)),
-                bg,
-                bc,
-                1.0,
-                cut,
-                Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-                Length::Shrink,
-            ));
+            offset_chips = offset_chips.push(crate::hex_btn! {
+                text(lbl).size(fs_xs).bold().color(fg), Some(CalendarMessage::ToggleNotifyOffset(off)), bg, bc, 1.0,
+                cut, Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+            });
         }
 
         let mut editor_col = column![
@@ -633,19 +610,11 @@ impl CalendarOverlay {
                     .size(fs_xs)
                     .style(overlay_input_style(theme))
                     .width(Length::Fill),
-                hex_button(
-                    text("+ Add Event")
-                        .size(fs_sm)
-                        .bold()
-                        .color(theme.background),
-                    Some(CalendarMessage::SaveEvent),
-                    theme.success,
-                    theme.success,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
+                crate::hex_btn! {
+                    text("+ Add Event").size(fs_sm).bold().color(theme.background), Some(CalendarMessage::SaveEvent),
+                    theme.success, theme.success, 1.0, cut, Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
                     Length::Shrink,
-                ),
+                },
             ]
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center),
@@ -678,16 +647,10 @@ impl CalendarOverlay {
             };
             let fg = if active { theme.background } else { theme.text };
             let bc = if active { theme.text } else { theme.border };
-            hex_button(
-                text(lbl).size(fs_xs).bold().color(fg),
-                Some(CalendarMessage::SetFilter(f)),
-                bg,
-                bc,
-                1.0,
-                cut,
-                Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
-                Length::Shrink,
-            )
+            crate::hex_btn! {
+                text(lbl).size(fs_xs).bold().color(fg), Some(CalendarMessage::SetFilter(f)), bg, bc, 1.0, cut,
+                Padding::from([4.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
+            }
         };
 
         let filter_row = row![

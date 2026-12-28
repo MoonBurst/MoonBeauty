@@ -207,8 +207,54 @@ pub struct CustomModuleDef {
     pub buttons: Vec<UnifiedButton>,
 }
 
-fn default_custom_poll_ms() -> u64 {
-    2000
+macro_rules! const_defaults {
+    ($($name:ident() -> $ty:ty = $val:expr;)*) => {
+        $(fn $name() -> $ty {
+            $val
+        })*
+    };
+}
+
+const_defaults! {
+    default_custom_poll_ms() -> u64 = 2000; default_temp_warn() -> u32 = 70;
+    default_temp_danger() -> u32 = 80; default_vram_warn() -> u32 = 4;
+    default_vram_danger() -> u32 = 2; default_bar_height() -> u32 = 42;
+    default_font_size() -> u16 = 14; default_overlay_font_size() -> u16 = 16;
+    default_tooltip_font_size() -> u16 = 14; default_slant_width() -> f32 = 12.0;
+    default_tooltip_drop_ms() -> u32 = 180; default_tooltip_expand_ms() -> u32 = 162;
+    default_tooltip_width_px() -> u32 = 380; default_tooltip_height_px() -> u32 = 300;
+    default_tooltip_pause_ms() -> u32 = 0;
+    default_slant_mode() -> String = "symmetric".to_string();
+    default_bar_shape() -> String = "slant".to_string();
+    default_global_border_width() -> f32 = 3.0;
+    default_control_border_width() -> f32 = 2.0;
+    default_global_padding() -> u16 = 12; default_capsule_internal_padding() -> u32 = 20;
+    default_capsule_spacing() -> i32 = 2; default_cpu_temp_warn() -> u32 = 70;
+    default_cpu_temp_danger() -> u32 = 80; default_cpu_usage_warn() -> u32 = 75;
+    default_cpu_usage_danger() -> u32 = 90; default_ram_warn_gib() -> u32 = 8;
+    default_ram_danger_gib() -> u32 = 2; default_tray_width() -> u32 = 60;
+    default_tray_timeout() -> u32 = 3; default_tray_icon_size() -> u32 = 20;
+    default_launcher_icon_size() -> u32 = 100; default_burn_in_interval_sec() -> u64 = 300;
+    default_burn_in_shift_px() -> u32 = 3; default_burn_in_color_shift() -> u32 = 6;
+    default_poll_interval() -> u64 = 2000; default_notif_hold() -> u64 = 3;
+    default_notif_volume() -> u32 = 50;
+    default_notif_corner() -> String = "top-right".to_string();
+    default_notif_shape() -> String = "hex".to_string();
+    default_notif_screen() -> String = "Auto (Primary)".to_string();
+    default_bar_monitor() -> String = "All".to_string();
+    default_render_mode() -> String = "auto".to_string();
+    default_notif_baseline() -> i32 = 340; default_notif_margin_x() -> i32 = 0;
+    default_notif_overlap() -> i32 = -20; default_notif_card_width() -> u32 = 400;
+    default_notif_card_height() -> u32 = 150; default_slide_in() -> u32 = 250;
+    default_drop_pause() -> u32 = 100; default_drop_distance() -> u32 = 50;
+    default_summary_size() -> u16 = 24; default_body_size() -> u16 = 22;
+    default_notif_icon_size() -> u32 = 48;
+    default_excluded() -> String = "greenclip, copyq".to_string();
+    default_alarm_sound_duration() -> u32 = 5; default_alarm_sound_volume() -> u32 = 100;
+    default_gpu_selected_id() -> String = "card0".to_string();
+    default_overlay_width() -> u32 = 1200; default_overlay_height() -> u32 = 800;
+    default_overlay_cut() -> u32 = 24; default_overlay_angle() -> u32 = 45;
+    default_magnifier_zoom() -> f32 = 2.0; default_magnifier_radius() -> u32 = 140;
 }
 
 /// One item in a custom module's bar test cycle.
@@ -281,19 +327,6 @@ pub struct GpuThresholds {
     pub vram_danger: u32,
 }
 
-fn default_temp_warn() -> u32 {
-    70
-}
-fn default_temp_danger() -> u32 {
-    80
-}
-fn default_vram_warn() -> u32 {
-    4
-}
-fn default_vram_danger() -> u32 {
-    2
-}
-
 /// The second GPU runs hotter by design (smaller die, shared airflow), so its
 /// out-of-the-box thresholds differ from [`GpuThresholds::default`].
 fn default_gpu1() -> GpuThresholds {
@@ -346,186 +379,6 @@ pub struct ShellSettings {
     /// never write it back so the profiles have only one home on disk.
     #[serde(default, skip_serializing, alias = "friendProfiles")]
     pub friend_profiles: Vec<FriendProfile>,
-}
-
-fn default_bar_height() -> u32 {
-    42
-}
-fn default_font_size() -> u16 {
-    14
-}
-fn default_overlay_font_size() -> u16 {
-    16
-}
-fn default_tooltip_font_size() -> u16 {
-    14
-}
-fn default_slant_width() -> f32 {
-    12.0
-}
-fn default_tooltip_drop_ms() -> u32 {
-    180
-}
-fn default_tooltip_expand_ms() -> u32 {
-    162
-}
-fn default_tooltip_width_px() -> u32 {
-    380
-}
-fn default_tooltip_height_px() -> u32 {
-    300
-}
-fn default_tooltip_pause_ms() -> u32 {
-    0
-}
-fn default_slant_mode() -> String {
-    "symmetric".to_string()
-}
-fn default_bar_shape() -> String {
-    "slant".to_string()
-}
-fn default_global_border_width() -> f32 {
-    3.0
-}
-fn default_control_border_width() -> f32 {
-    2.0
-}
-fn default_global_padding() -> u16 {
-    12
-}
-fn default_capsule_internal_padding() -> u32 {
-    20
-}
-fn default_capsule_spacing() -> i32 {
-    2
-}
-fn default_cpu_temp_warn() -> u32 {
-    70
-}
-fn default_cpu_temp_danger() -> u32 {
-    80
-}
-fn default_cpu_usage_warn() -> u32 {
-    75
-}
-fn default_cpu_usage_danger() -> u32 {
-    90
-}
-fn default_ram_warn_gib() -> u32 {
-    8
-}
-fn default_ram_danger_gib() -> u32 {
-    2
-}
-fn default_tray_width() -> u32 {
-    60
-}
-fn default_tray_timeout() -> u32 {
-    3
-}
-fn default_tray_icon_size() -> u32 {
-    20
-}
-fn default_launcher_icon_size() -> u32 {
-    100
-}
-fn default_burn_in_interval_sec() -> u64 {
-    300
-}
-fn default_burn_in_shift_px() -> u32 {
-    3
-}
-fn default_burn_in_color_shift() -> u32 {
-    6
-}
-
-fn default_poll_interval() -> u64 {
-    2000
-}
-fn default_notif_hold() -> u64 {
-    3
-}
-fn default_notif_volume() -> u32 {
-    50
-}
-fn default_notif_corner() -> String {
-    "top-right".to_string()
-}
-fn default_notif_shape() -> String {
-    "hex".to_string()
-}
-fn default_notif_screen() -> String {
-    "Auto (Primary)".to_string()
-}
-fn default_bar_monitor() -> String {
-    "All".to_string()
-}
-fn default_render_mode() -> String {
-    "auto".to_string()
-}
-fn default_notif_baseline() -> i32 {
-    340
-}
-fn default_notif_margin_x() -> i32 {
-    0
-}
-fn default_notif_overlap() -> i32 {
-    -20
-}
-fn default_notif_card_width() -> u32 {
-    400
-}
-fn default_notif_card_height() -> u32 {
-    150
-}
-fn default_slide_in() -> u32 {
-    250
-}
-fn default_drop_pause() -> u32 {
-    100
-}
-fn default_drop_distance() -> u32 {
-    50
-}
-fn default_summary_size() -> u16 {
-    24
-}
-fn default_body_size() -> u16 {
-    22
-}
-fn default_notif_icon_size() -> u32 {
-    48
-}
-fn default_excluded() -> String {
-    "greenclip, copyq".to_string()
-}
-fn default_alarm_sound_duration() -> u32 {
-    5
-}
-
-fn default_alarm_sound_volume() -> u32 {
-    100
-}
-fn default_gpu_selected_id() -> String {
-    "card0".to_string()
-}
-fn default_overlay_width() -> u32 {
-    1200
-}
-fn default_overlay_height() -> u32 {
-    800
-}
-fn default_overlay_cut() -> u32 {
-    24
-}
-fn default_overlay_angle() -> u32 {
-    45
-}
-fn default_magnifier_zoom() -> f32 {
-    2.0
-}
-fn default_magnifier_radius() -> u32 {
-    140
 }
 
 fn default_bar_left() -> Vec<String> {

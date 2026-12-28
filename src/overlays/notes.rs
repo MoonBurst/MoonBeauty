@@ -313,18 +313,11 @@ impl NotesOverlay {
             }));
         }
 
-        let sort_btn = hex_button(
-            text(format!("Sort: {}", self.sort_mode.label()))
-                .size((theme.font_size_overlay as f32) * 0.85)
-                .color(theme.text),
-            Some(NotesMessage::CycleSortMode),
-            theme.surface_alt,
-            theme.border,
-            1.0,
-            box_cut(theme.scale),
-            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-            Length::Shrink,
-        );
+        let sort_btn = crate::hex_btn! {
+            text(format!("Sort: {}", self.sort_mode.label())).size((theme.font_size_overlay as f32) * 0.85).color(theme.text),
+            Some(NotesMessage::CycleSortMode), theme.surface_alt, theme.border, 1.0, box_cut(theme.scale),
+            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+        };
 
         let header_row = inset_row(
             row![

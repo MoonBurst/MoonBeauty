@@ -41,6 +41,15 @@ macro_rules! no_layershell_action {
     };
 }
 
+/// Compact call form for [`libraries::style::shape_box::hex_button`]. Curly
+/// braces keep the argument list on a few lines under rustfmt.
+#[macro_export]
+macro_rules! hex_btn {
+    ($content:expr, $msg:expr, $bg:expr, $border:expr, $bw:expr, $cut:expr, $pad:expr, $width:expr $(,)?) => {
+        hex_button($content, $msg, $bg, $border, $bw, $cut, $pad, $width)
+    };
+}
+
 /// Debug-only logging. No-ops unless `MBS_DEBUG` is set in the environment.
 /// Use this for hot-path diagnostics that must not spam the journal every frame.
 #[macro_export]

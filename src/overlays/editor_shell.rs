@@ -443,30 +443,11 @@ pub fn draft_list<'a, M: Clone + 'a + 'static>(
             } else {
                 (l.bg, l.border, 1.0)
             };
-            let row_btn = hex_button(
-                row![
-                    r.info,
-                    button(text("▲").size(l.fs_xs).color(l.text))
-                        .on_press(r.up)
-                        .padding([2.0 * scale, 6.0 * scale])
-                        .style(flat_btn),
-                    button(text("▼").size(l.fs_xs).color(l.text))
-                        .on_press(r.down)
-                        .padding([2.0 * scale, 6.0 * scale])
-                        .style(flat_btn),
-                    close_button(r.delete, l.fs_sm, [2.0 * scale, 6.0 * scale], l.danger,),
-                ]
-                .spacing(4.0 * scale)
-                .align_y(Alignment::Center)
-                .width(Length::Fill),
-                Some(r.select),
-                item_bg,
-                item_bc,
-                item_bw,
-                box_cut(scale),
-                Padding::from([8.0 * scale, 12.0 * scale]),
+            let row_btn = crate::hex_btn! {
+                row![r.info, button(text("▲").size(l.fs_xs).color(l.text)).on_press(r.up).padding([2.0 * scale, 6.0 * scale]).style(flat_btn), button(text("▼").size(l.fs_xs).color(l.text)).on_press(r.down).padding([2.0 * scale, 6.0 * scale]).style(flat_btn), close_button(r.delete, l.fs_sm, [2.0 * scale, 6.0 * scale], l.danger,),].spacing(4.0 * scale).align_y(Alignment::Center).width(Length::Fill),
+                Some(r.select), item_bg, item_bc, item_bw, box_cut(scale), Padding::from([8.0 * scale, 12.0 * scale]),
                 Length::Fill,
-            );
+            };
             list_col = list_col.push(row_btn);
         }
     }
@@ -506,20 +487,10 @@ pub fn chip_on<'a, M: Clone + 'a + 'static>(
 ) -> Element<'a, M> {
     let pad_y = (4.0 * l.scale).max(l.fs_xs * 0.25);
     let pad_x = (10.0 * l.scale).max(l.fs_xs * 0.6);
-    hex_button(
-        text(label.into())
-            .size(l.fs_xs)
-            .bold()
-            .color(color)
-            .wrapping(iced::widget::text::Wrapping::None),
-        Some(msg),
-        background,
-        border,
-        1.0,
-        box_cut(l.scale),
-        Padding::from([pad_y, pad_x]),
-        Length::Shrink,
-    )
+    crate::hex_btn! {
+        text(label.into()).size(l.fs_xs).bold().color(color).wrapping(iced::widget::text::Wrapping::None),
+        Some(msg), background, border, 1.0, box_cut(l.scale), Padding::from([pad_y, pad_x]), Length::Shrink,
+    }
 }
 
 /// Small pill button used for the editors' toggles and "+ Add" actions.
@@ -647,20 +618,11 @@ pub fn action_row<'a, M: Clone + 'a + 'static>(
 ) -> Element<'a, M> {
     let scale = l.scale;
     let mut btn_row = row![
-        hex_button(
-            text(test_label)
-                .size(l.fs_sm)
-                .bold()
-                .color(l.text)
-                .wrapping(iced::widget::text::Wrapping::None),
-            Some(test_msg),
-            l.bg,
-            l.border,
-            1.0,
-            box_cut(scale),
-            Padding::from([6.0 * scale, 12.0 * scale]),
+        crate::hex_btn! {
+            text(test_label).size(l.fs_sm).bold().color(l.text).wrapping(iced::widget::text::Wrapping::None),
+            Some(test_msg), l.bg, l.border, 1.0, box_cut(scale), Padding::from([6.0 * scale, 12.0 * scale]),
             Length::Shrink,
-        ),
+        },
         iced::widget::space::horizontal(),
     ]
     .spacing(8.0 * scale)
@@ -671,20 +633,11 @@ pub fn action_row<'a, M: Clone + 'a + 'static>(
     }
 
     btn_row
-        .push(hex_button(
-            text(save_label)
-                .size(l.fs_sm)
-                .bold()
-                .color(l.bg)
-                .wrapping(iced::widget::text::Wrapping::None),
-            Some(save_msg),
-            l.success,
-            l.success,
-            1.0,
-            box_cut(scale),
-            Padding::from([6.0 * scale, 16.0 * scale]),
+        .push(crate::hex_btn! {
+            text(save_label).size(l.fs_sm).bold().color(l.bg).wrapping(iced::widget::text::Wrapping::None),
+            Some(save_msg), l.success, l.success, 1.0, box_cut(scale), Padding::from([6.0 * scale, 16.0 * scale]),
             Length::Shrink,
-        ))
+        })
         .into()
 }
 
@@ -725,4 +678,26 @@ pub fn card<'a, M: Clone + 'a + 'static>(
             .spacing(12.0 * scale)
             .padding(inset_top_bottom(20.0, 20.0)),
     )
+}
+
+/// Push the standard Test/Save action row and wrap the form and item list in
+/// the editor card.
+#[allow(clippy::too_many_arguments)]
+pub fn finish_card<'a, M: Clone + 'a + 'static>(
+    header: Element<'a, M>,
+    left: Element<'a, M>,
+    mut form_col: iced::widget::Column<'a, M>,
+    test_label: &'a str,
+    test_msg: M,
+    extras: Vec<Element<'a, M>>,
+    save_msg: M,
+    footer_text: &'a str,
+    editing: bool,
+    l: &EditorLayout<'a>,
+) -> Element<'a, M> {
+    let save_label = if editing { "✓ Save" } else { "+ Add" };
+    form_col = form_col.push(action_row(
+        test_label, test_msg, extras, save_label, save_msg, l,
+    ));
+    card(header, left, form_pane(form_col, l), footer_text, l)
 }

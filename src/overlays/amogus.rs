@@ -403,19 +403,12 @@ impl AmogusOverlay {
                                color: Color,
                                msg: AmogusMessage|
                  -> Element<'a, AmogusMessage> {
-                    hex_button(
-                        text(label)
-                            .size(btn_fs)
-                            .color(if active { Color::BLACK } else { color })
-                            .align_x(Alignment::Center),
-                        Some(msg),
-                        if active { color } else { theme.surface_alt },
-                        if active { color } else { theme.border },
-                        1.0,
-                        cut,
-                        iced::Padding::from([4.0 * theme.scale, 2.0 * theme.scale]),
-                        Length::Fill,
-                    )
+                    crate::hex_btn! {
+                        text(label).size(btn_fs).color(if active { Color::BLACK } else { color }).align_x(Alignment::Center),
+                        Some(msg), if active { color } else { theme.surface_alt },
+                        if active { color } else { theme.border }, 1.0, cut,
+                        iced::Padding::from([4.0 * theme.scale, 2.0 * theme.scale]), Length::Fill,
+                    }
                 };
 
                 let canvas = iced::widget::canvas::Canvas::new(CrewmateCanvas {
@@ -612,29 +605,17 @@ impl AmogusOverlay {
             grid_col = grid_col.push(grid_row);
         }
 
-        let reset_btn = hex_button(
-            text("↺ Reset").size(fs * 0.85).color(theme.warning),
-            Some(AmogusMessage::ResetAll),
-            theme.surface_alt,
-            theme.warning,
-            1.0,
-            cut,
-            iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-            Length::Shrink,
-        );
+        let reset_btn = crate::hex_btn! {
+            text("↺ Reset").size(fs * 0.85).color(theme.warning), Some(AmogusMessage::ResetAll), theme.surface_alt,
+            theme.warning, 1.0, cut, iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+        };
 
         // The whole view is blanked while `is_scanning` (see above), so this
         // label is never on screen during a scan and needs no second state.
-        let scan_btn = hex_button(
-            text("Scan").size(fs * 0.85).color(theme.success),
-            Some(AmogusMessage::TriggerScan),
-            theme.surface_alt,
-            theme.success,
-            1.0,
-            cut,
-            iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-            Length::Shrink,
-        );
+        let scan_btn = crate::hex_btn! {
+            text("Scan").size(fs * 0.85).color(theme.success), Some(AmogusMessage::TriggerScan), theme.surface_alt,
+            theme.success, 1.0, cut, iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
+        };
 
         let header_row = inset_row(
             row![

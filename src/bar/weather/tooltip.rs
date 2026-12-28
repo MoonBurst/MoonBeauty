@@ -1,5 +1,5 @@
 use iced::widget::text_input;
-use iced::widget::{column, container, mouse_area, row, text};
+use iced::widget::{column, mouse_area, row, text};
 use iced::{Alignment, Color, Element, Length, Padding, Task};
 
 use crate::bar::weather::client::{WeatherAlert, WeatherData};
@@ -7,11 +7,11 @@ use crate::bar::weather::geocode::{self, Place};
 use crate::bar::weather::WeatherBackend;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
-use crate::libraries::style::{bare_input, header_h, inset_y, small_fs, TextExt, GAP, V_PAD};
+use crate::libraries::style::{bare_input, header_h, small_fs, TextExt, GAP, V_PAD};
 
 use crate::overlays::tooltip_common::InBarTooltipConfig;
 pub use crate::overlays::tooltip_common::SlantedRowSpec;
-use crate::overlays::tooltip_common::{header_row, shaped_bubble};
+use crate::overlays::tooltip_common::{header_row, shaped_bubble, tooltip_card};
 use crate::overlays::tooltip_engine::TooltipShell;
 
 const AUTO_MS: u128 = 20_000;
@@ -666,12 +666,12 @@ impl App {
         col = spec.push(col, &mut y, header_el, header_h, gap);
 
         if self.addr_open {
-            return container(self.addr_panel(col, &mut y, spec, fs, settings, t, alpha))
-                .padding(inset_y(vpad))
-                .width(Length::Fixed(self.shell.geo.surface_w))
-                .height(Length::Fixed(self.shell.h as f32))
-                .clip(true)
-                .into();
+            return tooltip_card(
+                self.addr_panel(col, &mut y, spec, fs, settings, t, alpha),
+                self.shell.geo.surface_w,
+                self.shell.h as f32,
+                vpad,
+            );
         }
 
         if let Some(wx) = &self.weather {
@@ -723,12 +723,7 @@ impl App {
             col = spec.push(col, &mut y, self.address_row(text_col, fs), cell_h(fs), GAP);
         }
 
-        container(col)
-            .padding(inset_y(vpad))
-            .width(Length::Fixed(self.shell.geo.surface_w))
-            .height(Length::Fixed(self.shell.h as f32))
-            .clip(true)
-            .into()
+        tooltip_card(col, self.shell.geo.surface_w, self.shell.h as f32, vpad)
     }
 }
 

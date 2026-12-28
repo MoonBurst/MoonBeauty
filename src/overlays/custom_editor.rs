@@ -764,25 +764,16 @@ impl CustomEditorOverlay {
             form_col = form_col.push(line);
         }
 
-        let save_label = if self.editing_idx.is_some() {
-            "✓ Save"
-        } else {
-            "+ Add"
-        };
-        form_col = form_col.push(editor_shell::action_row(
+        editor_shell::finish_card(
+            header,
+            left,
+            form_col,
             "▶ Test",
             Msg::TestCurrent,
             Vec::new(),
-            save_label,
             Msg::SaveItem,
-            &l,
-        ));
-
-        editor_shell::card(
-            header,
-            left,
-            editor_shell::form_pane(form_col, &l),
             "Use Fixed Width for streaming modules  •  Bind overlays with --toggle custom:<slug>",
+            self.editing_idx.is_some(),
             &l,
         )
     }

@@ -132,27 +132,15 @@ impl AskpassApp {
             .style(overlay_input_style(theme));
 
         let cut = box_cut(theme.scale);
-        let cancel_btn = hex_button(
-            text("Cancel").size(fs_sm).bold().color(danger_col),
-            Some(Message::Cancel),
-            surf_col,
-            danger_col,
-            1.0,
-            cut,
-            iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
-            iced::Length::Shrink,
-        );
+        let cancel_btn = crate::hex_btn! {
+            text("Cancel").size(fs_sm).bold().color(danger_col), Some(Message::Cancel), surf_col, danger_col, 1.0, cut,
+            iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]), iced::Length::Shrink,
+        };
 
-        let ok_btn = hex_button(
-            text("Authenticate").size(fs_sm).bold().color(bg_col),
-            Some(Message::Submit),
-            suc_col,
-            suc_col,
-            1.0,
-            cut,
-            iced::Padding::from([6.0 * theme.scale, 16.0 * theme.scale]),
-            iced::Length::Shrink,
-        );
+        let ok_btn = crate::hex_btn! {
+            text("Authenticate").size(fs_sm).bold().color(bg_col), Some(Message::Submit), suc_col, suc_col, 1.0, cut,
+            iced::Padding::from([6.0 * theme.scale, 16.0 * theme.scale]), iced::Length::Shrink,
+        };
 
         let body = inset_row(
             column![

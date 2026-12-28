@@ -1,7 +1,7 @@
 //! Shared tooltip rendering primitives.
 
 use crate::libraries::style::{
-    bare_input, flat_btn, ShapeBox, ShapeType, SlantAngle, SlantSide, TextExt,
+    bare_input, flat_btn, inset_y, ShapeBox, ShapeType, SlantAngle, SlantSide, TextExt,
 };
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
@@ -29,6 +29,21 @@ fn padded_row<'a, M: 'a>(
     .height(Length::Fixed(row_h))
     .width(Length::Fixed(total_w))
     .into()
+}
+
+/// Fixed-size, clipped card that holds the rows of a bar tooltip.
+pub fn tooltip_card<'a, M: 'a>(
+    col: iced::widget::Column<'a, M>,
+    width: f32,
+    height: f32,
+    vpad: f32,
+) -> Element<'a, M> {
+    container(col)
+        .padding(inset_y(vpad))
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .clip(true)
+        .into()
 }
 
 /// A dropdown's header row: one bold title on the left and, where the

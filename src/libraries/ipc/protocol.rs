@@ -116,27 +116,11 @@ pub enum IpcCommand {
 /// Names that `--toggle` and bare `--<overlay>` accept, in the order `--help`
 /// lists them. `custom:<id>` is open-ended and appended by
 /// [`toggle_target_lines`].
+#[rustfmt::skip]
 pub const TOGGLE_TARGETS: &[&str] = &[
-    "launcher",
-    "calendar",
-    "clipboard",
-    "notes",
-    "todo",
-    "calc",
-    "history",
-    "settings",
-    "email",
-    "reminders",
-    "dict",
-    "unicode",
-    "pass",
-    "power",
-    "rng",
-    "amogus",
-    "lockscreen",
-    "annotator",
-    "unified",
-    "custom-editor",
+    "launcher", "calendar", "clipboard", "notes", "todo", "calc", "history", "settings",
+    "email", "reminders", "dict", "unicode", "pass", "power", "rng", "amogus",
+    "lockscreen", "annotator", "unified", "custom-editor",
 ];
 
 /// The overlay names, wrapped for a usage message. Every name here also has

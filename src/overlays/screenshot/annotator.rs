@@ -173,10 +173,23 @@ impl AnnotatorOverlay {
 
     /// Append pasted text to the text annotation being edited.
     pub fn insert_text(&mut self, s: &str) {
+        self.edit_text(|t| t.push_str(s));
+    }
+
+    fn edit_text(&mut self, change: impl FnOnce(&mut String)) {
         if let Some(idx) = self.text_editing {
-            self.text_buffer.push_str(s);
+            change(&mut self.text_buffer);
             if let Some(a) = self.annotations.get_mut(idx) {
                 a.text = self.text_buffer.clone();
+            }
+        }
+    }
+
+    fn set_text_font_size(&mut self, size: f32) {
+        self.text_font_size = size;
+        if let Some(idx) = self.text_editing {
+            if let Some(a) = self.annotations.get_mut(idx) {
+                a.font_size = size;
             }
         }
     }
@@ -257,30 +270,11 @@ impl AnnotatorOverlay {
             AnnotatorMessage::ClearAll => self.annotations.clear(),
             AnnotatorMessage::WatermarkInputChanged(s) => self.watermark_input = s,
 
-            AnnotatorMessage::CharacterInput(s) => {
-                if let Some(idx) = self.text_editing {
-                    self.text_buffer.push_str(&s);
-                    if let Some(a) = self.annotations.get_mut(idx) {
-                        a.text = self.text_buffer.clone();
-                    }
-                }
-            }
-            AnnotatorMessage::BackspacePressed => {
-                if let Some(idx) = self.text_editing {
-                    self.text_buffer.pop();
-                    if let Some(a) = self.annotations.get_mut(idx) {
-                        a.text = self.text_buffer.clone();
-                    }
-                }
-            }
-            AnnotatorMessage::NewLinePressed => {
-                if let Some(idx) = self.text_editing {
-                    self.text_buffer.push('\n');
-                    if let Some(a) = self.annotations.get_mut(idx) {
-                        a.text = self.text_buffer.clone();
-                    }
-                }
-            }
+            AnnotatorMessage::CharacterInput(s) => self.edit_text(|t| t.push_str(&s)),
+            AnnotatorMessage::BackspacePressed => self.edit_text(|t| {
+                t.pop();
+            }),
+            AnnotatorMessage::NewLinePressed => self.edit_text(|t| t.push('\n')),
             AnnotatorMessage::CancelText => {
                 if let Some(idx) = self.text_editing.take() {
                     match self.text_edit_original.take() {
@@ -299,20 +293,10 @@ impl AnnotatorOverlay {
                 self.text_buffer.clear();
             }
             AnnotatorMessage::FontSizeUp => {
-                self.text_font_size = (self.text_font_size + 2.0).min(96.0);
-                if let Some(idx) = self.text_editing {
-                    if let Some(a) = self.annotations.get_mut(idx) {
-                        a.font_size = self.text_font_size;
-                    }
-                }
+                self.set_text_font_size((self.text_font_size + 2.0).min(96.0));
             }
             AnnotatorMessage::FontSizeDown => {
-                self.text_font_size = (self.text_font_size - 2.0).max(10.0);
-                if let Some(idx) = self.text_editing {
-                    if let Some(a) = self.annotations.get_mut(idx) {
-                        a.font_size = self.text_font_size;
-                    }
-                }
+                self.set_text_font_size((self.text_font_size - 2.0).max(10.0));
             }
             _ => {}
         }
@@ -556,11 +540,10 @@ impl AnnotatorOverlay {
         .height(Length::Fill);
 
         let reveal_banner: Element<'a, AnnotatorMessage> =
-            if self.reveal_mode && self.reveal_text.is_some() {
-                let txt = self.reveal_text.clone().unwrap_or_default();
+            if let Some(txt) = self.reveal_text.as_ref().filter(|_| self.reveal_mode) {
                 hex_box(
                     container(
-                        text(txt)
+                        text(txt.clone())
                             .size(56)
                             .color(Color::from_rgb(0.2, 1.0, 0.3))
                             .font(iced::Font {
@@ -578,12 +561,6 @@ impl AnnotatorOverlay {
                     Length::Fill,
                     Length::Shrink,
                 )
-            } else if self.reveal_mode {
-                // Plate case: amplified image is the reveal. No banner.
-                container(text(""))
-                    .width(Length::Fill)
-                    .height(Length::Fixed(0.0))
-                    .into()
             } else {
                 container(text(""))
                     .width(Length::Fill)
@@ -613,20 +590,11 @@ impl AnnotatorOverlay {
         let mut tool_row = Row::new().spacing(6).align_y(Alignment::Center);
         for t in Tool::all() {
             let active = self.tool == t;
-            tool_row = tool_row.push(hex_button(
-                text(t.glyph()).size(20).color(Color::WHITE),
-                Some(AnnotatorMessage::SetTool(t)),
-                if active {
-                    Color::from_rgb(0.04, 0.52, 1.0)
-                } else {
-                    Color::from_rgba(0.15, 0.15, 0.20, 0.9)
-                },
-                Color::WHITE,
-                1.0,
-                cut,
-                iced::Padding::from([6.0, 12.0]),
-                Length::Shrink,
-            ));
+            tool_row = tool_row.push(crate::hex_btn! {
+                text(t.glyph()).size(20).color(Color::WHITE), Some(AnnotatorMessage::SetTool(t)),
+                if active { Color::from_rgb(0.04, 0.52, 1.0) } else { Color::from_rgba(0.15, 0.15, 0.20, 0.9) },
+                Color::WHITE, 1.0, cut, iced::Padding::from([6.0, 12.0]), Length::Shrink,
+            });
         }
 
         let mut color_row = Row::new().spacing(4).align_y(Alignment::Center);
@@ -678,64 +646,39 @@ impl AnnotatorOverlay {
         } else {
             "👁 Reveal"
         };
-        let reveal_btn = hex_button(
-            text(reveal_label).size(13).color(Color::WHITE),
-            Some(AnnotatorMessage::ToggleReveal),
-            if self.reveal_mode {
-                Color::from_rgb(0.45, 0.25, 0.85)
-            } else {
-                Color::from_rgb(0.04, 0.52, 1.0)
-            },
-            Color::WHITE,
-            1.0,
-            cut,
-            iced::Padding::from([6.0, 12.0]),
-            Length::Shrink,
-        );
+        let reveal_btn = crate::hex_btn! {
+            text(reveal_label).size(13).color(Color::WHITE), Some(AnnotatorMessage::ToggleReveal),
+            if self.reveal_mode { Color::from_rgb(0.45, 0.25, 0.85) } else { Color::from_rgb(0.04, 0.52, 1.0) },
+            Color::WHITE, 1.0, cut, iced::Padding::from([6.0, 12.0]), Length::Shrink,
+        };
 
         let mk = |lbl: &'static str, msg: AnnotatorMessage| {
-            hex_button(
-                text(lbl).size(13).color(Color::WHITE),
-                Some(msg),
-                Color::from_rgba(0.15, 0.15, 0.20, 0.9),
-                Color::WHITE,
-                1.0,
-                cut,
-                iced::Padding::from([6.0, 12.0]),
-                Length::Shrink,
-            )
+            crate::hex_btn! {
+                text(lbl).size(13).color(Color::WHITE), Some(msg), Color::from_rgba(0.15, 0.15, 0.20, 0.9),
+                Color::WHITE, 1.0, cut, iced::Padding::from([6.0, 12.0]), Length::Shrink,
+            }
         };
 
         let mut font_controls = Row::new().spacing(6).align_y(Alignment::Center);
         if self.text_editing.is_some() {
             font_controls = font_controls
                 .push(text(" | Font:").size(13).color(Color::WHITE))
-                .push(hex_button(
-                    text("-").size(16).color(Color::WHITE),
-                    Some(AnnotatorMessage::FontSizeDown),
-                    Color::from_rgba(0.15, 0.15, 0.20, 0.9),
-                    Color::WHITE,
-                    1.0,
-                    cut,
-                    iced::Padding::from([2.0, 8.0]),
+                .push(crate::hex_btn! {
+                    text("-").size(16).color(Color::WHITE), Some(AnnotatorMessage::FontSizeDown),
+                    Color::from_rgba(0.15, 0.15, 0.20, 0.9), Color::WHITE, 1.0, cut, iced::Padding::from([2.0, 8.0]),
                     Length::Shrink,
-                ))
+                })
                 .push(
                     text(format!("{:.0}px", self.text_font_size))
                         .size(14)
                         .color(Color::WHITE)
                         .width(Length::Fixed(45.0)),
                 )
-                .push(hex_button(
-                    text("+").size(16).color(Color::WHITE),
-                    Some(AnnotatorMessage::FontSizeUp),
-                    Color::from_rgba(0.15, 0.15, 0.20, 0.9),
-                    Color::WHITE,
-                    1.0,
-                    cut,
-                    iced::Padding::from([2.0, 8.0]),
+                .push(crate::hex_btn! {
+                    text("+").size(16).color(Color::WHITE), Some(AnnotatorMessage::FontSizeUp),
+                    Color::from_rgba(0.15, 0.15, 0.20, 0.9), Color::WHITE, 1.0, cut, iced::Padding::from([2.0, 8.0]),
                     Length::Shrink,
-                ));
+                });
         }
 
         let toolbar = container(
@@ -988,19 +931,7 @@ fn draw_ann<F: Fn(Point) -> Point>(
     }
 
     match a.tool {
-        Tool::Rect => {
-            let p1 = sp(a.start);
-            let p2 = sp(a.end);
-            let x = p1.x.min(p2.x);
-            let y = p1.y.min(p2.y);
-            let w = (p2.x - p1.x).abs().max(6.0);
-            let h = (p2.y - p1.y).abs().max(6.0);
-            frame.fill_rectangle(Point::new(x, y), Size::new(w, sw), r);
-            frame.fill_rectangle(Point::new(x, y + h - sw), Size::new(w, sw), r);
-            frame.fill_rectangle(Point::new(x, y), Size::new(sw, h), r);
-            frame.fill_rectangle(Point::new(x + w - sw, y), Size::new(sw, h), r);
-        }
-        Tool::SelectText => {
+        Tool::Rect | Tool::SelectText => {
             let p1 = sp(a.start);
             let p2 = sp(a.end);
             let x = p1.x.min(p2.x);
@@ -1254,6 +1185,34 @@ fn push_outline(args: &mut Vec<String>, color: &str, width: f32, shape: String) 
     ]);
 }
 
+/// Place one line of text with the given color, size and top-left anchor.
+fn push_label(
+    args: &mut Vec<String>,
+    font: Option<&String>,
+    color: String,
+    size: f32,
+    x: i32,
+    y: i32,
+    text: String,
+) {
+    if let Some(fp) = font {
+        args.extend(["-font".into(), fp.clone()]);
+    }
+    args.extend([
+        "-fill".into(),
+        color,
+        "-stroke".into(),
+        "none".into(),
+        "-pointsize".into(),
+        format!("{}", size as i32),
+        "-gravity".into(),
+        "NorthWest".into(),
+        "-annotate".into(),
+        format!("+{x}+{y}"),
+        text,
+    ]);
+}
+
 pub fn compose_annotations(
     source: &Path,
     annotations: &[Annotation],
@@ -1328,22 +1287,15 @@ pub fn compose_annotations(
                 if a.text.is_empty() {
                     continue;
                 }
-                if let Some(ref fp) = font_path {
-                    args.extend(["-font".into(), fp.clone()]);
-                }
-                args.extend([
-                    "-fill".into(),
+                push_label(
+                    &mut args,
+                    font_path.as_ref(),
                     color_arg(a.color),
-                    "-stroke".into(),
-                    "none".into(),
-                    "-pointsize".into(),
-                    format!("{}", a.font_size as i32),
-                    "-gravity".into(),
-                    "NorthWest".into(),
-                    "-annotate".into(),
-                    format!("+{}+{}", a.start.x as i32, a.start.y as i32),
+                    a.font_size,
+                    a.start.x as i32,
+                    a.start.y as i32,
                     a.text.clone(),
-                ]);
+                );
             }
             Tool::Counter => {
                 let (x, y) = (a.start.x as i32, a.start.y as i32);
@@ -1362,22 +1314,15 @@ pub fn compose_annotations(
                 let text = a.number.to_string();
                 let char_offset_x = (text.len() as f32 * font_size * 0.25) as i32;
                 let char_offset_y = (font_size * 0.4) as i32;
-                if let Some(ref fp) = font_path {
-                    args.extend(["-font".into(), fp.clone()]);
-                }
-                args.extend([
-                    "-fill".into(),
+                push_label(
+                    &mut args,
+                    font_path.as_ref(),
                     "white".into(),
-                    "-stroke".into(),
-                    "none".into(),
-                    "-pointsize".into(),
-                    format!("{}", font_size as i32),
-                    "-gravity".into(),
-                    "NorthWest".into(),
-                    "-annotate".into(),
-                    format!("+{}+{}", x - char_offset_x, y - char_offset_y),
+                    font_size,
+                    x - char_offset_x,
+                    y - char_offset_y,
                     text,
-                ]);
+                );
             }
             Tool::Ellipse => {
                 let (lx, ty, rx, by) = ann_bounds(a);

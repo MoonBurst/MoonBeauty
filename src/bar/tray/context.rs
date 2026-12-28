@@ -161,17 +161,17 @@ pub fn run(
         margin: (bar_h + 8, 16, 0, 0),
         ..Default::default()
     };
-    let _items_for_boot = items.clone();
-    let _bus_for_boot = bus.clone();
-    let _menu_for_boot = menu_path.clone();
-    let _settings_for_boot = s.clone();
+    let items_for_boot = items.clone();
+    let bus_for_boot = bus.clone();
+    let menu_for_boot = menu_path.clone();
+    let settings_for_boot = s.clone();
     iced_layershell::application(
         move || {
             App::new_app((
-                _items_for_boot.clone(),
-                _bus_for_boot.clone(),
-                _menu_for_boot.clone(),
-                _settings_for_boot.clone(),
+                items_for_boot.clone(),
+                bus_for_boot.clone(),
+                menu_for_boot.clone(),
+                settings_for_boot.clone(),
             ))
         },
         || "mbs-tray-context".to_string(),

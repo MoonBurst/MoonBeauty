@@ -107,108 +107,32 @@ impl MoonBeautyApp {
         // Overlay type follows the card size; the bar and notifications keep
         // the base theme so their text never changes with the overlay setting.
         let overlay_theme = &self.overlay_theme;
-        match self.overlays.target() {
-            Some(OverlayTarget::Launcher) => Some(
-                self.launcher
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Launcher),
-            ),
-            Some(OverlayTarget::Calc) => Some(
-                self.calc
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Calc),
-            ),
-            Some(OverlayTarget::Calendar) => Some(
-                self.calendar
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Calendar),
-            ),
-            Some(OverlayTarget::Clipboard) => Some(
-                self.clipboard
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Clipboard),
-            ),
-            Some(OverlayTarget::Notes) => Some(
-                self.notes
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Notes),
-            ),
-            Some(OverlayTarget::Pass) => Some(
-                self.pass
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Pass),
-            ),
-            Some(OverlayTarget::Power) => Some(
-                self.power
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Power),
-            ),
-            Some(OverlayTarget::Todo) => Some(
-                self.todo
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Todo),
-            ),
-            Some(OverlayTarget::Reminders) => Some(
-                self.reminders
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Reminders),
-            ),
-            Some(OverlayTarget::Dictionary) => Some(
-                self.dict
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Dict),
-            ),
-            Some(OverlayTarget::Unicode) => Some(
-                self.unicode
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Unicode),
-            ),
-            Some(OverlayTarget::Amogus) => Some(
-                self.amogus
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Amogus),
-            ),
-            Some(OverlayTarget::Rng) => Some(
-                self.rng
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Rng),
-            ),
-            Some(OverlayTarget::Email) => Some(
-                self.email
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::Email),
-            ),
-            Some(OverlayTarget::NotificationsHistory) => Some(
-                self.notifs
-                    .view_history(overlay_theme, &self.settings)
-                    .map(Message::Notif),
-            ),
-            Some(OverlayTarget::Settings) => Some(
-                self.settings_ui
-                    .view(&self.settings, &self.telemetry, overlay_theme)
-                    .map(Message::Settings),
-            ),
-            Some(OverlayTarget::Unified) => Some(
-                self.unified_editor
-                    .view(&self.settings, overlay_theme)
-                    .map(Message::UnifiedEditor),
-            ),
-            Some(OverlayTarget::Custom(_)) => Some(
-                self.custom_overlay
-                    .view(overlay_theme, &self.settings)
-                    .map(Message::CustomOverlay),
-            ),
-            Some(OverlayTarget::CustomEditor) => Some(
-                self.custom_editor
-                    .view(&self.settings, overlay_theme)
-                    .map(Message::CustomEditor),
-            ),
-            Some(OverlayTarget::Lockscreen) => {
-                Some(self.lockscreen.view(&self.theme).map(Message::Lock))
-            }
+        #[rustfmt::skip]
+        let overlay = match self.overlays.target() {
+            Some(OverlayTarget::Launcher) => Some(self.launcher.view(overlay_theme, &self.settings).map(Message::Launcher)),
+            Some(OverlayTarget::Calc) => Some(self.calc.view(overlay_theme, &self.settings).map(Message::Calc)),
+            Some(OverlayTarget::Calendar) => Some(self.calendar.view(overlay_theme, &self.settings).map(Message::Calendar)),
+            Some(OverlayTarget::Clipboard) => Some(self.clipboard.view(overlay_theme, &self.settings).map(Message::Clipboard)),
+            Some(OverlayTarget::Notes) => Some(self.notes.view(overlay_theme, &self.settings).map(Message::Notes)),
+            Some(OverlayTarget::Pass) => Some(self.pass.view(overlay_theme, &self.settings).map(Message::Pass)),
+            Some(OverlayTarget::Power) => Some(self.power.view(overlay_theme, &self.settings).map(Message::Power)),
+            Some(OverlayTarget::Todo) => Some(self.todo.view(overlay_theme, &self.settings).map(Message::Todo)),
+            Some(OverlayTarget::Reminders) => Some(self.reminders.view(overlay_theme, &self.settings).map(Message::Reminders)),
+            Some(OverlayTarget::Dictionary) => Some(self.dict.view(overlay_theme, &self.settings).map(Message::Dict)),
+            Some(OverlayTarget::Unicode) => Some(self.unicode.view(overlay_theme, &self.settings).map(Message::Unicode)),
+            Some(OverlayTarget::Amogus) => Some(self.amogus.view(overlay_theme, &self.settings).map(Message::Amogus)),
+            Some(OverlayTarget::Rng) => Some(self.rng.view(overlay_theme, &self.settings).map(Message::Rng)),
+            Some(OverlayTarget::Email) => Some(self.email.view(overlay_theme, &self.settings).map(Message::Email)),
+            Some(OverlayTarget::NotificationsHistory) => Some(self.notifs.view_history(overlay_theme, &self.settings).map(Message::Notif)),
+            Some(OverlayTarget::Settings) => Some(self.settings_ui.view(&self.settings, &self.telemetry, overlay_theme).map(Message::Settings)),
+            Some(OverlayTarget::Unified) => Some(self.unified_editor.view(&self.settings, overlay_theme).map(Message::UnifiedEditor)),
+            Some(OverlayTarget::Custom(_)) => Some(self.custom_overlay.view(overlay_theme, &self.settings).map(Message::CustomOverlay)),
+            Some(OverlayTarget::CustomEditor) => Some(self.custom_editor.view(&self.settings, overlay_theme).map(Message::CustomEditor)),
+            Some(OverlayTarget::Lockscreen) => Some(self.lockscreen.view(&self.theme).map(Message::Lock)),
             Some(OverlayTarget::Annotator) => Some(self.annotator.view().map(Message::Annotator)),
             None => None,
-        }
+        };
+        overlay
     }
 
     pub fn view(&self) -> Element<'_, Message> {

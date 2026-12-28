@@ -3,6 +3,32 @@
 use super::*;
 
 impl AppLauncher {
+    /// Scroll the music result list to the selected row.
+    fn music_results_scroll(&self) -> iced::Task<LauncherMessage> {
+        iced::widget::operation::scroll_to(
+            iced::widget::Id::new("music_scroll"),
+            iced::widget::scrollable::AbsoluteOffset {
+                x: 0.0,
+                y: Self::music_result_scroll_y(self.music_selected_idx),
+            },
+        )
+    }
+
+    /// How many apps Up/Down skip: the math results at the top of the list are
+    /// stepped over as one group.
+    fn app_select_step(&self) -> usize {
+        let math_count = self
+            .filtered_apps
+            .iter()
+            .filter(|a| a.exec.starts_with("math:"))
+            .count();
+        if math_count > 0 && self.selected_index < math_count {
+            3
+        } else {
+            1
+        }
+    }
+
     pub fn update(&mut self, message: LauncherMessage) -> iced::Task<LauncherMessage> {
         match message {
             LauncherMessage::Refocus => return iced::widget::operation::focus(LAUNCHER_SEARCH_ID),
@@ -115,13 +141,7 @@ impl AppLauncher {
                             < self.music_search_results.len().saturating_sub(1)
                     {
                         self.music_selected_idx += 1;
-                        return iced::widget::operation::scroll_to(
-                            iced::widget::Id::new("music_scroll"),
-                            iced::widget::scrollable::AbsoluteOffset {
-                                x: 0.0,
-                                y: Self::music_result_scroll_y(self.music_selected_idx),
-                            },
-                        );
+                        return self.music_results_scroll();
                     } else if self.music_focus_idx < 12 {
                         self.music_focus_idx = match self.music_focus_idx {
                             0 => 1,
@@ -139,16 +159,7 @@ impl AppLauncher {
                     }
                     return iced::Task::none();
                 } else if !self.filtered_apps.is_empty() {
-                    let math_count = self
-                        .filtered_apps
-                        .iter()
-                        .filter(|a| a.exec.starts_with("math:"))
-                        .count();
-                    let step = if math_count > 0 && self.selected_index < math_count {
-                        3
-                    } else {
-                        1
-                    };
+                    let step = self.app_select_step();
                     self.selected_index =
                         (self.selected_index + step).min(self.filtered_apps.len() - 1);
                 }
@@ -158,13 +169,7 @@ impl AppLauncher {
                 if self.is_music_query() {
                     if self.music_focus_idx == 12 && self.music_selected_idx > 0 {
                         self.music_selected_idx -= 1;
-                        return iced::widget::operation::scroll_to(
-                            iced::widget::Id::new("music_scroll"),
-                            iced::widget::scrollable::AbsoluteOffset {
-                                x: 0.0,
-                                y: Self::music_result_scroll_y(self.music_selected_idx),
-                            },
-                        );
+                        return self.music_results_scroll();
                     } else if self.music_focus_idx > 0 {
                         self.music_focus_idx = match self.music_focus_idx {
                             0 => 0,
@@ -183,16 +188,7 @@ impl AppLauncher {
                     }
                     return iced::Task::none();
                 } else if !self.filtered_apps.is_empty() {
-                    let math_count = self
-                        .filtered_apps
-                        .iter()
-                        .filter(|a| a.exec.starts_with("math:"))
-                        .count();
-                    let step = if math_count > 0 && self.selected_index < math_count {
-                        3
-                    } else {
-                        1
-                    };
+                    let step = self.app_select_step();
                     self.selected_index = self.selected_index.saturating_sub(step);
                 }
                 return iced::Task::none();

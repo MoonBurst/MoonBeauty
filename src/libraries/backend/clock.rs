@@ -243,42 +243,15 @@ struct ZoneColumnSpec {
     zones: &'static [ZoneSpec],
 }
 
+#[rustfmt::skip]
 static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
     ZoneColumnSpec {
         title: "AMERICAS",
         zones: &[
-            ZoneSpec::dst(
-                "Pacific Time",
-                &["America/Los_Angeles"],
-                -480,
-                "PST",
-                "PDT",
-                DstRule::Us,
-            ),
-            ZoneSpec::dst(
-                "Mountain Time",
-                &["America/Denver"],
-                -420,
-                "MST",
-                "MDT",
-                DstRule::Us,
-            ),
-            ZoneSpec::dst(
-                "Central Time",
-                &["America/Chicago"],
-                -360,
-                "CST",
-                "CDT",
-                DstRule::Us,
-            ),
-            ZoneSpec::dst(
-                "Eastern Time",
-                &["America/New_York"],
-                -300,
-                "EST",
-                "EDT",
-                DstRule::Us,
-            ),
+            ZoneSpec::dst("Pacific Time", &["America/Los_Angeles"], -480, "PST", "PDT", DstRule::Us),
+            ZoneSpec::dst("Mountain Time", &["America/Denver"], -420, "MST", "MDT", DstRule::Us),
+            ZoneSpec::dst("Central Time", &["America/Chicago"], -360, "CST", "CDT", DstRule::Us),
+            ZoneSpec::dst("Eastern Time", &["America/New_York"], -300, "EST", "EDT", DstRule::Us),
             ZoneSpec::fixed("São Paulo", &["America/Sao_Paulo"], -180, "BRT"),
         ],
     },
@@ -287,22 +260,8 @@ static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
         zones: &[
             ZoneSpec::fixed("UTC / GMT", &["UTC", "Etc/UTC", "Etc/GMT"], 0, "UTC"),
             ZoneSpec::dst("London", &["Europe/London"], 0, "GMT", "BST", DstRule::Eu),
-            ZoneSpec::dst(
-                "Berlin / Paris",
-                &["Europe/Berlin", "Europe/Paris"],
-                60,
-                "CET",
-                "CEST",
-                DstRule::Eu,
-            ),
-            ZoneSpec::dst(
-                "Cairo",
-                &["Africa/Cairo"],
-                120,
-                "EET",
-                "EEST",
-                DstRule::Cairo,
-            ),
+            ZoneSpec::dst("Berlin / Paris", &["Europe/Berlin", "Europe/Paris"], 60, "CET", "CEST", DstRule::Eu),
+            ZoneSpec::dst("Cairo", &["Africa/Cairo"], 120, "EET", "EEST", DstRule::Cairo),
             ZoneSpec::fixed("Moscow", &["Europe/Moscow"], 180, "MSK"),
         ],
     },
@@ -313,14 +272,7 @@ static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
             ZoneSpec::fixed("India", &["Asia/Kolkata", "Asia/Calcutta"], 330, "IST"),
             ZoneSpec::fixed("Singapore", &["Asia/Singapore"], 480, "SGT"),
             ZoneSpec::fixed("Tokyo", &["Asia/Tokyo"], 540, "JST"),
-            ZoneSpec::dst(
-                "Sydney",
-                &["Australia/Sydney"],
-                600,
-                "AEST",
-                "AEDT",
-                DstRule::Sydney,
-            ),
+            ZoneSpec::dst("Sydney", &["Australia/Sydney"], 600, "AEST", "AEDT", DstRule::Sydney),
         ],
     },
 ];
