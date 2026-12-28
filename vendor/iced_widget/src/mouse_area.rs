@@ -1,4 +1,3 @@
-//! A container for capturing mouse events.
 use crate::core::layout;
 use crate::core::mouse;
 use crate::core::overlay;
@@ -10,7 +9,6 @@ use crate::core::{
     Vector, Widget,
 };
 
-/// Emit messages on mouse events.
 pub struct MouseArea<
     'a,
     Message,
@@ -33,65 +31,48 @@ pub struct MouseArea<
 }
 
 impl<'a, Message, Theme, Renderer> MouseArea<'a, Message, Theme, Renderer> {
-    /// The message to emit on a left button press.
     #[must_use]
     pub fn on_press(mut self, message: Message) -> Self {
         self.on_press = Some(message);
         self
     }
 
-    /// The message to emit on a left button release.
     #[must_use]
     pub fn on_release(mut self, message: Message) -> Self {
         self.on_release = Some(message);
         self
     }
 
-    /// The message to emit on a double click.
-    ///
-    /// If you use this with [`on_press`]/[`on_release`], those
-    /// event will be emit as normal.
-    ///
-    /// The events stream will be: on_press -> on_release -> on_press
-    /// -> on_double_click -> on_release -> on_press ...
-    ///
-    /// [`on_press`]: Self::on_press
-    /// [`on_release`]: Self::on_release
     #[must_use]
     pub fn on_double_click(mut self, message: Message) -> Self {
         self.on_double_click = Some(message);
         self
     }
 
-    /// The message to emit on a right button press.
     #[must_use]
     pub fn on_right_press(mut self, message: Message) -> Self {
         self.on_right_press = Some(message);
         self
     }
 
-    /// The message to emit on a right button release.
     #[must_use]
     pub fn on_right_release(mut self, message: Message) -> Self {
         self.on_right_release = Some(message);
         self
     }
 
-    /// The message to emit on a middle button press.
     #[must_use]
     pub fn on_middle_press(mut self, message: Message) -> Self {
         self.on_middle_press = Some(message);
         self
     }
 
-    /// The message to emit on a middle button release.
     #[must_use]
     pub fn on_middle_release(mut self, message: Message) -> Self {
         self.on_middle_release = Some(message);
         self
     }
 
-    /// The message to emit when scroll wheel is used
     #[must_use]
     pub fn on_scroll(
         mut self,
@@ -101,28 +82,24 @@ impl<'a, Message, Theme, Renderer> MouseArea<'a, Message, Theme, Renderer> {
         self
     }
 
-    /// The message to emit when the mouse enters the area.
     #[must_use]
     pub fn on_enter(mut self, message: Message) -> Self {
         self.on_enter = Some(message);
         self
     }
 
-    /// The message to emit when the mouse moves in the area.
     #[must_use]
     pub fn on_move(mut self, on_move: impl Fn(Point) -> Message + 'a) -> Self {
         self.on_move = Some(Box::new(on_move));
         self
     }
 
-    /// The message to emit when the mouse exits the area.
     #[must_use]
     pub fn on_exit(mut self, message: Message) -> Self {
         self.on_exit = Some(message);
         self
     }
 
-    /// The [`mouse::Interaction`] to use when hovering the area.
     #[must_use]
     pub fn interaction(mut self, interaction: mouse::Interaction) -> Self {
         self.interaction = Some(interaction);
@@ -130,7 +107,6 @@ impl<'a, Message, Theme, Renderer> MouseArea<'a, Message, Theme, Renderer> {
     }
 }
 
-/// Local state of the [`MouseArea`].
 #[derive(Default)]
 struct State {
     is_hovered: bool,
@@ -140,7 +116,6 @@ struct State {
 }
 
 impl<'a, Message, Theme, Renderer> MouseArea<'a, Message, Theme, Renderer> {
-    /// Creates a [`MouseArea`] with the given content.
     pub fn new(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -324,8 +299,6 @@ where
     }
 }
 
-/// Processes the given [`Event`] and updates the [`State`] of an [`MouseArea`]
-/// accordingly.
 fn update<Message: Clone, Theme, Renderer>(
     widget: &mut MouseArea<'_, Message, Theme, Renderer>,
     tree: &mut Tree,

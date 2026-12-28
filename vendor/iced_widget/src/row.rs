@@ -1,4 +1,3 @@
-//! Distribute content horizontally.
 use crate::core::alignment::{self, Alignment};
 use crate::core::layout::{self, Layout};
 use crate::core::mouse;
@@ -10,28 +9,6 @@ use crate::core::{
     Vector, Widget,
 };
 
-/// A container that distributes its contents horizontally.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// use iced::widget::{button, row};
-///
-/// #[derive(Debug, Clone)]
-/// enum Message {
-///     // ...
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     row![
-///         "I am to the left!",
-///         button("I am in the middle!"),
-///         "I am to the right!",
-///     ].into()
-/// }
-/// ```
 pub struct Row<'a, Message, Theme = crate::Theme, Renderer = crate::Renderer> {
     spacing: f32,
     padding: Padding,
@@ -46,17 +23,14 @@ impl<'a, Message, Theme, Renderer> Row<'a, Message, Theme, Renderer>
 where
     Renderer: crate::core::Renderer,
 {
-    /// Creates an empty [`Row`].
     pub fn new() -> Self {
         Self::from_vec(Vec::new())
     }
 
-    /// Creates a [`Row`] with the given capacity.
     pub fn with_capacity(capacity: usize) -> Self {
         Self::from_vec(Vec::with_capacity(capacity))
     }
 
-    /// Creates a [`Row`] with the given elements.
     pub fn with_children(
         children: impl IntoIterator<Item = Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -65,13 +39,6 @@ where
         Self::with_capacity(iterator.size_hint().0).extend(iterator)
     }
 
-    /// Creates a [`Row`] from an already allocated [`Vec`].
-    ///
-    /// Keep in mind that the [`Row`] will not inspect the [`Vec`], which means
-    /// it won't automatically adapt to the sizing strategy of its contents.
-    ///
-    /// If any of the children have a [`Length::Fill`] strategy, you will need to
-    /// call [`Row::width`] or [`Row::height`] accordingly.
     pub fn from_vec(
         children: Vec<Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -86,48 +53,36 @@ where
         }
     }
 
-    /// Sets the horizontal spacing _between_ elements.
-    ///
-    /// Custom margins per element do not exist in iced. You should use this
-    /// method instead! While less flexible, it helps you keep spacing between
-    /// elements consistent.
     pub fn spacing(mut self, amount: impl Into<Pixels>) -> Self {
         self.spacing = amount.into().0;
         self
     }
 
-    /// Sets the [`Padding`] of the [`Row`].
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
         self
     }
 
-    /// Sets the width of the [`Row`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Row`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
 
-    /// Sets the vertical alignment of the contents of the [`Row`] .
     pub fn align_y(mut self, align: impl Into<alignment::Vertical>) -> Self {
         self.align = Alignment::from(align.into());
         self
     }
 
-    /// Sets whether the contents of the [`Row`] should be clipped on
-    /// overflow.
     pub fn clip(mut self, clip: bool) -> Self {
         self.clip = clip;
         self
     }
 
-    /// Adds an [`Element`] to the [`Row`].
     pub fn push(
         mut self,
         child: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -144,7 +99,6 @@ where
         self
     }
 
-    /// Extends the [`Row`] with the given children.
     pub fn extend(
         self,
         children: impl IntoIterator<Item = Element<'a, Message, Theme, Renderer>>,
@@ -152,9 +106,6 @@ where
         children.into_iter().fold(self, Self::push)
     }
 
-    /// Turns the [`Row`] into a [`Wrapping`] row.
-    ///
-    /// The original alignment of the [`Row`] is preserved per row wrapped.
     pub fn wrap(self) -> Wrapping<'a, Message, Theme, Renderer> {
         Wrapping {
             row: self,
@@ -354,12 +305,6 @@ where
     }
 }
 
-/// A [`Row`] that wraps its contents.
-///
-/// Create a [`Row`] first, and then call [`Row::wrap`] to
-/// obtain a [`Row`] that wraps its contents.
-///
-/// The original alignment of the [`Row`] is preserved per row wrapped.
 pub struct Wrapping<
     'a,
     Message,
@@ -372,13 +317,11 @@ pub struct Wrapping<
 }
 
 impl<Message, Theme, Renderer> Wrapping<'_, Message, Theme, Renderer> {
-    /// Sets the vertical spacing _between_ lines.
     pub fn vertical_spacing(mut self, amount: impl Into<Pixels>) -> Self {
         self.vertical_spacing = Some(amount.into().0);
         self
     }
 
-    /// Sets the horizontal alignment of the wrapping [`Row`].
     pub fn align_x(
         mut self,
         align_x: impl Into<alignment::Horizontal>,

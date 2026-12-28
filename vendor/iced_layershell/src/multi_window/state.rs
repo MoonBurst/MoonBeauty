@@ -17,8 +17,6 @@ where
     id: window::Id,
     application_scale_factor: f64,
     wayland_scale_factor: f64,
-    /// viewport_logical_size = window_size / application_scale_factor,
-    /// viewport_physical_size = window_size * wayland_scal_factor,
     window_size: Size<u32>,
     viewport: Viewport,
     viewport_version: usize,
@@ -112,8 +110,6 @@ where
         self.window_size
     }
 
-    /// using viewport physical size and wayland scale factor to calculate the actual window size.
-    /// The result may contain fractions.
     pub fn window_size_f32(&self) -> Size<f32> {
         let physical_size = self.viewport.physical_size();
         Size::new(

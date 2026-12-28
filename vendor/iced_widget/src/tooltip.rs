@@ -1,29 +1,3 @@
-//! Tooltips display a hint of information over some element when hovered.
-//!
-//! By default, the tooltip is displayed immediately, however, this can be adjusted
-//! with [`Tooltip::delay`].
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } }
-//! # pub type State = ();
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! use iced::widget::{container, tooltip};
-//!
-//! enum Message {
-//!     // ...
-//! }
-//!
-//! fn view(_state: &State) -> Element<'_, Message> {
-//!     tooltip(
-//!         "Hover me to display the tooltip!",
-//!         container("This is the tooltip contents!")
-//!             .padding(10)
-//!             .style(container::rounded_box),
-//!         tooltip::Position::Bottom,
-//!     ).into()
-//! }
-//! ```
 use crate::container;
 use crate::core::layout::{self, Layout};
 use crate::core::mouse;
@@ -38,29 +12,6 @@ use crate::core::{
     Shell, Size, Vector,
 };
 
-/// An element to display a widget over another.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// use iced::widget::{container, tooltip};
-///
-/// enum Message {
-///     // ...
-/// }
-///
-/// fn view(_state: &State) -> Element<'_, Message> {
-///     tooltip(
-///         "Hover me to display the tooltip!",
-///         container("This is the tooltip contents!")
-///             .padding(10)
-///             .style(container::rounded_box),
-///         tooltip::Position::Bottom,
-///     ).into()
-/// }
-/// ```
 pub struct Tooltip<
     'a,
     Message,
@@ -85,12 +36,8 @@ where
     Theme: container::Catalog,
     Renderer: text::Renderer,
 {
-    /// The default padding of a [`Tooltip`] drawn by this renderer.
     const DEFAULT_PADDING: f32 = 5.0;
 
-    /// Creates a new [`Tooltip`].
-    ///
-    /// [`Tooltip`]: struct.Tooltip.html
     pub fn new(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
         tooltip: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -108,33 +55,26 @@ where
         }
     }
 
-    /// Sets the gap between the content and its [`Tooltip`].
     pub fn gap(mut self, gap: impl Into<Pixels>) -> Self {
         self.gap = gap.into().0;
         self
     }
 
-    /// Sets the padding of the [`Tooltip`].
     pub fn padding(mut self, padding: impl Into<Pixels>) -> Self {
         self.padding = padding.into().0;
         self
     }
 
-    /// Sets the delay before the [`Tooltip`] is shown.
-    ///
-    /// Set to [`Duration::ZERO`] to be shown immediately.
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay;
         self
     }
 
-    /// Sets whether the [`Tooltip`] is snapped within the viewport.
     pub fn snap_within_viewport(mut self, snap: bool) -> Self {
         self.snap_within_viewport = snap;
         self
     }
 
-    /// Sets the style of the [`Tooltip`].
     #[must_use]
     pub fn style(
         mut self,
@@ -147,7 +87,6 @@ where
         self
     }
 
-    /// Sets the style class of the [`Tooltip`].
     #[cfg(feature = "advanced")]
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
@@ -402,19 +341,13 @@ where
     }
 }
 
-/// The position of the tooltip. Defaults to following the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Position {
-    /// The tooltip will appear on the top of the widget.
     #[default]
     Top,
-    /// The tooltip will appear on the bottom of the widget.
     Bottom,
-    /// The tooltip will appear on the left of the widget.
     Left,
-    /// The tooltip will appear on the right of the widget.
     Right,
-    /// The tooltip will follow the cursor.
     FollowCursor,
 }
 

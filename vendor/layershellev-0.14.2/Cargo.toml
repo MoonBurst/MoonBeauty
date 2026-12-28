@@ -37,10 +37,6 @@ resolver = "2"
 name = "layershellev"
 path = "src/lib.rs"
 
-[[example]]
-name = "simplelayer"
-path = "examples/simplelayer.rs"
-
 [dependencies.bitflags]
 version = "2.9.0"
 

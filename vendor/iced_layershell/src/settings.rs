@@ -14,69 +14,23 @@ pub struct VirtualKeyboardSettings {
     pub keymap_size: u32,
     pub keymap_format: KeymapFormat,
 }
-/// MainSettings for iced_layershell
-/// different from [`crate::Settings`], it does not contain the field of flags
 #[derive(Debug)]
 pub struct Settings {
-    /// The identifier of the application.
-    ///
-    /// If provided, this identifier may be used to identify the application or
-    /// communicate with it through the windowing system.
     pub id: Option<String>,
 
-    /// settings for layer shell
     pub layer_settings: LayerShellSettings,
-    /// The data needed to initialize an Application
-    ///
-    /// The fonts to load on boot.
     pub fonts: Vec<Cow<'static, [u8]>>,
 
-    /// The default [`Font`] to be used.
-    ///
-    /// By default, it uses [`Family::SansSerif`](iced::font::Family::SansSerif).
     pub default_font: Font,
 
-    /// The text size that will be used by default.
-    ///
-    /// The default value is `16.0`.
     pub default_text_size: Pixels,
 
-    /// If set to true, the renderer will try to perform antialiasing for some
-    /// primitives.
-    ///
-    /// Enabling it can produce a smoother result in some widgets, like the
-    /// `Canvas`, at a performance cost.
-    ///
-    /// By default, it is disabled.
-    ///
     pub antialiasing: bool,
-    /// DO NOT SET THIS TO TRUE unless you have re-verified lock release
-    /// on your exact compositor version.
-    ///
-    /// Attempted migration to ext-session-lock-v1 Nov 2026. Two lock-outs
-    /// during testing on sway 1.12 — the protocol holds the lock across
-    /// client death, and there is no reliable in-client recovery path
-    /// once the child has exited. `swaymsg exit` from a second TTY was
-    /// the only guaranteed escape, which loses the entire session.
-    ///
-    /// That failure mode is worse than the layer-shell displacement risk
-    /// it was intended to fix. Rolled back to layer-shell at ccbce73
-    /// (Phase 3a). The plumbing in layershellev and this crate is dormant
-    /// and inert with this = false; kept for revival if sway's
-    /// ext_session_lock_v1 client-death handling becomes reliable, or if
-    /// migrating to a compositor with a stronger guarantee.
 
-    /// Opt into ext-session-lock-v1 acquisition. When true, the program
-    /// acquires the session lock at build time and creates session-lock
-    /// surfaces instead of layer-shell surfaces (Phase 2c). Used by
-    /// lockscreen children. Defaults to false; the lockscreen is the
-    /// only intended consumer.
     pub session_lock: bool,
 
     pub virtual_keyboard_support: Option<VirtualKeyboardSettings>,
 
-    /// set the used wayland connection, all wayland object will share it, and they can be used by
-    /// each other.
     pub with_connection: Option<Connection>,
 }
 impl Default for Settings {

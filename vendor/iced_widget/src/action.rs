@@ -2,7 +2,6 @@ use crate::core::event;
 use crate::core::time::Instant;
 use crate::core::window;
 
-/// A runtime action that can be performed by some widgets.
 #[derive(Debug, Clone)]
 pub struct Action<Message> {
     message_to_publish: Option<Message>,
@@ -19,11 +18,6 @@ impl<Message> Action<Message> {
         }
     }
 
-    /// Creates a new "capturing" [`Action`]. A capturing [`Action`]
-    /// will make other widgets consider it final and prevent further
-    /// processing.
-    ///
-    /// Prevents "event bubbling".
     pub fn capture() -> Self {
         Self {
             event_status: event::Status::Captured,
@@ -31,10 +25,6 @@ impl<Message> Action<Message> {
         }
     }
 
-    /// Creates a new [`Action`] that publishes the given `Message` for
-    /// the application to handle.
-    ///
-    /// Publishing a `Message` always produces a redraw.
     pub fn publish(message: Message) -> Self {
         Self {
             message_to_publish: Some(message),
@@ -42,8 +32,6 @@ impl<Message> Action<Message> {
         }
     }
 
-    /// Creates a new [`Action`] that requests a redraw to happen as
-    /// soon as possible; without publishing any `Message`.
     pub fn request_redraw() -> Self {
         Self {
             redraw_request: window::RedrawRequest::NextFrame,
@@ -51,11 +39,6 @@ impl<Message> Action<Message> {
         }
     }
 
-    /// Creates a new [`Action`] that requests a redraw to happen at
-    /// the given [`Instant`]; without publishing any `Message`.
-    ///
-    /// This can be useful to efficiently animate content, like a
-    /// blinking caret on a text input.
     pub fn request_redraw_at(at: Instant) -> Self {
         Self {
             redraw_request: window::RedrawRequest::At(at),
@@ -63,16 +46,11 @@ impl<Message> Action<Message> {
         }
     }
 
-    /// Marks the [`Action`] as "capturing". See [`Self::capture`].
     pub fn and_capture(mut self) -> Self {
         self.event_status = event::Status::Captured;
         self
     }
 
-    /// Converts the [`Action`] into its internal parts.
-    ///
-    /// This method is meant to be used by runtimes, libraries, or internal
-    /// widget implementations.
     pub fn into_inner(
         self,
     ) -> (Option<Message>, window::RedrawRequest, event::Status) {

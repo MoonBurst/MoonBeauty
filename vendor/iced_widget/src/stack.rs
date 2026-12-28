@@ -1,4 +1,3 @@
-//! Display content on top of other content.
 use crate::core::layout;
 use crate::core::mouse;
 use crate::core::overlay;
@@ -9,17 +8,6 @@ use crate::core::{
     Widget,
 };
 
-/// A container that displays children on top of each other.
-///
-/// The first [`Element`] dictates the intrinsic [`Size`] of a [`Stack`] and
-/// will be displayed as the base layer. Every consecutive [`Element`] will be
-/// rendered on top; on its own layer.
-///
-/// You can use [`push_under`](Self::push_under) to push an [`Element`] under
-/// the current [`Stack`] without affecting its intrinsic [`Size`].
-///
-/// Keep in mind that too much layering will normally produce bad UX as well as
-/// introduce certain rendering overhead. Use this widget sparingly!
 pub struct Stack<'a, Message, Theme = crate::Theme, Renderer = crate::Renderer>
 {
     width: Length,
@@ -33,17 +21,14 @@ impl<'a, Message, Theme, Renderer> Stack<'a, Message, Theme, Renderer>
 where
     Renderer: crate::core::Renderer,
 {
-    /// Creates an empty [`Stack`].
     pub fn new() -> Self {
         Self::from_vec(Vec::new())
     }
 
-    /// Creates a [`Stack`] with the given capacity.
     pub fn with_capacity(capacity: usize) -> Self {
         Self::from_vec(Vec::with_capacity(capacity))
     }
 
-    /// Creates a [`Stack`] with the given elements.
     pub fn with_children(
         children: impl IntoIterator<Item = Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -52,13 +37,6 @@ where
         Self::with_capacity(iterator.size_hint().0).extend(iterator)
     }
 
-    /// Creates a [`Stack`] from an already allocated [`Vec`].
-    ///
-    /// Keep in mind that the [`Stack`] will not inspect the [`Vec`], which means
-    /// it won't automatically adapt to the sizing strategy of its contents.
-    ///
-    /// If any of the children have a [`Length::Fill`] strategy, you will need to
-    /// call [`Stack::width`] or [`Stack::height`] accordingly.
     pub fn from_vec(
         children: Vec<Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -71,19 +49,16 @@ where
         }
     }
 
-    /// Sets the width of the [`Stack`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Stack`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
 
-    /// Adds an element on top of the [`Stack`].
     pub fn push(
         mut self,
         child: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -103,7 +78,6 @@ where
         self
     }
 
-    /// Adds an element under the [`Stack`].
     pub fn push_under(
         mut self,
         child: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -113,7 +87,6 @@ where
         self
     }
 
-    /// Extends the [`Stack`] with the given children.
     pub fn extend(
         self,
         children: impl IntoIterator<Item = Element<'a, Message, Theme, Renderer>>,
@@ -121,11 +94,6 @@ where
         children.into_iter().fold(self, Self::push)
     }
 
-    /// Sets whether the [`Stack`] should clip overflowing content.
-    ///
-    /// It has a slight performance overhead during presentation.
-    ///
-    /// By default, it is set to `false`.
     pub fn clip(mut self, clip: bool) -> Self {
         self.clip = clip;
         self

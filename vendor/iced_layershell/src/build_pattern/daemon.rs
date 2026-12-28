@@ -13,7 +13,6 @@ use crate::Result;
 use crate::settings::Settings;
 
 pub trait NameSpace {
-    /// Produces the namespace of the [`Daemon`].
     fn namespace(&self) -> String;
 }
 
@@ -32,12 +31,7 @@ where
     }
 }
 
-/// The update logic of some [`Daemon`].
-///
-/// This trait allows the [`daemon`] builder to take any closure that
-/// returns any `Into<Task<Message>>`.
 pub trait Update<State, Message> {
-    /// Processes the message and updates the state of the [`Daemon`].
     fn update(&self, state: &mut State, message: Message) -> impl Into<Task<Message>>;
 }
 
@@ -55,12 +49,7 @@ where
     }
 }
 
-/// The view logic of some [`Daemon`].
-///
-/// This trait allows the [`application`] builder to take any closure that
-/// returns any `Into<Element<'_, Message>>`.
 pub trait View<'a, State, Message, Theme, Renderer> {
-    /// Produces the widget of the [`Daemon`].
     fn view(
         &self,
         state: &'a State,
@@ -84,7 +73,6 @@ where
 }
 
 pub trait Boot<State, Message> {
-    /// Initializes the [`Daemon`] state.
     fn boot(&self) -> (State, Task<Message>);
 }
 
@@ -98,9 +86,7 @@ where
     }
 }
 
-/// The initial state of some [`Daemon`].
 pub trait IntoBoot<State, Message> {
-    /// Turns some type into the initial state of some [`Daemon`].
     fn into_boot(self) -> (State, Task<Message>);
 }
 
@@ -117,10 +103,6 @@ impl<State, Message> IntoBoot<State, Message> for (State, Task<Message>) {
 }
 
 pub trait ThemeFn<State, Theme> {
-    /// Returns the theme of the [`Daemon`] for the current state and window.
-    ///
-    /// If `None` is returned, `iced` will try to use a theme that
-    /// matches the system color scheme.
     fn theme(&self, state: &State, window: iced::window::Id) -> Option<Theme>;
 }
 
@@ -507,7 +489,6 @@ pub fn with_scale_factor<P: Program>(
     }
 }
 
-/// Decorates a [`Program`] with the given title function.
 pub fn with_title<P: Program>(
     program: P,
     title: impl Fn(&P::State, iced::window::Id) -> Option<String>,
@@ -697,7 +678,6 @@ impl<P: Program> Daemon<P> {
         Self { settings, ..self }
     }
 
-    /// Sets the [`Settings::antialiasing`] of the [`Daemon`].
     pub fn antialiasing(self, antialiasing: bool) -> Self {
         Self {
             settings: Settings {
@@ -708,7 +688,6 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Sets the default [`Font`] of the [`Daemon`].
     pub fn default_font(self, default_font: Font) -> Self {
         Self {
             settings: Settings {
@@ -719,7 +698,6 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Sets the layershell setting of the [`Daemon`]
     pub fn layer_settings(self, layer_settings: LayerShellSettings) -> Self {
         Self {
             settings: Settings {
@@ -730,13 +708,11 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Adds a font to the list of fonts that will be loaded at the start of the [`Daemon`].
     pub fn font(mut self, font: impl Into<Cow<'static, [u8]>>) -> Self {
         self.settings.fonts.push(font.into());
         self
     }
 
-    /// set the default_text_size
     pub fn default_text_size<Pixels: Into<iced::Pixels>>(self, default_text_size: Pixels) -> Self {
         Self {
             settings: Settings {
@@ -747,7 +723,6 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Sets the style logic of the [`Daemon`].
     pub fn style(
         self,
         f: impl Fn(&P::State, &P::Theme) -> crate::Appearance,
@@ -758,7 +733,6 @@ impl<P: Program> Daemon<P> {
             namespace: self.namespace,
         }
     }
-    /// Sets the subscription logic of the [`Daemon`].
     pub fn subscription(
         self,
         f: impl Fn(&P::State) -> iced::Subscription<P::Message>,
@@ -770,7 +744,6 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Sets the subscription logic of the [`Daemon`].
     pub fn title(
         self,
         f: impl Fn(&P::State, iced::window::Id) -> Option<String>,
@@ -782,7 +755,6 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Sets the theme logic of the [`Daemon`].
     pub fn theme(
         self,
         f: impl ThemeFn<P::State, P::Theme>,
@@ -794,7 +766,6 @@ impl<P: Program> Daemon<P> {
         }
     }
 
-    /// Sets the scale factor of the [`Daemon`].
     pub fn scale_factor(
         self,
         f: impl Fn(&P::State, iced_core::window::Id) -> f32,
@@ -805,7 +776,6 @@ impl<P: Program> Daemon<P> {
             namespace: self.namespace,
         }
     }
-    /// Sets the executor of the [`Daemon`].
     pub fn executor<E>(
         self,
     ) -> Daemon<impl Program<State = P::State, Message = P::Message, Theme = P::Theme>>

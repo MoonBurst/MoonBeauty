@@ -11,7 +11,6 @@ enum State {
 }
 
 impl LayerShellClipboard {
-    /// Creates a new [`Clipboard`] for the given window.
     pub fn connect(window: &WindowWrapper) -> Self {
         #[allow(unsafe_code)]
         let state = unsafe { window_clipboard::Clipboard::connect(window) }
@@ -22,8 +21,6 @@ impl LayerShellClipboard {
         Self { state }
     }
 
-    /// Creates a new [`Clipboard`] that isn't associated with a window.
-    /// This clipboard will never contain a copied value.
     #[allow(unused)]
     pub fn unconnected() -> Self {
         Self {
@@ -31,7 +28,6 @@ impl LayerShellClipboard {
         }
     }
 
-    /// Reads the current content of the [`Clipboard`] as text.
     pub fn read(&self, kind: Kind) -> Option<String> {
         match &self.state {
             State::Connected(clipboard) => match kind {
@@ -42,7 +38,6 @@ impl LayerShellClipboard {
         }
     }
 
-    /// Writes the given text contents to the [`Clipboard`].
     pub fn write(&mut self, kind: Kind, contents: String) {
         match &mut self.state {
             State::Connected(clipboard) => {

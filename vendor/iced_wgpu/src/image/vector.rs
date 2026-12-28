@@ -9,16 +9,12 @@ use std::fs;
 use std::panic;
 use std::sync::Arc;
 
-/// Entry in cache corresponding to an svg handle
 pub enum Svg {
-    /// Parsed svg
     Loaded(usvg::Tree),
-    /// Svg not found or failed to parse
     NotFound,
 }
 
 impl Svg {
-    /// Viewport width and height
     pub fn viewport_dimensions(&self) -> Size<u32> {
         match self {
             Svg::Loaded(tree) => {
@@ -31,7 +27,6 @@ impl Svg {
     }
 }
 
-/// Caches svg vector and raster data
 #[derive(Debug, Default)]
 pub struct Cache {
     svgs: FxHashMap<u64, Svg>,
@@ -45,7 +40,6 @@ pub struct Cache {
 type ColorFilter = Option<[u8; 4]>;
 
 impl Cache {
-    /// Load svg
     pub fn load(&mut self, handle: &svg::Handle) -> &Svg {
         if self.svgs.contains_key(&handle.id()) {
             return self.svgs.get(&handle.id()).unwrap();
@@ -90,7 +84,6 @@ impl Cache {
         self.svgs.get(&handle.id()).unwrap()
     }
 
-    /// Load svg and upload raster data
     pub fn upload(
         &mut self,
         device: &wgpu::Device,
@@ -196,7 +189,6 @@ impl Cache {
         }
     }
 
-    /// Load svg and upload raster data
     pub fn trim(&mut self, atlas: &mut Atlas) {
         if !self.should_trim {
             return;

@@ -1,24 +1,3 @@
-//! Scrollables let users navigate an endless amount of content with a scrollbar.
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } }
-//! # pub type State = ();
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! use iced::widget::{column, scrollable, space};
-//!
-//! enum Message {
-//!     // ...
-//! }
-//!
-//! fn view(state: &State) -> Element<'_, Message> {
-//!     scrollable(column![
-//!         "Scroll me!",
-//!         space().height(3000),
-//!         "You did it!",
-//!     ]).into()
-//! }
-//! ```
 use crate::container;
 use crate::core::alignment;
 use crate::core::border::{self, Border};
@@ -42,28 +21,6 @@ use crate::core::{
 
 pub use operation::scrollable::{AbsoluteOffset, RelativeOffset};
 
-/// A widget that can vertically display an infinite amount of content with a
-/// scrollbar.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// use iced::widget::{column, scrollable, space};
-///
-/// enum Message {
-///     // ...
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     scrollable(column![
-///         "Scroll me!",
-///         space().height(3000),
-///         "You did it!",
-///     ]).into()
-/// }
-/// ```
 pub struct Scrollable<
     'a,
     Message,
@@ -89,14 +46,12 @@ where
     Theme: Catalog,
     Renderer: text::Renderer,
 {
-    /// Creates a new vertical [`Scrollable`].
     pub fn new(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
         Self::with_direction(content, Direction::default())
     }
 
-    /// Creates a new [`Scrollable`] with the given [`Direction`].
     pub fn with_direction(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
         direction: impl Into<Direction>,
@@ -129,64 +84,51 @@ where
         self
     }
 
-    /// Makes the [`Scrollable`] scroll horizontally, with default [`Scrollbar`] settings.
     pub fn horizontal(self) -> Self {
         self.direction(Direction::Horizontal(Scrollbar::default()))
     }
 
-    /// Sets the [`Direction`] of the [`Scrollable`].
     pub fn direction(mut self, direction: impl Into<Direction>) -> Self {
         self.direction = direction.into();
         self.enclose()
     }
 
-    /// Sets the [`widget::Id`] of the [`Scrollable`].
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
         self.id = Some(id.into());
         self
     }
 
-    /// Sets the width of the [`Scrollable`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Scrollable`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
 
-    /// Sets a function to call when the [`Scrollable`] is scrolled.
-    ///
-    /// The function takes the [`Viewport`] of the [`Scrollable`]
     pub fn on_scroll(mut self, f: impl Fn(Viewport) -> Message + 'a) -> Self {
         self.on_scroll = Some(Box::new(f));
         self
     }
 
-    /// Anchors the vertical [`Scrollable`] direction to the top.
     pub fn anchor_top(self) -> Self {
         self.anchor_y(Anchor::Start)
     }
 
-    /// Anchors the vertical [`Scrollable`] direction to the bottom.
     pub fn anchor_bottom(self) -> Self {
         self.anchor_y(Anchor::End)
     }
 
-    /// Anchors the horizontal [`Scrollable`] direction to the left.
     pub fn anchor_left(self) -> Self {
         self.anchor_x(Anchor::Start)
     }
 
-    /// Anchors the horizontal [`Scrollable`] direction to the right.
     pub fn anchor_right(self) -> Self {
         self.anchor_x(Anchor::End)
     }
 
-    /// Sets the [`Anchor`] of the horizontal direction of the [`Scrollable`], if applicable.
     pub fn anchor_x(mut self, alignment: Anchor) -> Self {
         match &mut self.direction {
             Direction::Horizontal(horizontal)
@@ -199,7 +141,6 @@ where
         self
     }
 
-    /// Sets the [`Anchor`] of the vertical direction of the [`Scrollable`], if applicable.
     pub fn anchor_y(mut self, alignment: Anchor) -> Self {
         match &mut self.direction {
             Direction::Vertical(vertical)
@@ -212,11 +153,6 @@ where
         self
     }
 
-    /// Embeds the [`Scrollbar`] into the [`Scrollable`], instead of floating on top of the
-    /// content.
-    ///
-    /// The `spacing` provided will be used as space between the [`Scrollbar`] and the contents
-    /// of the [`Scrollable`].
     pub fn spacing(mut self, new_spacing: impl Into<Pixels>) -> Self {
         match &mut self.direction {
             Direction::Horizontal(scrollbar)
@@ -229,16 +165,11 @@ where
         self
     }
 
-    /// Sets whether the user should be allowed to auto-scroll the [`Scrollable`]
-    /// with the middle mouse button.
-    ///
-    /// By default, it is disabled.
     pub fn auto_scroll(mut self, auto_scroll: bool) -> Self {
         self.auto_scroll = auto_scroll;
         self
     }
 
-    /// Sets the style of this [`Scrollable`].
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self
     where
@@ -248,7 +179,6 @@ where
         self
     }
 
-    /// Sets the style class of the [`Scrollable`].
     #[cfg(feature = "advanced")]
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
@@ -257,24 +187,17 @@ where
     }
 }
 
-/// The direction of [`Scrollable`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Direction {
-    /// Vertical scrolling
     Vertical(Scrollbar),
-    /// Horizontal scrolling
     Horizontal(Scrollbar),
-    /// Both vertical and horizontal scrolling
     Both {
-        /// The properties of the vertical scrollbar.
         vertical: Scrollbar,
-        /// The properties of the horizontal scrollbar.
         horizontal: Scrollbar,
     },
 }
 
 impl Direction {
-    /// Returns the horizontal [`Scrollbar`], if any.
     pub fn horizontal(&self) -> Option<&Scrollbar> {
         match self {
             Self::Horizontal(scrollbar) => Some(scrollbar),
@@ -283,7 +206,6 @@ impl Direction {
         }
     }
 
-    /// Returns the vertical [`Scrollbar`], if any.
     pub fn vertical(&self) -> Option<&Scrollbar> {
         match self {
             Self::Vertical(scrollbar) => Some(scrollbar),
@@ -317,7 +239,6 @@ impl Default for Direction {
     }
 }
 
-/// A scrollbar within a [`Scrollable`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scrollbar {
     width: f32,
@@ -340,60 +261,44 @@ impl Default for Scrollbar {
 }
 
 impl Scrollbar {
-    /// Creates new [`Scrollbar`] for use in a [`Scrollable`].
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Create a [`Scrollbar`] with zero width to allow a [`Scrollable`] to scroll without a visible
-    /// scroller.
     pub fn hidden() -> Self {
         Self::default().width(0).scroller_width(0)
     }
 
-    /// Sets the scrollbar width of the [`Scrollbar`] .
     pub fn width(mut self, width: impl Into<Pixels>) -> Self {
         self.width = width.into().0.max(0.0);
         self
     }
 
-    /// Sets the scrollbar margin of the [`Scrollbar`] .
     pub fn margin(mut self, margin: impl Into<Pixels>) -> Self {
         self.margin = margin.into().0;
         self
     }
 
-    /// Sets the scroller width of the [`Scrollbar`] .
     pub fn scroller_width(mut self, scroller_width: impl Into<Pixels>) -> Self {
         self.scroller_width = scroller_width.into().0.max(0.0);
         self
     }
 
-    /// Sets the [`Anchor`] of the [`Scrollbar`] .
     pub fn anchor(mut self, alignment: Anchor) -> Self {
         self.alignment = alignment;
         self
     }
 
-    /// Sets whether the [`Scrollbar`] should be embedded in the [`Scrollable`], using
-    /// the given spacing between itself and the contents.
-    ///
-    /// An embedded [`Scrollbar`] will always be displayed, will take layout space,
-    /// and will not float over the contents.
     pub fn spacing(mut self, spacing: impl Into<Pixels>) -> Self {
         self.spacing = Some(spacing.into().0);
         self
     }
 }
 
-/// The anchor of the scroller of the [`Scrollable`] relative to its [`Viewport`]
-/// on a given axis.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Anchor {
-    /// Scroller is anchoer to the start of the [`Viewport`].
     #[default]
     Start,
-    /// Content is aligned to the end of the [`Viewport`].
     End,
 }
 
@@ -1845,7 +1750,6 @@ impl Offset {
     }
 }
 
-/// The current [`Viewport`] of the [`Scrollable`].
 #[derive(Debug, Clone, Copy)]
 pub struct Viewport {
     offset_x: Offset,
@@ -1855,7 +1759,6 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    /// Returns the [`AbsoluteOffset`] of the current [`Viewport`].
     pub fn absolute_offset(&self) -> AbsoluteOffset {
         let x = self
             .offset_x
@@ -1867,11 +1770,6 @@ impl Viewport {
         AbsoluteOffset { x, y }
     }
 
-    /// Returns the [`AbsoluteOffset`] of the current [`Viewport`], but with its
-    /// alignment reversed.
-    ///
-    /// This method can be useful to switch the alignment of a [`Scrollable`]
-    /// while maintaining its scrolling position.
     pub fn absolute_offset_reversed(&self) -> AbsoluteOffset {
         let AbsoluteOffset { x, y } = self.absolute_offset();
 
@@ -1881,7 +1779,6 @@ impl Viewport {
         }
     }
 
-    /// Returns the [`RelativeOffset`] of the current [`Viewport`].
     pub fn relative_offset(&self) -> RelativeOffset {
         let AbsoluteOffset { x, y } = self.absolute_offset();
 
@@ -1891,12 +1788,10 @@ impl Viewport {
         RelativeOffset { x, y }
     }
 
-    /// Returns the bounds of the current [`Viewport`].
     pub fn bounds(&self) -> Rectangle {
         self.bounds
     }
 
-    /// Returns the content bounds of the current [`Viewport`].
     pub fn content_bounds(&self) -> Rectangle {
         self.content_bounds
     }
@@ -1970,7 +1865,6 @@ impl State {
         }
     }
 
-    /// Scroll by the provided [`AbsoluteOffset`].
     fn scroll_by(
         &mut self,
         offset: AbsoluteOffset,
@@ -1980,8 +1874,6 @@ impl State {
         self.scroll(Vector::new(offset.x, offset.y), bounds, content_bounds);
     }
 
-    /// Unsnaps the current scroll position, if snapped, given the bounds of the
-    /// [`Scrollable`] and its contents.
     fn unsnap(&mut self, bounds: Rectangle, content_bounds: Rectangle) {
         self.offset_x = Offset::Absolute(
             self.offset_x.absolute(bounds.width, content_bounds.width),
@@ -1991,8 +1883,6 @@ impl State {
         );
     }
 
-    /// Returns the scrolling translation of the [`State`], given a [`Direction`],
-    /// the bounds of the [`Scrollable`] and its contents.
     fn translation(
         &self,
         direction: Direction,
@@ -2050,14 +1940,12 @@ impl State {
 }
 
 #[derive(Debug)]
-/// State of both [`Scrollbar`]s.
 struct Scrollbars {
     y: Option<internals::Scrollbar>,
     x: Option<internals::Scrollbar>,
 }
 
 impl Scrollbars {
-    /// Create y and/or x scrollbar(s) if content is overflowing the [`Scrollable`] bounds.
     fn new(
         state: &State,
         direction: Direction,
@@ -2296,12 +2184,10 @@ pub(super) mod internals {
     }
 
     impl Scrollbar {
-        /// Returns whether the mouse is over the scrollbar or not.
         pub fn is_mouse_over(&self, cursor_position: Point) -> bool {
             self.total_bounds.contains(cursor_position)
         }
 
-        /// Returns the y-axis scrolled percentage from the cursor position.
         pub fn scroll_percentage_y(
             &self,
             grabbed_at: f32,
@@ -2322,7 +2208,6 @@ pub(super) mod internals {
             }
         }
 
-        /// Returns the x-axis scrolled percentage from the cursor position.
         pub fn scroll_percentage_x(
             &self,
             grabbed_at: f32,
@@ -2344,109 +2229,70 @@ pub(super) mod internals {
         }
     }
 
-    /// The handle of a [`Scrollbar`].
     #[derive(Debug, Clone, Copy)]
     pub struct Scroller {
-        /// The bounds of the [`Scroller`].
         pub bounds: Rectangle,
     }
 }
 
-/// The possible status of a [`Scrollable`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// The [`Scrollable`] can be interacted with.
     Active {
-        /// Whether or not the horizontal scrollbar is disabled meaning the content isn't overflowing.
         is_horizontal_scrollbar_disabled: bool,
-        /// Whether or not the vertical scrollbar is disabled meaning the content isn't overflowing.
         is_vertical_scrollbar_disabled: bool,
     },
-    /// The [`Scrollable`] is being hovered.
     Hovered {
-        /// Indicates if the horizontal scrollbar is being hovered.
         is_horizontal_scrollbar_hovered: bool,
-        /// Indicates if the vertical scrollbar is being hovered.
         is_vertical_scrollbar_hovered: bool,
-        /// Whether or not the horizontal scrollbar is disabled meaning the content isn't overflowing.
         is_horizontal_scrollbar_disabled: bool,
-        /// Whether or not the vertical scrollbar is disabled meaning the content isn't overflowing.
         is_vertical_scrollbar_disabled: bool,
     },
-    /// The [`Scrollable`] is being dragged.
     Dragged {
-        /// Indicates if the horizontal scrollbar is being dragged.
         is_horizontal_scrollbar_dragged: bool,
-        /// Indicates if the vertical scrollbar is being dragged.
         is_vertical_scrollbar_dragged: bool,
-        /// Whether or not the horizontal scrollbar is disabled meaning the content isn't overflowing.
         is_horizontal_scrollbar_disabled: bool,
-        /// Whether or not the vertical scrollbar is disabled meaning the content isn't overflowing.
         is_vertical_scrollbar_disabled: bool,
     },
 }
 
-/// The appearance of a scrollable.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The [`container::Style`] of a scrollable.
     pub container: container::Style,
-    /// The vertical [`Rail`] appearance.
     pub vertical_rail: Rail,
-    /// The horizontal [`Rail`] appearance.
     pub horizontal_rail: Rail,
-    /// The [`Background`] of the gap between a horizontal and vertical scrollbar.
     pub gap: Option<Background>,
-    /// The appearance of the [`AutoScroll`] overlay.
     pub auto_scroll: AutoScroll,
 }
 
-/// The appearance of the scrollbar of a scrollable.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rail {
-    /// The [`Background`] of a scrollbar.
     pub background: Option<Background>,
-    /// The [`Border`] of a scrollbar.
     pub border: Border,
-    /// The appearance of the [`Scroller`] of a scrollbar.
     pub scroller: Scroller,
 }
 
-/// The appearance of the scroller of a scrollable.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scroller {
-    /// The [`Background`] of the scroller.
     pub background: Background,
-    /// The [`Border`] of the scroller.
     pub border: Border,
 }
 
-/// The appearance of the autoscroll overlay of a scrollable.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AutoScroll {
-    /// The [`Background`] of the [`AutoScroll`] overlay.
     pub background: Background,
-    /// The [`Border`] of the [`AutoScroll`] overlay.
     pub border: Border,
-    /// Thje [`Shadow`] of the [`AutoScroll`] overlay.
     pub shadow: Shadow,
-    /// The [`Color`] for the arrow icons of the [`AutoScroll`] overlay.
     pub icon: Color,
 }
 
-/// The theme catalog of a [`Scrollable`].
 pub trait Catalog {
-    /// The item class of the [`Catalog`].
     type Class<'a>;
 
-    /// The default class produced by the [`Catalog`].
     fn default<'a>() -> Self::Class<'a>;
 
-    /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style;
 }
 
-/// A styling function for a [`Scrollable`].
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
 impl Catalog for Theme {
@@ -2461,7 +2307,6 @@ impl Catalog for Theme {
     }
 }
 
-/// The default style of a [`Scrollable`].
 pub fn default(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
 

@@ -1,23 +1,16 @@
-//! Track the cursor of a text input.
 use crate::text_input::Value;
 
-/// The cursor of a text input.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Cursor {
     state: State,
 }
 
-/// The state of a [`Cursor`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum State {
-    /// Cursor without a selection
     Index(usize),
 
-    /// Cursor selecting a range of text
     Selection {
-        /// The start of the selection
         start: usize,
-        /// The end of the selection
         end: usize,
     },
 }
@@ -31,7 +24,6 @@ impl Default for Cursor {
 }
 
 impl Cursor {
-    /// Returns the [`State`] of the [`Cursor`].
     pub fn state(&self, value: &Value) -> State {
         match self.state {
             State::Index(index) => State::Index(index.min(value.len())),
@@ -48,9 +40,6 @@ impl Cursor {
         }
     }
 
-    /// Returns the current selection of the [`Cursor`] for the given [`Value`].
-    ///
-    /// `start` is guaranteed to be <= than `end`.
     pub fn selection(&self, value: &Value) -> Option<(usize, usize)> {
         match self.state(value) {
             State::Selection { start, end } => {

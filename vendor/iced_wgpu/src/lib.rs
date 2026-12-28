@@ -1,22 +1,3 @@
-//! A [`wgpu`] renderer for [Iced].
-//!
-//! ![The native path of the Iced ecosystem](https://github.com/iced-rs/iced/blob/0525d76ff94e828b7b21634fa94a747022001c83/docs/graphs/native.png?raw=true)
-//!
-//! [`wgpu`] supports most modern graphics backends: Vulkan, Metal, DX11, and
-//! DX12 (OpenGL and WebGL are still WIP). Additionally, it will support the
-//! incoming [WebGPU API].
-//!
-//! Currently, `iced_wgpu` supports the following primitives:
-//! - Text, which is rendered using [`glyphon`].
-//! - Quads or rectangles, with rounded borders and a solid background color.
-//! - Clip areas, useful to implement scrollables or hide overflowing content.
-//! - Images and SVG, loaded from memory or the file system.
-//! - Meshes of triangles, useful to draw geometry freely.
-//!
-//! [Iced]: https://github.com/iced-rs/iced
-//! [`wgpu`]: https://github.com/gfx-rs/wgpu-rs
-//! [WebGPU API]: https://gpuweb.github.io/gpuweb/
-//! [`glyphon`]: https://github.com/grovesNL/glyphon
 #![doc(
     html_logo_url = "https://raw.githubusercontent.com/iced-rs/iced/9ab6923e943f784985e9ef9ca28b10278297225d/docs/logo.svg"
 )]
@@ -69,10 +50,6 @@ use crate::graphics::mesh;
 use crate::graphics::text::{Editor, Paragraph};
 use crate::graphics::{Shell, Viewport};
 
-/// A [`wgpu`] graphics renderer for [`iced`].
-///
-/// [`wgpu`]: https://github.com/gfx-rs/wgpu-rs
-/// [`iced`]: https://github.com/iced-rs/iced
 pub struct Renderer {
     engine: Engine,
 
@@ -177,9 +154,6 @@ impl Renderer {
         submission
     }
 
-    /// Renders the current surface to an offscreen buffer.
-    ///
-    /// Returns RGBA bytes of the texture data.
     pub fn screenshot(
         &mut self,
         viewport: &Viewport,

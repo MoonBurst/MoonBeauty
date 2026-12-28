@@ -121,6 +121,12 @@ const COMMANDS: &[Command] = &[
         run: Run::Terminal(moonbeauty::overlays::screenshot::cli::run_orchestrator),
     },
     Command {
+        name: "transfer status",
+        flags: "--transfer-status <wormhole> [pid]",
+        hidden: true,
+        run: Run::Terminal(moonbeauty::libraries::transfer_status::run),
+    },
+    Command {
         name: "tray menu",
         flags: "--tray-context-menu <json> <bus> <menu> <w> <h>",
         hidden: true,

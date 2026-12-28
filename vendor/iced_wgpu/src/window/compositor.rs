@@ -1,4 +1,3 @@
-//! Connect a window with a renderer.
 use crate::core::Color;
 use crate::graphics::color;
 use crate::graphics::compositor;
@@ -7,7 +6,6 @@ use crate::graphics::{self, Shell, Viewport};
 use crate::settings::{self, Settings};
 use crate::{Engine, Renderer};
 
-/// A window graphics backend for iced powered by `wgpu`.
 pub struct Compositor {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
@@ -17,19 +15,14 @@ pub struct Compositor {
     settings: Settings,
 }
 
-/// A compositor error.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum Error {
-    /// The surface creation failed.
     #[error("the surface creation failed: {0}")]
     SurfaceCreationFailed(#[from] wgpu::CreateSurfaceError),
-    /// The surface is not compatible.
     #[error("the surface is not compatible")]
     IncompatibleSurface,
-    /// No adapter was found for the options requested.
     #[error("no adapter was found for the options requested: {0:?}")]
     NoAdapterFound(String),
-    /// No device request succeeded.
     #[error("no device request succeeded: {0:?}")]
     RequestDeviceFailed(Vec<(wgpu::Limits, wgpu::RequestDeviceError)>),
 }
@@ -44,9 +37,6 @@ impl From<Error> for graphics::Error {
 }
 
 impl Compositor {
-    /// Requests a new [`Compositor`] with the given [`Settings`].
-    ///
-    /// Returns `None` if no compatible graphics adapter could be found.
     pub async fn request<W: compositor::Window>(
         settings: Settings,
         compatible_window: Option<W>,
@@ -240,9 +230,6 @@ impl Compositor {
     }
 }
 
-/// Parse `vendor:device` from Settings → Hardware (`render_gpu`, written by
-/// `render_gpu_key` in the app's `libraries/backend/system.rs`). Both halves
-/// are read as numbers, so padding and casing cannot break the match.
 fn parse_gpu_key(key: &str) -> Option<(u32, u32)> {
     let (vendor, device) = key.split_once(':')?;
 
@@ -252,7 +239,6 @@ fn parse_gpu_key(key: &str) -> Option<(u32, u32)> {
     ))
 }
 
-/// Creates a [`Compositor`] with the given [`Settings`] and window.
 pub async fn new<W: compositor::Window>(
     settings: Settings,
     compatible_window: W,
@@ -261,7 +247,6 @@ pub async fn new<W: compositor::Window>(
     Compositor::request(settings, Some(compatible_window), shell).await
 }
 
-/// Presents the given primitives with the given [`Compositor`].
 pub fn present(
     renderer: &mut Renderer,
     surface: &mut wgpu::Surface<'static>,

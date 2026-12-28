@@ -9,12 +9,6 @@ pub struct IcedXdgWindowSettings {
     pub size: Option<(u32, u32)>,
 }
 
-/// Settings for a session-lock surface (ext-session-lock-v1).
-///
-/// Emitted by the child (which holds the ExtSessionLockV1 lock) via
-/// `LayershellCustomAction::NewSessionLock`. One call per output. This
-/// is the dynamic-surface path; the initial per-output surfaces are
-/// created by `build()`'s AllScreens branch.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 pub struct IcedNewSessionLockSettings {
     pub size: Option<(u32, u32)>,
@@ -93,8 +87,6 @@ impl ActivationCallback {
     }
 }
 
-/// NOTE: DO NOT USE THIS ENUM DIERCTLY
-/// use macro to_layer_message
 #[derive(Debug, Clone)]
 pub enum LayershellCustomAction {
     AnchorChange(Anchor),
@@ -133,14 +125,11 @@ pub enum LayershellCustomAction {
         settings: IcedNewSessionLockSettings,
         id: IcedId,
     },
-    /// is same with WindowAction::Close(id)
     RemoveWindow,
     ForgetLastOutput,
     RequestActivationToken(ActivationCallback),
 }
 
-/// Please do not use this struct directly
-/// Use macro to_layer_message instead
 #[derive(Debug, Clone)]
 pub struct LayershellCustomActionWithId(pub Option<IcedId>, pub LayershellCustomAction);
 

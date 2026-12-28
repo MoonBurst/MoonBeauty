@@ -1,33 +1,3 @@
-//! Sliders let users set a value by moving an indicator.
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! #
-//! use iced::widget::slider;
-//!
-//! struct State {
-//!    value: f32,
-//! }
-//!
-//! #[derive(Debug, Clone)]
-//! enum Message {
-//!     ValueChanged(f32),
-//! }
-//!
-//! fn view(state: &State) -> Element<'_, Message> {
-//!     slider(0.0..=100.0, state.value, Message::ValueChanged).into()
-//! }
-//!
-//! fn update(state: &mut State, message: Message) {
-//!     match message {
-//!         Message::ValueChanged(value) => {
-//!             state.value = value;
-//!         }
-//!     }
-//! }
-//! ```
 use crate::core::border::{self, Border};
 use crate::core::keyboard;
 use crate::core::keyboard::key::{self, Key};
@@ -44,42 +14,6 @@ use crate::core::{
 
 use std::ops::RangeInclusive;
 
-/// An horizontal bar and a handle that selects a single value from a range of
-/// values.
-///
-/// A [`Slider`] will try to fill the horizontal space of its container.
-///
-/// The [`Slider`] range of numeric values is generic and its step size defaults
-/// to 1 unit.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// #
-/// use iced::widget::slider;
-///
-/// struct State {
-///    value: f32,
-/// }
-///
-/// #[derive(Debug, Clone)]
-/// enum Message {
-///     ValueChanged(f32),
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     slider(0.0..=100.0, state.value, Message::ValueChanged).into()
-/// }
-///
-/// fn update(state: &mut State, message: Message) {
-///     match message {
-///         Message::ValueChanged(value) => {
-///             state.value = value;
-///         }
-///     }
-/// }
-/// ```
 pub struct Slider<'a, T, Message, Theme = crate::Theme>
 where
     Theme: Catalog,
@@ -103,17 +37,8 @@ where
     Message: Clone,
     Theme: Catalog,
 {
-    /// The default height of a [`Slider`].
     pub const DEFAULT_HEIGHT: f32 = 16.0;
 
-    /// Creates a new [`Slider`].
-    ///
-    /// It expects:
-    ///   * an inclusive range of possible values
-    ///   * the current value of the [`Slider`]
-    ///   * a function that will be called when the [`Slider`] is dragged.
-    ///     It receives the new value of the [`Slider`] and must produce a
-    ///     `Message`.
     pub fn new<F>(range: RangeInclusive<T>, value: T, on_change: F) -> Self
     where
         F: 'a + Fn(T) -> Message,
@@ -145,52 +70,36 @@ where
         }
     }
 
-    /// Sets the optional default value for the [`Slider`].
-    ///
-    /// If set, the [`Slider`] will reset to this value when ctrl-clicked or command-clicked.
     pub fn default(mut self, default: impl Into<T>) -> Self {
         self.default = Some(default.into());
         self
     }
 
-    /// Sets the release message of the [`Slider`].
-    /// This is called when the mouse is released from the slider.
-    ///
-    /// Typically, the user's interaction with the slider is finished when this message is produced.
-    /// This is useful if you need to spawn a long-running task from the slider's result, where
-    /// the default on_change message could create too many events.
     pub fn on_release(mut self, on_release: Message) -> Self {
         self.on_release = Some(on_release);
         self
     }
 
-    /// Sets the width of the [`Slider`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Slider`].
     pub fn height(mut self, height: impl Into<Pixels>) -> Self {
         self.height = height.into().0;
         self
     }
 
-    /// Sets the step size of the [`Slider`].
     pub fn step(mut self, step: impl Into<T>) -> Self {
         self.step = step.into();
         self
     }
 
-    /// Sets the optional "shift" step for the [`Slider`].
-    ///
-    /// If set, this value is used as the step while the shift key is pressed.
     pub fn shift_step(mut self, shift_step: impl Into<T>) -> Self {
         self.shift_step = Some(shift_step.into());
         self
     }
 
-    /// Sets the style of the [`Slider`].
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self
     where
@@ -200,7 +109,6 @@ where
         self
     }
 
-    /// Sets the style class of the [`Slider`].
     #[cfg(feature = "advanced")]
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
@@ -573,29 +481,20 @@ struct State {
     keyboard_modifiers: keyboard::Modifiers,
 }
 
-/// The possible status of a [`Slider`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// The [`Slider`] can be interacted with.
     Active,
-    /// The [`Slider`] is being hovered.
     Hovered,
-    /// The [`Slider`] is being dragged.
     Dragged,
 }
 
-/// The appearance of a slider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The colors of the rail of the slider.
     pub rail: Rail,
-    /// The appearance of the [`Handle`] of the slider.
     pub handle: Handle,
 }
 
 impl Style {
-    /// Changes the [`HandleShape`] of the [`Style`] to a circle
-    /// with the given radius.
     pub fn with_circular_handle(mut self, radius: impl Into<Pixels>) -> Self {
         self.handle.shape = HandleShape::Circle {
             radius: radius.into().0,
@@ -604,60 +503,40 @@ impl Style {
     }
 }
 
-/// The appearance of a slider rail
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rail {
-    /// The backgrounds of the rail of the slider.
     pub backgrounds: (Background, Background),
-    /// The width of the stroke of a slider rail.
     pub width: f32,
-    /// The border of the rail.
     pub border: Border,
 }
 
-/// The appearance of the handle of a slider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Handle {
-    /// The shape of the handle.
     pub shape: HandleShape,
-    /// The [`Background`] of the handle.
     pub background: Background,
-    /// The border width of the handle.
     pub border_width: f32,
-    /// The border [`Color`] of the handle.
     pub border_color: Color,
 }
 
-/// The shape of the handle of a slider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HandleShape {
-    /// A circular handle.
     Circle {
-        /// The radius of the circle.
         radius: f32,
     },
-    /// A rectangular shape.
     Rectangle {
-        /// The width of the rectangle.
         width: u16,
-        /// The border radius of the corners of the rectangle.
         border_radius: border::Radius,
     },
 }
 
-/// The theme catalog of a [`Slider`].
 pub trait Catalog: Sized {
-    /// The item class of the [`Catalog`].
     type Class<'a>;
 
-    /// The default class produced by the [`Catalog`].
     fn default<'a>() -> Self::Class<'a>;
 
-    /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style;
 }
 
-/// A styling function for a [`Slider`].
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
 impl Catalog for Theme {
@@ -672,7 +551,6 @@ impl Catalog for Theme {
     }
 }
 
-/// The default style of a [`Slider`].
 pub fn default(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
 

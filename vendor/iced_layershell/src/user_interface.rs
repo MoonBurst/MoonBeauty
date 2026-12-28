@@ -11,15 +11,11 @@ pub(crate) trait UserInterfaceReclaim<Message, Theme, Renderer> {
     fn reclaim(&mut self, ui: IcedUserInterface<'static, Message, Theme, Renderer>);
 }
 
-/// Provide a guard to hold the ui and prevent leaking the reference to the application. A user can hold this guard without querying from map each time.
-/// When this guard is dropped, it will return the ui to the manager if it is not taken.
 pub(crate) struct UserInterfaceMutGuard<'a, Message, Theme, Renderer, Reclaim>
 where
     Reclaim: UserInterfaceReclaim<Message, Theme, Renderer>,
 {
     reclaim: Reclaim,
-    /// Building 'static IcedUserInterface will draw nothing, so we should use the safe lifetime as
-    /// application.
     ui: Option<IcedUserInterface<'a, Message, Theme, Renderer>>,
 }
 

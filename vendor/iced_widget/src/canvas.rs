@@ -1,53 +1,3 @@
-//! Canvases can be leveraged to draw interactive 2D graphics.
-//!
-//! # Example: Drawing a Simple Circle
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-//! # pub type State = ();
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! #
-//! use iced::mouse;
-//! use iced::widget::canvas;
-//! use iced::{Color, Rectangle, Renderer, Theme};
-//!
-//! // First, we define the data we need for drawing
-//! #[derive(Debug)]
-//! struct Circle {
-//!     radius: f32,
-//! }
-//!
-//! // Then, we implement the `Program` trait
-//! impl<Message> canvas::Program<Message> for Circle {
-//!     // No internal state
-//!     type State = ();
-//!
-//!     fn draw(
-//!         &self,
-//!         _state: &(),
-//!         renderer: &Renderer,
-//!         _theme: &Theme,
-//!         bounds: Rectangle,
-//!         _cursor: mouse::Cursor
-//!     ) -> Vec<canvas::Geometry> {
-//!         // We prepare a new `Frame`
-//!         let mut frame = canvas::Frame::new(renderer, bounds.size());
-//!
-//!         // We create a `Path` representing a simple circle
-//!         let circle = canvas::Path::circle(frame.center(), self.radius);
-//!
-//!         // And fill it with some color
-//!         frame.fill(&circle, Color::BLACK);
-//!
-//!         // Then, we produce the geometry
-//!         vec![frame.into_geometry()]
-//!     }
-//! }
-//!
-//! // Finally, we simply use our `Circle` to create the `Canvas`!
-//! fn view<'a, Message: 'a>(_state: &'a State) -> Element<'a, Message> {
-//!     canvas(Circle { radius: 50.0 }).into()
-//! }
-//! ```
 mod program;
 
 pub use program::Program;
@@ -73,69 +23,13 @@ use crate::graphics::geometry;
 
 use std::marker::PhantomData;
 
-/// A simple cache that stores generated [`Geometry`] to avoid recomputation.
-///
-/// A [`Cache`] will not redraw its geometry unless the dimensions of its layer
-/// change or it is explicitly cleared.
 pub type Cache<Renderer = crate::Renderer> = geometry::Cache<Renderer>;
 
-/// The geometry supported by a renderer.
 pub type Geometry<Renderer = crate::Renderer> =
     <Renderer as geometry::Renderer>::Geometry;
 
-/// The frame supported by a renderer.
 pub type Frame<Renderer = crate::Renderer> = geometry::Frame<Renderer>;
 
-/// A widget capable of drawing 2D graphics.
-///
-/// # Example: Drawing a Simple Circle
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// #
-/// use iced::mouse;
-/// use iced::widget::canvas;
-/// use iced::{Color, Rectangle, Renderer, Theme};
-///
-/// // First, we define the data we need for drawing
-/// #[derive(Debug)]
-/// struct Circle {
-///     radius: f32,
-/// }
-///
-/// // Then, we implement the `Program` trait
-/// impl<Message> canvas::Program<Message> for Circle {
-///     // No internal state
-///     type State = ();
-///
-///     fn draw(
-///         &self,
-///         _state: &(),
-///         renderer: &Renderer,
-///         _theme: &Theme,
-///         bounds: Rectangle,
-///         _cursor: mouse::Cursor
-///     ) -> Vec<canvas::Geometry> {
-///         // We prepare a new `Frame`
-///         let mut frame = canvas::Frame::new(renderer, bounds.size());
-///
-///         // We create a `Path` representing a simple circle
-///         let circle = canvas::Path::circle(frame.center(), self.radius);
-///
-///         // And fill it with some color
-///         frame.fill(&circle, Color::BLACK);
-///
-///         // Then, we produce the geometry
-///         vec![frame.into_geometry()]
-///     }
-/// }
-///
-/// // Finally, we simply use our `Circle` to create the `Canvas`!
-/// fn view<'a, Message: 'a>(_state: &'a State) -> Element<'a, Message> {
-///     canvas(Circle { radius: 50.0 }).into()
-/// }
-/// ```
 #[derive(Debug)]
 pub struct Canvas<P, Message, Theme = crate::Theme, Renderer = crate::Renderer>
 where
@@ -158,7 +52,6 @@ where
 {
     const DEFAULT_SIZE: f32 = 100.0;
 
-    /// Creates a new [`Canvas`].
     pub fn new(program: P) -> Self {
         Canvas {
             width: Length::Fixed(Self::DEFAULT_SIZE),
@@ -171,13 +64,11 @@ where
         }
     }
 
-    /// Sets the width of the [`Canvas`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Canvas`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self

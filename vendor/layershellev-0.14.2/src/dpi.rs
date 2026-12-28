@@ -45,14 +45,12 @@ impl Pixel for f64 {
         f
     }
 }
-/// A size represented in physical pixels.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Default, Hash)]
 pub struct PhysicalSize<P> {
     pub width: P,
     pub height: P,
 }
 
-/// A size represented in logical pixels.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Default, Hash)]
 pub struct LogicalSize<P> {
     pub width: P,
@@ -183,11 +181,6 @@ impl<P> LogicalPosition<P> {
     }
 }
 
-/// Checks that the scale factor is a normal positive `f64`.
-///
-/// All functions that take a scale factor assert that this will return `true`. If you're sourcing
-/// scale factors from anywhere other than winit, it's recommended to validate them using this
-/// function before passing them to winit; otherwise, you risk panics.
 #[inline]
 pub fn validate_scale_factor(scale_factor: f64) -> bool {
     scale_factor.is_sign_positive() && scale_factor.is_normal()
@@ -359,7 +352,6 @@ impl<P: Pixel> From<LogicalSize<P>> for Size {
     }
 }
 
-/// A position that's either physical or logical.
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum Position {
     Physical(PhysicalPosition<i32>),

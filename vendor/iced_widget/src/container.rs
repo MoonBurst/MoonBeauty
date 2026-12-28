@@ -1,24 +1,3 @@
-//! Containers let you align a widget inside their boundaries.
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } }
-//! # pub type State = ();
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! use iced::widget::container;
-//!
-//! enum Message {
-//!     // ...
-//! }
-//!
-//! fn view(state: &State) -> Element<'_, Message> {
-//!     container("This text is centered inside a rounded box!")
-//!         .padding(10)
-//!         .center(800)
-//!         .style(container::rounded_box)
-//!         .into()
-//! }
-//! ```
 use crate::core::alignment::{self, Alignment};
 use crate::core::border::{self, Border};
 use crate::core::gradient::{self, Gradient};
@@ -35,27 +14,6 @@ use crate::core::{
     color,
 };
 
-/// A widget that aligns its contents inside of its boundaries.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// use iced::widget::container;
-///
-/// enum Message {
-///     // ...
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     container("This text is centered inside a rounded box!")
-///         .padding(10)
-///         .center(800)
-///         .style(container::rounded_box)
-///         .into()
-/// }
-/// ```
 pub struct Container<
     'a,
     Message,
@@ -83,7 +41,6 @@ where
     Theme: Catalog,
     Renderer: core::Renderer,
 {
-    /// Creates a [`Container`] with the given content.
     pub fn new(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -105,86 +62,66 @@ where
         }
     }
 
-    /// Sets the [`widget::Id`] of the [`Container`].
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
         self.id = Some(id.into());
         self
     }
 
-    /// Sets the [`Padding`] of the [`Container`].
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
         self
     }
 
-    /// Sets the width of the [`Container`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Container`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
 
-    /// Sets the maximum width of the [`Container`].
     pub fn max_width(mut self, max_width: impl Into<Pixels>) -> Self {
         self.max_width = max_width.into().0;
         self
     }
 
-    /// Sets the maximum height of the [`Container`].
     pub fn max_height(mut self, max_height: impl Into<Pixels>) -> Self {
         self.max_height = max_height.into().0;
         self
     }
 
-    /// Sets the width of the [`Container`] and centers its contents horizontally.
     pub fn center_x(self, width: impl Into<Length>) -> Self {
         self.width(width).align_x(alignment::Horizontal::Center)
     }
 
-    /// Sets the height of the [`Container`] and centers its contents vertically.
     pub fn center_y(self, height: impl Into<Length>) -> Self {
         self.height(height).align_y(alignment::Vertical::Center)
     }
 
-    /// Sets the width and height of the [`Container`] and centers its contents in
-    /// both the horizontal and vertical axes.
-    ///
-    /// This is equivalent to chaining [`center_x`] and [`center_y`].
-    ///
-    /// [`center_x`]: Self::center_x
-    /// [`center_y`]: Self::center_y
     pub fn center(self, length: impl Into<Length>) -> Self {
         let length = length.into();
 
         self.center_x(length).center_y(length)
     }
 
-    /// Sets the width of the [`Container`] and aligns its contents to the left.
     pub fn align_left(self, width: impl Into<Length>) -> Self {
         self.width(width).align_x(alignment::Horizontal::Left)
     }
 
-    /// Sets the width of the [`Container`] and aligns its contents to the right.
     pub fn align_right(self, width: impl Into<Length>) -> Self {
         self.width(width).align_x(alignment::Horizontal::Right)
     }
 
-    /// Sets the height of the [`Container`] and aligns its contents to the top.
     pub fn align_top(self, height: impl Into<Length>) -> Self {
         self.height(height).align_y(alignment::Vertical::Top)
     }
 
-    /// Sets the height of the [`Container`] and aligns its contents to the bottom.
     pub fn align_bottom(self, height: impl Into<Length>) -> Self {
         self.height(height).align_y(alignment::Vertical::Bottom)
     }
 
-    /// Sets the content alignment for the horizontal axis of the [`Container`].
     pub fn align_x(
         mut self,
         alignment: impl Into<alignment::Horizontal>,
@@ -193,7 +130,6 @@ where
         self
     }
 
-    /// Sets the content alignment for the vertical axis of the [`Container`].
     pub fn align_y(
         mut self,
         alignment: impl Into<alignment::Vertical>,
@@ -202,14 +138,11 @@ where
         self
     }
 
-    /// Sets whether the contents of the [`Container`] should be clipped on
-    /// overflow.
     pub fn clip(mut self, clip: bool) -> Self {
         self.clip = clip;
         self
     }
 
-    /// Sets the style of the [`Container`].
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme) -> Style + 'a) -> Self
     where
@@ -219,7 +152,6 @@ where
         self
     }
 
-    /// Sets the style class of the [`Container`].
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
         self.class = class.into();
@@ -347,7 +279,6 @@ where
     ) {
         let bounds = layout.bounds();
         let style = theme.style(&self.class);
-
         if let Some(clipped_viewport) = bounds.intersection(viewport) {
             draw_background(renderer, &style, bounds);
 
@@ -403,7 +334,6 @@ where
     }
 }
 
-/// Computes the layout of a [`Container`].
 pub fn layout(
     limits: &layout::Limits,
     width: Length,
@@ -431,7 +361,6 @@ pub fn layout(
     )
 }
 
-/// Draws the background of a [`Container`] given its [`Style`] and its `bounds`.
 pub fn draw_background<Renderer>(
     renderer: &mut Renderer,
     style: &Style,
@@ -457,18 +386,12 @@ pub fn draw_background<Renderer>(
     }
 }
 
-/// The appearance of a container.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The text [`Color`] of the container.
     pub text_color: Option<Color>,
-    /// The [`Background`] of the container.
     pub background: Option<Background>,
-    /// The [`Border`] of the container.
     pub border: Border,
-    /// The [`Shadow`] of the container.
     pub shadow: Shadow,
-    /// Whether the container should be snapped to the pixel grid.
     pub snap: bool,
 }
 
@@ -485,7 +408,6 @@ impl Default for Style {
 }
 
 impl Style {
-    /// Updates the text color of the [`Style`].
     pub fn color(self, color: impl Into<Color>) -> Self {
         Self {
             text_color: Some(color.into()),
@@ -493,7 +415,6 @@ impl Style {
         }
     }
 
-    /// Updates the border of the [`Style`].
     pub fn border(self, border: impl Into<Border>) -> Self {
         Self {
             border: border.into(),
@@ -501,7 +422,6 @@ impl Style {
         }
     }
 
-    /// Updates the background of the [`Style`].
     pub fn background(self, background: impl Into<Background>) -> Self {
         Self {
             background: Some(background.into()),
@@ -509,7 +429,6 @@ impl Style {
         }
     }
 
-    /// Updates the shadow of the [`Style`].
     pub fn shadow(self, shadow: impl Into<Shadow>) -> Self {
         Self {
             shadow: shadow.into(),
@@ -536,19 +455,14 @@ impl From<gradient::Linear> for Style {
     }
 }
 
-/// The theme catalog of a [`Container`].
 pub trait Catalog {
-    /// The item class of the [`Catalog`].
     type Class<'a>;
 
-    /// The default class produced by the [`Catalog`].
     fn default<'a>() -> Self::Class<'a>;
 
-    /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>) -> Style;
 }
 
-/// A styling function for a [`Container`].
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme) -> Style + 'a>;
 
 impl<Theme> From<Style> for StyleFn<'_, Theme> {
@@ -569,17 +483,14 @@ impl Catalog for Theme {
     }
 }
 
-/// A transparent [`Container`].
 pub fn transparent<Theme>(_theme: &Theme) -> Style {
     Style::default()
 }
 
-/// A [`Container`] with the given [`Background`].
 pub fn background(background: impl Into<Background>) -> Style {
     Style::default().background(background)
 }
 
-/// A rounded [`Container`] with a background.
 pub fn rounded_box(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 
@@ -591,7 +502,6 @@ pub fn rounded_box(theme: &Theme) -> Style {
     }
 }
 
-/// A bordered [`Container`] with a background.
 pub fn bordered_box(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 
@@ -607,7 +517,6 @@ pub fn bordered_box(theme: &Theme) -> Style {
     }
 }
 
-/// A [`Container`] with a dark background and white text.
 pub fn dark(_theme: &Theme) -> Style {
     style(theme::palette::Pair {
         color: color!(0x111111),
@@ -615,35 +524,30 @@ pub fn dark(_theme: &Theme) -> Style {
     })
 }
 
-/// A [`Container`] with a primary background color.
 pub fn primary(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 
     style(palette.primary.base)
 }
 
-/// A [`Container`] with a secondary background color.
 pub fn secondary(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 
     style(palette.secondary.base)
 }
 
-/// A [`Container`] with a success background color.
 pub fn success(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 
     style(palette.success.base)
 }
 
-/// A [`Container`] with a warning background color.
 pub fn warning(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 
     style(palette.warning.base)
 }
 
-/// A [`Container`] with a danger background color.
 pub fn danger(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
 

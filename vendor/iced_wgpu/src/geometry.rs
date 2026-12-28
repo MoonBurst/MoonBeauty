@@ -1,4 +1,3 @@
-//! Build and draw geometry.
 use crate::core::text::LineHeight;
 use crate::core::{
     self, Pixels, Point, Radians, Rectangle, Size, Svg, Transformation, Vector,
@@ -100,7 +99,6 @@ impl Cached for Geometry {
     }
 }
 
-/// A frame for drawing some geometry.
 pub struct Frame {
     clip_bounds: Rectangle,
     buffers: BufferStack,
@@ -113,7 +111,6 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Creates a new [`Frame`] with the given clip bounds.
     pub fn new(bounds: Rectangle) -> Frame {
         Frame {
             clip_bounds: bounds,

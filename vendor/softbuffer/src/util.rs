@@ -9,12 +9,6 @@ use std::ops;
 use crate::Rect;
 use crate::SoftBufferError;
 
-/// Takes a mutable reference to a container and a function deriving a
-/// reference into it, and stores both, making it possible to get back the
-/// reference to the container once the other reference is no longer needed.
-///
-/// This should be consistent with stacked borrow rules, and miri seems to
-/// accept it at least in simple cases.
 pub struct BorrowStack<'a, T: 'a + ?Sized, U: 'a + ?Sized> {
     container: *mut T,
     member: *mut U,
@@ -60,7 +54,6 @@ impl<'a, T: 'a + ?Sized, U: 'a + ?Sized + fmt::Debug> fmt::Debug for BorrowStack
     }
 }
 
-/// Calculates the smallest `Rect` necessary to represent all damaged `Rect`s.
 pub(crate) fn union_damage(damage: &[Rect]) -> Option<Rect> {
     struct Region {
         left: u32,
@@ -95,7 +88,6 @@ pub(crate) fn union_damage(damage: &[Rect]) -> Option<Rect> {
     })
 }
 
-/// A wrapper around a `Vec` of pixels that doesn't print the whole buffer on `Debug`.
 #[derive(PartialEq, Eq, Hash, Clone)]
 pub(crate) struct PixelBuffer(pub Vec<u32>);
 

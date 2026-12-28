@@ -27,10 +27,6 @@ pub struct WaylandDisplayImpl<D: ?Sized> {
     qh: QueueHandle<State>,
     shm: wl_shm::WlShm,
 
-    /// The object that owns the display handle.
-    ///
-    /// This has to be dropped *after* the `conn` field, because the `conn` field implicitly borrows
-    /// this.
     _display: D,
 }
 
@@ -82,10 +78,6 @@ pub struct WaylandImpl<D: ?Sized, W: ?Sized> {
     buffers: Option<(WaylandBuffer, WaylandBuffer)>,
     size: Option<(NonZeroI32, NonZeroI32)>,
 
-    /// The pointer to the window object.
-    ///
-    /// This has to be dropped *after* the `surface` field, because the `surface` field implicitly
-    /// borrows this.
     window_handle: W,
 }
 

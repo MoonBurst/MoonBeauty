@@ -1,112 +1,4 @@
-//! # Handle the layer_shell in a winit way
-//!
-//! Min example is under
-//!
-//! ```rust, no_run
-//! use std::fs::File;
-//! use std::os::fd::AsFd;
-//!
-//! use layershellev::keyboard::{KeyCode, PhysicalKey};
-//! use layershellev::reexport::*;
-//! use layershellev::*;
-//!
-//! fn main() {
-//!     let mut ev: WindowState<()> = WindowState::new("Hello")
-//!         .with_allscreens()
-//!         .with_size((0, 400))
-//!         .with_layer(Layer::Top)
-//!         .with_margin((20, 20, 100, 20))
-//!         .with_anchor(Anchor::Bottom | Anchor::Left | Anchor::Right)
-//!         .with_keyboard_interacivity(KeyboardInteractivity::Exclusive)
-//!         .with_exclusive_zone(-1)
-//!         .build()
-//!         .unwrap();
-//!
-//!     ev.running(|event, ev, index| {
-//!         match event {
-//!             // NOTE: this will send when init, you can request bind extra object from here
-//!             LayerShellEvent::InitRequest => ReturnData::RequestBind,
-//!             LayerShellEvent::BindProvide(globals, qh) => {
-//!                 // NOTE: you can get implied wayland object from here
-//!                 let virtual_keyboard_manager = globals
-//!                         .bind::<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardManagerV1, _, _>(
-//!                             qh,
-//!                             1..=1,
-//!                             (),
-//!                         )
-//!                         .unwrap();
-//!                 println!("{:?}", virtual_keyboard_manager);
-//!                 ReturnData::None
-//!             }
-//!             LayerShellEvent::XdgInfoChanged(_) => {
-//!                 let index = index.unwrap();
-//!                 let unit = ev.get_unit_with_id(index).unwrap();
-//!                 println!("{:?}", unit.get_xdgoutput_info());
-//!                 ReturnData::None
-//!             }
-//!             LayerShellEvent::RequestBuffer(file, shm, qh, init_w, init_h) => {
-//!                 draw(file, (init_w, init_h));
-//!                 let pool = shm.create_pool(file.as_fd(), (init_w * init_h * 4) as i32, qh, ());
-//!                 ReturnData::WlBuffer(pool.create_buffer(
-//!                     0,
-//!                     init_w as i32,
-//!                     init_h as i32,
-//!                     (init_w * 4) as i32,
-//!                     wl_shm::Format::Argb8888,
-//!                     qh,
-//!                     (),
-//!                 ))
-//!             }
-//!             LayerShellEvent::RequestMessages(DispatchMessage::RequestRefresh { width, height, .. }) => {
-//!                 println!("{width}, {height}");
-//!                 ReturnData::None
-//!             }
-//!             LayerShellEvent::RequestMessages(DispatchMessage::MouseButton { .. }) => ReturnData::None,
-//!             LayerShellEvent::RequestMessages(DispatchMessage::MouseEnter {
-//!                 pointer, ..
-//!             }) => ReturnData::RequestSetCursorShape((
-//!                 "crosshair".to_owned(),
-//!                 pointer.clone(),
-//!             )),
-//!             LayerShellEvent::RequestMessages(DispatchMessage::MouseMotion {
-//!                 time,
-//!                 surface_x,
-//!                 surface_y,
-//!             }) => {
-//!                 println!("{time}, {surface_x}, {surface_y}");
-//!                 ReturnData::None
-//!             }
-//!             LayerShellEvent::RequestMessages(DispatchMessage::KeyboardInput { event, .. }) => {
-//!                if let PhysicalKey::Code(KeyCode::Escape) = event.physical_key {
-//!                    ReturnData::RequestExit
-//!                } else {
-//!                    ReturnData::None
-//!                }
-//!            }
-//!             _ => ReturnData::None,
-//!         }
-//!     })
-//!     .unwrap();
-//! }
-//!
-//! fn draw(tmp: &mut File, (buf_x, buf_y): (u32, u32)) {
-//!     use std::{cmp::min, io::Write};
-//!     let mut buf = std::io::BufWriter::new(tmp);
-//!     for y in 0..buf_y {
-//!         for x in 0..buf_x {
-//!             let a = 0xFF;
-//!             let r = min(((buf_x - x) * 0xFF) / buf_x, ((buf_y - y) * 0xFF) / buf_y);
-//!             let g = min((x * 0xFF) / buf_x, ((buf_y - y) * 0xFF) / buf_y);
-//!             let b = min(((buf_x - x) * 0xFF) / buf_x, (y * 0xFF) / buf_y);
-//!
-//!             let color = (a << 24) + (r << 16) + (g << 8) + b;
-//!             buf.write_all(&color.to_ne_bytes()).unwrap();
-//!         }
-//!     }
-//!     buf.flush().unwrap();
-//! }
-//! ```
-//!
+#![allow(missing_docs)]
 pub use events::NewInputPanelSettings;
 pub use events::NewLayerShellSettings;
 pub use events::NewSessionLockSettings;
@@ -312,7 +204,6 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for BaseState {
     }
 }
 
-/// this struct store the xdg_output information
 #[derive(Debug, Clone)]
 pub struct ZxdgOutputInfo {
     name: String,
@@ -333,24 +224,15 @@ impl ZxdgOutputInfo {
         }
     }
 
-    /// you can get the Logic position of the screen current surface in
     pub fn get_position(&self) -> (i32, i32) {
         self.position
     }
 
-    /// you can get the LogicalPosition of the screen current surface in
     pub fn get_logical_size(&self) -> (i32, i32) {
         self.logical_size
     }
 }
 
-/// This is the unit, binding to per screen.
-/// Because layer_shell is so unique, on surface bind to only one
-/// wl_output, only one buffer, only one output, so it will store
-/// includes the information of ZxdgOutput, size, and layer_shell
-///
-/// and it can set a binding, you to store the related data. like
-/// a cario_context, which is binding to the buffer on the wl_surface.
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug)]
 enum Shell {
@@ -358,7 +240,6 @@ enum Shell {
     PopUp((XdgPopup, XdgSurface)),
     XdgTopLevel((XdgToplevel, XdgSurface, Option<ZxdgToplevelDecorationV1>)),
     InputPanel(#[allow(unused)] ZwpInputPanelSurfaceV1),
-    /// Phase 1b: variant constructed by Phase 1c/1d. Until then, unused.
     #[allow(dead_code)]
     SessionLock(ExtSessionLockSurfaceV1),
 }
@@ -438,16 +319,11 @@ impl Shell {
     }
 }
 
-/// The state of if we can call a `present` for the window.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 enum PresentAvailableState {
-    /// A `wl_surface.frame` request has been sent, and there is no callback yet.
     Requested,
-    /// A notification has been received, it is a good time to start drawing a new frame. Because
-    /// there is no present at first, so the default state is available.
     #[default]
     Available,
-    /// Availability is taken.
     Taken,
 }
 
@@ -528,22 +404,17 @@ impl<T> WindowStateUnitBuilder<T> {
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RefreshRequest {
-    /// Redraw the next frame.
     NextFrame,
 
-    /// Redraw at the given time.
     At(Instant),
 
-    /// No redraw is needed.
     #[default]
     Wait,
 }
 
 #[derive(Debug, Default)]
 struct WindowStateUnitRequestFlag {
-    /// The flag of if this window has been requested to be closed.
     close: bool,
-    /// The flag of if this window has been requested to be refreshed.
     refresh: RefreshRequest,
 }
 
@@ -575,7 +446,6 @@ impl<T> WindowStateUnit<T> {
 }
 
 impl<T> WindowStateUnit<T> {
-    /// get the WindowState id
     pub fn id(&self) -> id::Id {
         self.id
     }
@@ -592,7 +462,6 @@ impl<T> WindowStateUnit<T> {
         Some(())
     }
 
-    /// gen the WindowState [WindowWrapper]
     pub fn gen_wrapper(&self) -> WindowWrapper {
         WindowWrapper {
             id: self.id,
@@ -667,17 +536,14 @@ impl<T> rwh_06::HasDisplayHandle for WindowState<T> {
     }
 }
 impl<T> WindowStateUnit<T> {
-    /// get the wl surface from WindowState
     pub fn get_wlsurface(&self) -> &WlSurface {
         &self.wl_surface
     }
 
-    /// get the xdg_output info related to this unit
     pub fn get_xdgoutput_info(&self) -> Option<&ZxdgOutputInfo> {
         self.zxdgoutput.as_ref()
     }
 
-    /// set the anchor of the current unit. please take the simple.rs as reference
     pub fn set_anchor(&self, anchor: Anchor) {
         if let Shell::LayerShell(layer_shell) = &self.shell {
             layer_shell.set_anchor(anchor);
@@ -685,7 +551,6 @@ impl<T> WindowStateUnit<T> {
         }
     }
 
-    /// you can reset the margin which bind to the surface
     pub fn set_margin(&self, (top, right, bottom, left): (i32, i32, i32, i32)) {
         if let Shell::LayerShell(layer_shell) = &self.shell {
             layer_shell.set_margin(top, right, bottom, left);
@@ -693,7 +558,6 @@ impl<T> WindowStateUnit<T> {
         }
     }
 
-    /// set the layer
     pub fn set_layer(&self, layer: Layer) {
         if let Shell::LayerShell(layer_shell) = &self.shell {
             layer_shell.set_layer(layer);
@@ -701,8 +565,6 @@ impl<T> WindowStateUnit<T> {
         }
     }
 
-    /// set the anchor and set the size together
-    /// When you want to change layer from LEFT|RIGHT|BOTTOM to TOP|LEFT|BOTTOM, use it
     pub fn set_anchor_with_size(&self, anchor: Anchor, (width, height): (u32, u32)) {
         if let Shell::LayerShell(layer_shell) = &self.shell {
             layer_shell.set_anchor(anchor);
@@ -711,7 +573,6 @@ impl<T> WindowStateUnit<T> {
         }
     }
 
-    /// set the layer size of current unit
     pub fn set_size(&self, (width, height): (u32, u32)) {
         if let Shell::LayerShell(layer_shell) = &self.shell {
             layer_shell.set_size(width, height);
@@ -719,7 +580,6 @@ impl<T> WindowStateUnit<T> {
         }
     }
 
-    /// set current exclusive_zone
     pub fn set_exclusive_zone(&self, zone: i32) {
         if let Shell::LayerShell(layer_shell) = &self.shell {
             layer_shell.set_exclusive_zone(zone);
@@ -727,31 +587,22 @@ impl<T> WindowStateUnit<T> {
         }
     }
 
-    /// you can use this function to set a binding data. the message passed back contain
-    /// a index, you can use that to get the unit. It will be very useful, because you can
-    /// use the binding data to operate the file binding to the buffer. you can take
-    /// startcolorkeyboard as reference.
     pub fn set_binding(&mut self, binding: T) {
         self.binding = Some(binding);
     }
 
-    /// return the binding data, with mut reference
     pub fn get_binding_mut(&mut self) -> Option<&mut T> {
         self.binding.as_mut()
     }
 
-    /// get the binding data
     pub fn get_binding(&self) -> Option<&T> {
         self.binding.as_ref()
     }
 
-    /// get the size of the surface
     pub fn get_size(&self) -> (u32, u32) {
         self.size
     }
 
-    /// this function will refresh whole surface. it will reattach the buffer, and damage whole,
-    /// and final commit
     pub fn refresh(&self) {
         self.wl_surface.attach(self.buffer.as_ref(), 0, 0);
         self.wl_surface
@@ -833,13 +684,8 @@ impl<T: 'static> WindowStateUnit<T> {
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub enum ImePurpose {
-    /// No special hints for the IME (default).
     Normal,
-    /// The IME is used for password input.
     Password,
-    /// The IME is used to input into a terminal.
-    ///
-    /// For example, that could alter OSK on Wayland to show extra buttons.
     Terminal,
 }
 
@@ -858,7 +704,6 @@ pub struct VirtualKeyRelease {
     pub key: u32,
 }
 
-/// main state, store the main information
 #[derive(Debug)]
 pub struct WindowState<T> {
     outputs: Vec<(u32, wl_output::WlOutput)>,
@@ -927,15 +772,9 @@ pub struct WindowState<T> {
 
     xdg_decoration_manager: Option<ZxdgDecorationManagerV1>,
 
-    /// Active ext-session-lock-v1 lock object, if any. One per client
-    /// (compositor-enforced). All SessionLock surfaces share this lock.
     session_lock: Option<ExtSessionLockV1>,
-    /// ext-session-lock-v1 manager, bound in build() when available.
     ext_session_lock_manager: Option<ExtSessionLockManagerV1>,
-    /// Builder opt-in: when true, build() calls lock() to acquire the lock.
     session_lock_requested: bool,
-    /// Set to true when ExtSessionLockV1 emits Locked. Child checks via
-    /// is_session_lock_ready() before emitting ReturnData::NewSessionLock.
     session_lock_ready: bool,
 
     ime_purpose: ImePurpose,
@@ -950,7 +789,6 @@ impl<T> WindowState<T> {
     pub fn append_return_data(&mut self, data: ReturnData<T>) {
         self.return_data.push(data);
     }
-    /// remove a shell, destroy the surface
     fn remove_shell(&mut self, id: id::Id) -> Option<()> {
         let index = self
             .units
@@ -967,14 +805,11 @@ impl<T> WindowState<T> {
         Some(())
     }
 
-    /// forget the remembered last output, next time it will get the new activated output to set the
-    /// layershell
     pub fn forget_last_output(&mut self) {
         self.last_wloutput.take();
     }
 }
 
-/// Simple WindowState, without any data binding or info
 pub type WindowStateSimple = WindowState<()>;
 
 impl<T> WindowState<T> {
@@ -984,7 +819,6 @@ impl<T> WindowState<T> {
         &self.units[0]
     }
 
-    /// use iced id to find WindowStateUnit
     pub fn get_window_with_id(&self, id: id::Id) -> Option<&WindowStateUnit<T>> {
         self.units.iter().find(|w| w.id() == id)
     }
@@ -1010,21 +844,14 @@ pub struct WindowWrapper {
     pub toplevel: Option<XdgToplevel>,
 }
 
-/// Define the way layershell program is start
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum StartMode {
-    /// default is use the activated display, in layershell, the param is `None`
     #[default]
     Active,
-    /// be started as background program, be used with some programs like xdg-desktop-portal
     Background,
-    /// listen on the create event of display, always shown on all screens
     AllScreens,
-    /// only shown on target screen
     TargetScreen(String),
 
-    /// Target the output
-    /// NOTE: use the same wayland connection
     TargetOutput(WlOutput),
 }
 
@@ -1050,30 +877,24 @@ impl WindowWrapper {
 }
 
 impl<T> WindowState<T> {
-    /// get a seat from state
     pub fn get_seat(&self) -> &WlSeat {
         self.seat.as_ref().unwrap()
     }
 
-    /// get the keyboard
     pub fn get_keyboard(&self) -> Option<&WlKeyboard> {
         Some(&self.keyboard_state.as_ref()?.keyboard)
     }
 
-    /// get the pointer
     pub fn get_pointer(&self) -> Option<&WlPointer> {
         self.pointer.as_ref()
     }
 
-    /// get the touch
     pub fn get_touch(&self) -> Option<&WlTouch> {
         self.touch.as_ref()
     }
 }
 
 impl<T> WindowState<T> {
-    /// gen the wrapper to the main window
-    /// used to get display and etc
     pub fn gen_mainwindow_wrapper(&self) -> WindowWrapper {
         self.main_window().gen_wrapper()
     }
@@ -1086,27 +907,18 @@ impl<T> WindowState<T> {
         self.start_mode.is_background()
     }
 
-    /// True once the compositor has granted the session-lock (Locked event).
-    /// Child should emit ReturnData::NewSessionLock after this returns true.
     pub fn is_session_lock_ready(&self) -> bool {
         self.session_lock_ready
     }
 
-    /// True if the builder opted into session-lock mode.
     pub fn is_session_lock_requested(&self) -> bool {
         self.session_lock_requested
     }
 
-    /// Iterator over all bound WlOutput handles. Used by session-lock
-    /// children to create one surface per output without exposing the
-    /// `outputs` field.
     pub fn output_iter(&self) -> impl Iterator<Item = &WlOutput> {
         self.outputs.iter().map(|(_, out)| out)
     }
 
-    /// True if a WindowStateUnit already exists bound to this output.
-    /// Session-lock auto-creator uses this to skip outputs that already
-    /// have a surface (idempotent on tick + hotplug).
     pub fn has_unit_for_output(&self, output: &WlOutput) -> bool {
         self.units
             .iter()
@@ -1247,7 +1059,6 @@ impl rwh_06::HasDisplayHandle for WindowWrapper {
 }
 
 impl<T> WindowState<T> {
-    /// create a WindowState, you need to pass a namespace in
     pub fn new(namespace: &str) -> Self {
         assert_ne!(namespace, "");
         Self {
@@ -1256,9 +1067,6 @@ impl<T> WindowState<T> {
         }
     }
 
-    /// suggest to bind to specific output
-    /// if there is no such output , it will bind the output which now is focused,
-    /// same with when binded_output_name is None
     pub fn with_xdg_output_name(mut self, binded_output_name: String) -> Self {
         self.start_mode = StartMode::TargetScreen(binded_output_name);
         self
@@ -1274,8 +1082,6 @@ impl<T> WindowState<T> {
         self
     }
 
-    /// if the shell is a single one, only display on one screen,
-    /// fi true, the layer will binding to current screen
     pub fn with_active(mut self) -> Self {
         self.start_mode = StartMode::Active;
         self
@@ -1327,20 +1133,11 @@ impl<T> WindowState<T> {
         self
     }
 
-    /// Opt into ext-session-lock-v1 acquisition. When set, build() binds
-    /// ExtSessionLockManagerV1 and calls lock(). The lock fires Locked or
-    /// Finished asynchronously (during the event loop roundtrip). On
-    /// Finished (denied/revoked), the child receives a Closed message and
-    /// exits.
-    ///
-    /// After Locked, the child should emit ReturnData::NewSessionLock for
-    /// each output it wants locked. See is_session_lock_ready().
     pub fn with_session_lock(mut self) -> Self {
         self.session_lock_requested = true;
         self
     }
 
-    /// keyboard_interacivity, please take look at [layer_shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
     pub fn with_keyboard_interacivity(
         mut self,
         keyboard_interacivity: zwlr_layer_surface_v1::KeyboardInteractivity,
@@ -1349,52 +1146,41 @@ impl<T> WindowState<T> {
         self
     }
 
-    /// set the layer_shell anchor
     pub fn with_anchor(mut self, anchor: Anchor) -> Self {
         self.anchor = anchor;
         self
     }
 
-    /// set the layer_shell layer
     pub fn with_layer(mut self, layer: Layer) -> Self {
         self.layer = layer;
         self
     }
 
-    /// set the layer margin
     pub fn with_margin(mut self, (top, right, bottom, left): (i32, i32, i32, i32)) -> Self {
         self.margin = Some((top, right, bottom, left));
         self
     }
 
-    /// if not set, it will be the size suggested by layer_shell, like anchor to four ways,
-    /// and margins to 0,0,0,0 , the size will be the size of screen.
-    ///
-    /// if set, layer_shell will use the size you set
     pub fn with_size(mut self, size: (u32, u32)) -> Self {
         self.size = Some(size);
         self
     }
 
-    /// set the window size, optional
     pub fn with_option_size(mut self, size: Option<(u32, u32)>) -> Self {
         self.size = size;
         self
     }
 
-    /// exclusive_zone, please take look at [layer_shell](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
     pub fn with_exclusive_zone(mut self, exclusive_zone: i32) -> Self {
         self.exclusive_zone = Some(exclusive_zone);
         self
     }
 
-    /// set layershellev to use display_handle
     pub fn with_use_display_handle(mut self, use_display_handle: bool) -> Self {
         self.use_display_handle = use_display_handle;
         self
     }
 
-    /// set a callback to create a wayland connection
     pub fn with_connection(mut self, connection_or: Option<Connection>) -> Self {
         self.connection = connection_or;
         self
@@ -1479,12 +1265,10 @@ impl<T> Default for WindowState<T> {
 }
 
 impl<T> WindowState<T> {
-    /// You can save the virtual_keyboard here
     pub fn set_virtual_keyboard(&mut self, keyboard: ZwpVirtualKeyboardV1) {
         self.virtual_keyboard = Some(keyboard);
     }
 
-    /// get the saved virtual_keyboard
     pub fn get_virtual_keyboard(&self) -> Option<&ZwpVirtualKeyboardV1> {
         self.virtual_keyboard.as_ref()
     }
@@ -1493,17 +1277,14 @@ impl<T> WindowState<T> {
         self.to_be_released_key = Some(key_info);
     }
 
-    /// use [id::Id] to get the mut [WindowStateUnit]
     fn get_mut_unit_with_id(&mut self, id: id::Id) -> Option<&mut WindowStateUnit<T>> {
         self.units.iter_mut().find(|unit| unit.id == id)
     }
 
-    /// use [id::Id] to get the immutable [WindowStateUnit]
     pub fn get_unit_with_id(&self, id: id::Id) -> Option<&WindowStateUnit<T>> {
         self.units.iter().find(|unit| unit.id == id)
     }
 
-    /// it return the iter of units. you can do loop with it
     pub fn get_unit_iter(&self) -> impl Iterator<Item = &WindowStateUnit<T>> {
         self.units.iter()
     }
@@ -1514,7 +1295,6 @@ impl<T> WindowState<T> {
             .position(|unit| Some(&unit.wl_surface) == self.current_surface.as_ref())
     }
 
-    /// get the current focused surface id
     pub fn current_surface_id(&self) -> Option<id::Id> {
         self.units
             .iter()
@@ -1536,8 +1316,6 @@ impl<T> WindowState<T> {
             .is_some()
     }
 
-    /// update `current_surface` only if a finger is down or a mouse button is clicked or a surface
-    /// is created.
     fn update_current_surface(&mut self, surface: Option<WlSurface>) {
         if surface == self.current_surface {
             return;
@@ -2387,16 +2165,12 @@ pub struct TextInputData {
 
 #[derive(Default)]
 pub struct TextInputDataInner {
-    /// The `WlSurface` we're performing input to.
     surface: Option<WlSurface>,
 
-    /// The commit to submit on `done`.
     pending_commit: Option<String>,
 
-    /// The preedit to submit on `done`.
     pending_preedit: Option<Preedit>,
 }
-/// The state of the preedit.
 struct Preedit {
     text: String,
     cursor_begin: Option<usize>,
@@ -2662,7 +2436,6 @@ delegate_noop!(@<T> WindowState<T>: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(@<T> WindowState<T>: ignore ExtSessionLockManagerV1);
 
 impl<T: 'static> WindowState<T> {
-    /// build a new WindowState
     pub fn build(mut self) -> Result<Self, LayerEventError> {
         let connection = if let Some(connection) = self.connection.take() {
             connection
@@ -2930,13 +2703,6 @@ impl<T: 'static> WindowState<T> {
 
         Ok(self)
     }
-    /// main event loop, every time dispatch, it will store the messages, and do callback. it will
-    /// pass a LayerShellEvent, with self as mut, the last `Option<usize>` describe which unit the event
-    /// happened on, like tell you this time you do a click, what surface it is on. you can use the
-    /// index to get the unit, with [WindowState::get_unit_with_id] if the even is not spical on one surface,
-    /// it will return [None].
-    /// Request an xdg_activation_v1 token bound to the seat, surface, and serial
-    /// from the most recent input event. Invokes `callback(None)` if unavailable.
     pub fn request_activation_token<F>(&self, callback: F)
     where
         F: FnOnce(Option<String>) + Send + 'static,
@@ -2959,7 +2725,6 @@ impl<T: 'static> WindowState<T> {
         token.commit();
     }
 
-    /// Different with running, it receiver a receiver
     pub fn running_with_proxy<F, Message>(
         self,
         message_receiver: std::sync::mpsc::Receiver<Message>,
@@ -2972,12 +2737,6 @@ impl<T: 'static> WindowState<T> {
     {
         self.running_with_proxy_option(Some(message_receiver), event_handler)
     }
-    /// main event loop, every time dispatch, it will store the messages, and do callback. it will
-    /// pass a LayerShellEvent, with self as mut, the last `Option<usize>` describe which unit the event
-    /// happened on, like tell you this time you do a click, what surface it is on. you can use the
-    /// index to get the unit, with [WindowState::get_unit_with_id] if the even is not spical on one surface,
-    /// it will return [None].
-    ///
     pub fn running<F>(self, event_handler: F) -> Result<(), LayerEventError>
     where
         F: FnMut(LayerShellEvent<T, ()>, &mut WindowState<T>, Option<id::Id>) -> ReturnData<T>
@@ -3890,7 +3649,6 @@ fn get_cursor_buffer(
     Some(cursor?[0].clone())
 }
 
-/// avoid too_many_arguments alert in `set_cursor_shape`
 struct CursorUpdateContext<T: 'static> {
     cursor_manager: Option<WpCursorShapeManagerV1>,
     qh: QueueHandle<WindowState<T>>,

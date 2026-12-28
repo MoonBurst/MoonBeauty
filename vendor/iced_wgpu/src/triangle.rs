@@ -1,4 +1,3 @@
-//! Draw meshes of triangles.
 mod msaa;
 
 use crate::Buffer;
@@ -611,8 +610,6 @@ fn multisample_state(
 #[repr(C)]
 pub struct Uniforms {
     transform: [f32; 16],
-    /// Uniform values must be 256-aligned;
-    /// see: [`wgpu::Limits`] `min_uniform_buffer_offset_alignment`.
     _padding: [f32; 48],
 }
 

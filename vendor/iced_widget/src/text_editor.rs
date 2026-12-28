@@ -1,36 +1,3 @@
-//! Text editors display a multi-line text input for text editing.
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! #
-//! use iced::widget::text_editor;
-//!
-//! struct State {
-//!    content: text_editor::Content,
-//! }
-//!
-//! #[derive(Debug, Clone)]
-//! enum Message {
-//!     Edit(text_editor::Action)
-//! }
-//!
-//! fn view(state: &State) -> Element<'_, Message> {
-//!     text_editor(&state.content)
-//!         .placeholder("Type something here...")
-//!         .on_action(Message::Edit)
-//!         .into()
-//! }
-//!
-//! fn update(state: &mut State, message: Message) {
-//!     match message {
-//!         Message::Edit(action) => {
-//!             state.content.perform(action);
-//!         }
-//!     }
-//! }
-//! ```
 use crate::core::alignment;
 use crate::core::clipboard::{self, Clipboard};
 use crate::core::input_method;
@@ -63,39 +30,6 @@ pub use text::editor::{
     Action, Cursor, Edit, Line, LineEnding, Motion, Position, Selection,
 };
 
-/// A multi-line text input.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// #
-/// use iced::widget::text_editor;
-///
-/// struct State {
-///    content: text_editor::Content,
-/// }
-///
-/// #[derive(Debug, Clone)]
-/// enum Message {
-///     Edit(text_editor::Action)
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     text_editor(&state.content)
-///         .placeholder("Type something here...")
-///         .on_action(Message::Edit)
-///         .into()
-/// }
-///
-/// fn update(state: &mut State, message: Message) {
-///     match message {
-///         Message::Edit(action) => {
-///             state.content.perform(action);
-///         }
-///     }
-/// }
-/// ```
 pub struct TextEditor<
     'a,
     Highlighter,
@@ -136,7 +70,6 @@ where
     Theme: Catalog,
     Renderer: text::Renderer,
 {
-    /// Creates new [`TextEditor`] with the given [`Content`].
     pub fn new(content: &'a Content<Renderer>) -> Self {
         Self {
             id: None,
@@ -162,7 +95,6 @@ where
         }
     }
 
-    /// Sets the [`Id`](widget::Id) of the [`TextEditor`].
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
         self.id = Some(id.into());
         self
@@ -176,7 +108,6 @@ where
     Theme: Catalog,
     Renderer: text::Renderer,
 {
-    /// Sets the placeholder of the [`TextEditor`].
     pub fn placeholder(
         mut self,
         placeholder: impl text::IntoFragment<'a>,
@@ -185,34 +116,26 @@ where
         self
     }
 
-    /// Sets the width of the [`TextEditor`].
     pub fn width(mut self, width: impl Into<Pixels>) -> Self {
         self.width = Length::from(width.into());
         self
     }
 
-    /// Sets the height of the [`TextEditor`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
 
-    /// Sets the minimum height of the [`TextEditor`].
     pub fn min_height(mut self, min_height: impl Into<Pixels>) -> Self {
         self.min_height = min_height.into().0;
         self
     }
 
-    /// Sets the maximum height of the [`TextEditor`].
     pub fn max_height(mut self, max_height: impl Into<Pixels>) -> Self {
         self.max_height = max_height.into().0;
         self
     }
 
-    /// Sets the message that should be produced when some action is performed in
-    /// the [`TextEditor`].
-    ///
-    /// If this method is not called, the [`TextEditor`] will be disabled.
     pub fn on_action(
         mut self,
         on_edit: impl Fn(Action) -> Message + 'a,
@@ -221,21 +144,16 @@ where
         self
     }
 
-    /// Sets the [`Font`] of the [`TextEditor`].
-    ///
-    /// [`Font`]: text::Renderer::Font
     pub fn font(mut self, font: impl Into<Renderer::Font>) -> Self {
         self.font = Some(font.into());
         self
     }
 
-    /// Sets the text size of the [`TextEditor`].
     pub fn size(mut self, size: impl Into<Pixels>) -> Self {
         self.text_size = Some(size.into());
         self
     }
 
-    /// Sets the [`text::LineHeight`] of the [`TextEditor`].
     pub fn line_height(
         mut self,
         line_height: impl Into<text::LineHeight>,
@@ -244,19 +162,16 @@ where
         self
     }
 
-    /// Sets the [`Padding`] of the [`TextEditor`].
     pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
         self.padding = padding.into();
         self
     }
 
-    /// Sets the [`Wrapping`] strategy of the [`TextEditor`].
     pub fn wrapping(mut self, wrapping: Wrapping) -> Self {
         self.wrapping = wrapping;
         self
     }
 
-    /// Highlights the [`TextEditor`] using the given syntax and theme.
     #[cfg(feature = "highlighter")]
     pub fn highlight(
         self,
@@ -275,8 +190,6 @@ where
         )
     }
 
-    /// Highlights the [`TextEditor`] with the given [`Highlighter`] and
-    /// a strategy to turn its highlights into some text format.
     pub fn highlight_with<H: text::Highlighter>(
         self,
         settings: H::Settings,
@@ -307,9 +220,6 @@ where
         }
     }
 
-    /// Sets the closure to produce key bindings on key presses.
-    ///
-    /// See [`Binding`] for the list of available bindings.
     pub fn key_binding(
         mut self,
         key_binding: impl Fn(KeyPress) -> Option<Binding<Message>> + 'a,
@@ -318,7 +228,6 @@ where
         self
     }
 
-    /// Sets the style of the [`TextEditor`].
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self
     where
@@ -328,7 +237,6 @@ where
         self
     }
 
-    /// Sets the style class of the [`TextEditor`].
     #[cfg(feature = "advanced")]
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
@@ -380,7 +288,6 @@ where
     }
 }
 
-/// The content of a [`TextEditor`].
 pub struct Content<R = crate::Renderer>(RefCell<Internal<R>>)
 where
     R: text::Renderer;
@@ -396,43 +303,36 @@ impl<R> Content<R>
 where
     R: text::Renderer,
 {
-    /// Creates an empty [`Content`].
     pub fn new() -> Self {
         Self::with_text("")
     }
 
-    /// Creates a [`Content`] with the given text.
     pub fn with_text(text: &str) -> Self {
         Self(RefCell::new(Internal {
             editor: R::Editor::with_text(text),
         }))
     }
 
-    /// Performs an [`Action`] on the [`Content`].
     pub fn perform(&mut self, action: Action) {
         let internal = self.0.get_mut();
 
         internal.editor.perform(action);
     }
 
-    /// Moves the current cursor to reflect the given one.
     pub fn move_to(&mut self, cursor: Cursor) {
         let internal = self.0.get_mut();
 
         internal.editor.move_to(cursor);
     }
 
-    /// Returns the current cursor position of the [`Content`].
     pub fn cursor(&self) -> Cursor {
         self.0.borrow().editor.cursor()
     }
 
-    /// Returns the amount of lines of the [`Content`].
     pub fn line_count(&self) -> usize {
         self.0.borrow().editor.line_count()
     }
 
-    /// Returns the text of the line at the given index, if it exists.
     pub fn line(&self, index: usize) -> Option<Line<'_>> {
         let internal = self.0.borrow();
         let line = internal.editor.line(index)?;
@@ -443,7 +343,6 @@ where
         })
     }
 
-    /// Returns an iterator of the text of the lines in the [`Content`].
     pub fn lines(&self) -> impl Iterator<Item = Line<'_>> {
         (0..)
             .map(|i| self.line(i))
@@ -451,7 +350,6 @@ where
             .flatten()
     }
 
-    /// Returns the text of the [`Content`].
     pub fn text(&self) -> String {
         let mut contents = String::new();
         let mut lines = self.lines().peekable();
@@ -471,17 +369,14 @@ where
         contents
     }
 
-    /// Returns the selected text of the [`Content`].
     pub fn selection(&self) -> Option<String> {
         self.0.borrow().editor.copy()
     }
 
-    /// Returns the kind of [`LineEnding`] used for separating lines in the [`Content`].
     pub fn line_ending(&self) -> Option<LineEnding> {
         Some(self.line(0)?.ending)
     }
 
-    /// Returns whether or not the the [`Content`] is empty.
     pub fn is_empty(&self) -> bool {
         self.0.borrow().editor.is_empty()
     }
@@ -519,7 +414,6 @@ where
     }
 }
 
-/// The state of a [`TextEditor`].
 #[derive(Debug)]
 pub struct State<Highlighter: text::Highlighter> {
     focus: Option<Focus>,
@@ -562,7 +456,6 @@ impl Focus {
 }
 
 impl<Highlighter: text::Highlighter> State<Highlighter> {
-    /// Returns whether the [`TextEditor`] is currently focused or not.
     pub fn is_focused(&self) -> bool {
         self.focus.is_some()
     }
@@ -1114,66 +1007,36 @@ where
     }
 }
 
-/// A binding to an action in the [`TextEditor`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Binding<Message> {
-    /// Unfocus the [`TextEditor`].
     Unfocus,
-    /// Copy the selection of the [`TextEditor`].
     Copy,
-    /// Cut the selection of the [`TextEditor`].
     Cut,
-    /// Paste the clipboard contents in the [`TextEditor`].
     Paste,
-    /// Apply a [`Motion`].
     Move(Motion),
-    /// Select text with a given [`Motion`].
     Select(Motion),
-    /// Select the word at the current cursor.
     SelectWord,
-    /// Select the line at the current cursor.
     SelectLine,
-    /// Select the entire buffer.
     SelectAll,
-    /// Insert the given character.
     Insert(char),
-    /// Break the current line.
     Enter,
-    /// Delete the previous character.
     Backspace,
-    /// Delete the next character.
     Delete,
-    /// A sequence of bindings to execute.
     Sequence(Vec<Self>),
-    /// Produce the given message.
     Custom(Message),
 }
 
-/// A key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyPress {
-    /// The original key pressed without modifiers applied to it.
-    ///
-    /// You should use this key for combinations (e.g. Ctrl+C).
     pub key: keyboard::Key,
-    /// The key pressed with modifiers applied to it.
-    ///
-    /// You should use this key for any single key bindings (e.g. motions).
     pub modified_key: keyboard::Key,
-    /// The physical key pressed.
-    ///
-    /// You should use this key for layout-independent bindings.
     pub physical_key: keyboard::key::Physical,
-    /// The state of the keyboard modifiers.
     pub modifiers: keyboard::Modifiers,
-    /// The text produced by the key press.
     pub text: Option<SmolStr>,
-    /// The current [`Status`] of the [`TextEditor`].
     pub status: Status,
 }
 
 impl<Message> Binding<Message> {
-    /// Returns the default [`Binding`] for the given key press.
     pub fn from_key_press(event: KeyPress) -> Option<Self> {
         let KeyPress {
             key,
@@ -1404,50 +1267,33 @@ fn motion(key: key::Named) -> Option<Motion> {
     }
 }
 
-/// The possible status of a [`TextEditor`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// The [`TextEditor`] can be interacted with.
     Active,
-    /// The [`TextEditor`] is being hovered.
     Hovered,
-    /// The [`TextEditor`] is focused.
     Focused {
-        /// Whether the [`TextEditor`] is hovered, while focused.
         is_hovered: bool,
     },
-    /// The [`TextEditor`] cannot be interacted with.
     Disabled,
 }
 
-/// The appearance of a text input.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The [`Background`] of the text input.
     pub background: Background,
-    /// The [`Border`] of the text input.
     pub border: Border,
-    /// The [`Color`] of the placeholder of the text input.
     pub placeholder: Color,
-    /// The [`Color`] of the value of the text input.
     pub value: Color,
-    /// The [`Color`] of the selection of the text input.
     pub selection: Color,
 }
 
-/// The theme catalog of a [`TextEditor`].
 pub trait Catalog: theme::Base {
-    /// The item class of the [`Catalog`].
     type Class<'a>;
 
-    /// The default class produced by the [`Catalog`].
     fn default<'a>() -> Self::Class<'a>;
 
-    /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style;
 }
 
-/// A styling function for a [`TextEditor`].
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
 impl Catalog for Theme {
@@ -1462,7 +1308,6 @@ impl Catalog for Theme {
     }
 }
 
-/// The default style of a [`TextEditor`].
 pub fn default(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
 

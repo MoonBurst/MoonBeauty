@@ -60,7 +60,6 @@ impl<T: bytemuck::Pod> Buffer<T> {
         }
     }
 
-    /// Returns the size of the written bytes.
     pub fn write(
         &mut self,
         device: &wgpu::Device,

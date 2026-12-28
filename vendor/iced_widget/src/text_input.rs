@@ -1,35 +1,3 @@
-//! Text inputs display fields that can be filled with text.
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! #
-//! use iced::widget::text_input;
-//!
-//! struct State {
-//!    content: String,
-//! }
-//!
-//! #[derive(Debug, Clone)]
-//! enum Message {
-//!     ContentChanged(String)
-//! }
-//!
-//! fn view(state: &State) -> Element<'_, Message> {
-//!     text_input("Type something here...", &state.content)
-//!         .on_input(Message::ContentChanged)
-//!         .into()
-//! }
-//!
-//! fn update(state: &mut State, message: Message) {
-//!     match message {
-//!         Message::ContentChanged(content) => {
-//!             state.content = content;
-//!         }
-//!     }
-//! }
-//! ```
 mod editor;
 mod value;
 
@@ -62,38 +30,6 @@ use crate::core::{
     Widget,
 };
 
-/// A field that can be filled with text.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::Renderer; pub use iced_widget::core::*; }
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// #
-/// use iced::widget::text_input;
-///
-/// struct State {
-///    content: String,
-/// }
-///
-/// #[derive(Debug, Clone)]
-/// enum Message {
-///     ContentChanged(String)
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     text_input("Type something here...", &state.content)
-///         .on_input(Message::ContentChanged)
-///         .into()
-/// }
-///
-/// fn update(state: &mut State, message: Message) {
-///     match message {
-///         Message::ContentChanged(content) => {
-///             state.content = content;
-///         }
-///     }
-/// }
-/// ```
 pub struct TextInput<
     'a,
     Message,
@@ -121,7 +57,6 @@ pub struct TextInput<
     last_status: Option<Status>,
 }
 
-/// The default [`Padding`] of a [`TextInput`].
 pub const DEFAULT_PADDING: Padding = Padding::new(5.0);
 
 impl<'a, Message, Theme, Renderer> TextInput<'a, Message, Theme, Renderer>
@@ -130,8 +65,6 @@ where
     Theme: Catalog,
     Renderer: text::Renderer,
 {
-    /// Creates a new [`TextInput`] with the given placeholder and
-    /// its current value.
     pub fn new(placeholder: &str, value: &str) -> Self {
         TextInput {
             id: None,
@@ -153,22 +86,16 @@ where
         }
     }
 
-    /// Sets the [`widget::Id`] of the [`TextInput`].
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
         self.id = Some(id.into());
         self
     }
 
-    /// Converts the [`TextInput`] into a secure password input.
     pub fn secure(mut self, is_secure: bool) -> Self {
         self.is_secure = is_secure;
         self
     }
 
-    /// Sets the message that should be produced when some text is typed into
-    /// the [`TextInput`].
-    ///
-    /// If this method is not called, the [`TextInput`] will be disabled.
     pub fn on_input(
         mut self,
         on_input: impl Fn(String) -> Message + 'a,
@@ -177,10 +104,6 @@ where
         self
     }
 
-    /// Sets the message that should be produced when some text is typed into
-    /// the [`TextInput`], if `Some`.
-    ///
-    /// If `None`, the [`TextInput`] will be disabled.
     pub fn on_input_maybe(
         mut self,
         on_input: Option<impl Fn(String) -> Message + 'a>,
@@ -189,22 +112,16 @@ where
         self
     }
 
-    /// Sets the message that should be produced when the [`TextInput`] is
-    /// focused and the enter key is pressed.
     pub fn on_submit(mut self, message: Message) -> Self {
         self.on_submit = Some(message);
         self
     }
 
-    /// Sets the message that should be produced when the [`TextInput`] is
-    /// focused and the enter key is pressed, if `Some`.
     pub fn on_submit_maybe(mut self, on_submit: Option<Message>) -> Self {
         self.on_submit = on_submit;
         self
     }
 
-    /// Sets the message that should be produced when some text is pasted into
-    /// the [`TextInput`].
     pub fn on_paste(
         mut self,
         on_paste: impl Fn(String) -> Message + 'a,
@@ -213,8 +130,6 @@ where
         self
     }
 
-    /// Sets the message that should be produced when some text is pasted into
-    /// the [`TextInput`], if `Some`.
     pub fn on_paste_maybe(
         mut self,
         on_paste: Option<impl Fn(String) -> Message + 'a>,
@@ -223,39 +138,31 @@ where
         self
     }
 
-    /// Sets the [`Font`] of the [`TextInput`].
-    ///
-    /// [`Font`]: text::Renderer::Font
     pub fn font(mut self, font: Renderer::Font) -> Self {
         self.font = Some(font);
         self
     }
 
-    /// Sets the [`Icon`] of the [`TextInput`].
     pub fn icon(mut self, icon: Icon<Renderer::Font>) -> Self {
         self.icon = Some(icon);
         self
     }
 
-    /// Sets the width of the [`TextInput`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the [`Padding`] of the [`TextInput`].
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
         self
     }
 
-    /// Sets the text size of the [`TextInput`].
     pub fn size(mut self, size: impl Into<Pixels>) -> Self {
         self.size = Some(size.into());
         self
     }
 
-    /// Sets the [`text::LineHeight`] of the [`TextInput`].
     pub fn line_height(
         mut self,
         line_height: impl Into<text::LineHeight>,
@@ -264,7 +171,6 @@ where
         self
     }
 
-    /// Sets the horizontal alignment of the [`TextInput`].
     pub fn align_x(
         mut self,
         alignment: impl Into<alignment::Horizontal>,
@@ -273,7 +179,6 @@ where
         self
     }
 
-    /// Sets the style of the [`TextInput`].
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self
     where
@@ -283,16 +188,12 @@ where
         self
     }
 
-    /// Sets the style class of the [`TextInput`].
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
         self.class = class.into();
         self
     }
 
-    /// Lays out the [`TextInput`], overriding its [`Value`] if provided.
-    ///
-    /// [`Renderer`]: text::Renderer
     pub fn layout(
         &mut self,
         tree: &mut Tree,
@@ -441,10 +342,6 @@ where
         }
     }
 
-    /// Draws the [`TextInput`] with the given [`Renderer`], overriding its
-    /// [`Value`] if provided.
-    ///
-    /// [`Renderer`]: text::Renderer
     pub fn draw(
         &self,
         tree: &Tree,
@@ -1432,31 +1329,21 @@ where
     }
 }
 
-/// The content of the [`Icon`].
 #[derive(Debug, Clone)]
 pub struct Icon<Font> {
-    /// The font that will be used to display the `code_point`.
     pub font: Font,
-    /// The unicode code point that will be used as the icon.
     pub code_point: char,
-    /// The font size of the content.
     pub size: Option<Pixels>,
-    /// The spacing between the [`Icon`] and the text in a [`TextInput`].
     pub spacing: f32,
-    /// The side of a [`TextInput`] where to display the [`Icon`].
     pub side: Side,
 }
 
-/// The side of a [`TextInput`].
 #[derive(Debug, Clone)]
 pub enum Side {
-    /// The left side of a [`TextInput`].
     Left,
-    /// The right side of a [`TextInput`].
     Right,
 }
 
-/// The state of a [`TextInput`].
 #[derive(Debug, Default, Clone)]
 pub struct State<P: text::Paragraph> {
     value: paragraph::Plain<P>,
@@ -1492,22 +1379,18 @@ enum Drag {
 }
 
 impl<P: text::Paragraph> State<P> {
-    /// Creates a new [`State`], representing an unfocused [`TextInput`].
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Returns whether the [`TextInput`] is currently focused or not.
     pub fn is_focused(&self) -> bool {
         self.is_focused.is_some()
     }
 
-    /// Returns the [`Cursor`] of the [`TextInput`].
     pub fn cursor(&self) -> Cursor {
         self.cursor
     }
 
-    /// Focuses the [`TextInput`].
     pub fn focus(&mut self) {
         let now = Instant::now();
 
@@ -1520,32 +1403,26 @@ impl<P: text::Paragraph> State<P> {
         self.move_cursor_to_end();
     }
 
-    /// Unfocuses the [`TextInput`].
     pub fn unfocus(&mut self) {
         self.is_focused = None;
     }
 
-    /// Moves the [`Cursor`] of the [`TextInput`] to the front of the input text.
     pub fn move_cursor_to_front(&mut self) {
         self.cursor.move_to(0);
     }
 
-    /// Moves the [`Cursor`] of the [`TextInput`] to the end of the input text.
     pub fn move_cursor_to_end(&mut self) {
         self.cursor.move_to(usize::MAX);
     }
 
-    /// Moves the [`Cursor`] of the [`TextInput`] to an arbitrary location.
     pub fn move_cursor_to(&mut self, position: usize) {
         self.cursor.move_to(position);
     }
 
-    /// Selects all the content of the [`TextInput`].
     pub fn select_all(&mut self) {
         self.cursor.select_range(0, usize::MAX);
     }
 
-    /// Selects the given range of the content of the [`TextInput`].
     pub fn select_range(&mut self, start: usize, end: usize) {
         self.cursor.select_range(start, end);
     }
@@ -1634,8 +1511,6 @@ fn measure_cursor_and_scroll_offset(
     (grapheme_position.x, offset)
 }
 
-/// Computes the position of the text cursor at the given X coordinate of
-/// a [`TextInput`].
 fn find_cursor_position<P: text::Paragraph>(
     text_bounds: Rectangle,
     value: &Value,
@@ -1692,54 +1567,34 @@ fn replace_paragraph<Renderer>(
 
 const CURSOR_BLINK_INTERVAL_MILLIS: u128 = 500;
 
-/// The possible status of a [`TextInput`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// The [`TextInput`] can be interacted with.
     Active,
-    /// The [`TextInput`] is being hovered.
     Hovered,
-    /// The [`TextInput`] is focused.
     Focused {
-        /// Whether the [`TextInput`] is hovered, while focused.
         is_hovered: bool,
     },
-    /// The [`TextInput`] cannot be interacted with.
     Disabled,
 }
 
-/// The appearance of a text input.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The [`Background`] of the text input.
     pub background: Background,
-    /// The [`Border`] of the text input.
     pub border: Border,
-    /// The [`Color`] of the icon of the text input.
     pub icon: Color,
-    /// The [`Color`] of the placeholder of the text input.
     pub placeholder: Color,
-    /// The [`Color`] of the value of the text input.
     pub value: Color,
-    /// The [`Color`] of the selection of the text input.
     pub selection: Color,
 }
 
-/// The theme catalog of a [`TextInput`].
 pub trait Catalog: Sized {
-    /// The item class of the [`Catalog`].
     type Class<'a>;
 
-    /// The default class produced by the [`Catalog`].
     fn default<'a>() -> Self::Class<'a>;
 
-    /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style;
 }
 
-/// A styling function for a [`TextInput`].
-///
-/// This is just a boxed closure: `Fn(&Theme, Status) -> Style`.
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
 impl Catalog for Theme {
@@ -1754,7 +1609,6 @@ impl Catalog for Theme {
     }
 }
 
-/// The default style of a [`TextInput`].
 pub fn default(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
 

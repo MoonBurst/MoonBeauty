@@ -11,10 +11,6 @@ use crate::core::{
     Shell, Size, Vector, Widget,
 };
 
-/// A widget that applies any `Theme` to its contents.
-///
-/// This widget can be useful to leverage multiple `Theme`
-/// types in an application.
 pub struct Themer<'a, Message, Theme, Renderer = crate::Renderer>
 where
     Renderer: crate::core::Renderer,
@@ -29,8 +25,6 @@ impl<'a, Message, Theme, Renderer> Themer<'a, Message, Theme, Renderer>
 where
     Renderer: crate::core::Renderer,
 {
-    /// Creates an empty [`Themer`] that applies the given `Theme`
-    /// to the provided `content`.
     pub fn new(
         theme: Option<Theme>,
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -43,13 +37,11 @@ where
         }
     }
 
-    /// Sets the default text [`Color`] of the [`Themer`].
     pub fn text_color(mut self, f: fn(&Theme) -> Color) -> Self {
         self.text_color = Some(f);
         self
     }
 
-    /// Sets the [`Background`] of the [`Themer`].
     pub fn background(mut self, f: fn(&Theme) -> Background) -> Self {
         self.background = Some(f);
         self

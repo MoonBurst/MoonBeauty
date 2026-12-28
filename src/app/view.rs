@@ -23,16 +23,6 @@ impl MoonBeautyApp {
         } else {
             0.0
         };
-        let pad_right = if is_right_corner {
-            self.settings.notifications.notif_margin_x.max(16) as f32
-        } else {
-            0.0
-        };
-        let pad_left = if !is_right_corner {
-            self.settings.notifications.notif_margin_x.max(16) as f32
-        } else {
-            0.0
-        };
         container(
             self.notifs
                 .view_toasts(&self.theme, &self.settings)
@@ -52,9 +42,9 @@ impl MoonBeautyApp {
         })
         .padding(Padding {
             top: pad_top,
-            right: pad_right,
+            right: 0.0,
             bottom: pad_bottom,
-            left: pad_left,
+            left: 0.0,
         })
         .style(|_t| iced::widget::container::Style {
             background: None,

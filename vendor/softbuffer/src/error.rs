@@ -5,102 +5,39 @@ use std::num::NonZeroU32;
 
 #[derive(Debug)]
 #[non_exhaustive]
-/// A sum type of all of the errors that can occur during the operation of this crate.
 pub enum SoftBufferError {
-    /// A [`raw-window-handle`] error occurred.
-    ///
-    /// [`raw-window-handle`]: raw_window_handle
     RawWindowHandle(HandleError),
 
-    /// The [`RawDisplayHandle`] passed into [`Context::new`] is not supported by this crate.
-    ///
-    /// [`RawDisplayHandle`]: raw_window_handle::RawDisplayHandle
-    /// [`Context::new`]: crate::Context::new
     UnsupportedDisplayPlatform {
-        /// The platform name of the display that was passed into [`Context::new`].
-        ///
-        /// This is a human-readable string that describes the platform of the display that was
-        /// passed into [`Context::new`]. The value is not guaranteed to be stable and this
-        /// exists for debugging purposes only.
-        ///
-        /// [`Context::new`]: crate::Context::new
         human_readable_display_platform_name: &'static str,
 
-        /// The [`RawDisplayHandle`] that was passed into [`Context::new`].
-        ///
-        /// [`RawDisplayHandle`]: raw_window_handle::RawDisplayHandle
-        /// [`Context::new`]: crate::Context::new
         display_handle: RawDisplayHandle,
     },
 
-    /// The [`RawWindowHandle`] passed into [`Surface::new`] is not supported by this crate.
-    ///
-    /// [`RawWindowHandle`]: raw_window_handle::RawWindowHandle
-    /// [`Surface::new`]: crate::Surface::new
     UnsupportedWindowPlatform {
-        /// The platform name of the window that was passed into [`Surface::new`].
-        ///
-        /// This is a human-readable string that describes the platform of the window that was
-        /// passed into [`Surface::new`]. The value is not guaranteed to be stable and this
-        /// exists for debugging purposes only.
-        ///
-        /// [`Surface::new`]: crate::Surface::new
         human_readable_window_platform_name: &'static str,
 
-        /// The platform name of the display used by the [`Context`].
-        ///
-        /// It is possible for a window to be created on a different type of display than the
-        /// display that was passed into [`Context::new`]. This is a human-readable string that
-        /// describes the platform of the display that was passed into [`Context::new`]. The value
-        /// is not guaranteed to be stable and this exists for debugging purposes only.
-        ///
-        /// [`Context`]: crate::Context
-        /// [`Context::new`]: crate::Context::new
         human_readable_display_platform_name: &'static str,
 
-        /// The [`RawWindowHandle`] that was passed into [`Surface::new`].
-        ///
-        /// [`RawWindowHandle`]: raw_window_handle::RawWindowHandle
-        /// [`Surface::new`]: crate::Surface::new
         window_handle: RawWindowHandle,
     },
 
-    /// The [`RawWindowHandle`] passed into [`Surface::new`] is missing necessary fields.
-    ///
-    /// [`RawWindowHandle`]: raw_window_handle::RawWindowHandle
-    /// [`Surface::new`]: crate::Surface::new
     IncompleteWindowHandle,
 
-    /// The [`RawDisplayHandle`] passed into [`Context::new`] is missing necessary fields.
-    ///
-    /// [`RawDisplayHandle`]: raw_window_handle::RawDisplayHandle
-    /// [`Context::new`]: crate::Context::new
     IncompleteDisplayHandle,
 
-    /// The provided size is outside of the range supported by the backend.
     SizeOutOfRange {
-        /// The width that was out of range.
         width: NonZeroU32,
 
-        /// The height that was out of range.
         height: NonZeroU32,
     },
 
-    /// The provided damage rect is outside of the range supported by the backend.
     DamageOutOfRange {
-        /// The damage rect that was out of range.
         rect: crate::Rect,
     },
 
-    /// A platform-specific backend error occurred.
-    ///
-    /// The first field provides a human-readable description of the error. The second field
-    /// provides the actual error that occurred. Note that the second field is, under the hood,
-    /// a private wrapper around the actual error, preventing the user from downcasting to the
-    /// actual error type.
     PlatformError(Option<String>, Option<Box<dyn Error>>),
 
-    /// This function is unimplemented on this platform.
     Unimplemented,
 }
 
@@ -159,12 +96,9 @@ impl From<HandleError> for SoftBufferError {
     }
 }
 
-/// Simple unit error type used to bubble up rejected platforms.
 pub(crate) enum InitError<D> {
-    /// Failed to initialize.
     Failure(SoftBufferError),
 
-    /// Cannot initialize this handle on this platform.
     Unsupported(D),
 }
 
@@ -180,7 +114,6 @@ impl<T> From<HandleError> for InitError<T> {
     }
 }
 
-/// Convenient wrapper to cast errors into SoftBufferError.
 #[allow(dead_code)]
 pub(crate) trait SwResultExt<T> {
     fn swbuf_err(self, msg: impl Into<String>) -> Result<T, SoftBufferError>;
@@ -200,10 +133,6 @@ impl<T> SwResultExt<T> for Option<T> {
     }
 }
 
-/// A wrapper around a library error.
-///
-/// This prevents `x11-dl` and `x11rb` from becoming public dependencies, since users cannot downcast
-/// to this type.
 #[allow(dead_code)]
 struct LibraryError<E>(E);
 

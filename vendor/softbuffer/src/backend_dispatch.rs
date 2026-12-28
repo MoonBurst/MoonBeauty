@@ -1,4 +1,3 @@
-//! Implements `buffer_interface::*` traits for enums dispatching to backends
 
 use crate::{backend_interface::*, backends, InitError, Rect, SoftBufferError};
 
@@ -6,7 +5,6 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::fmt;
 use std::num::NonZeroU32;
 
-/// A macro for creating the enum used to statically dispatch to the platform-specific implementation.
 macro_rules! make_dispatch {
     (
         <$dgen: ident, $wgen: ident> =>
@@ -231,19 +229,6 @@ macro_rules! make_dispatch {
 
 make_dispatch! {
     <D, W> =>
-    #[cfg(target_os = "android")]
-    Android(D, backends::android::AndroidImpl<D, W>, backends::android::BufferImpl<'a, D, W>),
-    #[cfg(all(
-        feature = "x11",
-        not(any(
-            target_os = "android",
-            target_vendor = "apple",
-            target_os = "redox",
-            target_family = "wasm",
-            target_os = "windows"
-        ))
-    ))]
-    X11(std::sync::Arc<backends::x11::X11DisplayImpl<D>>, backends::x11::X11Impl<D, W>, backends::x11::BufferImpl<'a, D, W>),
     #[cfg(all(
         feature = "wayland",
         not(any(
@@ -255,23 +240,4 @@ make_dispatch! {
         ))
     ))]
     Wayland(std::sync::Arc<backends::wayland::WaylandDisplayImpl<D>>, backends::wayland::WaylandImpl<D, W>, backends::wayland::BufferImpl<'a, D, W>),
-    #[cfg(all(
-        feature = "kms",
-        not(any(
-            target_os = "android",
-            target_vendor = "apple",
-            target_os = "redox",
-            target_family = "wasm",
-            target_os = "windows"
-        ))
-    ))]
-    Kms(std::sync::Arc<backends::kms::KmsDisplayImpl<D>>, backends::kms::KmsImpl<D, W>, backends::kms::BufferImpl<'a, D, W>),
-    #[cfg(target_os = "windows")]
-    Win32(D, backends::win32::Win32Impl<D, W>, backends::win32::BufferImpl<'a, D, W>),
-    #[cfg(target_vendor = "apple")]
-    CoreGraphics(D, backends::cg::CGImpl<D, W>, backends::cg::BufferImpl<'a, D, W>),
-    #[cfg(target_family = "wasm")]
-    Web(backends::web::WebDisplayImpl<D>, backends::web::WebImpl<D, W>, backends::web::BufferImpl<'a, D, W>),
-    #[cfg(target_os = "redox")]
-    Orbital(D, backends::orbital::OrbitalImpl<D, W>, backends::orbital::BufferImpl<'a, D, W>),
 }

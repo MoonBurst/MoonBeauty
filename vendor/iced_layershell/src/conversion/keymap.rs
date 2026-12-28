@@ -1,8 +1,4 @@
 use layershellev::keyboard::ModifiersState;
-/// Converts a `VirtualKeyCode` from [`winit`] to an [`iced`] key code.
-///
-/// [`winit`]: https://github.com/rust-windowing/winit
-/// [`iced`]: https://github.com/iced-rs/iced/tree/0.12
 pub fn key(key: layershellev::keyboard::Key) -> iced_core::keyboard::Key {
     use iced_core::keyboard;
     use iced_core::keyboard::key::Named;
@@ -352,10 +348,6 @@ pub fn physical_key(
 }
 
 use iced_core::keyboard;
-/// Converts a `KeyCode` from [`winit`] to an [`iced`] key code.
-///
-/// [`winit`]: https://github.com/rust-windowing/winit
-/// [`iced`]: https://github.com/iced-rs/iced/tree/0.12
 pub fn key_code(key_code: layershellev::keyboard::KeyCode) -> Option<keyboard::key::Code> {
     use layershellev::keyboard::KeyCode;
 
@@ -558,10 +550,6 @@ pub fn key_code(key_code: layershellev::keyboard::KeyCode) -> Option<keyboard::k
     })
 }
 
-/// Converts a `NativeKeyCode` from [`winit`] to an [`iced`] native key code.
-///
-/// [`winit`]: https://github.com/rust-windowing/winit
-/// [`iced`]: https://github.com/iced-rs/iced/tree/0.12
 pub fn native_key_code(
     native_key_code: layershellev::keyboard::NativeKeyCode,
 ) -> keyboard::key::NativeCode {

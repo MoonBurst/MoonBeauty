@@ -64,10 +64,6 @@ wgpu = [
 name = "iced_layershell"
 path = "src/lib.rs"
 
-[[test]]
-name = "test_macro"
-path = "tests/test_macro.rs"
-
 [dependencies.enumflags2]
 version = "0.7.11"
 

@@ -6,5 +6,6 @@ pub mod magnifier;
 pub mod overlay_surface;
 pub mod process;
 pub mod style;
+pub mod transfer_status;
 pub mod ui;
 pub mod util;

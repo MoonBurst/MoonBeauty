@@ -1,21 +1,3 @@
-//! Buttons allow your users to perform actions by pressing them.
-//!
-//! # Example
-//! ```no_run
-//! # mod iced { pub mod widget { pub use iced_widget::*; } }
-//! # pub type State = ();
-//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-//! use iced::widget::button;
-//!
-//! #[derive(Clone)]
-//! enum Message {
-//!     ButtonPressed,
-//! }
-//!
-//! fn view(state: &State) -> Element<'_, Message> {
-//!     button("Press me!").on_press(Message::ButtonPressed).into()
-//! }
-//! ```
 use crate::core::border::{self, Border};
 use crate::core::layout;
 use crate::core::mouse;
@@ -31,43 +13,6 @@ use crate::core::{
     Rectangle, Shadow, Shell, Size, Theme, Vector, Widget,
 };
 
-/// A generic widget that produces a message when pressed.
-///
-/// # Example
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// use iced::widget::button;
-///
-/// #[derive(Clone)]
-/// enum Message {
-///     ButtonPressed,
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     button("Press me!").on_press(Message::ButtonPressed).into()
-/// }
-/// ```
-///
-/// If a [`Button::on_press`] handler is not set, the resulting [`Button`] will
-/// be disabled:
-///
-/// ```no_run
-/// # mod iced { pub mod widget { pub use iced_widget::*; } }
-/// # pub type State = ();
-/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
-/// use iced::widget::button;
-///
-/// #[derive(Clone)]
-/// enum Message {
-///     ButtonPressed,
-/// }
-///
-/// fn view(state: &State) -> Element<'_, Message> {
-///     button("I am disabled!").into()
-/// }
-/// ```
 pub struct Button<'a, Message, Theme = crate::Theme, Renderer = crate::Renderer>
 where
     Renderer: crate::core::Renderer,
@@ -102,7 +47,6 @@ where
     Renderer: crate::core::Renderer,
     Theme: Catalog,
 {
-    /// Creates a new [`Button`] with the given content.
     pub fn new(
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Self {
@@ -121,40 +65,26 @@ where
         }
     }
 
-    /// Sets the width of the [`Button`].
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
     }
 
-    /// Sets the height of the [`Button`].
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
     }
 
-    /// Sets the [`Padding`] of the [`Button`].
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
         self
     }
 
-    /// Sets the message that will be produced when the [`Button`] is pressed.
-    ///
-    /// Unless `on_press` is called, the [`Button`] will be disabled.
     pub fn on_press(mut self, on_press: Message) -> Self {
         self.on_press = Some(OnPress::Direct(on_press));
         self
     }
 
-    /// Sets the message that will be produced when the [`Button`] is pressed.
-    ///
-    /// This is analogous to [`Button::on_press`], but using a closure to produce
-    /// the message.
-    ///
-    /// This closure will only be called when the [`Button`] is actually pressed and,
-    /// therefore, this method is useful to reduce overhead if creating the resulting
-    /// message is slow.
     pub fn on_press_with(
         mut self,
         on_press: impl Fn() -> Message + 'a,
@@ -163,23 +93,16 @@ where
         self
     }
 
-    /// Sets the message that will be produced when the [`Button`] is pressed,
-    /// if `Some`.
-    ///
-    /// If `None`, the [`Button`] will be disabled.
     pub fn on_press_maybe(mut self, on_press: Option<Message>) -> Self {
         self.on_press = on_press.map(OnPress::Direct);
         self
     }
 
-    /// Sets whether the contents of the [`Button`] should be clipped on
-    /// overflow.
     pub fn clip(mut self, clip: bool) -> Self {
         self.clip = clip;
         self
     }
 
-    /// Sets the style of the [`Button`].
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme, Status) -> Style + 'a) -> Self
     where
@@ -189,7 +112,6 @@ where
         self
     }
 
-    /// Sets the style class of the [`Button`].
     #[cfg(feature = "advanced")]
     #[must_use]
     pub fn class(mut self, class: impl Into<Theme::Class<'a>>) -> Self {
@@ -458,7 +380,6 @@ where
     }
 }
 
-/// The default [`Padding`] of a [`Button`].
 pub const DEFAULT_PADDING: Padding = Padding {
     top: 5.0,
     bottom: 5.0,
@@ -466,39 +387,24 @@ pub const DEFAULT_PADDING: Padding = Padding {
     left: 10.0,
 };
 
-/// The possible status of a [`Button`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
-    /// The [`Button`] can be pressed.
     Active,
-    /// The [`Button`] can be pressed and it is being hovered.
     Hovered,
-    /// The [`Button`] is being pressed.
     Pressed,
-    /// The [`Button`] cannot be pressed.
     Disabled,
 }
 
-/// The style of a button.
-///
-/// If not specified with [`Button::style`]
-/// the theme will provide the style.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
-    /// The [`Background`] of the button.
     pub background: Option<Background>,
-    /// The text [`Color`] of the button.
     pub text_color: Color,
-    /// The [`Border`] of the button.
     pub border: Border,
-    /// The [`Shadow`] of the button.
     pub shadow: Shadow,
-    /// Whether the button should be snapped to the pixel grid.
     pub snap: bool,
 }
 
 impl Style {
-    /// Updates the [`Style`] with the given [`Background`].
     pub fn with_background(self, background: impl Into<Background>) -> Self {
         Self {
             background: Some(background.into()),
@@ -519,67 +425,14 @@ impl Default for Style {
     }
 }
 
-/// The theme catalog of a [`Button`].
-///
-/// All themes that can be used with [`Button`]
-/// must implement this trait.
-///
-/// # Example
-/// ```no_run
-/// # use iced_widget::core::{Color, Background};
-/// # use iced_widget::button::{Catalog, Status, Style};
-/// # struct MyTheme;
-/// #[derive(Debug, Default)]
-/// pub enum ButtonClass {
-///     #[default]
-///     Primary,
-///     Secondary,
-///     Danger
-/// }
-///
-/// impl Catalog for MyTheme {
-///     type Class<'a> = ButtonClass;
-///     
-///     fn default<'a>() -> Self::Class<'a> {
-///         ButtonClass::default()
-///     }
-///     
-///
-///     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style {
-///         let mut style = Style::default();
-///
-///         match class {
-///             ButtonClass::Primary => {
-///                 style.background = Some(Background::Color(Color::from_rgb(0.529, 0.808, 0.921)));
-///             },
-///             ButtonClass::Secondary => {
-///                 style.background = Some(Background::Color(Color::WHITE));
-///             },
-///             ButtonClass::Danger => {
-///                 style.background = Some(Background::Color(Color::from_rgb(0.941, 0.502, 0.502)));
-///             },
-///         }
-///
-///         style
-///     }
-/// }
-/// ```
-///
-/// Although, in order to use [`Button::style`]
-/// with `MyTheme`, [`Catalog::Class`] must implement
-/// `From<StyleFn<'_, MyTheme>>`.
 pub trait Catalog {
-    /// The item class of the [`Catalog`].
     type Class<'a>;
 
-    /// The default class produced by the [`Catalog`].
     fn default<'a>() -> Self::Class<'a>;
 
-    /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>, status: Status) -> Style;
 }
 
-/// A styling function for a [`Button`].
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
 impl Catalog for Theme {
@@ -594,7 +447,6 @@ impl Catalog for Theme {
     }
 }
 
-/// A primary button; denoting a main action.
 pub fn primary(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.primary.base);
@@ -609,7 +461,6 @@ pub fn primary(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A secondary button; denoting a complementary action.
 pub fn secondary(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.secondary.base);
@@ -624,7 +475,6 @@ pub fn secondary(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A success button; denoting a good outcome.
 pub fn success(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.success.base);
@@ -639,7 +489,6 @@ pub fn success(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A warning button; denoting a risky action.
 pub fn warning(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.warning.base);
@@ -654,7 +503,6 @@ pub fn warning(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A danger button; denoting a destructive action.
 pub fn danger(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.danger.base);
@@ -669,7 +517,6 @@ pub fn danger(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A text button; useful for links.
 pub fn text(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
 
@@ -688,7 +535,6 @@ pub fn text(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A button using background shades.
 pub fn background(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.background.base);
@@ -709,7 +555,6 @@ pub fn background(theme: &Theme, status: Status) -> Style {
     }
 }
 
-/// A subtle button using weak background shades.
 pub fn subtle(theme: &Theme, status: Status) -> Style {
     let palette = theme.extended_palette();
     let base = styled(palette.background.weakest);

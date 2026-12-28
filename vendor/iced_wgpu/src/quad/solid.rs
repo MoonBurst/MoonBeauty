@@ -5,14 +5,11 @@ use crate::quad::{self, Quad};
 use bytemuck::{Pod, Zeroable};
 use std::ops::Range;
 
-/// A quad filled with a solid color.
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 #[repr(C)]
 pub struct Solid {
-    /// The background color data of the quad.
     pub color: color::Packed,
 
-    /// The [`Quad`] data of the [`Solid`].
     pub quad: Quad,
 }
 

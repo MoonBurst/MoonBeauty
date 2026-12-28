@@ -8,12 +8,9 @@ use std::sync::{Arc, Weak};
 
 pub type Image = graphics::image::Buffer;
 
-/// Entry in cache corresponding to an image handle
 #[derive(Debug)]
 pub enum Memory {
-    /// Image data on host
     Host(Image),
-    /// Storage entry
     Device {
         entry: atlas::Entry,
         bind_group: Option<Arc<wgpu::BindGroup>>,

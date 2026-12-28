@@ -307,7 +307,7 @@ pub fn render_toasts<'a>(
     let mut interactive = Vec::with_capacity(ov.active_toasts.len());
 
     let strip_w = card_w + 2.0 * settings.notifications.notif_margin_x as f32 + 100.0;
-    let strip_margin = settings.notifications.notif_margin_x as f32;
+    let strip_margin = settings.notifications.notif_margin_x.max(16) as f32;
     let act_fs = (settings.notifications.notif_body_size.saturating_sub(4)).clamp(10, 14) as f32;
     let slide_ms: f32 = if settings.notifications.notif_slide_in_ms == 0 {
         250.0

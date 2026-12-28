@@ -27,12 +27,12 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
-      # The script runs clippy over all targets and fails on any warning, so a
+      # The check runs clippy over all targets and fails on any warning, so a
       # warning stops CI here rather than scrolling past. It also lists code
       # that nothing calls and work that repeats. Remove this step before you
       # add a separate clippy step: the two would do the same work twice.
-      - name: Check script
-        run: ./scripts/check.sh
+      - name: Check
+        run: cargo mbs-check
 
       - name: Unit tests
         run: cargo test --lib

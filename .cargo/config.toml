@@ -1,3 +1,6 @@
+[alias]
+mbs-check = "run --quiet --bin mbs-check"
+
 [build]
 # This machine has 16 threads. A rebuild uses half of them (see AGENTS.md) so
 # the rest of the machine stays responsive while it runs.
