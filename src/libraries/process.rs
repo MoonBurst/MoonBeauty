@@ -14,21 +14,29 @@ extern "C" fn sigterm_handler(_sig: libc::c_int) {
 /// Process-wide allocator tuning. Call once at startup, before iced spawns
 /// its threads. Explicit environment settings always win.
 pub fn tune_allocator() {
-    // glibc reads the arena limit at startup, but children inherit the
-    // variable, so every spawned overlay/capture process gets two arenas
-    // instead of one per thread.
-    #[allow(unsafe_code)]
-    unsafe {
-        if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+    // glibc reads MALLOC_ARENA_MAX before main(), so setting the variable
+    // here only caps children that inherit it. Cap this process with
+    // mallopt too, then leave the variable set so spawned overlays and
+    // capture helpers get the same limit.
+    let arena_limit = if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+        #[allow(unsafe_code)]
+        unsafe {
             std::env::set_var("MALLOC_ARENA_MAX", "2");
         }
-    }
+        Some(2)
+    } else {
+        None
+    };
 
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    cap_malloc_thresholds();
+    cap_malloc(arena_limit);
+
+    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+    let _ = arena_limit;
 }
 
-/// Keep large overlay allocations out of the brk heap.
+/// Cap glibc's thread arenas and keep large overlay allocations out of the
+/// brk heap.
 ///
 /// glibc raises its mmap threshold dynamically (up to 32 MiB) as big blocks
 /// are freed, so decoded mail, launcher icons and text conversions end up in
@@ -37,9 +45,12 @@ pub fn tune_allocator() {
 /// after a mail/launcher round (PSS 144 MB vs 130 MB). A fixed 128 KiB
 /// threshold sends those blocks back to the kernel on free.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn cap_malloc_thresholds() {
+fn cap_malloc(arena_limit: Option<libc::c_int>) {
     #[allow(unsafe_code)]
     unsafe {
+        if let Some(arena_limit) = arena_limit {
+            libc::mallopt(libc::M_ARENA_MAX, arena_limit);
+        }
         if std::env::var_os("MALLOC_MMAP_THRESHOLD_").is_none() {
             libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
         }
