@@ -2,7 +2,7 @@
 //! `unified_editor` render the same shape: a draft list on the left, a form on
 //! the right, inside the angled hex card with a header and footer row.
 
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::libraries::config::settings::{
@@ -13,8 +13,7 @@ use crate::libraries::style::shape_box::{
     box_cut, hex_box, hex_button, hex_insets, inset_row, themed_hex_card,
 };
 use crate::libraries::style::{
-    close_button, flat_btn, inset_top_bottom, inset_x, overlay_input_style, overlay_scroll_style,
-    shell_font, TextExt,
+    close_button, flat_btn, inset_top_bottom, inset_x, overlay_scroll_style, TextExt,
 };
 
 /// Button draft shared by both editors.
@@ -162,7 +161,7 @@ pub fn form_header<'a, M: Clone + 'a + 'static>(
         chip_row = chip_row.push(chip);
     }
     column![
-        text(title.into()).size(l.fs_sm).bold().color(l.success),
+        text(title.into()).heading(l.fs_sm, l.success),
         chip_row.width(Length::Fill).wrap(),
     ]
     .spacing(6.0 * scale)
@@ -260,17 +259,16 @@ pub fn button_card<'a, M: Clone + 'a + 'static>(
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
     let scale = l.scale;
-    let mut label_input = text_input("Button label (e.g. Toggle or On|Off)", &db.label)
-        .font(shell_font(iced::font::Weight::Normal))
-        .on_input(on_label)
-        .padding(6.0 * scale)
-        .size(l.fs_xs)
-        .width(Length::Fill)
-        .style(overlay_input_style(l.theme));
+    let mut label_input = crate::overlay_input! {
+        "Button label (e.g. Toggle or On|Off)", &db.label, 6.0 * scale, l.theme,
+    }
+    .on_input(on_label)
+    .size(l.fs_xs)
+    .width(Length::Fill);
     if let Some(msg) = save_on_enter.clone() {
         label_input = label_input.on_submit(msg);
     }
-    hex_box(
+    crate::hex_box! {
         column![
             row![
                 label_input,
@@ -298,14 +296,8 @@ pub fn button_card<'a, M: Clone + 'a + 'static>(
             ),
         ]
         .spacing(6.0 * scale),
-        l.bg,
-        l.border,
-        1.0,
-        box_cut(scale),
-        Padding::from([10.0 * scale, 10.0 * scale]),
-        Length::Fill,
-        Length::Shrink,
-    )
+        l.bg, l.border, 1.0, box_cut(scale), Padding::from([10.0 * scale, 10.0 * scale]), Length::Fill, Length::Shrink,
+    }
 }
 
 /// Window geometry, insets, font sizes and palette for one editor frame.
@@ -381,7 +373,7 @@ pub fn header<'a, M: Clone + 'a + 'static>(
     let scale = l.scale;
     container(
         row![
-            text(title.into()).size(l.fs * 1.1).bold().color(l.text),
+            text(title.into()).heading(l.fs * 1.1, l.text),
             iced::widget::space::horizontal(),
             chip("+ New Module", new_msg, l.success, l.success, l),
             close_button(dismiss_msg, l.fs, [4.0 * scale, 10.0 * scale], l.danger,),
@@ -428,8 +420,7 @@ pub fn draft_list<'a, M: Clone + 'a + 'static>(
         list_col = list_col.push(
             container(
                 text(empty_text)
-                    .size(l.fs_sm)
-                    .color(l.muted)
+                    .styled(l.fs_sm, l.muted)
                     .align_x(Alignment::Center),
             )
             .padding(20.0 * scale)
@@ -444,7 +435,7 @@ pub fn draft_list<'a, M: Clone + 'a + 'static>(
                 (l.bg, l.border, 1.0)
             };
             let row_btn = crate::hex_btn! {
-                row![r.info, button(text("▲").size(l.fs_xs).color(l.text)).on_press(r.up).padding([2.0 * scale, 6.0 * scale]).style(flat_btn), button(text("▼").size(l.fs_xs).color(l.text)).on_press(r.down).padding([2.0 * scale, 6.0 * scale]).style(flat_btn), close_button(r.delete, l.fs_sm, [2.0 * scale, 6.0 * scale], l.danger,),].spacing(4.0 * scale).align_y(Alignment::Center).width(Length::Fill),
+                row![r.info, button(text("▲").styled(l.fs_xs, l.text)).on_press(r.up).padding([2.0 * scale, 6.0 * scale]).style(flat_btn), button(text("▼").styled(l.fs_xs, l.text)).on_press(r.down).padding([2.0 * scale, 6.0 * scale]).style(flat_btn), close_button(r.delete, l.fs_sm, [2.0 * scale, 6.0 * scale], l.danger,),].spacing(4.0 * scale).align_y(Alignment::Center).width(Length::Fill),
                 Some(r.select), item_bg, item_bc, item_bw, box_cut(scale), Padding::from([8.0 * scale, 12.0 * scale]),
                 Length::Fill,
             };
@@ -454,7 +445,7 @@ pub fn draft_list<'a, M: Clone + 'a + 'static>(
 
     container(
         column![
-            text(heading.into()).size(l.fs_sm).bold().color(l.success),
+            text(heading.into()).heading(l.fs_sm, l.success),
             scrollable(list_col)
                 .direction(editor_scrollbar(scale, 16.0))
                 .style(overlay_scroll_style(l.theme))
@@ -488,7 +479,7 @@ pub fn chip_on<'a, M: Clone + 'a + 'static>(
     let pad_y = (4.0 * l.scale).max(l.fs_xs * 0.25);
     let pad_x = (10.0 * l.scale).max(l.fs_xs * 0.6);
     crate::hex_btn! {
-        text(label.into()).size(l.fs_xs).bold().color(color).wrapping(iced::widget::text::Wrapping::None),
+        text(label.into()).heading(l.fs_xs, color).wrapping(iced::widget::text::Wrapping::None),
         Some(msg), background, border, 1.0, box_cut(l.scale), Padding::from([pad_y, pad_x]), Length::Shrink,
     }
 }
@@ -512,7 +503,7 @@ pub fn add_section<'a, M: Clone + 'a + 'static>(
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
     row![
-        text(title.into()).size(l.fs_xs).bold().color(l.success),
+        text(title.into()).heading(l.fs_xs, l.success),
         iced::widget::space::horizontal(),
         chip(add_label, add_msg, l.success, l.success, l),
     ]
@@ -533,8 +524,7 @@ pub fn field_row<'a, M: 'a>(
     let label_w = (label_width * l.scale).max(needed);
     row![
         text(label)
-            .size(l.fs_xs)
-            .color(l.muted)
+            .styled(l.fs_xs, l.muted)
             .wrapping(iced::widget::text::Wrapping::None)
             .width(Length::Fixed(label_w)),
         input,
@@ -554,13 +544,11 @@ pub fn monospace_row<'a, M: Clone + 'a>(
     label_width: f32,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
-    let mut input = text_input(placeholder, value)
+    let mut input = crate::overlay_input! { placeholder, value, 6.0 * l.scale, l.theme }
         .on_input(on_input)
         .font(iced::Font::MONOSPACE)
-        .padding(6.0 * l.scale)
         .size(l.fs_xs)
-        .width(Length::Fill)
-        .style(overlay_input_style(l.theme));
+        .width(Length::Fill);
     if let Some(msg) = on_submit {
         input = input.on_submit(msg);
     }
@@ -573,25 +561,21 @@ pub fn form_pane<'a, M: 'a + 'static>(
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
     let scale = l.scale;
-    hex_box(
+    crate::hex_box! {
         scrollable(form)
             .direction(editor_scrollbar(scale, 24.0))
             .style(overlay_scroll_style(l.theme))
             .height(Length::Fill)
             .width(Length::Fill),
-        l.surf,
-        l.border,
-        1.5,
-        box_cut(scale),
+        l.surf, l.border, 1.5, box_cut(scale),
         Padding {
             top: 16.0 * scale,
             right: 40.0 * scale,
             bottom: 16.0 * scale,
             left: 16.0 * scale,
         },
-        Length::FillPortion(6),
-        Length::Fill,
-    )
+        Length::FillPortion(6), Length::Fill,
+    }
 }
 
 /// Error line, else status line.
@@ -601,9 +585,9 @@ pub fn status<'a, M: 'a>(
     l: &EditorLayout<'a>,
 ) -> Option<Element<'a, M>> {
     if let Some(err) = error {
-        Some(text(err).size(l.fs_xs).color(l.danger).into())
+        Some(text(err).styled(l.fs_xs, l.danger).into())
     } else {
-        status.map(|st| text(st).size(l.fs_xs).color(l.success).into())
+        status.map(|st| text(st).styled(l.fs_xs, l.success).into())
     }
 }
 
@@ -619,7 +603,7 @@ pub fn action_row<'a, M: Clone + 'a + 'static>(
     let scale = l.scale;
     let mut btn_row = row![
         crate::hex_btn! {
-            text(test_label).size(l.fs_sm).bold().color(l.text).wrapping(iced::widget::text::Wrapping::None),
+            text(test_label).heading(l.fs_sm, l.text).wrapping(iced::widget::text::Wrapping::None),
             Some(test_msg), l.bg, l.border, 1.0, box_cut(scale), Padding::from([6.0 * scale, 12.0 * scale]),
             Length::Shrink,
         },
@@ -634,7 +618,7 @@ pub fn action_row<'a, M: Clone + 'a + 'static>(
 
     btn_row
         .push(crate::hex_btn! {
-            text(save_label).size(l.fs_sm).bold().color(l.bg).wrapping(iced::widget::text::Wrapping::None),
+            text(save_label).heading(l.fs_sm, l.bg).wrapping(iced::widget::text::Wrapping::None),
             Some(save_msg), l.success, l.success, 1.0, box_cut(scale), Padding::from([6.0 * scale, 16.0 * scale]),
             Length::Shrink,
         })
@@ -662,8 +646,7 @@ pub fn card<'a, M: Clone + 'a + 'static>(
 
     let footer_row = inset_row(
         text(footer_text)
-            .size(l.fs_xs)
-            .color(l.muted)
+            .styled(l.fs_xs, l.muted)
             .align_x(Alignment::Center),
         l.footer_inset,
     );

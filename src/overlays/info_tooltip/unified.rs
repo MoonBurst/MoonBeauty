@@ -55,8 +55,7 @@ impl App {
         if custom_items.is_empty() {
             let msg_h = crate::libraries::style::text_row_h(fs);
             let msg: Element<'_, Message> = text("(no modules — click +/- to add)")
-                .size((fs - 2) as f32)
-                .color(muted)
+                .styled((fs - 2) as f32, muted)
                 .into();
             col = spec.push(col, &mut y, msg, msg_h, gap);
         } else {
@@ -77,12 +76,11 @@ impl App {
                 };
 
                 let mut row_el = row![
-                    text(dot).size((fs) as f32).color(dot_color),
+                    text(dot).styled((fs) as f32, dot_color),
                     text(&item.name)
-                        .size((fs - 1) as f32)
-                        .color(text_col)
+                        .styled((fs - 1) as f32, text_col)
                         .width(Length::Fill),
-                    text(msg_str).size((fs - 3) as f32).color(muted),
+                    text(msg_str).styled((fs - 3) as f32, muted),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center)
@@ -134,8 +132,7 @@ impl App {
         if let Some(ref err) = self.unified_toggle_error {
             let err_h = (fs as f32) * 2.4 + 8.0;
             let err_el: Element<'_, Message> = text(format!("⚠ {}", err))
-                .size((fs - 3) as f32)
-                .color(danger)
+                .styled((fs - 3) as f32, danger)
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                 .into();
             col = spec.push(col, &mut y, err_el, err_h, gap);

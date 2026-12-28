@@ -1,5 +1,5 @@
 use super::*;
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{flat_btn, FillCenter};
 
 /// What the calendar body needs for one month.
 ///
@@ -130,9 +130,7 @@ impl App {
         };
         let month_btn = button(
             text(&c.month_label)
-                .size((fs + 1) as f32)
-                .bold()
-                .color(text_col)
+                .heading((fs + 1) as f32, text_col)
                 .width(Length::Fill)
                 .align_x(Alignment::Center)
                 .wrapping(iced::widget::text::Wrapping::None),
@@ -178,7 +176,7 @@ impl App {
         let mut dow_row = row![].spacing(0);
         for day_name in ["S", "M", "T", "W", "T", "F", "S"] {
             dow_row = dow_row.push(
-                container(text(day_name).size(fs_sm).color(muted))
+                container(text(day_name).styled(fs_sm, muted))
                     .width(Length::Fixed(cell_w))
                     .align_x(Alignment::Center),
             );
@@ -235,9 +233,9 @@ impl App {
                     let marker = if has_event { "•" } else { "" };
                     let label = format!("{:>2}{}", d, marker);
                     let txt = if has_event || is_today {
-                        text(label).size(fs as f32).bold().color(fg)
+                        text(label).heading(fs as f32, fg)
                     } else {
-                        text(label).size(fs as f32).color(fg)
+                        text(label).styled(fs as f32, fg)
                     }
                     .wrapping(iced::widget::text::Wrapping::None);
 
@@ -252,18 +250,12 @@ impl App {
                         cell_w,
                         cell_h,
                         2.0,
-                        button(
-                            container(txt)
-                                .width(Length::Fill)
-                                .height(Length::Fill)
-                                .center_x(Length::Fill)
-                                .center_y(Length::Fill),
-                        )
-                        .on_press(Message::CalendarOpenEditor(Some((c.year, c.month, d))))
-                        .padding(0)
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .style(flat_btn),
+                        button(container(txt).fill_center())
+                            .on_press(Message::CalendarOpenEditor(Some((c.year, c.month, d))))
+                            .padding(0)
+                            .width(Length::Fill)
+                            .height(Length::Fill)
+                            .style(flat_btn),
                     );
 
                     row_widgets = row_widgets.push(cell);
@@ -287,7 +279,7 @@ impl App {
             col = spec.push(
                 col,
                 &mut y,
-                text("UPCOMING").size(fs_sm).bold().color(muted).into(),
+                text("UPCOMING").heading(fs_sm, muted).into(),
                 sec_h,
                 gap,
             );
@@ -308,13 +300,11 @@ impl App {
                 };
                 let line = row![
                     text(format!("{} {}", icon, up.event.title))
-                        .size(fs_sm)
-                        .color(text_col)
+                        .styled(fs_sm, text_col)
                         .width(Length::Fill)
                         .wrapping(iced::widget::text::Wrapping::None),
                     text(when)
-                        .size(fs_sm)
-                        .color(col_k)
+                        .styled(fs_sm, col_k)
                         .wrapping(iced::widget::text::Wrapping::None),
                 ]
                 .spacing(6)

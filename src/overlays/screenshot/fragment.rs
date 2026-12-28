@@ -5,8 +5,8 @@
 use iced::widget::canvas::{Canvas, Frame, Geometry, Program};
 use iced::widget::Stack;
 use iced::{Color, Element, Length, Point, Rectangle, Size, Task, Theme};
-use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
-use iced_layershell::settings::{LayerShellSettings, Settings};
+use iced_layershell::reexport::KeyboardInteractivity;
+use iced_layershell::settings::Settings;
 use iced_layershell::to_layer_message;
 use std::io::Write;
 use std::path::PathBuf;
@@ -342,16 +342,11 @@ pub fn run(
     };
 
     // layer_settings is passed via the Settings struct, not a trait method
-    let layer = LayerShellSettings {
-        size: Some((0, 0)),
-        exclusive_zone: -1,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        layer: Layer::Overlay,
-        keyboard_interactivity: KeyboardInteractivity::Exclusive,
-        events_transparent: false,
-        start_mode: iced_layershell::settings::StartMode::TargetScreen(monitor),
-        ..Default::default()
-    };
+    let layer = crate::libraries::overlay_surface::overlay_layer(
+        Some((0, 0)),
+        KeyboardInteractivity::Exclusive,
+        iced_layershell::settings::StartMode::TargetScreen(monitor),
+    );
 
     let _app_cell = std::sync::Arc::new(std::sync::Mutex::new(Some(app)));
     let _app_for_boot = _app_cell.clone();

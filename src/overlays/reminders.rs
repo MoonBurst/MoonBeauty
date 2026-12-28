@@ -1,5 +1,5 @@
 use chrono::{Duration, Local};
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, text, text_input, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -11,8 +11,8 @@ use crate::libraries::style::shape_box::{
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    box_cut, close_button, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_input_padding,
-    overlay_input_style, overlay_scroll_style, shell_font,
+    box_cut, close_button, flat_btn, hex_button, inset_top_bottom, overlay_input_padding,
+    overlay_input_style, overlay_panel, overlay_row, overlay_scroll, shell_font,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -283,6 +283,17 @@ impl RemindersOverlay {
         self.active_field = if self.active_field == 0 { 1 } else { 0 };
     }
 
+    fn prepare_list_nav(&mut self) -> bool {
+        if !self.task_text.is_empty() || !self.when_text.is_empty() {
+            return false;
+        }
+        if self.entries.is_empty() {
+            self.selected_idx = None;
+            return false;
+        }
+        true
+    }
+
     pub fn update(&mut self, message: ReminderMessage) {
         match message {
             ReminderMessage::TaskInputChanged(txt) => {
@@ -369,11 +380,7 @@ impl RemindersOverlay {
             ReminderMessage::ScrollDown => {
                 // Only navigate the list if the input fields are empty.
                 // Otherwise arrows should go to text_input for cursor work.
-                if !self.task_text.is_empty() || !self.when_text.is_empty() {
-                    return;
-                }
-                if self.entries.is_empty() {
-                    self.selected_idx = None;
+                if !self.prepare_list_nav() {
                     return;
                 }
                 self.selected_idx = Some(match self.selected_idx {
@@ -385,33 +392,21 @@ impl RemindersOverlay {
                 self.scroll_y = (idx * 68.0 - 40.0).max(0.0);
             }
             ReminderMessage::SelectFirst => {
-                if !self.task_text.is_empty() || !self.when_text.is_empty() {
-                    return;
-                }
-                if self.entries.is_empty() {
-                    self.selected_idx = None;
+                if !self.prepare_list_nav() {
                     return;
                 }
                 self.selected_idx = Some(0);
                 self.scroll_y = 0.0;
             }
             ReminderMessage::SelectLast => {
-                if !self.task_text.is_empty() || !self.when_text.is_empty() {
-                    return;
-                }
-                if self.entries.is_empty() {
-                    self.selected_idx = None;
+                if !self.prepare_list_nav() {
                     return;
                 }
                 self.selected_idx = Some(self.entries.len() - 1);
                 self.scroll_y = ((self.entries.len() - 1) as f32 * 68.0 - 40.0).max(0.0);
             }
             ReminderMessage::ScrollUp => {
-                if !self.task_text.is_empty() || !self.when_text.is_empty() {
-                    return;
-                }
-                if self.entries.is_empty() {
-                    self.selected_idx = None;
+                if !self.prepare_list_nav() {
                     return;
                 }
                 self.selected_idx = Some(match self.selected_idx {
@@ -479,20 +474,16 @@ impl RemindersOverlay {
             .size(fs)
             .style(overlay_input_style(theme));
 
-        let when_input = text_input(
-            "When (e.g. 15m, 1h 30m, 5pm, tomorrow 9am)...",
-            &self.when_text,
-        )
+        let when_input = crate::overlay_input! {
+            "When (e.g. 15m, 1h 30m, 5pm, tomorrow 9am)...", &self.when_text, theme,
+        }
         .id(REMINDER_WHEN_ID)
-        .font(shell_font(iced::font::Weight::Normal))
         .on_input(ReminderMessage::WhenInputChanged)
         .on_submit(ReminderMessage::AddReminder)
-        .padding(overlay_input_padding(theme))
-        .size(fs)
-        .style(overlay_input_style(theme));
+        .size(fs);
 
         let sched_btn = crate::hex_btn! {
-            text("+ Schedule").size(fs_sm).bold().color(theme.success), Some(ReminderMessage::AddReminder),
+            text("+ Schedule").heading(fs_sm, theme.success), Some(ReminderMessage::AddReminder),
             theme.surface_alt, theme.success, 1.5, box_cut(theme.scale),
             Padding::from([14.0 * theme.scale, 20.0 * theme.scale]), Length::Shrink,
         };
@@ -525,20 +516,19 @@ impl RemindersOverlay {
             let row_item = row![
                 text("⏰").size(fs),
                 column![
-                    text(&item.text).size(fs).bold().color(theme.text),
-                    text(&item.target_str).size(fs_sm).color(theme.muted),
+                    text(&item.text).heading(fs, theme.text),
+                    text(&item.target_str).styled(fs_sm, theme.muted),
                 ]
                 .width(Length::Fill),
-                text(rem_label).size(fs_sm).color(theme.success).bold(),
-                button(
-                    text(if item.play_sound { "🔔" } else { "🔕" })
-                        .size(fs_sm)
-                        .color(if item.play_sound {
-                            theme.success
-                        } else {
-                            theme.muted
-                        })
-                )
+                text(rem_label).styled(fs_sm, theme.success).bold(),
+                button(text(if item.play_sound { "🔔" } else { "🔕" }).styled(
+                    fs_sm,
+                    if item.play_sound {
+                        theme.success
+                    } else {
+                        theme.muted
+                    }
+                ))
                 .on_press(ReminderMessage::ToggleSound(id))
                 .padding(4.0 * theme.scale)
                 .style(flat_btn),
@@ -577,10 +567,7 @@ impl RemindersOverlay {
         }
 
         let header_row = inset_row(
-            text("⏰ SCHEDULED CRITICAL REMINDERS")
-                .size(fs)
-                .bold()
-                .color(theme.text),
+            text("⏰ SCHEDULED CRITICAL REMINDERS").heading(fs, theme.text),
             header_inset,
         );
 
@@ -588,26 +575,16 @@ impl RemindersOverlay {
 
         let mut input_col = column![task_input, when_row];
         if let Some(err) = &self.error {
-            input_col = input_col.push(text(err.as_str()).size(fs_sm).color(theme.danger));
+            input_col = input_col.push(text(err.as_str()).styled(fs_sm, theme.danger));
         }
-        let input_area = container(input_col)
-            .width(Length::Fill)
-            .padding(inset_x(body_inset));
-
-        let list_container = container(
-            scrollable(list_col)
-                .id(iced::widget::Id::new("reminders_list"))
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(body_inset));
+        let input_area = overlay_row(input_col, body_inset);
+        let list_container = overlay_panel(
+            overlay_scroll(list_col, theme).id(iced::widget::Id::new("reminders_list")),
+            body_inset,
+        );
 
         let footer = container(
-            text("Tab: Next field  •  ↑↓/Home/End: Select  •  Enter/Ctrl+S: Toggle sound  •  Del: Delete  •  Esc: Clear/Dismiss")
-                .size(fs_sm * 0.9)
-                .color(theme.muted)
+            text("Tab: Next field  •  ↑↓/Home/End: Select  •  Enter/Ctrl+S: Toggle sound  •  Del: Delete  •  Esc: Clear/Dismiss").styled(fs_sm * 0.9, theme.muted)
                 .align_x(Alignment::Center)
         )
         .width(Length::Fill)

@@ -6,7 +6,7 @@ use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::config::ShellSettings;
 
-use crate::libraries::style::flat_btn;
+use crate::libraries::style::{flat_btn, TextExt};
 use crate::overlays::tooltip_common::{
     header_row, proc_kill_row, slanted_search_bar, tooltip_card, truncate_proc_name, BubbleStyle,
     DiagonalScrollbar, InBarTooltipConfig, SlantedRowSpec,
@@ -393,8 +393,7 @@ impl App {
             };
             let empty_el: Element<'a, Message> = container(
                 text(msg)
-                    .size((fs.saturating_sub(4).max(9)) as f32)
-                    .color(muted)
+                    .styled((fs.saturating_sub(4).max(9)) as f32, muted)
                     .wrapping(iced::widget::text::Wrapping::None),
             )
             .into();

@@ -1,6 +1,8 @@
 //! The launcher window: the search field, the result list and the footer.
 
 use super::*;
+use crate::libraries::style::overlay_scroll;
+use crate::libraries::style::FillCenter;
 // The glob brings `column` in twice, as a function and as a macro; name it
 // once so `column![...]` resolves.
 use iced::widget::column;
@@ -23,18 +25,15 @@ impl AppLauncher {
             hex.search_list_insets();
         let footer_inward = hex.inset_at(pad_bottom + 8.0, 16.0);
 
-        let input = text_input(
-            "Search apps, settings or the web — a URL opens in your browser",
-            &self.search_query,
-        )
+        let input = crate::overlay_input! {
+            "Search apps, settings or the web — a URL opens in your browser", &self.search_query,
+            theme,
+        }
         .id(LAUNCHER_SEARCH_ID)
-        .font(shell_font(iced::font::Weight::Normal))
         .on_input(LauncherMessage::SearchChanged)
         .on_submit(LauncherMessage::EnterPressed)
-        .padding(overlay_input_padding(theme))
         .size((theme.font_size_overlay) as f32)
-        .width(Length::Fill)
-        .style(overlay_input_style(theme));
+        .width(Length::Fill);
 
         let input_row = container(input)
             .width(Length::Fill)
@@ -105,7 +104,7 @@ impl AppLauncher {
                            idx: usize|
                  -> Element<'_, LauncherMessage> {
                     crate::hex_btn! {
-                        text(label).size(us * 14.0).color(theme.text), Some(msg), focus_bg(idx), focus_border(idx), 2.0,
+                        text(label).styled(us * 14.0, theme.text), Some(msg), focus_bg(idx), focus_border(idx), 2.0,
                         chip_cut, Padding::from([6.0, 12.0]), Length::Fill,
                     }
                 };
@@ -136,12 +135,12 @@ impl AppLauncher {
                 };
                 let act_row = row![
                     crate::hex_btn! {
-                        text("Folder").size(us * 14.0).color(theme.text),
+                        text("Folder").styled(us * 14.0, theme.text),
                         Some(LauncherMessage::MusicOpenFolder(m.url.clone())), focus_bg(7), focus_border(7), 2.0,
                         chip_cut, Padding::from([6.0, 12.0]), Length::Fill,
                     },
                     crate::hex_btn! {
-                        text(trash_label).size(us * 14.0).color(trash_col), Some(trash_msg), focus_bg(8),
+                        text(trash_label).styled(us * 14.0, trash_col), Some(trash_msg), focus_bg(8),
                         focus_border(8), 2.0, chip_cut, Padding::from([6.0, 12.0]), Length::Fill,
                     },
                 ]
@@ -173,14 +172,14 @@ impl AppLauncher {
                     };
 
                     crate::hex_btn! {
-                        text(label).size(us * 12.0).bold().color(fg), Some(LauncherMessage::MusicToggleSource(idx)), bg,
+                        text(label).heading(us * 12.0, fg), Some(LauncherMessage::MusicToggleSource(idx)), bg,
                         if focused { theme.focus } else { theme.border }, if focused { 3.0 } else { 1.0 }, chip_cut,
                         Padding::from([4.0, 10.0]), Length::Fill,
                     }
                 };
 
                 let src_row = row![
-                    text("Sources:").size(us * 12.0).bold().color(theme.text),
+                    text("Sources:").heading(us * 12.0, theme.text),
                     iced::widget::space::horizontal(),
                     src_btn("Local", 0),
                     src_btn("Spotify", 1),
@@ -190,15 +189,14 @@ impl AppLauncher {
                 .align_y(Alignment::Center)
                 .width(Length::Fill);
 
-                let search_input = text_input("Search local music...", &self.music_search_query)
-                    .id(MUSIC_SEARCH_ID)
-                    .font(shell_font(iced::font::Weight::Normal))
-                    .on_input(LauncherMessage::MusicSearchChanged)
-                    .on_submit(LauncherMessage::MusicSearchSubmit)
-                    .padding(overlay_input_padding(theme))
-                    .size(theme.font_size_overlay as f32)
-                    .width(Length::Fill)
-                    .style(overlay_input_style(theme));
+                let search_input = crate::overlay_input! {
+                    "Search local music...", &self.music_search_query, theme,
+                }
+                .id(MUSIC_SEARCH_ID)
+                .on_input(LauncherMessage::MusicSearchChanged)
+                .on_submit(LauncherMessage::MusicSearchSubmit)
+                .size(theme.font_size_overlay as f32)
+                .width(Length::Fill);
 
                 let mut results_col = column![].spacing(2);
                 for (i, (title, url)) in self.music_search_results.iter().enumerate() {
@@ -225,7 +223,7 @@ impl AppLauncher {
                     let btn = button(
                         Stack::new()
                             .push(
-                                container(text(title).size(us * 12.0).color(fg))
+                                container(text(title).styled(us * 12.0, fg))
                                     .padding(6)
                                     .width(Length::Fill),
                             )
@@ -253,30 +251,25 @@ impl AppLauncher {
                         search_input,
                         scroll_results,
                         text(format!("{} - {}", title, artist))
-                            .size(us * 18.0)
-                            .bold()
-                            .color(theme.text)
+                            .heading(us * 18.0, theme.text)
                             .align_x(Alignment::Center),
                         column![
                             row![
-                                text("0:00").size(us * 12.0).color(theme.text),
+                                text("0:00").styled(us * 12.0, theme.text),
                                 seek_bar,
                                 text(format!(
                                     "{}:{:02}",
                                     (m.length_sec as u32) / 60,
                                     (m.length_sec as u32) % 60
                                 ))
-                                .size(us * 12.0)
-                                .color(theme.text)
+                                .styled(us * 12.0, theme.text)
                             ]
                             .spacing(10)
                             .align_y(Alignment::Center),
                             row![
-                                text("VOL").size(us * 12.0).bold().color(theme.text),
+                                text("VOL").heading(us * 12.0, theme.text),
                                 vol_bar,
-                                text(format!("{}%", m.volume_pct))
-                                    .size(us * 12.0)
-                                    .color(theme.text)
+                                text(format!("{}%", m.volume_pct)).styled(us * 12.0, theme.text)
                             ]
                             .spacing(10)
                             .align_y(Alignment::Center),
@@ -299,7 +292,7 @@ impl AppLauncher {
                 .height(Length::Fill)
                 .into()
             } else {
-                container(text("Loading music...").size(us * 20.0).color(theme.muted))
+                container(text("Loading music...").styled(us * 20.0, theme.muted))
                     .center_x(Length::Fill)
                     .padding(40)
                     .into()
@@ -386,24 +379,21 @@ impl AppLauncher {
                     let tile_content = container(
                         column![
                             text(copy_val)
-                                .size((theme.font_size_overlay + 1) as f32)
-                                .bold()
-                                .color(theme.text)
+                                .heading((theme.font_size_overlay + 1) as f32, theme.text)
                                 .align_x(Alignment::Center)
                                 .wrapping(iced::widget::text::Wrapping::None),
                             text(input_part)
-                                .size((theme.font_size_normal.saturating_sub(2)) as f32)
-                                .color(theme.muted)
+                                .styled(
+                                    (theme.font_size_normal.saturating_sub(2)) as f32,
+                                    theme.muted
+                                )
                                 .align_x(Alignment::Center)
                                 .wrapping(iced::widget::text::Wrapping::None),
                         ]
                         .spacing(2.0 * us)
                         .align_x(Alignment::Center),
                     )
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill)
+                    .fill_center()
                     .padding([0.0, us * 20.0]);
 
                     let tile_inner =
@@ -470,7 +460,7 @@ impl AppLauncher {
                 {
                     crate::libraries::ui::path_icon(path, icon_size, iced::ContentFit::Contain)
                 } else {
-                    container(text(&app.icon).size(us * 64.0).color(theme.text))
+                    container(text(&app.icon).styled(us * 64.0, theme.text))
                         .width(Length::Fixed(icon_size))
                         .height(Length::Fixed(icon_size))
                         .center_x(Length::Fill)
@@ -498,14 +488,14 @@ impl AppLauncher {
                         .center_y(Length::Fill),
                 );
 
-                let name_txt = text(&app.name)
-                    .size(us * 18.0)
-                    .bold()
-                    .color(if is_selected {
+                let name_txt = text(&app.name).heading(
+                    us * 18.0,
+                    if is_selected {
                         theme.text_strong
                     } else {
                         theme.text
-                    });
+                    },
+                );
                 let exec_txt = text(&app.exec)
                     .size(us * 12.0)
                     .font(iced::Font::MONOSPACE)
@@ -551,22 +541,16 @@ impl AppLauncher {
 
         if math_items.is_empty() && app_items.is_empty() {
             content_col = content_col.push(
-                container(
-                    text("No results")
-                        .size((theme.font_size_overlay) as f32)
-                        .color(theme.muted),
-                )
-                .width(Length::Fill)
-                .center_x(Length::Fill)
-                .padding(us * 20.0),
+                container(text("No results").styled((theme.font_size_overlay) as f32, theme.muted))
+                    .width(Length::Fill)
+                    .center_x(Length::Fill)
+                    .padding(us * 20.0),
             );
         }
 
         let list_container = container(
-            scrollable(content_col)
+            overlay_scroll(content_col, theme)
                 .id(iced::widget::Id::new("launcher_scroll"))
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill)
                 .width(Length::Fill),
         )
         .width(Length::Fill)

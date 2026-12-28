@@ -201,6 +201,12 @@ async fn tray_session_conn() -> zbus::Result<zbus::Connection> {
         .cloned()
 }
 
+fn push_cached(cache: &[TrayItem], out: &mut Vec<TrayItem>, bus: &str, path: &str) {
+    if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
+        out.push(c.clone());
+    }
+}
+
 pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
     let conn = match tray_session_conn().await {
         Ok(c) => c,
@@ -275,16 +281,12 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             Ok(Ok(p)) => p,
             Ok(Err(e)) => {
                 crate::dbg_log!("[tray-fetch] {} proxy error: {e}", raw);
-                if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
-                    out.push(c.clone());
-                }
+                push_cached(&cache, &mut out, &bus, &path);
                 continue;
             }
             Err(_) => {
                 crate::dbg_log!("[tray-fetch] {} proxy timeout", raw);
-                if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
-                    out.push(c.clone());
-                }
+                push_cached(&cache, &mut out, &bus, &path);
                 continue;
             }
         };
@@ -367,17 +369,13 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
             Ok(v) => v,
             Err(_) => {
                 crate::dbg_log!("[tray-fetch] {} property timeout", raw);
-                if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
-                    out.push(c.clone());
-                }
+                push_cached(&cache, &mut out, &bus, &path);
                 continue;
             }
         };
         if id.is_empty() {
             crate::dbg_log!("[tray-fetch] empty id for {}, using cache", raw);
-            if let Some(c) = cache.iter().find(|i| i.bus == bus && i.path == path) {
-                out.push(c.clone());
-            }
+            push_cached(&cache, &mut out, &bus, &path);
             continue;
         }
         let icon_handle = resolve_icon_handle(&cache, icon_path.as_deref()).await;

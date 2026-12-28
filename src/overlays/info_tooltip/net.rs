@@ -43,16 +43,11 @@ impl App {
             } else {
                 &net.iface
             })
-            .size((fs) as f32)
-            .color(text_col),
-            text(" ▼ ")
-                .size((fs.saturating_sub(2)) as f32)
-                .color(success),
-            text(&net.down_str).size((fs) as f32).bold().color(text_col),
-            text(" ▲ ")
-                .size((fs.saturating_sub(2)) as f32)
-                .color(success),
-            text(&net.up_str).size((fs) as f32).bold().color(text_col),
+            .styled((fs) as f32, text_col),
+            text(" ▼ ").styled((fs.saturating_sub(2)) as f32, success),
+            text(&net.down_str).heading((fs) as f32, text_col),
+            text(" ▲ ").styled((fs.saturating_sub(2)) as f32, success),
+            text(&net.up_str).heading((fs) as f32, text_col),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill)
@@ -114,8 +109,7 @@ impl App {
                 } else {
                     "(no match)"
                 })
-                .size((fs.saturating_sub(4).max(9)) as f32)
-                .color(muted)
+                .styled((fs.saturating_sub(4).max(9)) as f32, muted)
                 .wrapping(iced::widget::text::Wrapping::None),
             )
             .into();

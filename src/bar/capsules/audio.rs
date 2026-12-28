@@ -1,7 +1,4 @@
-use super::{label, CapsuleAction};
-use crate::libraries::backend::UnifiedTelemetry;
-use crate::libraries::config::theme::ShellTheme;
-use iced::{Color, Element};
+use super::*;
 
 /// Shared audio/mic capsule render. Sink and source differ only in the
 /// label, muted-string, action, and which `AudioStatus` field to read.

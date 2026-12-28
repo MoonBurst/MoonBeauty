@@ -797,6 +797,25 @@ pub(crate) fn test_mode(p: &std::path::Path) -> u32 {
     std::fs::metadata(p).unwrap().permissions().mode() & 0o777
 }
 
+/// A unique temp directory path for a test, not yet created.
+#[cfg(test)]
+pub(crate) fn test_temp_dir(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{tag}-{}", random_token()))
+}
+
+/// A unique temp file path for a test, not yet created.
+#[cfg(test)]
+pub(crate) fn test_temp_file(name: &str) -> std::path::PathBuf {
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+    let ext = path.extension().and_then(|e| e.to_str());
+    let token = random_token();
+    std::env::temp_dir().join(match ext {
+        Some(ext) => format!("{stem}-{token}.{ext}"),
+        None => format!("{stem}-{token}"),
+    })
+}
+
 /// A per-test scratch path under the system temp dir.
 #[cfg(test)]
 fn test_scratch(prefix: &str, tag: &str) -> std::path::PathBuf {

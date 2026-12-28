@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use super::file_browser::{self, FileBrowser, FileBrowserKind};
@@ -344,9 +344,22 @@ use crate::libraries::style::shape_box::{
     box_cut, hex_box, hex_button, inset_row, themed_hex_card, AngledHexGeometry,
 };
 use crate::libraries::style::TextExt;
-use crate::libraries::style::{
-    flat_btn, inset_x, overlay_input_style, overlay_scroll_style, shell_font,
-};
+use crate::libraries::style::{flat_btn, inset_x, overlay_scroll_style};
+
+/// Slider that fills its row and commits the live edit when released.
+macro_rules! live_slider {
+    ($theme:expr, $range:expr, $value:expr, $on_change:expr, step $step:expr $(,)?) => {
+        $crate::overlays::settings::segmented_slider($theme, $range, $value, $on_change)
+            .step($step)
+            .on_release(SettingsMessage::CommitLive)
+            .width(iced::Length::Fill)
+    };
+    ($theme:expr, $range:expr, $value:expr, $on_change:expr $(,)?) => {
+        $crate::overlays::settings::segmented_slider($theme, $range, $value, $on_change)
+            .on_release(SettingsMessage::CommitLive)
+            .width(iced::Length::Fill)
+    };
+}
 
 /// A labeled slider that fills the row width.
 macro_rules! slider_row {
@@ -360,6 +373,27 @@ macro_rules! slider_row {
                 .on_release(SettingsMessage::CommitLive)
                 .width(iced::Length::Fill),
         )
+    };
+}
+
+/// Single-row labeled slider with a fixed-width value readout.
+macro_rules! slider_readout {
+    ($label:expr, $slider:expr, $value:expr, $width:expr, $theme:expr $(,)?) => {
+        row![
+            text($label).heading(
+                $crate::overlays::settings::scale_sz($theme, 0.85) as f32,
+                $theme.text
+            ),
+            $slider,
+            text($value)
+                .styled(
+                    $crate::overlays::settings::scale_sz($theme, 0.85) as f32,
+                    $theme.text
+                )
+                .width(Length::Fixed($width * $theme.scale)),
+        ]
+        .spacing(8.0 * $theme.scale)
+        .align_y(Alignment::Center)
     };
 }
 
@@ -400,6 +434,21 @@ pub(super) fn segmented_slider<T: segmented_slider::SliderInt>(
     )
 }
 
+/// Use a fixed-size iced canvas as a settings element.
+pub(super) fn canvas_view<'a, P>(
+    program: P,
+    width: Length,
+    height: Length,
+) -> Element<'a, SettingsMessage>
+where
+    P: iced::widget::canvas::Program<SettingsMessage> + 'a,
+{
+    iced::widget::canvas::Canvas::new(program)
+        .width(width)
+        .height(height)
+        .into()
+}
+
 pub(super) fn labeled_slider<'a>(
     label: &'a str,
     val_str: String,
@@ -410,9 +459,9 @@ pub(super) fn labeled_slider<'a>(
     let sz = scale_sz(theme, factor) as f32;
     column![
         row![
-            text(label).size(sz).bold().color(theme.text),
+            text(label).heading(sz, theme.text),
             row![].width(Length::Fill),
-            text(val_str).size(sz).bold().color(theme.text),
+            text(val_str).heading(sz, theme.text),
         ],
         control.into(),
     ]
@@ -439,7 +488,7 @@ pub(super) fn select_pill<'a>(
     };
     let bc = if selected { theme.text } else { theme.border };
     crate::hex_btn! {
-        text(label.into()).size(sz).bold().color(fg), Some(msg), bg, bc, 1.0, box_cut(theme.scale),
+        text(label.into()).heading(sz, fg), Some(msg), bg, bc, 1.0, box_cut(theme.scale),
         Padding::from([pad[0] as f32, pad[1] as f32]), Length::Shrink,
     }
 }
@@ -480,16 +529,10 @@ pub(super) fn settings_card<'a>(
     content: impl Into<Element<'a, SettingsMessage>>,
     theme: &ShellTheme,
 ) -> Element<'a, SettingsMessage> {
-    hex_box(
-        content,
-        Color::from_rgb8(18, 20, 26),
-        theme.border,
-        1.5,
-        box_cut(theme.scale),
-        Padding::from([10.0, 14.0]),
-        Length::Fill,
-        Length::Shrink,
-    )
+    crate::hex_box! {
+        content, Color::from_rgb8(18, 20, 26), theme.border, 1.5, box_cut(theme.scale), Padding::from([10.0, 14.0]),
+        Length::Fill, Length::Shrink,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1554,7 +1597,7 @@ impl SettingsOverlay {
             };
 
             let btn_item = crate::hex_btn! {
-                text(label).size((scale_sz(0.78)) as f32).bold().color(col).align_x(Alignment::Center),
+                text(label).heading((scale_sz(0.78)) as f32, col).align_x(Alignment::Center),
                 Some(SettingsMessage::SelectTab(tab)), bg_col, theme.text, 1.5, cut,
                 Padding::from([8.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
             };
@@ -1574,19 +1617,12 @@ impl SettingsOverlay {
         let header_row = inset_row(
             row![
                 text("⚙ SYSTEM SETTINGS & PREFERENCES")
-                    .size((scale_sz(1.15)) as f32)
-                    .bold()
-                    .color(theme.text),
+                    .heading((scale_sz(1.15)) as f32, theme.text),
                 row![].width(Length::Fill),
-                button(
-                    text("✕")
-                        .size((scale_sz(0.85)) as f32)
-                        .bold()
-                        .color(theme.danger)
-                )
-                .on_press(SettingsMessage::Dismiss)
-                .padding([4.0 * theme.scale, 10.0 * theme.scale])
-                .style(flat_btn),
+                button(text("✕").heading((scale_sz(0.85)) as f32, theme.danger))
+                    .on_press(SettingsMessage::Dismiss)
+                    .padding([4.0 * theme.scale, 10.0 * theme.scale])
+                    .style(flat_btn),
             ]
             .align_y(Alignment::Center),
             header_inset,
@@ -1598,8 +1634,7 @@ impl SettingsOverlay {
 
         let footer_container = inset_row(
             text("ESC or [✕] to dismiss  •  Changes update and save live in real time")
-                .size((scale_sz(0.78)) as f32)
-                .color(theme.text)
+                .styled((scale_sz(0.78)) as f32, theme.text)
                 .align_x(Alignment::Center),
             footer_inset,
         );
@@ -1662,10 +1697,7 @@ mod tests {
 
     #[test]
     fn import_alarm_sound_copies_file_and_updates_setting() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-sound-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-sound-test");
         let src_dir = dir.join("src");
         let dest_dir = dir.join("dest");
         std::fs::create_dir_all(&src_dir).unwrap();
@@ -1698,10 +1730,7 @@ mod tests {
 
     #[test]
     fn alarm_sound_picker_shows_only_audio_files() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-sound-picker-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-sound-picker-test");
         let folder = dir.join("folder");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(dir.join("chime.ogg"), b"OggS").unwrap();
@@ -1737,10 +1766,7 @@ mod tests {
 
     #[test]
     fn bar_background_picker_sets_path_and_closes() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-bg-picker-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-bg-picker-test");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("flame.gif");
         std::fs::write(&file, b"GIF").unwrap();

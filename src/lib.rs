@@ -50,6 +50,38 @@ macro_rules! hex_btn {
     };
 }
 
+/// Compact call form for [`libraries::style::shape_box::hex_box`]. Curly
+/// braces keep the argument list on a few lines under rustfmt.
+#[macro_export]
+macro_rules! hex_box {
+    ($content:expr, $bg:expr, $border:expr, $bw:expr, $cut:expr, $pad:expr, $width:expr, $height:expr $(,)?) => {
+        hex_box($content, $bg, $border, $bw, $cut, $pad, $width, $height)
+    };
+}
+
+/// Compact call form for an overlay text input with the shell font, caller
+/// padding and the shared overlay style. With three arguments it uses the
+/// shared overlay padding.
+#[macro_export]
+macro_rules! overlay_input {
+    ($placeholder:expr, $value:expr, $theme:expr $(,)?) => {
+        iced::widget::text_input($placeholder, $value)
+            .font($crate::libraries::style::shell_font(
+                iced::font::Weight::Normal,
+            ))
+            .padding($crate::libraries::style::overlay_input_padding($theme))
+            .style($crate::libraries::style::overlay_input_style($theme))
+    };
+    ($placeholder:expr, $value:expr, $padding:expr, $theme:expr $(,)?) => {
+        iced::widget::text_input($placeholder, $value)
+            .font($crate::libraries::style::shell_font(
+                iced::font::Weight::Normal,
+            ))
+            .padding($padding)
+            .style($crate::libraries::style::overlay_input_style($theme))
+    };
+}
+
 /// Debug-only logging. No-ops unless `MBS_DEBUG` is set in the environment.
 /// Use this for hot-path diagnostics that must not spam the journal every frame.
 #[macro_export]

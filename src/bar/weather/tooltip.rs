@@ -139,8 +139,7 @@ fn explain<'a>(
     let lines = wrapped_lines(s, chars_per_line(spec.inner_w(), size));
     let row_h = crate::libraries::style::line_h(size, lines);
     let el = row![text(s.to_string())
-        .size(size)
-        .color(color)
+        .styled(size, color)
         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)]
     .width(Length::Fill)
     .into();
@@ -560,8 +559,7 @@ impl App {
                 break;
             }
             let label = text(place.label.clone())
-                .size(sug_size)
-                .color(if selected { focus } else { text_col })
+                .styled(sug_size, if selected { focus } else { text_col })
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph);
             let face = shaped_bubble(
                 bubble,
@@ -582,8 +580,7 @@ impl App {
         let hint_size = (fs.saturating_sub(2).max(9)) as f32;
         let mut hint = row![
             text(ADDR_HINT)
-                .size(hint_size)
-                .color(muted)
+                .styled(hint_size, muted)
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
             iced::widget::space::horizontal(),
         ]
@@ -591,7 +588,7 @@ impl App {
         .width(Length::Fill);
         if self.weather.is_some() {
             hint = hint.push(
-                mouse_area(text(FORECAST_LABEL).size(hint_size).color(text_col))
+                mouse_area(text(FORECAST_LABEL).styled(hint_size, text_col))
                     .on_press(Message::CloseAddr),
             );
         }
@@ -620,8 +617,7 @@ impl App {
     fn address_row<'a>(&self, text_col: Color, fs: u16) -> Element<'a, Message> {
         let btn = mouse_area(
             text("⌖ Set location by address")
-                .size((fs.saturating_sub(1).max(9)) as f32)
-                .color(text_col),
+                .styled((fs.saturating_sub(1).max(9)) as f32, text_col),
         )
         .on_press(Message::OpenAddr);
         row![btn]

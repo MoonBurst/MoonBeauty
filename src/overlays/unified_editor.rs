@@ -8,7 +8,7 @@ use crate::libraries::config::settings::{
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::{
-    box_cut, close_button, hex_box, hex_button, overlay_input_style, shell_font, TextExt,
+    box_cut, close_button, hex_box, hex_button, overlay_input_style, TextExt,
 };
 use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
 
@@ -387,7 +387,7 @@ impl UnifiedEditorOverlay {
                     .take(40)
                     .collect();
                 let mut info_col = column![
-                    text(&item.name).size(l.fs_sm).bold().color(l.text),
+                    text(&item.name).heading(l.fs_sm, l.text),
                     text(check_preview)
                         .size(l.fs_xs)
                         .font(iced::Font::MONOSPACE)
@@ -445,28 +445,22 @@ impl UnifiedEditorOverlay {
                 vec![chip(bar_lbl, Msg::CycleBarDisplay, l.text, l.border)],
                 &l,
             ),
-            text("Name:").size(l.fs_xs).color(l.muted),
-            text_input("e.g. Borg Backup", &self.draft_name)
+            text("Name:").styled(l.fs_xs, l.muted),
+            crate::overlay_input! { "e.g. Borg Backup", &self.draft_name, 8.0 * scale, l.theme }
                 .id(UNIFIED_NAME_ID)
-                .font(shell_font(iced::font::Weight::Normal))
                 .on_input(Msg::NameChanged)
                 .on_submit(Msg::SaveItem)
-                .padding(8.0 * scale)
-                .size(l.fs_sm)
-                .style(overlay_input_style(l.theme)),
+                .size(l.fs_sm),
             text("Check Command (exit 0 = ●, non-zero = ○; stdout = status label):")
-                .size(l.fs_xs)
-                .color(l.muted),
-            text_input(
+                .styled(l.fs_xs, l.muted),
+            crate::overlay_input! {
                 "mountpoint -q /tmp/borg-mount && echo Mounted || { echo Unmounted; exit 1; }",
-                &self.draft_check_cmd,
-            )
+                &self.draft_check_cmd, 8.0 * scale, l.theme,
+            }
             .on_input(Msg::CheckCmdChanged)
             .on_submit(Msg::SaveItem)
             .font(iced::Font::MONOSPACE)
-            .padding(8.0 * scale)
-            .size(l.fs_sm)
-            .style(overlay_input_style(l.theme)),
+            .size(l.fs_sm),
             editor_shell::add_section(
                 format!("BUTTONS ({})", self.draft_buttons.len()),
                 "+ Add Button",
@@ -478,9 +472,7 @@ impl UnifiedEditorOverlay {
 
         if self.draft_buttons.is_empty() {
             form_col = form_col.push(
-                text("No buttons yet — click '+ Add Button' for Mount/Umount, Open Folder, Reload, etc.")
-                    .size(l.fs_xs)
-                    .color(l.muted),
+                text("No buttons yet — click '+ Add Button' for Mount/Umount, Open Folder, Reload, etc.").styled(l.fs_xs, l.muted),
             );
         } else {
             for (b_idx, db) in self.draft_buttons.iter().enumerate() {
@@ -511,9 +503,7 @@ impl UnifiedEditorOverlay {
 
         if self.draft_event_rules.is_empty() {
             form_col = form_col.push(
-                text("Optional: add custom bar text for events (e.g. pgrep -x borg -> \"Borg: Backing Up\")")
-                    .size(l.fs_xs)
-                    .color(l.muted),
+                text("Optional: add custom bar text for events (e.g. pgrep -x borg -> \"Borg: Backing Up\")").styled(l.fs_xs, l.muted),
             );
         } else {
             for (r_idx, dr) in self.draft_event_rules.iter().enumerate() {
@@ -538,7 +528,7 @@ impl UnifiedEditorOverlay {
                         "optional output substring filter (leave blank for always)"
                     }
                 };
-                let rule_card = hex_box(
+                let rule_card = crate::hex_box! {
                     column![
                         row![
                             editor_shell::chip_on(
@@ -583,28 +573,23 @@ impl UnifiedEditorOverlay {
                         ),
                         editor_shell::field_row(
                             "Readout:",
-                            text_input("e.g. Borg: Running  or  {name}: {output}", &dr.readout)
-                                .font(shell_font(iced::font::Weight::Normal))
-                                .on_input(move |s| Msg::RuleReadoutChanged(r_idx, s))
-                                .on_submit(Msg::SaveItem)
-                                .padding(6.0 * scale)
-                                .size(l.fs_xs)
-                                .style(overlay_input_style(l.theme))
-                                .width(Length::Fill)
-                                .into(),
+                            crate::overlay_input! {
+                                "e.g. Borg: Running  or  {name}: {output}", &dr.readout,
+                                6.0 * scale, l.theme,
+                            }
+                            .on_input(move |s| Msg::RuleReadoutChanged(r_idx, s))
+                            .on_submit(Msg::SaveItem)
+                            .size(l.fs_xs)
+                            .width(Length::Fill)
+                            .into(),
                             64.0,
                             &l,
                         ),
                     ]
                     .spacing(6.0 * scale),
-                    l.bg,
-                    l.border,
-                    1.0,
-                    box_cut(scale),
-                    Padding::from([10.0 * scale, 10.0 * scale]),
-                    Length::Fill,
+                    l.bg, l.border, 1.0, box_cut(scale), Padding::from([10.0 * scale, 10.0 * scale]), Length::Fill,
                     Length::Shrink,
-                );
+                };
                 form_col = form_col.push(rule_card);
             }
         }
@@ -627,20 +612,16 @@ impl UnifiedEditorOverlay {
             };
             form_col = form_col.push(
                 row![
-                    text(dot).size(l.fs_sm).color(col),
-                    text(txt).size(l.fs_xs).color(col),
+                    text(dot).styled(l.fs_sm, col),
+                    text(txt).styled(l.fs_xs, col),
                 ]
                 .spacing(6.0 * scale)
                 .align_y(Alignment::Center),
             );
             if let Some((ref bar_txt, sev)) = res.bar_readout {
                 let bcol = editor_shell::severity_color(sev, &l);
-                form_col = form_col.push(
-                    text(format!("Bar Readout Preview: {}", bar_txt))
-                        .size(l.fs_xs)
-                        .bold()
-                        .color(bcol),
-                );
+                form_col = form_col
+                    .push(text(format!("Bar Readout Preview: {}", bar_txt)).heading(l.fs_xs, bcol));
             }
         }
 
@@ -652,7 +633,7 @@ impl UnifiedEditorOverlay {
         let mut extras: Vec<Element<'a, Msg>> = Vec::new();
         if let Some(idx) = self.editing_idx {
             extras.push(crate::hex_btn! {
-                text("✕ Remove").size(l.fs_sm).bold().color(l.danger).wrapping(iced::widget::text::Wrapping::None),
+                text("✕ Remove").heading(l.fs_sm, l.danger).wrapping(iced::widget::text::Wrapping::None),
                 Some(Msg::DeleteItem(idx)), l.bg, l.danger, 1.0, box_cut(scale),
                 Padding::from([6.0 * scale, 12.0 * scale]), Length::Shrink,
             });

@@ -329,11 +329,7 @@ mod tests {
     use moonbeauty::libraries::backend::clock::save_events_at;
 
     fn temp_pair(tag: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-cal-alerts-{}-{}",
-            tag,
-            moonbeauty::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir(&format!("mbs-cal-alerts-{tag}"));
         let events = dir.join("calendar_events.json");
         let fired = dir.join("calendar_alerts_fired.json");
         (dir, events, fired)

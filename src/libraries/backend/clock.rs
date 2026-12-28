@@ -548,10 +548,7 @@ mod tests {
 
     #[test]
     fn persistence_add_load_delete_roundtrip() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-cal-events-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-cal-events-test");
         let path = dir.join("calendar_events.json");
 
         assert!(add_event_at(

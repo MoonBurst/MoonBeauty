@@ -121,6 +121,17 @@ fn is_alarm_toast(t: &moonbeauty::overlays::notifications::NotificationToast) ->
 }
 
 impl MoonBeautyApp {
+    fn stop_alarm_for_toast(&self, id: u32) {
+        if self
+            .notifs
+            .active_toasts
+            .iter()
+            .any(|t| t.id == id && is_alarm_toast(t))
+        {
+            moonbeauty::libraries::backend::stop_alarm_sound();
+        }
+    }
+
     fn trigger_toast_handshake(
         &mut self,
         t: moonbeauty::overlays::notifications::NotificationToast,
@@ -225,14 +236,7 @@ impl MoonBeautyApp {
                 }
             }
             NotifMessage::DismissToast(id) => {
-                if self
-                    .notifs
-                    .active_toasts
-                    .iter()
-                    .any(|t| t.id == id && is_alarm_toast(t))
-                {
-                    moonbeauty::libraries::backend::stop_alarm_sound();
-                }
+                self.stop_alarm_for_toast(id);
                 self.notifs.dismiss_toast_ui(id);
                 if self.is_notif_surface || self.notif_window_id.is_some() {
                     self.notifs.mark_history_closed(id);
@@ -285,14 +289,7 @@ impl MoonBeautyApp {
             }
             NotifMessage::FinishToastActivation { id, dismiss } => {
                 if dismiss {
-                    if self
-                        .notifs
-                        .active_toasts
-                        .iter()
-                        .any(|t| t.id == id && is_alarm_toast(t))
-                    {
-                        moonbeauty::libraries::backend::stop_alarm_sound();
-                    }
+                    self.stop_alarm_for_toast(id);
                     self.notifs.dismiss_toast_ui(id);
                     if self.is_notif_surface || self.notif_window_id.is_some() {
                         self.notifs.mark_history_closed(id);
@@ -469,14 +466,7 @@ impl MoonBeautyApp {
                     is_resident,
                     close_notification,
                 } => {
-                    if self
-                        .notifs
-                        .active_toasts
-                        .iter()
-                        .any(|t| t.id == id && is_alarm_toast(t))
-                    {
-                        moonbeauty::libraries::backend::stop_alarm_sound();
-                    }
+                    self.stop_alarm_for_toast(id);
                     self.notifs.dismiss_toast_ui(id);
                     if close_notification && !is_resident {
                         self.notifs.mark_history_closed(id);
@@ -592,14 +582,7 @@ impl MoonBeautyApp {
         }
         let n = match event {
             NotificationEvent::Close(id) => {
-                if self
-                    .notifs
-                    .active_toasts
-                    .iter()
-                    .any(|t| t.id == id && is_alarm_toast(t))
-                {
-                    moonbeauty::libraries::backend::stop_alarm_sound();
-                }
+                self.stop_alarm_for_toast(id);
                 let found = self.notifs.close_from_client(id);
                 self.notifs.mark_history_closed(id);
                 let sync = self.sync_notif_surface_and_count();

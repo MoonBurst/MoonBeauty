@@ -7,7 +7,7 @@ use crate::libraries::config::settings::{
     ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{overlay_input_style, shell_font, TextExt};
+use crate::libraries::style::{overlay_input_style, TextExt};
 use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
 use crate::overlays::file_browser::{self, FileBrowser, FileBrowserKind};
 
@@ -472,7 +472,7 @@ impl CustomEditorOverlay {
                     CustomExecMode::Poll => "POLL",
                 };
                 let info = column![
-                    text(&item.name).size(l.fs_sm).bold().color(l.text),
+                    text(&item.name).heading(l.fs_sm, l.text),
                     text(format!("{} · {}", item.id, mode_tag))
                         .size(l.fs_xs)
                         .font(iced::Font::MONOSPACE)
@@ -562,51 +562,38 @@ impl CustomEditorOverlay {
                 ],
                 &l,
             ),
-            text("Name:").size(l.fs_xs).color(l.muted),
-            text_input("e.g. VPN Status, Audio Bars, Updates", &self.draft_name)
-                .id(CUSTOM_EDITOR_NAME_ID)
-                .font(shell_font(iced::font::Weight::Normal))
-                .on_input(Msg::NameChanged)
-                .on_submit(Msg::SaveItem)
-                .padding(8.0 * scale)
-                .size(l.fs_sm)
-                .style(overlay_input_style(l.theme)),
+            text("Name:").styled(l.fs_xs, l.muted),
+            crate::overlay_input! {
+                "e.g. VPN Status, Audio Bars, Updates", &self.draft_name, 8.0 * scale, l.theme,
+            }
+            .id(CUSTOM_EDITOR_NAME_ID)
+            .on_input(Msg::NameChanged)
+            .on_submit(Msg::SaveItem)
+            .size(l.fs_sm),
             text("Bar Command (stdout lines for Stream; stdout/JSON for Poll):")
-                .size(l.fs_xs)
-                .color(l.muted),
-            text_input(
-                "e.g. echo \"VPN On\"  or  streaming script",
-                &self.draft_exec
-            )
+                .styled(l.fs_xs, l.muted),
+            crate::overlay_input! {
+                "e.g. echo \"VPN On\"  or  streaming script", &self.draft_exec, 8.0 * scale, l.theme,
+            }
             .on_input(Msg::ExecChanged)
             .on_submit(Msg::SaveItem)
             .font(iced::Font::MONOSPACE)
-            .padding(8.0 * scale)
-            .size(l.fs_sm)
-            .style(overlay_input_style(l.theme)),
+            .size(l.fs_sm),
             row![
                 text("Poll (ms):")
-                    .size(l.fs_xs)
-                    .color(l.muted)
+                    .styled(l.fs_xs, l.muted)
                     .wrapping(iced::widget::text::Wrapping::None),
-                text_input("2000", &self.draft_poll_ms)
-                    .font(shell_font(iced::font::Weight::Normal))
+                crate::overlay_input! { "2000", &self.draft_poll_ms, 6.0 * scale, l.theme }
                     .on_input(Msg::PollMsChanged)
-                    .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .width(Length::Fixed((90.0 * scale).max(l.fs_xs * 4.5)))
-                    .style(overlay_input_style(l.theme)),
+                    .width(Length::Fixed((90.0 * scale).max(l.fs_xs * 4.5))),
                 text("Fixed Width (px):")
-                    .size(l.fs_xs)
-                    .color(l.muted)
+                    .styled(l.fs_xs, l.muted)
                     .wrapping(iced::widget::text::Wrapping::None),
-                text_input("auto", &self.draft_fixed_width)
-                    .font(shell_font(iced::font::Weight::Normal))
+                crate::overlay_input! { "auto", &self.draft_fixed_width, 6.0 * scale, l.theme }
                     .on_input(Msg::FixedWidthChanged)
-                    .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .width(Length::Fixed((80.0 * scale).max(l.fs_xs * 4.0)))
-                    .style(overlay_input_style(l.theme)),
+                    .width(Length::Fixed((80.0 * scale).max(l.fs_xs * 4.0))),
             ]
             .spacing(8.0 * scale)
             .align_y(Alignment::Center),
@@ -640,14 +627,10 @@ impl CustomEditorOverlay {
                 &l,
             ))
             .push(
-                text("Loops in the bar, one item per Poll (ms). Use Pick Image to search for files, or type text with | between items. Empty = off.")
-                    .size(l.fs_xs)
-                    .color(l.muted),
+                text("Loops in the bar, one item per Poll (ms). Use Pick Image to search for files, or type text with | between items. Empty = off.").styled(l.fs_xs, l.muted),
             )
             .push(
-                text("Rows: Both makes the module use both bar rows on the left or right side.")
-                    .size(l.fs_xs)
-                    .color(l.muted),
+                text("Rows: Both makes the module use both bar rows on the left or right side.").styled(l.fs_xs, l.muted),
             )
             .push(editor_shell::monospace_row(
                 "Left Click Cmd:",
@@ -681,15 +664,12 @@ impl CustomEditorOverlay {
             form_col = form_col
                 .push(editor_shell::field_row(
                     "Input Prompt:",
-                    text_input(
-                        "optional search/input placeholder",
-                        &self.draft_input_prompt,
-                    )
-                    .font(shell_font(iced::font::Weight::Normal))
+                    crate::overlay_input! {
+                        "optional search/input placeholder", &self.draft_input_prompt, 6.0 * scale,
+                        l.theme,
+                    }
                     .on_input(Msg::InputPromptChanged)
-                    .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .style(overlay_input_style(l.theme))
                     .width(Length::Fill)
                     .into(),
                     110.0,

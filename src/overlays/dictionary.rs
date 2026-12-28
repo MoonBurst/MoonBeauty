@@ -173,12 +173,10 @@ impl DictionaryOverlay {
             .map(|item| RowItem {
                 content: row![
                     text(format!("[{}]", item.part_of_speech))
-                        .size(12.0 * theme.scale)
-                        .color(theme.warning)
+                        .styled(12.0 * theme.scale, theme.warning)
                         .bold(),
                     text(&item.definition)
-                        .size(theme.font_size_normal as f32)
-                        .color(theme.text)
+                        .styled(theme.font_size_normal as f32, theme.text)
                         .width(Length::Fill),
                 ]
                 .spacing(10.0 * theme.scale)

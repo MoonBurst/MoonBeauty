@@ -53,6 +53,34 @@ pub fn overlay_scroll_style(
     }
 }
 
+/// Scrollable list with the shared overlay scroll style and full height.
+pub fn overlay_scroll<'a, M>(
+    content: impl Into<iced::Element<'a, M>>,
+    theme: &crate::libraries::config::theme::ShellTheme,
+) -> iced::widget::Scrollable<'a, M> {
+    iced::widget::scrollable(content)
+        .style(overlay_scroll_style(theme))
+        .height(iced::Length::Fill)
+}
+
+/// Full overlay body panel with horizontal insets.
+pub fn overlay_panel<'a, M>(
+    content: impl Into<iced::Element<'a, M>>,
+    body_inset: f32,
+) -> iced::widget::Container<'a, M> {
+    overlay_row(content, body_inset).height(iced::Length::Fill)
+}
+
+/// Full-width overlay row with horizontal insets.
+pub fn overlay_row<'a, M>(
+    content: impl Into<iced::Element<'a, M>>,
+    body_inset: f32,
+) -> iced::widget::Container<'a, M> {
+    iced::widget::container(content)
+        .width(iced::Length::Fill)
+        .padding(inset_x(body_inset))
+}
+
 /// No vertical padding, the same inset left and right. Overlay cards inset
 /// their header, body and footer rows this way.
 pub fn inset_x(inset: f32) -> iced::Padding {
@@ -136,9 +164,27 @@ pub fn shell_font(weight: iced::font::Weight) -> iced::Font {
     }
 }
 
+/// Centers a container and fills its parent on both axes.
+pub trait FillCenter: Sized {
+    fn fill_center(self) -> Self;
+}
+
+impl<'a, M> FillCenter for iced::widget::Container<'a, M> {
+    fn fill_center(self) -> Self {
+        self.width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .center_x(iced::Length::Fill)
+            .center_y(iced::Length::Fill)
+    }
+}
+
 pub trait TextExt {
     fn bold(self) -> Self;
     fn shell(self) -> Self;
+    /// Set the label size and color together.
+    fn styled(self, size: impl Into<iced::Pixels>, color: iced::Color) -> Self;
+    /// Set a bold heading size and color together.
+    fn heading(self, size: impl Into<iced::Pixels>, color: iced::Color) -> Self;
 }
 
 impl<'a, Theme, Renderer> TextExt for iced::widget::Text<'a, Theme, Renderer>
@@ -146,12 +192,19 @@ where
     Theme: iced::widget::text::Catalog + 'a,
     Renderer: iced::advanced::text::Renderer,
     Renderer::Font: From<iced::Font>,
+    <Theme as iced::widget::text::Catalog>::Class<'a>: From<iced::widget::text::StyleFn<'a, Theme>>,
 {
     fn bold(self) -> Self {
         self.font(shell_font(iced::font::Weight::Bold))
     }
     fn shell(self) -> Self {
         self.font(shell_font(iced::font::Weight::Normal))
+    }
+    fn styled(self, size: impl Into<iced::Pixels>, color: iced::Color) -> Self {
+        self.size(size).color(color)
+    }
+    fn heading(self, size: impl Into<iced::Pixels>, color: iced::Color) -> Self {
+        self.size(size).bold().color(color)
     }
 }
 

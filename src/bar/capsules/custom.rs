@@ -392,10 +392,7 @@ mod tests {
         let path = gif::write_temp_gif("notrailer", 2, 2, &[(10, 20), (200, 80)]);
         let mut bytes = std::fs::read(&path).expect("read temp gif");
         bytes.pop();
-        let cut = std::env::temp_dir().join(format!(
-            "moonbeauty-gif-test-{}-cut.gif",
-            std::process::id()
-        ));
+        let cut = crate::libraries::process::test_temp_file("moonbeauty-gif-test-cut.gif");
         std::fs::write(&cut, bytes).expect("write cut gif");
         assert_eq!(gif_remaining_ms(&cut, 0), Some(20));
         assert_eq!(gif_remaining_ms(&cut, 20), Some(80));

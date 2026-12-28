@@ -7,16 +7,10 @@ fn hw_card<'a>(
     content: impl Into<Element<'a, SettingsMessage>>,
     theme: &ShellTheme,
 ) -> Element<'a, SettingsMessage> {
-    hex_box(
-        content,
-        Color::from_rgb8(18, 20, 26),
-        theme.border,
-        1.5,
-        box_cut(theme.scale),
-        iced::Padding::from([7.0 * theme.scale, 12.0 * theme.scale]),
-        iced::Length::Fill,
-        iced::Length::Shrink,
-    )
+    crate::hex_box! {
+        content, Color::from_rgb8(18, 20, 26), theme.border, 1.5, box_cut(theme.scale),
+        iced::Padding::from([7.0 * theme.scale, 12.0 * theme.scale]), iced::Length::Fill, iced::Length::Shrink,
+    }
 }
 
 impl SettingsOverlay {
@@ -29,18 +23,16 @@ impl SettingsOverlay {
         let sz = |f: f32| scale_sz(f) as f32;
         let gap = 16.0 * theme.scale;
 
-        let mut gpu_col = column![text("🎮 GPU ALERT THRESHOLDS & MONITORING")
-            .size(sz(0.92))
-            .bold()
-            .color(theme.success)]
-        .spacing(7.0 * theme.scale)
-        .width(Length::Fill);
+        let mut gpu_col =
+            column![text("🎮 GPU ALERT THRESHOLDS & MONITORING").heading(sz(0.92), theme.success)]
+                .spacing(7.0 * theme.scale)
+                .width(Length::Fill);
 
         // ── Renderer card ─────────────────────────────────
         let mut renderer_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center)
-            .push(text("Renderer:").size(sz(0.66)).bold().color(theme.text));
+            .push(text("Renderer:").heading(sz(0.66), theme.text));
         for (value, label) in [("auto", "Auto (GPU)"), ("wgpu", "GPU only"), ("cpu", "CPU")] {
             renderer_row = renderer_row.push(select_pill(
                 label,
@@ -55,7 +47,7 @@ impl SettingsOverlay {
         let mut device_row: iced::widget::Row<'a, SettingsMessage> = iced::widget::Row::new()
             .spacing(8.0 * theme.scale)
             .align_y(Alignment::Center)
-            .push(text("Render GPU:").size(sz(0.66)).bold().color(theme.text))
+            .push(text("Render GPU:").heading(sz(0.66), theme.text))
             .push(select_pill(
                 "Auto",
                 settings.overlay.render_gpu.is_empty(),
@@ -81,12 +73,11 @@ impl SettingsOverlay {
 
         let renderer_card = hw_card(
             column![
-                text("RENDERER").size(sz(0.68)).bold().color(theme.success),
+                text("RENDERER").heading(sz(0.68), theme.success),
                 renderer_row,
                 device_row,
                 text("Applies to the bar and its overlays after a restart; CPU uses tiny-skia.")
-                    .size(sz(0.5))
-                    .color(theme.muted),
+                    .styled(sz(0.5), theme.muted),
             ]
             .spacing(5.0 * theme.scale)
             .width(Length::Fill),
@@ -99,8 +90,7 @@ impl SettingsOverlay {
             .align_y(Alignment::Center);
 
         if self.detected_gpus.is_empty() {
-            selector_row =
-                selector_row.push(text("No GPUs detected").size(sz(0.62)).color(theme.text));
+            selector_row = selector_row.push(text("No GPUs detected").styled(sz(0.62), theme.text));
         } else {
             for gpu in &self.detected_gpus {
                 selector_row = selector_row.push(select_pill(
@@ -120,22 +110,17 @@ impl SettingsOverlay {
 
         let active_card = hw_card(
             column![
-                text("ACTIVE GPU (SHOWN IN TOP BAR)")
-                    .size(sz(0.68))
-                    .bold()
-                    .color(theme.success),
+                text("ACTIVE GPU (SHOWN IN TOP BAR)").heading(sz(0.68), theme.success),
                 selector_row,
                 labeled_slider(
                     "Hardware Polling Interval",
                     format!("{}ms", poll_ms),
                     theme,
                     0.62,
-                    segmented_slider(theme, 500u32..=5000u32, poll_ms as u32, |v| {
-                        SettingsMessage::HardwarePollInterval(v as u64)
-                    },)
-                    .step(250u32)
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
+                    live_slider! {
+                        theme, 500u32..=5000u32, poll_ms as u32,
+                        |v| { SettingsMessage::HardwarePollInterval(v as u64) }, step 250u32,
+                    },
                 ),
             ]
             .spacing(5.0 * theme.scale)
@@ -155,10 +140,7 @@ impl SettingsOverlay {
         // ── CPU & RAM warnings card ───────────────────────
         gpu_col = gpu_col.push(hw_card(
             column![
-                text("CPU & RAM WARNINGS")
-                    .size(sz(0.68))
-                    .bold()
-                    .color(theme.success),
+                text("CPU & RAM WARNINGS").heading(sz(0.68), theme.success),
                 row![
                     slider_row!(
                         "CPU Temp Warning (°C)",
@@ -270,10 +252,7 @@ impl SettingsOverlay {
 
             gpu_col = gpu_col.push(hw_card(
                 column![
-                    text(section_label)
-                        .size(sz(0.68))
-                        .bold()
-                        .color(theme.success),
+                    text(section_label).heading(sz(0.68), theme.success),
                     row![
                         slider_row!(
                             "Temp Warning (°C)",

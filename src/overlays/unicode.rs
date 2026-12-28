@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, tooltip, Stack};
+use iced::widget::{button, column, container, row, text, tooltip, Stack};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
@@ -7,8 +7,7 @@ use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
-    overlay_scroll_style, shell_font,
+    flat_btn, inset_top_bottom, overlay_panel, overlay_row, overlay_scroll, FillCenter, TextExt,
 };
 use crate::libraries::util::truncate_tail;
 
@@ -277,13 +276,12 @@ $|shows US money dollar sign currency usd
         let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
             hex_card_insets(theme, win_w, win_h);
 
-        let input = text_input("Search unicode glyphs and symbols...", &self.search_query)
-            .id(UNICODE_INPUT_ID)
-            .font(shell_font(iced::font::Weight::Normal))
-            .on_input(UnicodeMessage::SearchChanged)
-            .padding(overlay_input_padding(theme))
-            .size(theme.font_size_overlay as f32)
-            .style(overlay_input_style(theme));
+        let input = crate::overlay_input! {
+            "Search unicode glyphs and symbols...", &self.search_query, theme,
+        }
+        .id(UNICODE_INPUT_ID)
+        .on_input(UnicodeMessage::SearchChanged)
+        .size(theme.font_size_overlay as f32);
 
         let filtered = self.filtered();
         let per_row = COLS;
@@ -321,13 +319,11 @@ $|shows US money dollar sign currency usd
 
                 let item_content = column![
                     text(entry.symbol)
-                        .size(sym_size)
-                        .color(theme.text)
+                        .styled(sym_size, theme.text)
                         .align_x(Alignment::Center)
                         .wrapping(iced::widget::text::Wrapping::None),
                     text(Self::fit_label(entry.name, max_label_chars))
-                        .size(label_size)
-                        .color(theme.text)
+                        .styled(label_size, theme.text)
                         .align_x(Alignment::Center)
                         .wrapping(iced::widget::text::Wrapping::None),
                 ]
@@ -349,10 +345,7 @@ $|shows US money dollar sign currency usd
                         .push(
                             container(item_content)
                                 .padding([pad_y, pad_x])
-                                .width(Length::Fill)
-                                .height(Length::Fill)
-                                .center_x(Length::Fill)
-                                .center_y(Length::Fill)
+                                .fill_center()
                                 .clip(true),
                         )
                         .push_under(cell_bg.view()),
@@ -366,7 +359,7 @@ $|shows US money dollar sign currency usd
                 // The cell holds two short lines, so a long use phrase is cut
                 // there. The hover text carries the whole phrase and the mark's
                 // other names, so the reader can tell what the glyph is for.
-                let tip_content = container(text(entry.name).size(label_size).color(theme.text))
+                let tip_content = container(text(entry.name).styled(label_size, theme.text))
                     .padding([8.0 * theme.scale, 16.0 * theme.scale])
                     .max_width(item_w * 1.8);
                 let tip_bg = ShapeBox::new()
@@ -394,30 +387,19 @@ $|shows US money dollar sign currency usd
         }
 
         let header_row = inset_row(
-            text("🔣 UNICODE SEARCH")
-                .size(theme.font_size_overlay as f32)
-                .color(theme.text),
+            text("🔣 UNICODE SEARCH").styled(theme.font_size_overlay as f32, theme.text),
             header_inset,
         );
 
-        let input_row = container(input)
-            .width(Length::Fill)
-            .padding(inset_x(body_inset));
-
-        let list_container = container(
-            scrollable(grid_col)
-                .id(iced::widget::Id::new("unicode_grid"))
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(body_inset));
+        let input_row = overlay_row(input, body_inset);
+        let list_container = overlay_panel(
+            overlay_scroll(grid_col, theme).id(iced::widget::Id::new("unicode_grid")),
+            body_inset,
+        );
 
         let footer_row = inset_row(
             text("Click glyph to copy  •  ↑/↓/←/→ navigate  •  Enter copy  •  ESC dismiss")
-                .size((theme.font_size_overlay as f32) * 0.85)
-                .color(theme.muted)
+                .styled((theme.font_size_overlay as f32) * 0.85, theme.muted)
                 .align_x(Alignment::Center),
             footer_inset,
         );

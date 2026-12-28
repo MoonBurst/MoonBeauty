@@ -11,27 +11,21 @@ pub async fn send_message(
     use lettre::message::{header::ContentDisposition, MultiPart, SinglePart};
 
     fn mime_for(name: &str) -> lettre::message::header::ContentType {
-        let lower = name.to_lowercase();
-        let mime = if lower.ends_with(".png") {
-            "image/png"
-        } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
-            "image/jpeg"
-        } else if lower.ends_with(".gif") {
-            "image/gif"
-        } else if lower.ends_with(".webp") {
-            "image/webp"
-        } else if lower.ends_with(".pdf") {
-            "application/pdf"
-        } else if lower.ends_with(".txt") {
-            "text/plain; charset=utf-8"
-        } else if lower.ends_with(".zip") {
-            "application/zip"
-        } else if lower.ends_with(".mp3") {
-            "audio/mpeg"
-        } else if lower.ends_with(".mp4") {
-            "video/mp4"
-        } else {
-            "application/octet-stream"
+        let ext = name
+            .rsplit_once('.')
+            .map(|(_, ext)| ext.to_ascii_lowercase())
+            .unwrap_or_default();
+        let mime = match ext.as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "pdf" => "application/pdf",
+            "txt" => "text/plain; charset=utf-8",
+            "zip" => "application/zip",
+            "mp3" => "audio/mpeg",
+            "mp4" => "video/mp4",
+            _ => "application/octet-stream",
         };
         lettre::message::header::ContentType::parse(mime).unwrap_or_else(|_| {
             lettre::message::header::ContentType::parse("application/octet-stream").unwrap()

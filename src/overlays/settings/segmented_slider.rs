@@ -5,7 +5,7 @@
 //! drag anywhere on the track to set the value.
 
 use super::*;
-use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
+use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::{mouse, Color, Element, Length, Point, Rectangle, Theme};
 use std::marker::PhantomData;
 use std::ops::RangeInclusive;
@@ -120,11 +120,8 @@ impl<T: SliderInt> SegmentedSlider<T> {
     }
 
     pub fn view(self) -> Element<'static, SettingsMessage> {
-        let h = self.height();
-        Canvas::new(self)
-            .width(Length::Fill)
-            .height(Length::Fixed(h))
-            .into()
+        let height = Length::Fixed(self.height());
+        canvas_view(self, Length::Fill, height)
     }
 }
 

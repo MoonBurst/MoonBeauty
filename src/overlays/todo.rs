@@ -1,4 +1,4 @@
-use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, checkbox, column, container, row, scrollable, text, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -9,8 +9,8 @@ use crate::libraries::style::shape_box::{
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
-    overlay_scroll_style, shell_font,
+    flat_btn, inset_top_bottom, inset_x, overlay_panel, overlay_row, overlay_scroll,
+    overlay_scroll_style,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -411,8 +411,7 @@ impl TodoOverlay {
 
             let cat_btn = button(
                 text(cat)
-                    .size((theme.font_size_normal) as f32)
-                    .color(col)
+                    .styled((theme.font_size_normal) as f32, col)
                     .bold(),
             )
             .on_press(TodoMessage::SelectCategory(cat_clone))
@@ -422,14 +421,12 @@ impl TodoOverlay {
             cat_row = cat_row.push(cat_btn);
         }
 
-        let input = text_input("Add a task and press [Enter]...", &self.new_task_text)
-            .id(TODO_INPUT_ID)
-            .font(shell_font(iced::font::Weight::Normal))
-            .on_input(TodoMessage::NewTaskInputChanged)
-            .on_submit(TodoMessage::AddTask)
-            .padding(overlay_input_padding(theme))
-            .size(theme.font_size_overlay as f32)
-            .style(overlay_input_style(theme));
+        let input =
+            crate::overlay_input! { "Add a task and press [Enter]...", &self.new_task_text, theme }
+                .id(TODO_INPUT_ID)
+                .on_input(TodoMessage::NewTaskInputChanged)
+                .on_submit(TodoMessage::AddTask)
+                .size(theme.font_size_overlay as f32);
 
         let mut list_col = column![].spacing(6.0 * theme.scale);
         for item in self.db.todos.iter().filter(|t| {
@@ -447,29 +444,26 @@ impl TodoOverlay {
             let row_item = row![
                 checkbox(is_done).on_toggle(move |_| TodoMessage::ToggleTask(id)),
                 text(&item.task)
-                    .size(theme.font_size_overlay as f32)
-                    .color(if is_done { theme.muted } else { theme.text })
+                    .styled(
+                        theme.font_size_overlay as f32,
+                        if is_done { theme.muted } else { theme.text }
+                    )
                     .width(Length::Fill),
-                button(
-                    text("✎")
-                        .size(theme.font_size_overlay as f32)
-                        .color(if is_editing {
-                            theme.success
-                        } else {
-                            theme.text
-                        })
-                )
+                button(text("✎").styled(
+                    theme.font_size_overlay as f32,
+                    if is_editing {
+                        theme.success
+                    } else {
+                        theme.text
+                    }
+                ))
                 .on_press(TodoMessage::EditTask(id))
                 .padding(4.0 * theme.scale)
                 .style(flat_btn),
-                button(
-                    text("✕")
-                        .size(theme.font_size_overlay as f32)
-                        .color(theme.danger)
-                )
-                .on_press(TodoMessage::DeleteTask(id))
-                .padding(4.0 * theme.scale)
-                .style(flat_btn),
+                button(text("✕").styled(theme.font_size_overlay as f32, theme.danger))
+                    .on_press(TodoMessage::DeleteTask(id))
+                    .padding(4.0 * theme.scale)
+                    .style(flat_btn),
             ]
             .spacing(16.0 * theme.scale)
             .align_y(Alignment::Center);
@@ -526,41 +520,35 @@ impl TodoOverlay {
         }
 
         let filter_row = row![
-            text("Filter:")
-                .size((theme.font_size_normal) as f32)
-                .bold()
-                .color(theme.text),
-            button(
-                text("All")
-                    .size((theme.font_size_overlay as f32) * 0.85)
-                    .color(if self.filter == TodoFilter::All {
-                        theme.success
-                    } else {
-                        theme.text
-                    })
-            )
+            text("Filter:").heading((theme.font_size_normal) as f32, theme.text),
+            button(text("All").styled(
+                (theme.font_size_overlay as f32) * 0.85,
+                if self.filter == TodoFilter::All {
+                    theme.success
+                } else {
+                    theme.text
+                }
+            ))
             .on_press(TodoMessage::FilterChanged(TodoFilter::All))
             .style(flat_btn),
-            button(
-                text("Active")
-                    .size((theme.font_size_overlay as f32) * 0.85)
-                    .color(if self.filter == TodoFilter::Active {
-                        theme.success
-                    } else {
-                        theme.text
-                    })
-            )
+            button(text("Active").styled(
+                (theme.font_size_overlay as f32) * 0.85,
+                if self.filter == TodoFilter::Active {
+                    theme.success
+                } else {
+                    theme.text
+                }
+            ))
             .on_press(TodoMessage::FilterChanged(TodoFilter::Active))
             .style(flat_btn),
-            button(
-                text("Completed")
-                    .size((theme.font_size_overlay as f32) * 0.85)
-                    .color(if self.filter == TodoFilter::Completed {
-                        theme.success
-                    } else {
-                        theme.text
-                    })
-            )
+            button(text("Completed").styled(
+                (theme.font_size_overlay as f32) * 0.85,
+                if self.filter == TodoFilter::Completed {
+                    theme.success
+                } else {
+                    theme.text
+                }
+            ))
             .on_press(TodoMessage::FilterChanged(TodoFilter::Completed))
             .style(flat_btn),
         ]
@@ -586,9 +574,7 @@ impl TodoOverlay {
         // clears the octagon diagonals at top and bottom.
         let header_row = inset_row(
             row![
-                text("✅ TASK BOARD")
-                    .size(theme.font_size_overlay as f32)
-                    .color(theme.text),
+                text("✅ TASK BOARD").styled(theme.font_size_overlay as f32, theme.text),
                 scrollable(cat_row)
                     .style(overlay_scroll_style(theme))
                     .width(Length::Fill),
@@ -598,19 +584,11 @@ impl TodoOverlay {
             header_inset,
         );
 
-        let input_row = container(input)
-            .width(Length::Fill)
-            .padding(inset_x(body_inset));
-
-        let list_container = container(
-            scrollable(list_col)
-                .id(iced::widget::Id::new("todo_list"))
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(body_inset));
+        let input_row = overlay_row(input, body_inset);
+        let list_container = overlay_panel(
+            overlay_scroll(list_col, theme).id(iced::widget::Id::new("todo_list")),
+            body_inset,
+        );
 
         let filter_container = container(filter_row)
             .width(Length::Fill)

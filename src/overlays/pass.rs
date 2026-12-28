@@ -5,7 +5,7 @@ use walkdir::WalkDir;
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::inset_x;
+use crate::libraries::style::{inset_x, TextExt};
 use crate::overlays::list_shell::{ListFrame, RowItem, SearchBar};
 
 pub const PASS_SEARCH_ID: &str = "pass_search";
@@ -109,10 +109,8 @@ impl PassOverlay {
             .take(50)
             .map(|key| RowItem {
                 content: row![
-                    text(">").size(16.0 * theme.scale).color(theme.success),
-                    text(key)
-                        .size(theme.font_size_overlay as f32)
-                        .color(theme.text),
+                    text(">").styled(16.0 * theme.scale, theme.success),
+                    text(key).styled(theme.font_size_overlay as f32, theme.text),
                 ]
                 .spacing(12.0 * theme.scale)
                 .align_y(Alignment::Center)

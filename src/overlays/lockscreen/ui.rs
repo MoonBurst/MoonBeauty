@@ -276,9 +276,7 @@ impl LockscreenOverlay {
 
         let field_text = container(
             text(display_text)
-                .size(18)
-                .bold()
-                .color(display_color)
+                .heading(18, display_color)
                 .align_x(Alignment::Center)
                 .wrapping(iced::widget::text::Wrapping::None),
         )
@@ -304,8 +302,8 @@ impl LockscreenOverlay {
             });
 
         let mut inner: iced::widget::Column<'a, LockMessage> = column![
-            text(time_str).size(64).bold().color(theme.text_strong),
-            text(date_str).size(16).color(theme.muted),
+            text(time_str).heading(64, theme.text_strong),
+            text(date_str).styled(16, theme.muted),
         ]
         .spacing(2)
         .align_x(Alignment::Center);
@@ -314,29 +312,24 @@ impl LockscreenOverlay {
 
         if self.is_caps_lock {
             inner = inner.push(
-                container(text("⇪ CAPS LOCK ON").size(11).bold().color(theme.warning)).padding(
-                    Padding {
-                        top: 12.0,
-                        right: 0.0,
-                        bottom: 0.0,
-                        left: 0.0,
-                    },
-                ),
+                container(text("⇪ CAPS LOCK ON").heading(11, theme.warning)).padding(Padding {
+                    top: 12.0,
+                    right: 0.0,
+                    bottom: 0.0,
+                    left: 0.0,
+                }),
             );
         }
 
         inner = inner.push(
-            container(
-                text("Type to unlock  •  Enter to submit")
-                    .size(10)
-                    .color(theme.muted),
-            )
-            .padding(Padding {
-                top: 24.0,
-                right: 0.0,
-                bottom: 0.0,
-                left: 0.0,
-            }),
+            container(text("Type to unlock  •  Enter to submit").styled(10, theme.muted)).padding(
+                Padding {
+                    top: 24.0,
+                    right: 0.0,
+                    bottom: 0.0,
+                    left: 0.0,
+                },
+            ),
         );
 
         let card_content = container(inner)

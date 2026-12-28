@@ -139,10 +139,7 @@ pub fn write_temp_gif(
             encoder.encode_frame(frame).expect("encode gif frame");
         }
     }
-    let path = std::env::temp_dir().join(format!(
-        "moonbeauty-gif-test-{}-{tag}.gif",
-        std::process::id()
-    ));
+    let path = crate::libraries::process::test_temp_file(&format!("moonbeauty-gif-test-{tag}.gif"));
     std::fs::write(&path, &bytes).expect("write temp gif");
     path
 }

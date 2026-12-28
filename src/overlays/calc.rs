@@ -1,10 +1,10 @@
-use iced::widget::{column, container, text, text_input};
+use iced::widget::{column, container, text};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
-use crate::libraries::style::{inset_x, overlay_input_padding, overlay_input_style, shell_font};
+use crate::libraries::style::{inset_x, TextExt};
 
 #[derive(Debug, Clone)]
 pub enum CalcMessage {
@@ -190,37 +190,31 @@ impl CalculatorOverlay {
         let header_inset = hex.inset_at(22.0, 16.0);
         let footer_inset = hex.inset_at(20.0, 16.0);
 
-        let input = text_input(
-            "Type math or unit conversion (e.g. 50 * 12, 100 kg in lbs)...",
-            &self.input_text,
-        )
+        let input = crate::overlay_input! {
+            "Type math or unit conversion (e.g. 50 * 12, 100 kg in lbs)...", &self.input_text,
+            theme,
+        }
         .id(CALC_INPUT_ID)
-        .font(shell_font(iced::font::Weight::Normal))
         .on_input(CalcMessage::InputChanged)
         .on_submit(CalcMessage::CopyResult(self.result_text.clone()))
-        .padding(overlay_input_padding(theme))
-        .size((theme.font_size_overlay) as f32)
-        .style(overlay_input_style(theme));
+        .size((theme.font_size_overlay) as f32);
 
         let input_row = container(input)
             .width(Length::Fill)
             .padding(inset_x(header_inset));
 
-        let result_display = text(&self.result_text)
-            .size((theme.font_size_overlay + 16) as f32)
-            .color(theme.success);
+        let result_display =
+            text(&self.result_text).styled((theme.font_size_overlay + 16) as f32, theme.success);
 
         let header_row = inset_row(
             text("🧮 CALCULATOR & UNIT CONVERSION")
-                .size((theme.font_size_overlay) as f32)
-                .color(theme.text),
+                .styled((theme.font_size_overlay) as f32, theme.text),
             header_inset,
         );
 
         let footer_row = inset_row(
             text("Press [Enter] to copy result  •  [ESC] to dismiss")
-                .size(11.0 * theme.scale)
-                .color(theme.muted)
+                .styled(11.0 * theme.scale, theme.muted)
                 .align_x(Alignment::Center),
             footer_inset,
         );

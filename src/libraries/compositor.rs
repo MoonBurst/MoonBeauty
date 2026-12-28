@@ -257,6 +257,11 @@ pub fn list_outputs() -> Vec<Output> {
     outs
 }
 
+fn output_name(o: &Value) -> Option<String> {
+    let name = o.get("name")?.as_str()?.to_string();
+    (!name.is_empty()).then_some(name)
+}
+
 fn parse_sway_outputs(v: &Value) -> Vec<Output> {
     let Some(arr) = v.as_array() else {
         return Vec::new();
@@ -264,10 +269,7 @@ fn parse_sway_outputs(v: &Value) -> Vec<Output> {
     let mut outs: Vec<Output> = arr
         .iter()
         .filter_map(|o| {
-            let name = o.get("name")?.as_str()?.to_string();
-            if name.is_empty() {
-                return None;
-            }
+            let name = output_name(o)?;
             let rect = o.get("rect");
             let num = |key: &str| rect.and_then(|r| r.get(key)).and_then(|v| v.as_i64());
             Some(Output {
@@ -311,10 +313,7 @@ fn parse_miracle_outputs(outputs: &Value, tree: &Value) -> Vec<Output> {
     let mut outs: Vec<Output> = arr
         .iter()
         .filter_map(|o| {
-            let name = o.get("name")?.as_str()?.to_string();
-            if name.is_empty() {
-                return None;
-            }
+            let name = output_name(o)?;
             let rect = o.get("rect");
             let num = |key: &str| rect.and_then(|r| r.get(key)).and_then(|v| v.as_i64());
             let width = num("width").unwrap_or(0).max(0) as u32;
@@ -344,10 +343,7 @@ fn parse_hyprland_outputs(v: &Value) -> Vec<Output> {
     let mut outs: Vec<Output> = arr
         .iter()
         .filter_map(|m| {
-            let name = m.get("name")?.as_str()?.to_string();
-            if name.is_empty() {
-                return None;
-            }
+            let name = output_name(m)?;
             // `hyprctl monitors` lists enabled outputs; `disabled` only shows
             // up when the caller asked for `monitors all`.
             let disabled = m.get("disabled").and_then(|b| b.as_bool()).unwrap_or(false);
@@ -403,10 +399,7 @@ fn parse_wlr_randr_outputs(v: &Value) -> Vec<Output> {
     let mut outs: Vec<Output> = arr
         .iter()
         .filter_map(|o| {
-            let name = o.get("name")?.as_str()?.to_string();
-            if name.is_empty() {
-                return None;
-            }
+            let name = output_name(o)?;
             let pos = o.get("position");
             let scale = o
                 .get("scale")

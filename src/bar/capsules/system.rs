@@ -7,11 +7,8 @@
 //! Animation is not part of this module: the tooltip program wraps itself in
 //! `TooltipShell`, which owns the drop/expand playback per window.
 
-use super::{label, CapsuleAction};
-use crate::libraries::backend::UnifiedTelemetry;
+use super::*;
 use crate::libraries::config::settings::ShellSettings;
-use crate::libraries::config::theme::ShellTheme;
-use iced::{Color, Element};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

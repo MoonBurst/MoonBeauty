@@ -1,7 +1,7 @@
 //! Shared tooltip rendering primitives.
 
 use crate::libraries::style::{
-    bare_input, flat_btn, inset_y, ShapeBox, ShapeType, SlantAngle, SlantSide, TextExt,
+    bare_input, flat_btn, inset_y, FillCenter, ShapeBox, ShapeType, SlantAngle, SlantSide, TextExt,
 };
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{container, row};
@@ -557,17 +557,12 @@ pub fn shaped_button<'a, M: Clone + 'static>(
         .wrapping(iced::widget::text::Wrapping::None);
     // The button is the whole bubble, so a press anywhere on the slanted box
     // works. The label sits inside the padding that keeps it clear of the edge.
-    let content = container(label)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .padding(iced::Padding {
-            top: 0.0,
-            right: pad,
-            bottom: 0.0,
-            left: pad,
-        });
+    let content = container(label).fill_center().padding(iced::Padding {
+        top: 0.0,
+        right: pad,
+        bottom: 0.0,
+        left: pad,
+    });
     let btn = iced::widget::button(content)
         .on_press(msg)
         .padding(0)

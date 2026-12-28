@@ -1,6 +1,6 @@
 use super::*;
-use crate::libraries::style::flat_btn;
 use crate::libraries::style::shape_box::{box_cut, hex_box};
+use crate::libraries::style::{flat_btn, FillCenter};
 use iced::widget::column;
 
 impl SettingsOverlay {
@@ -130,27 +130,20 @@ impl SettingsOverlay {
 
         let mut col = column![].spacing(20.0 * theme.scale).width(Length::Fill);
 
-        col = col.push(hex_box(
-            text("Click COPY to copy a command. Paste into a sway keybind, shell alias, or terminal.")
-                .size(fs_desc)
-                .color(theme.text),
-            theme.surface_alt,
-            theme.border,
-            1.0,
-            cut,
-            iced::Padding::from([10.0 * theme.scale, 14.0 * theme.scale]),
-            Length::Fill,
-            Length::Shrink,
-        ));
+        col = col.push(crate::hex_box! {
+            text("Click COPY to copy a command. Paste into a sway keybind, shell alias, or terminal.").styled(fs_desc, theme.text),
+            theme.surface_alt, theme.border, 1.0, cut, iced::Padding::from([10.0 * theme.scale, 14.0 * theme.scale]),
+            Length::Fill, Length::Shrink,
+        });
 
         for (title, entries) in sections {
-            col = col.push(text(*title).size(fs_head).bold().color(theme.success));
+            col = col.push(text(*title).heading(fs_head, theme.success));
 
             let mut section_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
             for (desc, cmd) in entries.iter() {
                 let cmd_clone = (*cmd).to_string();
 
-                let desc_el = text(*desc).size(fs_desc).color(theme.text);
+                let desc_el = text(*desc).styled(fs_desc, theme.text);
 
                 let cmd_el = text(*cmd)
                     .size(fs_cmd)
@@ -158,32 +151,20 @@ impl SettingsOverlay {
                     .color(theme.text)
                     .wrapping(iced::widget::text::Wrapping::None);
 
-                let copy_btn = button(hex_box(
+                let copy_btn = button(crate::hex_box! {
                     container(
-                        text("COPY")
-                            .size(10.0 * theme.scale)
-                            .bold()
-                            .color(theme.text),
+                        text("COPY").heading(10.0 * theme.scale, theme.text),
                     )
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill),
-                    theme.background,
-                    theme.text,
-                    1.0,
-                    cut,
-                    iced::Padding::from([0.0, 0.0]),
-                    Length::Fill,
-                    Length::Fill,
-                ))
+                    .fill_center(),
+                    theme.background, theme.text, 1.0, cut, iced::Padding::from([0.0, 0.0]), Length::Fill, Length::Fill,
+                })
                 .on_press(SettingsMessage::CopyIpc(cmd_clone))
                 .padding(0.0 * theme.scale)
                 .width(Length::Fixed(40.0 * theme.scale))
                 .height(Length::Fixed(32.0 * theme.scale))
                 .style(flat_btn);
 
-                let row = hex_box(
+                let row = crate::hex_box! {
                     row![
                         column![desc_el, cmd_el]
                             .spacing(2.0 * theme.scale)
@@ -193,14 +174,9 @@ impl SettingsOverlay {
                     .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center)
                     .width(Length::Fill),
-                    theme.background,
-                    theme.border,
-                    1.0,
-                    cut,
-                    iced::Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
-                    Length::Fill,
-                    Length::Shrink,
-                );
+                    theme.background, theme.border, 1.0, cut,
+                    iced::Padding::from([6.0 * theme.scale, 10.0 * theme.scale]), Length::Fill, Length::Shrink,
+                };
 
                 section_col = section_col.push(row);
             }

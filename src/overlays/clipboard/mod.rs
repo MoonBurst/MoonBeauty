@@ -1,12 +1,11 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Row, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, Row, Stack};
 use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{AngledHexGeometry, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    flat_btn, inset_x, inset_y, overlay_input_padding, overlay_input_style, overlay_scroll_style,
-    shell_font,
+    flat_btn, inset_x, inset_y, overlay_scroll_style, FillCenter, TextExt,
 };
 
 pub const CLIPBOARD_SEARCH_ID: &str = "clipboard_search";
@@ -725,25 +724,19 @@ impl ClipboardOverlay {
         let pad_y = win_h * 0.016;
 
         // Top Row
-        let search_input = text_input("Search clipboard...", &self.search_query)
-            .id(CLIPBOARD_SEARCH_ID)
-            .font(shell_font(iced::font::Weight::Normal))
-            .on_input(ClipboardMessage::SearchChanged)
-            .padding(overlay_input_padding(theme))
-            .size(font(theme.font_size_overlay))
-            .width(Length::Fill)
-            .style(overlay_input_style(theme));
+        let search_input =
+            crate::overlay_input! { "Search clipboard...", &self.search_query, theme }
+                .id(CLIPBOARD_SEARCH_ID)
+                .on_input(ClipboardMessage::SearchChanged)
+                .size(font(theme.font_size_overlay))
+                .width(Length::Fill);
 
         let search_bar = container(search_input).width(Length::Fill);
 
         let wipe_btn = button(
-            container(
-                text("Wipe")
-                    .size(font(theme.font_size_overlay))
-                    .color(theme.danger),
-            )
-            .center_y(Length::Fill)
-            .center_x(Length::Fill),
+            container(text("Wipe").styled(font(theme.font_size_overlay), theme.danger))
+                .center_y(Length::Fill)
+                .center_x(Length::Fill),
         )
         .on_press(ClipboardMessage::WipeAll)
         .height(Length::Fixed(row_h))
@@ -761,7 +754,8 @@ impl ClipboardOverlay {
             .width(Length::Fixed(u * 10.0));
 
         let ocr_btn = button(
-            container(text("OCR").size(font(theme.font_size_overlay)).color(
+            container(text("OCR").styled(
+                font(theme.font_size_overlay),
                 if is_image_selected {
                     theme.text
                 } else {
@@ -832,15 +826,11 @@ impl ClipboardOverlay {
                 .size(Length::Fixed(w), Length::Fixed(row_h));
             button(
                 Stack::new().push(shape.view()).push(
-                    container(
-                        text(label)
-                            .size(font(theme.font_size_overlay))
-                            .color(theme.text),
-                    )
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill)
-                    .width(Length::Fixed(w))
-                    .height(Length::Fixed(row_h)),
+                    container(text(label).styled(font(theme.font_size_overlay), theme.text))
+                        .center_x(Length::Fill)
+                        .center_y(Length::Fill)
+                        .width(Length::Fixed(w))
+                        .height(Length::Fixed(row_h)),
                 ),
             )
             .on_press(ClipboardMessage::SetFilter(filter))
@@ -874,15 +864,11 @@ impl ClipboardOverlay {
 
         let reveal_btn = button(
             Stack::new().push(reveal_shape.view()).push(
-                container(
-                    text("Reveal")
-                        .size(font(theme.font_size_overlay))
-                        .color(theme.text),
-                )
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .width(Length::Fixed(reveal_w))
-                .height(Length::Fixed(row_h)),
+                container(text("Reveal").styled(font(theme.font_size_overlay), theme.text))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .width(Length::Fixed(reveal_w))
+                    .height(Length::Fixed(row_h)),
             ),
         )
         .on_press_maybe(if is_image_selected {
@@ -957,23 +943,20 @@ impl ClipboardOverlay {
             let mut item_row = row![].spacing(u * 1.2).align_y(Alignment::Center);
             if item.is_image {
                 item_row = item_row.push(
-                    container(text("📸").size(u * 1.6).color(theme.muted))
+                    container(text("📸").styled(u * 1.6, theme.muted))
                         .width(Length::Fixed(u * 4.0))
                         .height(Length::Fixed(u * 4.0))
                         .center_x(Length::Fill)
                         .center_y(Length::Fill),
                 );
             } else {
-                item_row = item_row.push(text("■").size(u).color(theme.muted));
+                item_row = item_row.push(text("■").styled(u, theme.muted));
             }
 
-            let text_container = container(
-                text(display_text)
-                    .size(font(theme.font_size_overlay))
-                    .color(text_color),
-            )
-            .width(Length::Fill)
-            .clip(true);
+            let text_container =
+                container(text(display_text).styled(font(theme.font_size_overlay), text_color))
+                    .width(Length::Fill)
+                    .clip(true);
             item_row = item_row.push(text_container);
 
             let btn_content = container(item_row)
@@ -1061,8 +1044,7 @@ impl ClipboardOverlay {
             } else {
                 container(
                     text("Select an entry to preview")
-                        .size(font(theme.font_size_overlay))
-                        .color(theme.muted),
+                        .styled(font(theme.font_size_overlay), theme.muted),
                 )
                 .center_x(Length::Fill)
                 .center_y(Length::Fill)
@@ -1105,10 +1087,7 @@ impl ClipboardOverlay {
             .size(Length::Fixed(win_w), Length::Fixed(win_h));
 
         container(Stack::new().push(bg_shape.view()).push(content))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
+            .fill_center()
             .into()
     }
 }
@@ -1162,10 +1141,7 @@ mod tests {
 
     #[test]
     fn index_read_keeps_a_corrupt_file_as_an_error() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-clip-index-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-clip-index");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("index.json");
         assert!(ClipboardOverlay::load_index_for_update(&path)

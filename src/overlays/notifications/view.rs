@@ -15,7 +15,8 @@ use crate::libraries::style::shape_box::{
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    box_cut, flat_btn, hex_button, hover_btn_text, inset_top_bottom, inset_x, overlay_scroll_style,
+    box_cut, flat_btn, hex_button, hover_btn_text, inset_top_bottom, overlay_panel,
+    overlay_scroll_style, FillCenter,
 };
 
 // ── History row geometry (single source of truth) ─────────────────
@@ -468,33 +469,37 @@ pub fn render_toasts<'a>(
                 row![avatar, {
                     let summary_row = if toast.app_name.is_empty() {
                         column![text(&toast.summary)
-                            .size((settings.notifications.notif_summary_size) as f32)
-                            .bold()
-                            .color(toast_text_color)
+                            .heading(
+                                (settings.notifications.notif_summary_size) as f32,
+                                toast_text_color
+                            )
                             .width(Length::Fill)
                             .wrapping(iced::widget::text::Wrapping::WordOrGlyph)]
                     } else {
                         column![
                             text(&toast.summary)
-                                .size((settings.notifications.notif_summary_size) as f32)
-                                .bold()
-                                .color(toast_text_color)
+                                .heading(
+                                    (settings.notifications.notif_summary_size) as f32,
+                                    toast_text_color
+                                )
                                 .width(Length::Fill)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                             text(format!("via {}", toast.app_name))
-                                .size(
+                                .styled(
                                     (settings.notifications.notif_summary_size.saturating_sub(2))
-                                        as f32
+                                        as f32,
+                                    theme.focus
                                 )
-                                .color(theme.focus)
                                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                         ]
                     };
                     let text_col = column![
                         summary_row.width(Length::Fill),
                         text(&toast.body)
-                            .size((settings.notifications.notif_body_size) as f32)
-                            .color(toast_text_color)
+                            .styled(
+                                (settings.notifications.notif_body_size) as f32,
+                                toast_text_color
+                            )
                             .width(Length::Fill)
                             .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                     ];
@@ -572,7 +577,7 @@ pub fn render_toasts<'a>(
         // of the padding box, so the glyph is centred by hand — otherwise the
         // ✕ floats in the card's top corner like a stray mark.
         let close_btn = button(
-            container(text("✕").size(12).color(theme.muted))
+            container(text("✕").styled(12, theme.muted))
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .align_y(iced::alignment::Vertical::Center),
@@ -643,15 +648,7 @@ pub fn render_history<'a>(
 
     if ov.history.is_empty() {
         list_col = list_col.push(
-            container(
-                text("No notifications in history.")
-                    .size(fs)
-                    .color(theme.muted),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
+            container(text("No notifications in history.").styled(fs, theme.muted)).fill_center(),
         );
     } else {
         // Render in reverse so newest is at the bottom.
@@ -763,19 +760,14 @@ pub fn render_history<'a>(
 
             let text_col = column![
                 row![
-                    text(toast.summary.as_str())
-                        .size(fs)
-                        .bold()
-                        .color(theme.text),
+                    text(toast.summary.as_str()).heading(fs, theme.text),
                     iced::widget::space::horizontal(),
                     text(format!("{} • {}", toast.app_name, toast.timestamp))
-                        .size(fs_sm)
-                        .color(theme.muted),
+                        .styled(fs_sm, theme.muted),
                 ]
                 .align_y(iced::alignment::Vertical::Center),
                 text(toast.body.as_str())
-                    .size(fs_sm)
-                    .color(theme.text)
+                    .styled(fs_sm, theme.text)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
             ]
             .spacing(4)
@@ -821,14 +813,11 @@ pub fn render_history<'a>(
 
     let header_row = inset_row(
         row![
-            text("📜 NOTIFICATION HISTORY")
-                .size(fs)
-                .bold()
-                .color(theme.text),
+            text("📜 NOTIFICATION HISTORY").heading(fs, theme.text),
             iced::widget::space::horizontal(),
-            text(pos_label).size(fs_sm).bold().color(theme.muted),
+            text(pos_label).heading(fs_sm, theme.muted),
             crate::hex_btn! {
-                text("Clear All").size(fs_sm).bold().color(theme.danger).wrapping(iced::widget::text::Wrapping::None),
+                text("Clear All").heading(fs_sm, theme.danger).wrapping(iced::widget::text::Wrapping::None),
                 Some(NotifMessage::ClearHistory), theme.background, theme.danger, 1.0, box_cut(theme.scale),
                 Padding::from([8.0 * theme.scale, 16.0 * theme.scale]), Length::Shrink,
             },
@@ -837,7 +826,7 @@ pub fn render_history<'a>(
         header_inset,
     );
 
-    let list_container = container(
+    let list_container = overlay_panel(
         scrollable(list_col)
             .id(iced::widget::Id::new("history_list"))
             .style(overlay_scroll_style(theme))
@@ -849,15 +838,12 @@ pub fn render_history<'a>(
                 content_height: vp.content_bounds().height,
             })
             .height(Length::Fill),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .padding(inset_x(body_inset));
+        body_inset,
+    );
 
     let footer_row = inset_row(
         text("↑/↓ Navigate  •  Enter to jump  •  Delete to remove  •  ESC to dismiss")
-            .size(fs_sm)
-            .color(theme.muted)
+            .styled(fs_sm, theme.muted)
             .align_x(Alignment::Center),
         footer_inset,
     );
@@ -1265,16 +1251,7 @@ mod tests {
 
     #[test]
     fn svg_avatar_is_rasterized_and_masked() {
-        let dir = std::env::temp_dir();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let file = dir.join(format!(
-            "moonbeauty_icon_test_{}_{}.svg",
-            std::process::id(),
-            stamp
-        ));
+        let file = crate::libraries::process::test_temp_file("icon_test.svg");
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#ff0000"/></svg>"##;
         std::fs::write(&file, svg).unwrap();
         let path = file.to_string_lossy().into_owned();
@@ -1291,16 +1268,7 @@ mod tests {
 
     #[test]
     fn oversized_avatar_dimensions_are_rejected() {
-        let dir = std::env::temp_dir();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let file = dir.join(format!(
-            "moonbeauty_avatar_cap_test_{}_{}.png",
-            std::process::id(),
-            stamp
-        ));
+        let file = crate::libraries::process::test_temp_file("avatar_cap_test.png");
         let img = image::RgbaImage::new(2049, 1);
         img.save(&file).unwrap();
         let path = file.to_string_lossy().into_owned();
@@ -1310,16 +1278,7 @@ mod tests {
 
     #[test]
     fn avatar_cache_key_changes_when_the_file_changes() {
-        let dir = std::env::temp_dir();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let file = dir.join(format!(
-            "moonbeauty_icon_cache_test_{}_{}",
-            std::process::id(),
-            stamp
-        ));
+        let file = crate::libraries::process::test_temp_file("icon_cache_test");
         std::fs::write(&file, b"one").unwrap();
         let path = file.to_string_lossy().into_owned();
         let (shape, box_size) = notif_icon_box_shape("hex", 80.0);

@@ -236,10 +236,7 @@ mod tests {
 
     #[test]
     fn notif_cmd_roundtrip_and_consume() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-notif-cmd-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-notif-cmd-test");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("moonbeauty-notif-cmd.json");
 
@@ -259,10 +256,7 @@ mod tests {
 
     #[test]
     fn notif_state_mutation_and_stale_active_count() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-notif-state-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-notif-state-test");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("moonbeauty-notif-state.json");
 
@@ -289,10 +283,7 @@ mod tests {
 
     #[test]
     fn toggle_dnd_flips_only_the_paused_flag() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-notif-dnd-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-notif-dnd-test");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("moonbeauty-notif-state.json");
         mutate_state_at(&path, |s| {

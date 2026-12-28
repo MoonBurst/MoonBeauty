@@ -77,10 +77,8 @@ impl App {
         let lines: Vec<&str> = body.lines().take(MAX_LINES).collect();
         if lines.is_empty() {
             let msg_h = crate::libraries::style::text_row_h(fs);
-            let el: Element<'_, Message> = text("(no output)")
-                .size((fs - 2) as f32)
-                .color(muted)
-                .into();
+            let el: Element<'_, Message> =
+                text("(no output)").styled((fs - 2) as f32, muted).into();
             col = spec.push(col, &mut y, el, msg_h, gap);
         } else {
             let line_h = crate::libraries::style::text_row_h(fs);
@@ -124,8 +122,7 @@ impl App {
         if let Some(ref err) = self.custom_error {
             let err_h = (fs as f32) * 2.0 + 8.0;
             let el: Element<'_, Message> = text(format!("⚠ {}", err))
-                .size((fs - 3) as f32)
-                .color(danger)
+                .styled((fs - 3) as f32, danger)
                 .into();
             col = spec.push(col, &mut y, el, err_h, gap);
         }

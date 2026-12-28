@@ -2,15 +2,14 @@
 //! both render the same frame: a themed search field, a scrollable column of
 //! slanted rows, and a muted footer, all inside the angled hex card.
 
-use iced::widget::{button, column, container, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, text, Stack};
 use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_search_insets, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    box_cut, flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
-    overlay_scroll_style, shell_font,
+    box_cut, flat_btn, inset_top_bottom, inset_x, overlay_scroll, TextExt,
 };
 
 /// Window geometry and edge insets for one list overlay.
@@ -75,15 +74,12 @@ impl ListFrame {
     {
         let scale = theme.scale;
 
-        let input = text_input(search.placeholder, search.value)
+        let input = crate::overlay_input! { search.placeholder, search.value, theme }
             .id(search.id)
-            .font(shell_font(iced::font::Weight::Normal))
             .on_input(on_input)
             .on_submit(search.on_submit)
-            .padding(overlay_input_padding(theme))
             .size(theme.font_size_overlay as f32)
-            .width(Length::Fill)
-            .style(overlay_input_style(theme));
+            .width(Length::Fill);
 
         let input_row = container(input)
             .width(Length::Fill)
@@ -114,25 +110,19 @@ impl ListFrame {
             );
         }
 
-        let list_container = container(
-            scrollable(list_col)
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill)
-                .width(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(Padding {
-            top: self.list_top,
-            right: self.list_side,
-            bottom: self.list_bottom,
-            left: self.list_side,
-        });
+        let list_container = container(overlay_scroll(list_col, theme).width(Length::Fill))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(Padding {
+                top: self.list_top,
+                right: self.list_side,
+                bottom: self.list_bottom,
+                left: self.list_side,
+            });
 
         let footer = container(
             text(footer)
-                .size(11.0 * scale)
-                .color(theme.muted)
+                .styled(11.0 * scale, theme.muted)
                 .align_x(Alignment::Center),
         )
         .width(Length::Fill);

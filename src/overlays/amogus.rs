@@ -1,4 +1,4 @@
-use iced::widget::{column, container, row, scrollable, text};
+use iced::widget::{column, container, row, text};
 use iced::{Alignment, Color, Element, Length, Rectangle};
 use tokio::process::Command;
 
@@ -6,7 +6,7 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::{
-    box_cut, close_button, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll_style,
+    box_cut, close_button, hex_box, hex_button, inset_top_bottom, overlay_panel, overlay_scroll,
     TextExt,
 };
 
@@ -404,7 +404,7 @@ impl AmogusOverlay {
                                msg: AmogusMessage|
                  -> Element<'a, AmogusMessage> {
                     crate::hex_btn! {
-                        text(label).size(btn_fs).color(if active { Color::BLACK } else { color }).align_x(Alignment::Center),
+                        text(label).styled(btn_fs, if active { Color::BLACK } else { color }).align_x(Alignment::Center),
                         Some(msg), if active { color } else { theme.surface_alt },
                         if active { color } else { theme.border }, 1.0, cut,
                         iced::Padding::from([4.0 * theme.scale, 2.0 * theme.scale]), Length::Fill,
@@ -432,42 +432,31 @@ impl AmogusOverlay {
                     .align_x(iced::alignment::Horizontal::Right);
                 let mut has_badges = false;
                 if c.safe {
-                    badge_col =
-                        badge_col.push(text("SAFE").size(badge_fs).bold().color(theme.success));
+                    badge_col = badge_col.push(text("SAFE").heading(badge_fs, theme.success));
                     has_badges = true;
                 }
                 if c.impostor {
-                    badge_col =
-                        badge_col.push(text("IMP").size(badge_fs).bold().color(theme.danger));
+                    badge_col = badge_col.push(text("IMP").heading(badge_fs, theme.danger));
                     has_badges = true;
                 }
                 if c.caught {
-                    badge_col =
-                        badge_col.push(text("CAUGHT").size(badge_fs).bold().color(theme.success));
+                    badge_col = badge_col.push(text("CAUGHT").heading(badge_fs, theme.success));
                     has_badges = true;
                 }
                 if c.vented {
-                    badge_col =
-                        badge_col.push(text("VENT").size(badge_fs).bold().color(theme.muted));
+                    badge_col = badge_col.push(text("VENT").heading(badge_fs, theme.muted));
                     has_badges = true;
                 }
                 if c.shapeshift {
-                    badge_col =
-                        badge_col.push(text("SS").size(badge_fs).bold().color(theme.danger));
+                    badge_col = badge_col.push(text("SS").heading(badge_fs, theme.danger));
                     has_badges = true;
                 }
 
                 if has_badges {
-                    let badge_box = hex_box(
-                        badge_col,
-                        theme.background,
-                        theme.text,
-                        1.0,
-                        cut,
-                        iced::Padding::from([2.0 * theme.scale, 4.0 * theme.scale]),
-                        Length::Shrink,
-                        Length::Shrink,
-                    );
+                    let badge_box = crate::hex_box! {
+                        badge_col, theme.background, theme.text, 1.0, cut,
+                        iced::Padding::from([2.0 * theme.scale, 4.0 * theme.scale]), Length::Shrink, Length::Shrink,
+                    };
 
                     bean_stack = bean_stack.push(
                         container(badge_box)
@@ -518,9 +507,7 @@ impl AmogusOverlay {
                     }),
                     container(
                         text(c.name)
-                            .size(name_fs)
-                            .bold()
-                            .color(col)
+                            .heading(name_fs, col)
                             .align_x(Alignment::Center)
                     )
                     .width(Length::Fill)
@@ -580,16 +567,11 @@ impl AmogusOverlay {
                     .height(Length::Fill)
                     .align_x(iced::alignment::Horizontal::Center)
                     .align_y(iced::alignment::Vertical::Center);
-                let tile_btn = hex_box(
-                    card_item,
-                    tile_bg.unwrap_or(theme.background),
-                    tile_border,
-                    tile_border_w,
-                    cut,
-                    iced::Padding::from([8.0 * theme.scale, 4.0 * theme.scale]),
-                    Length::FillPortion(1),
+                let tile_btn = crate::hex_box! {
+                    card_item, tile_bg.unwrap_or(theme.background), tile_border, tile_border_w, cut,
+                    iced::Padding::from([8.0 * theme.scale, 4.0 * theme.scale]), Length::FillPortion(1),
                     Length::Fixed(245.0 * theme.scale),
-                );
+                };
 
                 grid_row = grid_row.push(tile_btn);
                 actual_count += 1;
@@ -606,20 +588,20 @@ impl AmogusOverlay {
         }
 
         let reset_btn = crate::hex_btn! {
-            text("↺ Reset").size(fs * 0.85).color(theme.warning), Some(AmogusMessage::ResetAll), theme.surface_alt,
+            text("↺ Reset").styled(fs * 0.85, theme.warning), Some(AmogusMessage::ResetAll), theme.surface_alt,
             theme.warning, 1.0, cut, iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
         };
 
         // The whole view is blanked while `is_scanning` (see above), so this
         // label is never on screen during a scan and needs no second state.
         let scan_btn = crate::hex_btn! {
-            text("Scan").size(fs * 0.85).color(theme.success), Some(AmogusMessage::TriggerScan), theme.surface_alt,
+            text("Scan").styled(fs * 0.85, theme.success), Some(AmogusMessage::TriggerScan), theme.surface_alt,
             theme.success, 1.0, cut, iced::Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
         };
 
         let header_row = inset_row(
             row![
-                text("AMONG US TRACKER").size(fs).bold().color(theme.text),
+                text("AMONG US TRACKER").heading(fs, theme.text),
                 iced::widget::space::horizontal(),
                 scan_btn,
                 reset_btn,
@@ -637,19 +619,10 @@ impl AmogusOverlay {
             header_inset,
         );
 
-        let grid_container = container(
-            scrollable(grid_col)
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(body_inset));
+        let grid_container = overlay_panel(overlay_scroll(grid_col, theme), body_inset);
 
         let footer_row = inset_row(
-            text("Click sprite to toggle Dead  •  Safe  •  Caught  •  Vented  •  Viper  •  Shapeshift")
-                .size(footer_fs)
-                .color(theme.text)
+            text("Click sprite to toggle Dead  •  Safe  •  Caught  •  Vented  •  Viper  •  Shapeshift").styled(footer_fs, theme.text)
                 .align_x(Alignment::Center),
             footer_inset,
         );

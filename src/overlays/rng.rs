@@ -1,5 +1,5 @@
 use chrono::Local;
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length, Padding};
 use std::fs::File;
 use std::io::Read;
@@ -9,7 +9,7 @@ use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, themed_hex_card};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
-    box_cut, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll_style,
+    box_cut, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll, FillCenter,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,66 +259,63 @@ impl RngOverlay {
         let cut = box_cut(theme.scale);
 
         // Stepper helper
-        let stepper =
-            |label: &'static str, val: i32, active: bool, idx: usize| -> Element<'a, RngMessage> {
-                let border = if active { theme.success } else { theme.border };
-                let bg = if active {
-                    theme.surface_alt
-                } else {
-                    theme.background
-                };
-                let stepper_row = container(
-                    row![
-                        button(text("−").size(fs).color(theme.text))
-                            .on_press(if idx == 0 {
-                                RngMessage::SetDiceCount((val - 1).max(1) as u32)
-                            } else if idx == 1 {
-                                RngMessage::SetStrength(val - 1)
-                            } else if idx == 2 {
-                                RngMessage::SetFlatMod(val - 1)
-                            } else {
-                                RngMessage::SetKeepN((val - 1).max(1) as u32)
-                            })
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(flat_btn),
-                        container(text(val.to_string()).size(fs).bold().color(theme.text))
-                            .width(Length::Fill)
-                            .center_x(Length::Fill),
-                        button(text("+").size(fs).color(theme.text))
-                            .on_press(if idx == 0 {
-                                RngMessage::SetDiceCount((val + 1).min(100) as u32)
-                            } else if idx == 1 {
-                                RngMessage::SetStrength(val + 1)
-                            } else if idx == 2 {
-                                RngMessage::SetFlatMod(val + 1)
-                            } else {
-                                RngMessage::SetKeepN((val + 1).min(self.dice_count as i32) as u32)
-                            })
-                            .padding([4.0 * theme.scale, 8.0 * theme.scale])
-                            .style(flat_btn),
-                    ]
-                    .align_y(Alignment::Center),
-                )
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .align_y(Alignment::Center);
-                column![
-                    text(label).size(fs_sm).bold().color(theme.text),
-                    hex_box(
-                        stepper_row,
-                        bg,
-                        border,
-                        1.5,
-                        cut,
-                        Padding::from([0.0, 8.0 * theme.scale]),
-                        Length::Fill,
+        let stepper = |label: &'static str,
+                       val: i32,
+                       active: bool,
+                       idx: usize|
+         -> Element<'a, RngMessage> {
+            let border = if active { theme.success } else { theme.border };
+            let bg = if active {
+                theme.surface_alt
+            } else {
+                theme.background
+            };
+            let stepper_row = container(
+                row![
+                    button(text("−").styled(fs, theme.text))
+                        .on_press(if idx == 0 {
+                            RngMessage::SetDiceCount((val - 1).max(1) as u32)
+                        } else if idx == 1 {
+                            RngMessage::SetStrength(val - 1)
+                        } else if idx == 2 {
+                            RngMessage::SetFlatMod(val - 1)
+                        } else {
+                            RngMessage::SetKeepN((val - 1).max(1) as u32)
+                        })
+                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                        .style(flat_btn),
+                    container(text(val.to_string()).heading(fs, theme.text))
+                        .width(Length::Fill)
+                        .center_x(Length::Fill),
+                    button(text("+").styled(fs, theme.text))
+                        .on_press(if idx == 0 {
+                            RngMessage::SetDiceCount((val + 1).min(100) as u32)
+                        } else if idx == 1 {
+                            RngMessage::SetStrength(val + 1)
+                        } else if idx == 2 {
+                            RngMessage::SetFlatMod(val + 1)
+                        } else {
+                            RngMessage::SetKeepN((val + 1).min(self.dice_count as i32) as u32)
+                        })
+                        .padding([4.0 * theme.scale, 8.0 * theme.scale])
+                        .style(flat_btn),
+                ]
+                .align_y(Alignment::Center),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_y(Alignment::Center);
+            column![
+                    text(label).heading(fs_sm, theme.text),
+                    crate::hex_box! {
+                        stepper_row, bg, border, 1.5, cut, Padding::from([0.0, 8.0 * theme.scale]), Length::Fill,
                         Length::Fixed((fs * 1.25 + 12.0 * theme.scale).max(36.0 * theme.scale)),
-                    )
+                    }
                 ]
                 .spacing(4.0 * theme.scale)
                 .width(Length::Fill)
                 .into()
-            };
+        };
 
         let mut steppers = row![
             stepper(
@@ -350,7 +347,7 @@ impl RngOverlay {
             };
             let border = if is_sel { theme.text } else { theme.border };
             crate::hex_btn! {
-                text(label).size(fs_sm).bold().color(theme.text), Some(RngMessage::SetKeepMode(m)), bg, border, 1.0,
+                text(label).heading(fs_sm, theme.text), Some(RngMessage::SetKeepMode(m)), bg, border, 1.0,
                 cut, Padding::from([8.0 * theme.scale, 12.0 * theme.scale]), Length::FillPortion(1),
             }
         };
@@ -386,7 +383,7 @@ impl RngOverlay {
                 let border = if is_sel { theme.text } else { theme.border };
                 let col = if is_sel { theme.text } else { theme.success };
                 r = r.push(crate::hex_btn! {
-                    text(label).size(fs).bold().color(col), Some(RngMessage::SelectSides(sides)), bg, border, 1.0, cut,
+                    text(label).heading(fs, col), Some(RngMessage::SelectSides(sides)), bg, border, 1.0, cut,
                     Padding::from([8.0 * theme.scale, 0.0]), Length::FillPortion(1),
                 });
             }
@@ -398,7 +395,7 @@ impl RngOverlay {
         }
 
         let roll_btn = crate::hex_btn! {
-            text("🎲 ROLL OUTCOME").size(fs * 1.2).bold().color(theme.success), Some(RngMessage::ExecuteRoll),
+            text("🎲 ROLL OUTCOME").heading(fs * 1.2, theme.success), Some(RngMessage::ExecuteRoll),
             theme.background, theme.success, 2.0, cut, Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
             Length::Fill,
         };
@@ -407,32 +404,19 @@ impl RngOverlay {
         let results_ui: Element<'a, RngMessage> = if self.show_history {
             container(text("")).into()
         } else if self.last_rolls.is_empty() {
-            container(
-                text("Press Roll to Generate Results")
-                    .size(fs)
-                    .color(theme.muted),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
+            container(text("Press Roll to Generate Results").styled(fs, theme.muted))
+                .fill_center()
+                .into()
         } else {
             let mut results_col = column![].spacing(10.0 * theme.scale);
             results_col = results_col.push(
                 row![
-                    text(&self.last_type_str).size(fs * 1.2).color(theme.text),
+                    text(&self.last_type_str).styled(fs * 1.2, theme.text),
                     iced::widget::space::horizontal(),
                     if self.selected_sides == 2 {
-                        text(format!("{} Heads", self.last_total))
-                            .size(fs * 1.5)
-                            .bold()
-                            .color(theme.success)
+                        text(format!("{} Heads", self.last_total)).heading(fs * 1.5, theme.success)
                     } else {
-                        text(format!("TOTAL: {}", self.last_total))
-                            .size(fs * 1.5)
-                            .bold()
-                            .color(theme.success)
+                        text(format!("TOTAL: {}", self.last_total)).heading(fs * 1.5, theme.success)
                     }
                 ]
                 .align_y(Alignment::End),
@@ -449,24 +433,14 @@ impl RngOverlay {
                     };
                     let border = if *kept { theme.success } else { theme.muted };
                     let col = if *kept { theme.text } else { theme.muted };
-                    r = r.push(hex_box(
-                        text(val).size(fs).bold().color(col),
-                        bg,
-                        border,
-                        1.0,
-                        cut,
-                        Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
-                        Length::Shrink,
-                        Length::Shrink,
-                    ));
+                    r = r.push(crate::hex_box! {
+                        text(val).heading(fs, col), bg, border, 1.0, cut,
+                        Padding::from([4.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink, Length::Shrink,
+                    });
                 }
                 flow = flow.push(r);
             }
-            results_col = results_col.push(
-                scrollable(flow)
-                    .style(overlay_scroll_style(theme))
-                    .height(Length::Fill),
-            );
+            results_col = results_col.push(overlay_scroll(flow, theme));
             container(results_col)
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -477,55 +451,40 @@ impl RngOverlay {
         let history_ui: Element<'a, RngMessage> = if self.show_history {
             let mut h_col = column![].spacing(6.0 * theme.scale);
             for item in &self.history {
-                h_col = h_col.push(hex_box(
+                h_col = h_col.push(crate::hex_box! {
                     row![
-                        text(format!("{} • {}", item.time_str, item.type_str))
-                            .size(fs_sm)
-                            .bold()
-                            .color(theme.text),
+                        text(format!("{} • {}", item.time_str, item.type_str)).heading(fs_sm, theme.text),
                         iced::widget::space::horizontal(),
-                        text(&item.summary).size(fs_sm).color(theme.success).bold()
+                        text(&item.summary).styled(fs_sm, theme.success).bold()
                     ],
-                    theme.background,
-                    theme.border,
-                    1.0,
-                    cut,
-                    Padding::from([8.0 * theme.scale, 12.0 * theme.scale]),
-                    Length::Fill,
-                    Length::Shrink,
-                ));
+                    theme.background, theme.border, 1.0, cut, Padding::from([8.0 * theme.scale, 12.0 * theme.scale]),
+                    Length::Fill, Length::Shrink,
+                });
             }
             if self.history.is_empty() {
                 h_col = h_col.push(
-                    container(text("No history yet").size(fs).color(theme.muted))
+                    container(text("No history yet").styled(fs, theme.muted))
                         .padding(20.0 * theme.scale),
                 );
             }
-            container(
-                scrollable(h_col)
-                    .style(overlay_scroll_style(theme))
-                    .height(Length::Fill),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+            container(overlay_scroll(h_col, theme))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
         } else {
             container(text("")).into()
         };
 
         let header_btn = |label: String| -> Element<'a, RngMessage> {
             crate::hex_btn! {
-                text(label).size(fs_sm).bold().color(theme.text), Some(RngMessage::ToggleHistory), theme.surface_alt,
+                text(label).heading(fs_sm, theme.text), Some(RngMessage::ToggleHistory), theme.surface_alt,
                 theme.border, 1.0, cut, Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
             }
         };
 
         let header_row = inset_row(
             row![
-                text("🎲 Dice, Coin & RNG")
-                    .size(fs * 1.2)
-                    .bold()
-                    .color(theme.text),
+                text("🎲 Dice, Coin & RNG").heading(fs * 1.2, theme.text),
                 iced::widget::space::horizontal(),
                 header_btn(if self.show_history {
                     "🎲 Roller".into()
@@ -569,8 +528,7 @@ impl RngOverlay {
                 main_body,
                 container(
                     text("←/→ Change Field  •  ↑/↓ Adjust Value  •  Enter Roll  •  ESC Dismiss")
-                        .size(fs_sm * 0.85)
-                        .color(theme.muted)
+                        .styled(fs_sm * 0.85, theme.muted)
                         .align_x(Alignment::Center)
                 )
                 .width(Length::Fill)

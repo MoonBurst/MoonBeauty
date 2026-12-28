@@ -120,32 +120,17 @@ impl AppLauncher {
     /// Hardcoded fallback rates (USD base). Approximate as of 2025; users
     /// who need accurate rates can wire up an API later via a settings hook.
     pub(super) fn get_rates() -> &'static std::collections::HashMap<String, f64> {
-        static RATES: std::sync::OnceLock<std::collections::HashMap<String, f64>> =
+        #[rustfmt::skip]
+        const RATES: &[(&str, f64)] = &[
+            ("USD", 1.00), ("EUR", 0.92), ("GBP", 0.79), ("JPY", 150.2),
+            ("CAD", 1.37), ("AUD", 1.52), ("CHF", 0.88), ("CNY", 7.24),
+            ("INR", 83.3), ("KRW", 1330.0), ("MXN", 17.1), ("BRL", 4.97),
+            ("ZAR", 18.9), ("SEK", 10.4), ("NOK", 10.6), ("NZD", 1.64),
+            ("SGD", 1.34), ("HKD", 7.82), ("TRY", 30.1), ("RUB", 92.0),
+        ];
+        static CACHE: std::sync::OnceLock<std::collections::HashMap<String, f64>> =
             std::sync::OnceLock::new();
-        RATES.get_or_init(|| {
-            let mut m = std::collections::HashMap::new();
-            m.insert("USD".to_string(), 1.00);
-            m.insert("EUR".to_string(), 0.92);
-            m.insert("GBP".to_string(), 0.79);
-            m.insert("JPY".to_string(), 150.2);
-            m.insert("CAD".to_string(), 1.37);
-            m.insert("AUD".to_string(), 1.52);
-            m.insert("CHF".to_string(), 0.88);
-            m.insert("CNY".to_string(), 7.24);
-            m.insert("INR".to_string(), 83.3);
-            m.insert("KRW".to_string(), 1330.0);
-            m.insert("MXN".to_string(), 17.1);
-            m.insert("BRL".to_string(), 4.97);
-            m.insert("ZAR".to_string(), 18.9);
-            m.insert("SEK".to_string(), 10.4);
-            m.insert("NOK".to_string(), 10.6);
-            m.insert("NZD".to_string(), 1.64);
-            m.insert("SGD".to_string(), 1.34);
-            m.insert("HKD".to_string(), 7.82);
-            m.insert("TRY".to_string(), 30.1);
-            m.insert("RUB".to_string(), 92.0);
-            m
-        })
+        CACHE.get_or_init(|| RATES.iter().map(|&(c, r)| (c.to_string(), r)).collect())
     }
 
     pub(super) fn try_convert(num: f64, unit: &str) -> Option<Vec<(String, String)>> {
@@ -169,9 +154,6 @@ impl AppLauncher {
             ("mi", "mi", 1609.344),
             ("nmi", "nmi", 1852.0),
         ];
-        if let Some(r) = Self::convert_linear(num, unit, DISTANCE) {
-            return Some(r);
-        }
         // Weight
         const WEIGHT: &[(&str, &str, f64)] = &[
             ("mg", "mg", 0.000001),
@@ -182,9 +164,6 @@ impl AppLauncher {
             ("lb", "lb", 0.453592),
             ("st", "st", 6.35029),
         ];
-        if let Some(r) = Self::convert_linear(num, unit, WEIGHT) {
-            return Some(r);
-        }
         // Volume
         const VOLUME: &[(&str, &str, f64)] = &[
             ("ml", "mL", 0.001),
@@ -195,9 +174,6 @@ impl AppLauncher {
             ("gal", "gal", 3.78541),
             ("floz", "fl oz", 0.0295735),
         ];
-        if let Some(r) = Self::convert_linear(num, unit, VOLUME) {
-            return Some(r);
-        }
         // Data
         const DATA: &[(&str, &str, f64)] = &[
             ("b", "B", 1.0),
@@ -206,9 +182,6 @@ impl AppLauncher {
             ("gb", "GB", 1073741824.0),
             ("tb", "TB", 1099511627776.0),
         ];
-        if let Some(r) = Self::convert_linear(num, unit, DATA) {
-            return Some(r);
-        }
         // Time
         const TIME: &[(&str, &str, f64)] = &[
             ("s", "s", 1.0),
@@ -218,9 +191,6 @@ impl AppLauncher {
             ("w", "wk", 604800.0),
             ("y", "yr", 31536000.0),
         ];
-        if let Some(r) = Self::convert_linear(num, unit, TIME) {
-            return Some(r);
-        }
         // Speed
         const SPEED: &[(&str, &str, f64)] = &[
             ("ms", "m/s", 1.0),
@@ -228,14 +198,18 @@ impl AppLauncher {
             ("mph", "mph", 0.44704),
             ("kn", "kn", 0.514444),
         ];
-        if let Some(r) = Self::convert_linear(num, unit, SPEED) {
-            return Some(r);
-        }
-        // Currency
-        if let Some(r) = Self::convert_currency(num, unit) {
-            return Some(r);
-        }
-        None
+        [DISTANCE, WEIGHT, VOLUME, DATA, TIME, SPEED]
+            .into_iter()
+            .find_map(|table| Self::convert_linear(num, unit, table))
+            .or_else(|| Self::convert_currency(num, unit))
+    }
+
+    fn dict_query_word(lower: &str) -> Option<&str> {
+        lower
+            .strip_prefix("def ")
+            .or_else(|| lower.strip_prefix("define "))
+            .or_else(|| lower.strip_prefix("dict "))
+            .or_else(|| lower.strip_prefix("dictionary "))
     }
 
     pub(super) fn compute_dict_entries(&self, query: &str) -> Option<Vec<AppEntry>> {
@@ -253,17 +227,10 @@ impl AppLauncher {
             }])
         };
 
-        let word_part = if let Some(rest) = lower.strip_prefix("def ") {
-            rest
-        } else if let Some(rest) = lower.strip_prefix("define ") {
-            rest
-        } else if let Some(rest) = lower.strip_prefix("dict ") {
-            rest
-        } else if let Some(rest) = lower.strip_prefix("dictionary ") {
-            rest
-        } else if lower == "def" || lower == "define" || lower == "dict" || lower == "dictionary" {
-            return hint();
-        } else {
+        let Some(word_part) = Self::dict_query_word(&lower) else {
+            if matches!(lower.as_str(), "def" | "define" | "dict" | "dictionary") {
+                return hint();
+            }
             return None;
         };
 
@@ -301,11 +268,7 @@ impl AppLauncher {
     pub(super) fn dict_word_to_lookup(&self, query: &str) -> Option<String> {
         let q = query.trim_start();
         let lower = q.to_lowercase();
-        let word_part = lower
-            .strip_prefix("def ")
-            .or_else(|| lower.strip_prefix("define "))
-            .or_else(|| lower.strip_prefix("dict "))
-            .or_else(|| lower.strip_prefix("dictionary "))?;
+        let word_part = Self::dict_query_word(&lower)?;
         let word = word_part.split_whitespace().next().unwrap_or("");
         if word.len() < 2 {
             return None;

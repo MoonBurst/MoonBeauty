@@ -8,7 +8,8 @@
 
 use crate::libraries::ipc::OverlayTarget;
 use iced::window::Id;
-use iced_layershell::reexport::KeyboardInteractivity;
+use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
+use iced_layershell::settings::{LayerShellSettings, StartMode};
 
 /// Keyboard grab for the layer surface an overlay opens in.
 ///
@@ -21,6 +22,24 @@ pub fn overlay_keyboard_interactivity(target: &OverlayTarget) -> KeyboardInterac
     match target {
         OverlayTarget::Amogus => KeyboardInteractivity::None,
         _ => KeyboardInteractivity::Exclusive,
+    }
+}
+
+/// Standard layer-shell settings for a full-output overlay window.
+pub fn overlay_layer(
+    size: Option<(u32, u32)>,
+    keyboard: KeyboardInteractivity,
+    start_mode: StartMode,
+) -> LayerShellSettings {
+    LayerShellSettings {
+        size,
+        exclusive_zone: -1,
+        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+        layer: Layer::Overlay,
+        keyboard_interactivity: keyboard,
+        events_transparent: false,
+        start_mode,
+        ..Default::default()
     }
 }
 

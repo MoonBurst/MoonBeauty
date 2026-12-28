@@ -183,14 +183,11 @@ impl PowerOverlay {
                 column![
                     text(*icon).size(34.0 * theme.scale),
                     text(display_title)
-                        .size((theme.font_size_overlay) as f32)
-                        .bold()
-                        .color(title_col)
+                        .heading((theme.font_size_overlay) as f32, title_col)
                         .align_x(Alignment::Center)
                         .width(Length::Fill),
                     text(*desc)
-                        .size((theme.font_size_normal - 3) as f32)
-                        .color(theme.muted)
+                        .styled((theme.font_size_normal - 3) as f32, theme.muted)
                         .align_x(Alignment::Center)
                         .width(Length::Fill)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
@@ -218,8 +215,7 @@ impl PowerOverlay {
 
         let footer = container(
             text("← → select  •  Enter to execute  •  ESC to dismiss")
-                .size(11.0 * theme.scale)
-                .color(theme.muted),
+                .styled(11.0 * theme.scale, theme.muted),
         )
         .width(Length::Fill)
         .center_x(Length::Fill);
@@ -231,9 +227,7 @@ impl PowerOverlay {
 
         let card_content = container(
             column![
-                text("⚡ POWER & SESSION")
-                    .size((theme.font_size_overlay) as f32)
-                    .color(theme.text),
+                text("⚡ POWER & SESSION").styled((theme.font_size_overlay) as f32, theme.text),
                 container(tiles)
                     .width(Length::Fill)
                     .height(Length::Fill)

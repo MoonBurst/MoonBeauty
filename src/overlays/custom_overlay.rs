@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, scrollable, text, Stack};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::{CustomModuleDef, ShellSettings};
@@ -7,8 +7,8 @@ use crate::libraries::style::shape_box::{
     hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    box_cut, close_button, flat_btn, hex_box, hex_button, inset_x, inset_y, overlay_input_padding,
-    overlay_input_style, overlay_scroll_style, shell_font, TextExt,
+    box_cut, close_button, flat_btn, hex_box, hex_button, inset_y, overlay_panel, overlay_scroll,
+    overlay_scroll_style, TextExt,
 };
 
 pub const CUSTOM_OVERLAY_INPUT_ID: &str = "custom_overlay_input";
@@ -226,14 +226,14 @@ impl CustomModuleOverlay {
 
         let header_row = inset_row(
             row![
-                text(title).size(fs * 1.1).bold().color(text_col),
+                text(title).heading(fs * 1.1, text_col),
                 iced::widget::space::horizontal(),
                 crate::hex_btn! {
-                    text("⚙ Edit").size(fs_sm).bold().color(text_col), Some(CustomOverlayMessage::OpenEditor), surf_col,
+                    text("⚙ Edit").heading(fs_sm, text_col), Some(CustomOverlayMessage::OpenEditor), surf_col,
                     border_col, 1.0, cut, iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
                 },
                 crate::hex_btn! {
-                    text("↻").size(fs).bold().color(suc_col), Some(CustomOverlayMessage::Refresh), surf_col, suc_col,
+                    text("↻").heading(fs, suc_col), Some(CustomOverlayMessage::Refresh), surf_col, suc_col,
                     1.0, cut, iced::Padding::from([4.0 * theme.scale, 10.0 * theme.scale]), Length::Shrink,
                 },
                 close_button(
@@ -261,26 +261,23 @@ impl CustomModuleOverlay {
                     CustomOverlayMessage::ActivateSelected
                 };
                 body_col = body_col.push(
-                    text_input(prompt, &self.input_text)
+                    crate::overlay_input! { prompt, &self.input_text, theme }
                         .id(CUSTOM_OVERLAY_INPUT_ID)
-                        .font(shell_font(iced::font::Weight::Normal))
                         .on_input(CustomOverlayMessage::InputChanged)
                         .on_submit(on_sub)
-                        .padding(overlay_input_padding(theme))
-                        .size(fs)
-                        .style(overlay_input_style(theme)),
+                        .size(fs),
                 );
             }
 
             if self.is_loading {
-                body_col = body_col.push(text("Loading...").size(fs_sm).color(muted_col));
+                body_col = body_col.push(text("Loading...").styled(fs_sm, muted_col));
             } else {
                 let filtered = self.filtered_items();
                 if self.has_list() {
                     let mut list_col = column![].spacing(6.0 * theme.scale).width(Length::Fill);
                     if filtered.is_empty() {
                         list_col =
-                            list_col.push(text("(no matching items)").size(fs_sm).color(muted_col));
+                            list_col.push(text("(no matching items)").styled(fs_sm, muted_col));
                     } else {
                         for (idx, line) in filtered.into_iter().take(200) {
                             let is_sel = self.selected_idx == Some(idx);
@@ -310,16 +307,14 @@ impl CustomModuleOverlay {
                         }
                     }
                     body_col = body_col.push(
-                        scrollable(list_col)
+                        overlay_scroll(list_col, theme)
                             .id(iced::widget::Id::new("custom_overlay_list"))
-                            .style(overlay_scroll_style(theme))
-                            .height(Length::Fill)
                             .width(Length::Fill),
                     );
                 }
 
                 if !self.body_text.trim().is_empty() {
-                    let out_box = hex_box(
+                    let out_box = crate::hex_box! {
                         scrollable(
                             text(&self.body_text)
                                 .size(fs_sm)
@@ -334,18 +329,14 @@ impl CustomModuleOverlay {
                             Length::Fill
                         })
                         .width(Length::Fill),
-                        surf_col,
-                        border_col,
-                        1.0,
-                        cut,
-                        iced::Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
+                        surf_col, border_col, 1.0, cut, iced::Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
                         Length::Fill,
                         if self.has_list() {
                             Length::Fixed(184.0 * theme.scale)
                         } else {
                             Length::Fill
                         },
-                    );
+                    };
                     body_col = body_col.push(out_box);
                 }
             }
@@ -364,7 +355,7 @@ impl CustomModuleOverlay {
                             .to_string()
                     };
                     btns_row = btns_row.push(crate::hex_btn! {
-                        text(lbl).size(fs_sm).bold().color(text_col), Some(CustomOverlayMessage::PressButton(i)),
+                        text(lbl).heading(fs_sm, text_col), Some(CustomOverlayMessage::PressButton(i)),
                         surf_col, text_col, 1.0, cut, iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]),
                         Length::Shrink,
                     });
@@ -374,26 +365,21 @@ impl CustomModuleOverlay {
         } else {
             body_col = body_col.push(
                 text(format!("Custom module {:?} not found.", self.module_id))
-                    .size(fs)
-                    .color(danger_col),
+                    .styled(fs, danger_col),
             );
         }
 
         if let Some(ref err) = self.error {
-            body_col = body_col.push(text(format!("⚠ {}", err)).size(fs_sm).color(danger_col));
+            body_col = body_col.push(text(format!("⚠ {}", err)).styled(fs_sm, danger_col));
         } else if let Some(ref st) = self.status {
-            body_col = body_col.push(text(st).size(fs_sm).color(suc_col));
+            body_col = body_col.push(text(st).styled(fs_sm, suc_col));
         }
 
-        let body_container = container(body_col)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(inset_x(body_inset));
+        let body_container = overlay_panel(body_col, body_inset);
 
         let footer_row = inset_row(
             text("ESC to dismiss")
-                .size(fs_sm * 0.85)
-                .color(muted_col)
+                .styled(fs_sm * 0.85, muted_col)
                 .align_x(Alignment::Center),
             footer_inset,
         );

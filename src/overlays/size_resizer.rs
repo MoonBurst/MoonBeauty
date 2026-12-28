@@ -5,8 +5,8 @@
 //! scrub, release to commit. Range maps linearly:
 //!   x_norm ∈ [0,1] → w = min_w + x_norm·(max_w − min_w)
 
-use super::settings::SettingsMessage;
-use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke, Text};
+use super::settings::{canvas_view, SettingsMessage};
+use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke, Text};
 use iced::{mouse, Color, Element, Length, Point, Rectangle, Size, Theme};
 
 pub struct SizeResizer {
@@ -40,12 +40,22 @@ pub struct DragState {
 
 impl SizeResizer {
     pub fn view(self) -> Element<'static, SettingsMessage> {
-        let w = self.display_w;
-        let h = self.display_h;
-        Canvas::new(self)
-            .width(Length::Fixed(w))
-            .height(Length::Fixed(h))
-            .into()
+        let width = Length::Fixed(self.display_w);
+        let height = Length::Fixed(self.display_h);
+        canvas_view(self, width, height)
+    }
+
+    fn drag_action(&self, p: Point, bounds: Rectangle) -> iced::widget::Action<SettingsMessage> {
+        let mut x_norm = (p.x / bounds.width).clamp(0.0, 1.0);
+        if self.mirror {
+            x_norm = 1.0 - x_norm;
+        }
+        let y_norm = (p.y / bounds.height).clamp(0.0, 1.0);
+        iced::widget::Action::publish(SettingsMessage::SizeDrag {
+            id: self.id.clone(),
+            x_norm,
+            y_norm,
+        })
     }
 }
 
@@ -63,34 +73,15 @@ impl canvas::Program<SettingsMessage> for SizeResizer {
             iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 if let Some(p) = cursor.position_in(bounds) {
                     state.dragging = true;
-                    let mut x_norm = (p.x / bounds.width).clamp(0.0, 1.0);
-                    if self.mirror {
-                        x_norm = 1.0 - x_norm;
-                    }
-                    let y_norm = (p.y / bounds.height).clamp(0.0, 1.0);
-                    return Some(iced::widget::Action::publish(SettingsMessage::SizeDrag {
-                        id: self.id.clone(),
-                        x_norm,
-                        y_norm,
-                    }));
+                    return Some(self.drag_action(p, bounds));
                 }
             }
             iced::Event::Mouse(mouse::Event::CursorMoved { .. }) if state.dragging => {
                 // Use absolute cursor position (not position_in) so drags
                 // that go outside the widget still update clamped to bounds.
                 if let Some(p) = cursor.position() {
-                    let local_x = p.x - bounds.x;
-                    let local_y = p.y - bounds.y;
-                    let mut x_norm = (local_x / bounds.width).clamp(0.0, 1.0);
-                    if self.mirror {
-                        x_norm = 1.0 - x_norm;
-                    }
-                    let y_norm = (local_y / bounds.height).clamp(0.0, 1.0);
-                    return Some(iced::widget::Action::publish(SettingsMessage::SizeDrag {
-                        id: self.id.clone(),
-                        x_norm,
-                        y_norm,
-                    }));
+                    let local = Point::new(p.x - bounds.x, p.y - bounds.y);
+                    return Some(self.drag_action(local, bounds));
                 }
             }
             iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))

@@ -1,9 +1,6 @@
-use super::{label, CapsuleAction};
-use crate::libraries::backend::UnifiedTelemetry;
+use super::*;
 use crate::libraries::config::settings::{BarDisplay, ReadoutSeverity};
-use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::util::truncate_tail;
-use iced::{Color, Element};
 
 fn cap_chars(s: &str, max: usize) -> String {
     truncate_tail(s, max, "…")

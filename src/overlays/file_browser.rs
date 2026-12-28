@@ -1,12 +1,12 @@
 //! Shared in-app file browser for pickers in the Settings and Custom Editor
 //! overlays. It lists the current folder and can search below it for a name.
 
-use iced::widget::{column, container, row, scrollable, text, text_input};
+use iced::widget::{column, container, row, text};
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{box_cut, hex_button};
-use crate::libraries::style::{overlay_input_style, overlay_scroll_style, shell_font, TextExt};
+use crate::libraries::style::{overlay_scroll, TextExt};
 
 const RASTER_IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
 const CUSTOM_IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
@@ -256,7 +256,7 @@ where
 
     let nav_btn = |label: String, target: std::path::PathBuf| {
         crate::hex_btn! {
-            text(label).size(fs_lbl).bold().color(text_col), Some(on_nav(target)), surf_col, border_col, 1.0, cut,
+            text(label).heading(fs_lbl, text_col), Some(on_nav(target)), surf_col, border_col, 1.0, cut,
             Padding::from([4.0 * scale, 10.0 * scale]), Length::Shrink,
         }
     };
@@ -301,36 +301,31 @@ where
     nav_row = nav_row.push(row![].width(Length::Fill));
     if let Some(msg) = on_select_current {
         nav_row = nav_row.push(crate::hex_btn! {
-            text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col), Some(msg), success_col, success_col, 1.0, cut,
+            text("✓ Add This Folder").heading(fs_lbl, bg_col), Some(msg), success_col, success_col, 1.0, cut,
             Padding::from([5.0 * scale, 12.0 * scale]), Length::Shrink,
         });
     }
     nav_row = nav_row.push(crate::hex_btn! {
-        text("✕ Cancel").size(fs_lbl).bold().color(danger_col), Some(on_cancel), surf_col, danger_col, 1.0, cut,
+        text("✕ Cancel").heading(fs_lbl, danger_col), Some(on_cancel), surf_col, danger_col, 1.0, cut,
         Padding::from([5.0 * scale, 12.0 * scale]), Length::Shrink,
     });
 
     let clear_query_msg = on_query(String::new());
     let mut search_row = row![
         text("Search:")
-            .size(fs_lbl)
-            .bold()
-            .color(text_col)
+            .heading(fs_lbl, text_col)
             .wrapping(iced::widget::text::Wrapping::None),
-        text_input("Type part of a file or folder name...", &browser.query,)
-            .font(shell_font(iced::font::Weight::Normal))
+        crate::overlay_input! { "Type part of a file or folder name...", &browser.query, 6.0 * scale, theme }
             .on_input(on_query)
-            .padding(6.0 * scale)
             .size(fs_lbl)
-            .width(Length::Fill)
-            .style(overlay_input_style(theme)),
+            .width(Length::Fill),
     ]
     .spacing(8.0 * scale)
     .align_y(Alignment::Center)
     .width(Length::Fill);
     if !browser.query.is_empty() {
         search_row = search_row.push(crate::hex_btn! {
-            text("Clear").size(fs_lbl).bold().color(text_col), Some(clear_query_msg), surf_col, border_col, 1.0, cut,
+            text("Clear").heading(fs_lbl, text_col), Some(clear_query_msg), surf_col, border_col, 1.0, cut,
             Padding::from([4.0 * scale, 10.0 * scale]), Length::Shrink,
         });
     }
@@ -343,21 +338,21 @@ where
         for hit in &browser.results {
             if hit.is_dir {
                 let mut row_item = row![crate::hex_btn! {
-                    text(format!("📁 {}", hit.label)).size(fs_lbl).color(text_col), Some(on_nav(hit.path.clone())),
+                    text(format!("📁 {}", hit.label)).styled(fs_lbl, text_col), Some(on_nav(hit.path.clone())),
                     row_bg, border_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
                 }]
                 .spacing(8.0 * scale)
                 .align_y(Alignment::Center);
                 if kind == FileBrowserKind::MusicDir {
                     row_item = row_item.push(crate::hex_btn! {
-                        text("+ Add").size(fs_lbl).bold().color(success_col), Some(on_pick(hit.path.clone())), surf_col,
+                        text("+ Add").heading(fs_lbl, success_col), Some(on_pick(hit.path.clone())), surf_col,
                         success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Shrink,
                     });
                 }
                 list_col = list_col.push(row_item);
             } else {
                 list_col = list_col.push(crate::hex_btn! {
-                    row![text(format!("{} {}", kind.image_icon(), hit.label)).size(fs_lbl).color(success_col), row![].width(Length::Fill), text(file_action).size(fs_lbl).color(text_col),].align_y(Alignment::Center),
+                    row![text(format!("{} {}", kind.image_icon(), hit.label)).styled(fs_lbl, success_col), row![].width(Length::Fill), text(file_action).styled(fs_lbl, text_col),].align_y(Alignment::Center),
                     Some(on_pick(hit.path.clone())), row_bg, success_col, 1.0, cut,
                     Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
                 });
@@ -369,8 +364,7 @@ where
                     "(No matches for \"{}\" in this folder or below)",
                     browser.query.trim()
                 ))
-                .size(fs_lbl)
-                .color(text_col),
+                .styled(fs_lbl, text_col),
             );
         }
     } else {
@@ -381,14 +375,14 @@ where
                 .unwrap_or("")
                 .to_string();
             let mut row_item = row![crate::hex_btn! {
-                text(format!("📁 {}", name)).size(fs_lbl).color(text_col), Some(on_nav(entry.clone())), row_bg,
+                text(format!("📁 {}", name)).styled(fs_lbl, text_col), Some(on_nav(entry.clone())), row_bg,
                 border_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Fill,
             }]
             .spacing(8.0 * scale)
             .align_y(Alignment::Center);
             if kind == FileBrowserKind::MusicDir {
                 row_item = row_item.push(crate::hex_btn! {
-                    text("+ Add").size(fs_lbl).bold().color(success_col), Some(on_pick(entry.clone())), surf_col,
+                    text("+ Add").heading(fs_lbl, success_col), Some(on_pick(entry.clone())), surf_col,
                     success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]), Length::Shrink,
                 });
             }
@@ -401,7 +395,7 @@ where
                 .unwrap_or("")
                 .to_string();
             list_col = list_col.push(crate::hex_btn! {
-                row![text(format!("{} {}", kind.image_icon(), name)).size(fs_lbl).color(success_col), row![].width(Length::Fill), text(file_action).size(fs_lbl).color(text_col),].align_y(Alignment::Center),
+                row![text(format!("{} {}", kind.image_icon(), name)).styled(fs_lbl, success_col), row![].width(Length::Fill), text(file_action).styled(fs_lbl, text_col),].align_y(Alignment::Center),
                 Some(on_pick(file.clone())), row_bg, success_col, 1.0, cut, Padding::from([6.0 * scale, 10.0 * scale]),
                 Length::Fill,
             });
@@ -419,27 +413,18 @@ where
                     "(No subdirectories — click 'Add This Folder' to add this directory)"
                 }
             };
-            list_col = list_col.push(text(empty).size(fs_lbl).color(text_col));
+            list_col = list_col.push(text(empty).styled(fs_lbl, text_col));
         }
     }
 
     Some(
         container(
             column![
-                text(title)
-                    .size(theme.font_size_overlay as f32)
-                    .bold()
-                    .color(success_col),
-                text(current_dir.to_string_lossy().into_owned())
-                    .size(fs_lbl)
-                    .bold()
-                    .color(text_col),
+                text(title).heading(theme.font_size_overlay as f32, success_col),
+                text(current_dir.to_string_lossy().into_owned()).heading(fs_lbl, text_col),
                 nav_row.wrap(),
                 search_row,
-                scrollable(list_col)
-                    .style(overlay_scroll_style(theme))
-                    .height(Length::Fill)
-                    .width(Length::Fill),
+                overlay_scroll(list_col, theme).width(Length::Fill),
             ]
             .spacing(10.0 * scale)
             .width(Length::Fill)
@@ -463,10 +448,7 @@ mod tests {
     use super::{start_dir_for_path, FileBrowser, FileBrowserKind};
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-browser-{tag}-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir(&format!("mbs-browser-{tag}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

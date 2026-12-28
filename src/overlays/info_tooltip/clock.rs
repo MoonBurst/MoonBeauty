@@ -54,9 +54,7 @@ impl App {
             let mut col_widget = column![].spacing(6).width(Length::FillPortion(1));
             col_widget = col_widget.push(
                 text(c.title)
-                    .size(title_fs as f32)
-                    .bold()
-                    .color(muted)
+                    .heading(title_fs as f32, muted)
                     .width(Length::Fill)
                     .align_x(Alignment::Center),
             );
@@ -81,13 +79,10 @@ impl App {
                 let label = container(
                     column![
                         text(*name)
-                            .size(label_fs as f32)
-                            .bold()
-                            .color(t_color)
+                            .heading(label_fs as f32, t_color)
                             .wrapping(iced::widget::text::Wrapping::None),
                         text(*code)
-                            .size(code_fs as f32)
-                            .color(muted)
+                            .styled(code_fs as f32, muted)
                             .wrapping(iced::widget::text::Wrapping::None),
                     ]
                     .spacing(2),
@@ -104,9 +99,7 @@ impl App {
                     row![
                         label,
                         text(time)
-                            .size((fs + 1) as f32)
-                            .bold()
-                            .color(t_color)
+                            .heading((fs + 1) as f32, t_color)
                             .wrapping(iced::widget::text::Wrapping::None),
                     ]
                     .spacing(LABEL_TIME_GAP)

@@ -194,51 +194,35 @@ pub fn main() -> Result<(), iced_layershell::Error> {
         let is_primary = std::env::var("MBS_LOCK_PRIMARY")
             .map(|s| s == "1")
             .unwrap_or(false);
-        LayerShellSettings {
-            size: None,
-            exclusive_zone: -1,
-            anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-            layer: Layer::Overlay,
-            keyboard_interactivity: if is_primary {
+        moonbeauty::libraries::overlay_surface::overlay_layer(
+            None,
+            if is_primary {
                 KeyboardInteractivity::Exclusive
             } else {
                 KeyboardInteractivity::None
             },
-            events_transparent: false,
-            start_mode: start_mode(lock_output),
-            ..Default::default()
-        }
+            start_mode(lock_output),
+        )
     } else if standalone_target.as_ref() == Some(&OverlayTarget::Annotator) {
         // Floating annotator window. wlr-layer-shell centers when all four
         // sides are anchored with a fixed size. Overlay layer keeps it above
         // the bar.
-        LayerShellSettings {
-            size: Some((1600, 1000)),
-            exclusive_zone: -1,
-            anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-            layer: Layer::Overlay,
-            keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            events_transparent: false,
-            start_mode: start_mode(bound_output_name.clone()),
-            ..Default::default()
-        }
+        moonbeauty::libraries::overlay_surface::overlay_layer(
+            Some((1600, 1000)),
+            KeyboardInteractivity::Exclusive,
+            start_mode(bound_output_name.clone()),
+        )
     } else if let Some(target) = standalone_target.as_ref() {
         // Share the in-process sizing rules so a target keeps the same size
         // whichever path launched it (bar IPC vs standalone child).
         let (ov_w, ov_h) = app::helpers::overlay_surface_size_for(target, &settings);
-        LayerShellSettings {
-            size: Some((ov_w, ov_h)),
-            exclusive_zone: -1,
-            anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-            layer: Layer::Overlay,
-            keyboard_interactivity:
-                moonbeauty::libraries::overlay_surface::overlay_keyboard_interactivity(target),
-            events_transparent: false,
-            // Honour the inherited target instead of `Active`, which let the
-            // compositor pick a different output from one open to the next.
-            start_mode: start_mode(bound_output_name.clone()),
-            ..Default::default()
-        }
+        // Honour the inherited target instead of `Active`, which let the
+        // compositor pick a different output from one open to the next.
+        moonbeauty::libraries::overlay_surface::overlay_layer(
+            Some((ov_w, ov_h)),
+            moonbeauty::libraries::overlay_surface::overlay_keyboard_interactivity(target),
+            start_mode(bound_output_name.clone()),
+        )
     } else {
         // "All" gives every active output a bar. This process takes the first
         // output and starts one more process for each of the others; a sibling

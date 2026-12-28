@@ -1,7 +1,4 @@
-use super::{label, CapsuleAction};
-use crate::libraries::backend::UnifiedTelemetry;
-use crate::libraries::config::theme::ShellTheme;
-use iced::{Color, Element};
+use super::*;
 
 pub(super) fn render<'a, Message: 'a>(
     telemetry: &'a UnifiedTelemetry,

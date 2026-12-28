@@ -1,10 +1,9 @@
 use iced::widget::{button, container, text, tooltip, MouseArea, Row, Stack};
 use iced::{Alignment, Color, Element, Length};
 
-use super::{label, CapsuleAction};
+use super::*;
 use crate::bar::tray::watcher::TrayIconHandle;
 use crate::libraries::config::settings::ShellSettings;
-use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType, SlantSide};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{bordered_box, hover_btn_text};
@@ -59,7 +58,7 @@ pub(crate) fn render_expanded<'a, Message: 'static + Clone>(
         "right" => "▶",
         _ => "▲",
     };
-    let close_btn = button(text(close_arrow).size(16).color(theme.text))
+    let close_btn = button(text(close_arrow).styled(16, theme.text))
         .on_press(on_action(CapsuleAction::ToggleTrayExpanded))
         .padding(0)
         .width(Length::Fixed(close_slot))
@@ -83,18 +82,13 @@ pub(crate) fn render_expanded<'a, Message: 'static + Clone>(
             .unwrap_or('?')
             .to_uppercase()
             .to_string();
-        container(
-            text(initial)
-                .size(icon_size * 0.6)
-                .color(fallback_fg)
-                .bold(),
-        )
-        .width(Length::Fixed(icon_size))
-        .height(Length::Fixed(icon_size))
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(bordered_box(fallback_bg, fallback_border, 1.0, 4.0))
-        .into()
+        container(text(initial).styled(icon_size * 0.6, fallback_fg).bold())
+            .width(Length::Fixed(icon_size))
+            .height(Length::Fixed(icon_size))
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .style(bordered_box(fallback_bg, fallback_border, 1.0, 4.0))
+            .into()
     };
 
     let mut icons_row = Row::new().spacing(spacing).align_y(Alignment::Center);
@@ -130,7 +124,7 @@ pub(crate) fn render_expanded<'a, Message: 'static + Clone>(
             let tt_border = theme.border;
             tooltip(
                 clickable,
-                container(text(tt_text).size(11).color(tt_fg))
+                container(text(tt_text).styled(11, tt_fg))
                     .padding(6)
                     .style(bordered_box(tt_bg, tt_border, 1.0, 4.0)),
                 tooltip::Position::Bottom,
@@ -162,7 +156,7 @@ pub(crate) fn render_expanded<'a, Message: 'static + Clone>(
     .padding([0, pad_x]);
     if items.is_empty() {
         content = content.push(
-            container(text("Empty").size(11).color(theme.muted))
+            container(text("Empty").styled(11, theme.muted))
                 .width(Length::Fixed(bounding_w - pad_x as f32 * 2.0))
                 .center_x(Length::Fill)
                 .clip(true),

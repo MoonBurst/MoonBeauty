@@ -1,4 +1,4 @@
-use iced::widget::{button, checkbox, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, checkbox, container, row, scrollable, text, Stack};
 use iced::{Element, Length, Padding};
 use std::collections::HashMap;
 
@@ -6,8 +6,8 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::{
-    box_cut, close_button, flat_btn, hex_box, hex_button, inset_top_bottom, overlay_input_padding,
-    overlay_input_style, overlay_scroll_style, shell_font, TextExt,
+    box_cut, close_button, flat_btn, hex_box, hex_button, inset_top_bottom, overlay_scroll_style,
+    TextExt,
 };
 
 pub const COMPOSE_TO_ID: &str = "compose_to";
@@ -846,10 +846,7 @@ mod contact_attach_tests {
 
     #[test]
     fn unique_download_path_avoids_overwriting_existing_files() {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-attach-test-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir("mbs-attach-test");
         std::fs::create_dir_all(&dir).unwrap();
 
         let p0 = unique_download_path(&dir, "report.pdf");

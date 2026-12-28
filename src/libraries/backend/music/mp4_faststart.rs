@@ -221,11 +221,7 @@ mod tests {
 
     impl TempDir {
         fn new(tag: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!(
-                "mbs-{tag}-{}-{:?}",
-                std::process::id(),
-                std::thread::current().id()
-            ));
+            let dir = crate::libraries::process::test_temp_dir(&format!("mbs-{tag}"));
             std::fs::create_dir_all(&dir).expect("create temp dir");
             Self(dir)
         }

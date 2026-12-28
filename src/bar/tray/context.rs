@@ -2,7 +2,7 @@ use crate::bar::tray::watcher::TrayMenuItem;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{box_cut, ShapeBox, ShapeType};
-use crate::libraries::style::{fill_box, hover_btn, overlay_scroll_style};
+use crate::libraries::style::{fill_box, hover_btn, overlay_scroll_style, TextExt};
 use iced::widget::{button, column, container, scrollable, text, Stack};
 use iced::{Element, Length, Task};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
@@ -96,7 +96,7 @@ impl App {
             };
 
             let btn = button(
-                container(text(&item.label).size((fs) as f32).color(fg))
+                container(text(&item.label).styled((fs) as f32, fg))
                     .width(Length::Fill)
                     .height(Length::Fill)
                     .align_y(iced::alignment::Vertical::Center)

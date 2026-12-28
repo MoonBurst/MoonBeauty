@@ -222,10 +222,7 @@ struct Scratch {
 
 impl Scratch {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-settings-test-{tag}-{}",
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir(&format!("mbs-settings-test-{tag}"));
         std::fs::create_dir_all(&dir).expect("create scratch dir");
         Self { dir }
     }

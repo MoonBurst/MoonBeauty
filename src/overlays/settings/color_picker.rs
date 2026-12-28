@@ -4,9 +4,9 @@
 //! dragging inside either region sends the new value as a `SettingsMessage`.
 //! The surrounding settings view also provides a hex text input and presets.
 
-use super::SettingsMessage;
+use super::{canvas_view, SettingsMessage};
 use crate::libraries::config::theme::hex_to_rgb;
-use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
+use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::{mouse, Color, Element, Length, Point, Rectangle, Size, Theme};
 
 const PICKER_W: f32 = 240.0;
@@ -152,12 +152,9 @@ impl ColorPicker {
     }
 
     pub fn view(self) -> Element<'static, SettingsMessage> {
-        let w = self.width();
-        let h = self.total_h();
-        Canvas::new(self)
-            .width(Length::Fixed(w))
-            .height(Length::Fixed(h))
-            .into()
+        let width = Length::Fixed(self.width());
+        let height = Length::Fixed(self.total_h());
+        canvas_view(self, width, height)
     }
 
     fn sv_value(&self, x: f32, y: f32) -> (f32, f32) {

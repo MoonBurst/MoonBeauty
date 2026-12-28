@@ -1,16 +1,13 @@
-use iced::widget::{column, row, text, text_input};
+use iced::widget::{column, row, text};
 use iced::{Alignment, Element, Task};
-use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
-use iced_layershell::settings::{LayerShellSettings, Settings};
+use iced_layershell::reexport::KeyboardInteractivity;
+use iced_layershell::settings::Settings;
 use zeroize::Zeroize;
 
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card};
-use crate::libraries::style::{
-    box_cut, hex_button, inset_top_bottom, overlay_input_padding, overlay_input_style, shell_font,
-    TextExt,
-};
+use crate::libraries::style::{box_cut, hex_button, inset_top_bottom, TextExt};
 
 pub const ASKPASS_INPUT_ID: &str = "mbs_askpass_input";
 
@@ -106,10 +103,7 @@ impl AskpassApp {
 
         let header = inset_row(
             row![
-                text("🔒 SUDO AUTHENTICATION")
-                    .size(fs)
-                    .bold()
-                    .color(text_col),
+                text("🔒 SUDO AUTHENTICATION").heading(fs, text_col),
                 iced::widget::space::horizontal(),
             ]
             .align_y(Alignment::Center),
@@ -117,28 +111,24 @@ impl AskpassApp {
         );
 
         let prompt_txt = text(&self.prompt)
-            .size(fs_sm)
-            .color(muted_col)
+            .styled(fs_sm, muted_col)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph);
 
-        let input = text_input("Password...", &self.password)
+        let input = crate::overlay_input! { "Password...", &self.password, theme }
             .id(ASKPASS_INPUT_ID)
-            .font(shell_font(iced::font::Weight::Normal))
             .secure(true)
             .on_input(Message::InputChanged)
             .on_submit(Message::Submit)
-            .padding(overlay_input_padding(theme))
-            .size(fs)
-            .style(overlay_input_style(theme));
+            .size(fs);
 
         let cut = box_cut(theme.scale);
         let cancel_btn = crate::hex_btn! {
-            text("Cancel").size(fs_sm).bold().color(danger_col), Some(Message::Cancel), surf_col, danger_col, 1.0, cut,
+            text("Cancel").heading(fs_sm, danger_col), Some(Message::Cancel), surf_col, danger_col, 1.0, cut,
             iced::Padding::from([6.0 * theme.scale, 14.0 * theme.scale]), iced::Length::Shrink,
         };
 
         let ok_btn = crate::hex_btn! {
-            text("Authenticate").size(fs_sm).bold().color(bg_col), Some(Message::Submit), suc_col, suc_col, 1.0, cut,
+            text("Authenticate").heading(fs_sm, bg_col), Some(Message::Submit), suc_col, suc_col, 1.0, cut,
             iced::Padding::from([6.0 * theme.scale, 16.0 * theme.scale]), iced::Length::Shrink,
         };
 
@@ -156,8 +146,7 @@ impl AskpassApp {
 
         let footer = inset_row(
             text("Enter to submit  •  ESC to cancel")
-                .size(fs_sm * 0.85)
-                .color(muted_col)
+                .styled(fs_sm * 0.85, muted_col)
                 .align_x(Alignment::Center),
             footer_inset,
         );
@@ -200,16 +189,11 @@ pub fn run_cli(args: &[String]) {
 
     let s = ShellSettings::load();
     let theme = ShellTheme::from_settings(&s);
-    let layer = LayerShellSettings {
-        size: Some((520, 230)),
-        exclusive_zone: -1,
-        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-        layer: Layer::Overlay,
-        keyboard_interactivity: KeyboardInteractivity::Exclusive,
-        events_transparent: false,
-        start_mode: iced_layershell::settings::StartMode::Active,
-        ..Default::default()
-    };
+    let layer = crate::libraries::overlay_surface::overlay_layer(
+        Some((520, 230)),
+        KeyboardInteractivity::Exclusive,
+        iced_layershell::settings::StartMode::Active,
+    );
 
     let res = iced_layershell::application(
         move || AskpassApp::new_app(prompt.clone(), out_path.clone(), theme.clone()),

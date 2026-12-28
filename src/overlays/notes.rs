@@ -1,5 +1,5 @@
 use chrono::Local;
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Stack};
+use iced::widget::{button, column, container, row, text, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -11,8 +11,8 @@ use crate::libraries::style::shape_box::{
     hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
 };
 use crate::libraries::style::{
-    box_cut, close_button, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_input_padding,
-    overlay_input_style, overlay_scroll_style, shell_font,
+    box_cut, close_button, flat_btn, hex_button, inset_top_bottom, overlay_panel, overlay_row,
+    overlay_scroll, TextExt,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -238,14 +238,11 @@ impl NotesOverlay {
         let (cut_f, angle_deg, header_inset, body_inset, footer_inset) =
             hex_card_insets(theme, win_w, win_h);
 
-        let input = text_input("Type note to save [Enter to add]...", &self.input_text)
+        let input = crate::overlay_input! { "Type note to save [Enter to add]...", &self.input_text, theme }
             .id(NOTES_INPUT_ID)
-            .font(shell_font(iced::font::Weight::Normal))
             .on_input(NotesMessage::SearchOrNewChanged)
             .on_submit(NotesMessage::AddNote)
-            .padding(overlay_input_padding(theme))
-            .size(theme.font_size_overlay as f32)
-            .style(overlay_input_style(theme));
+            .size(theme.font_size_overlay as f32);
 
         let mut list_col = column![].spacing(8.0 * theme.scale);
 
@@ -257,12 +254,8 @@ impl NotesOverlay {
             let row_item = row![
                 text("📌").size(theme.font_size_overlay as f32),
                 column![
-                    text(&note.ts)
-                        .size((theme.font_size_overlay as f32) * 0.85)
-                        .color(theme.warning),
-                    text(&note.content)
-                        .size(theme.font_size_overlay as f32)
-                        .color(theme.text),
+                    text(&note.ts).styled((theme.font_size_overlay as f32) * 0.85, theme.warning),
+                    text(&note.content).styled(theme.font_size_overlay as f32, theme.text),
                 ]
                 .width(Length::Fill)
                 .spacing(4.0 * theme.scale),
@@ -314,7 +307,7 @@ impl NotesOverlay {
         }
 
         let sort_btn = crate::hex_btn! {
-            text(format!("Sort: {}", self.sort_mode.label())).size((theme.font_size_overlay as f32) * 0.85).color(theme.text),
+            text(format!("Sort: {}", self.sort_mode.label())).styled((theme.font_size_overlay as f32) * 0.85, theme.text),
             Some(NotesMessage::CycleSortMode), theme.surface_alt, theme.border, 1.0, box_cut(theme.scale),
             Padding::from([6.0 * theme.scale, 12.0 * theme.scale]), Length::Shrink,
         };
@@ -324,9 +317,7 @@ impl NotesOverlay {
                 // Fill + clip keeps the sort button on the card even when the
                 // overlay font is large.
                 container(
-                    text("📝 QUICK NOTES")
-                        .size(theme.font_size_overlay as f32)
-                        .color(theme.text),
+                    text("📝 QUICK NOTES").styled(theme.font_size_overlay as f32, theme.text),
                 )
                 .width(Length::Fill)
                 .clip(true),
@@ -336,23 +327,12 @@ impl NotesOverlay {
             header_inset,
         );
 
-        let input_row = container(input)
-            .width(Length::Fill)
-            .padding(inset_x(body_inset));
-
-        let list_container = container(
-            scrollable(list_col)
-                .style(overlay_scroll_style(theme))
-                .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(inset_x(body_inset));
+        let input_row = overlay_row(input, body_inset);
+        let list_container = overlay_panel(overlay_scroll(list_col, theme), body_inset);
 
         let footer_row = inset_row(
             text("Click note to copy  •  ✕ to delete  •  ESC to dismiss")
-                .size((theme.font_size_overlay as f32) * 0.85)
-                .color(theme.muted)
+                .styled((theme.font_size_overlay as f32) * 0.85, theme.muted)
                 .align_x(Alignment::Center),
             footer_inset,
         );
@@ -375,11 +355,7 @@ mod tests {
     use super::{NoteItem, NotesOverlay};
 
     fn temp_file(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
-            "mbs-notes-{}-{}",
-            tag,
-            crate::libraries::process::random_token()
-        ));
+        let dir = crate::libraries::process::test_temp_dir(&format!("mbs-notes-{tag}"));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("notes.json");
         (dir, path)

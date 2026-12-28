@@ -20,7 +20,7 @@ impl SettingsOverlay {
         let preset_angle = |deg: u32| {
             let active = settings.overlay.overlay_angle == deg;
             crate::hex_btn! {
-                text(format!("{deg}°")).size(scale_sz(0.85) as f32).bold().color(if active { theme.success } else { theme.text }),
+                text(format!("{deg}°")).heading(scale_sz(0.85) as f32, if active { theme.success } else { theme.text }),
                 Some(SettingsMessage::OverlayAngle(deg)), theme.surface_alt,
                 if active { theme.focus } else { theme.border }, 1.0, cut,
                 iced::Padding::from([2.0 * theme.scale, 6.0 * theme.scale]), Length::Shrink,
@@ -29,12 +29,9 @@ impl SettingsOverlay {
 
         let mut col = column![
             text("🪟 OVERLAY WINDOW SIZING & GEOMETRY")
-                .size(theme.font_size_overlay as f32)
-                .bold()
-                .color(theme.success),
+                .heading(theme.font_size_overlay as f32, theme.success),
             text("Global dimensions apply to all overlays (unless individually overridden).")
-                .size(scale_sz(0.82) as f32)
-                .color(theme.text),
+                .styled(scale_sz(0.82) as f32, theme.text),
         ]
         .spacing(8.0 * theme.scale);
 
@@ -54,49 +51,24 @@ impl SettingsOverlay {
         col = col.push(settings_card(
             column![
                 text("⬡ Global Overlay Hexagon Geometry")
-                    .size(scale_sz(0.8) as f32)
-                    .bold()
-                    .color(theme.success),
-                row![
-                    text("Cut:")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
-                    segmented_slider(
-                        theme,
-                        0..=200,
-                        settings.overlay.overlay_cut,
-                        SettingsMessage::OverlayCut
-                    )
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
-                    text(format!("{}px", settings.overlay.overlay_cut))
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(56.0 * theme.scale)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center),
-                row![
-                    text("Angle:")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
-                    segmented_slider(
-                        theme,
-                        5..=85,
-                        settings.overlay.overlay_angle,
-                        SettingsMessage::OverlayAngle
-                    )
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
-                    text(format!("{}°", settings.overlay.overlay_angle))
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(42.0 * theme.scale)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center),
+                    .heading(scale_sz(0.8) as f32, theme.success),
+                slider_readout!(
+                    "Cut:",
+                    live_slider! { theme, 0..=200, settings.overlay.overlay_cut, SettingsMessage::OverlayCut },
+                    format!("{}px", settings.overlay.overlay_cut),
+                    56.0,
+                    theme,
+                ),
+                slider_readout!(
+                    "Angle:",
+                    live_slider! {
+                        theme, 5..=85, settings.overlay.overlay_angle,
+                        SettingsMessage::OverlayAngle,
+                    },
+                    format!("{}°", settings.overlay.overlay_angle),
+                    42.0,
+                    theme,
+                ),
                 row![preset_angle(30), preset_angle(45), preset_angle(60),]
                     .spacing(8.0 * theme.scale)
                     .align_y(Alignment::Center)
@@ -109,22 +81,16 @@ impl SettingsOverlay {
         col = col.push(settings_card(
             column![
                 text("📁 Attachment Download Directory")
-                    .size(scale_sz(0.8) as f32)
-                    .bold()
-                    .color(theme.success),
+                    .heading(scale_sz(0.8) as f32, theme.success),
                 text("Leave blank for default (~/Downloads).")
-                    .size(scale_sz(0.85) as f32)
-                    .color(theme.text),
-                text_input(
-                    "Default (~/Downloads)",
-                    &settings.email.attachment_download_dir
-                )
-                .font(shell_font(iced::font::Weight::Normal))
+                    .styled(scale_sz(0.85) as f32, theme.text),
+                crate::overlay_input! {
+                    "Default (~/Downloads)", &settings.email.attachment_download_dir,
+                    8.0 * theme.scale, theme,
+                }
                 .on_input(SettingsMessage::AttachmentDownloadDirChanged)
-                .padding(8.0 * theme.scale)
                 .size(scale_sz(0.85) as f32)
-                .width(Length::Fill)
-                .style(overlay_input_style(theme)),
+                .width(Length::Fill),
             ]
             .spacing(8.0 * theme.scale),
             theme,
@@ -132,22 +98,19 @@ impl SettingsOverlay {
 
         let mut music_dirs_col = column![
             row![
-                text("🎵 Music Library Folders")
-                    .size(scale_sz(0.8) as f32)
-                    .bold()
-                    .color(theme.success),
+                text("🎵 Music Library Folders").heading(scale_sz(0.8) as f32, theme.success),
                 crate::hex_btn! {
-                    text("📁 Browse…").size(scale_sz(0.85) as f32).bold().color(theme.background),
+                    text("📁 Browse…").heading(scale_sz(0.85) as f32, theme.background),
                     Some(SettingsMessage::PickMusicDir), theme.text, theme.text, 1.0, cut,
                     iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
                 },
                 crate::hex_btn! {
-                    text("+ Add").size(scale_sz(0.85) as f32).bold().color(theme.success),
+                    text("+ Add").heading(scale_sz(0.85) as f32, theme.success),
                     Some(SettingsMessage::AddMusicDir), theme.surface_alt, theme.success, 1.0, cut,
                     iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
                 },
                 crate::hex_btn! {
-                    text("↻ Rescan").size(scale_sz(0.85) as f32).bold().color(theme.text),
+                    text("↻ Rescan").heading(scale_sz(0.85) as f32, theme.text),
                     Some(SettingsMessage::RescanMusicLibrary), theme.surface_alt, theme.border, 1.0, cut,
                     iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
                 },
@@ -155,31 +118,23 @@ impl SettingsOverlay {
             .spacing(6.0 * theme.scale)
             .align_y(Alignment::Center)
             .wrap(),
-            text("Leave empty for default (~/Music). Supports ~/ paths; subdirectories are scanned recursively.")
-                .size(scale_sz(0.85) as f32)
-                .color(theme.text),
+            text("Leave empty for default (~/Music). Supports ~/ paths; subdirectories are scanned recursively.").styled(scale_sz(0.85) as f32, theme.text),
         ]
         .spacing(8.0 * theme.scale);
 
         if settings.media.music_dirs.is_empty() {
-            music_dirs_col = music_dirs_col.push(
-                text("Using default: ~/Music")
-                    .size(scale_sz(0.85) as f32)
-                    .color(theme.text),
-            );
+            music_dirs_col = music_dirs_col
+                .push(text("Using default: ~/Music").styled(scale_sz(0.85) as f32, theme.text));
         } else {
             for (idx, dir) in settings.media.music_dirs.iter().enumerate() {
                 music_dirs_col = music_dirs_col.push(
                     row![
-                        text_input("/path/to/music", dir)
-                            .font(shell_font(iced::font::Weight::Normal))
+                        crate::overlay_input! { "/path/to/music", dir, 6.0 * theme.scale, theme }
                             .on_input(move |v| SettingsMessage::MusicDirChanged(idx, v))
-                            .padding(6.0 * theme.scale)
                             .size(scale_sz(0.85) as f32)
-                            .width(Length::Fill)
-                            .style(overlay_input_style(theme)),
+                            .width(Length::Fill),
                         crate::hex_btn! {
-                            text("✕").size(scale_sz(0.85) as f32).bold().color(theme.danger),
+                            text("✕").heading(scale_sz(0.85) as f32, theme.danger),
                             Some(SettingsMessage::RemoveMusicDir(idx)), theme.surface_alt, theme.danger, 1.0, cut,
                             iced::Padding::from([4.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
                         },
@@ -194,72 +149,37 @@ impl SettingsOverlay {
 
         col = col.push(settings_card(
             column![
-                text("⬜ Global Overlay Dimensions")
-                    .size(scale_sz(0.8) as f32)
-                    .bold()
-                    .color(theme.success),
-                row![
-                    text("Width:")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
-                    segmented_slider(
-                        theme,
-                        500..=2000,
-                        settings.overlay.overlay_width.clamp(500, 2000),
-                        SettingsMessage::OverlayWidth
-                    )
-                    .step(25u32)
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
-                    text(format!("{}px", settings.overlay.overlay_width))
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(62.0 * theme.scale)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center),
-                row![
-                    text("Height:")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
-                    segmented_slider(
-                        theme,
-                        500..=1500,
-                        settings.overlay.overlay_height.clamp(500, 1500),
-                        SettingsMessage::OverlayHeight
-                    )
-                    .step(25u32)
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
-                    text(format!("{}px", settings.overlay.overlay_height))
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(62.0 * theme.scale)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center),
-                row![
-                    text("Icon Size:")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
-                    segmented_slider(
-                        theme,
-                        48..=160,
-                        settings.bar.launcher_icon_size,
-                        SettingsMessage::LauncherIconSize
-                    )
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
-                    text(format!("{}px", settings.bar.launcher_icon_size))
-                        .size(scale_sz(0.85) as f32)
-                        .color(theme.text)
-                        .width(Length::Fixed(62.0 * theme.scale)),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center),
+                text("⬜ Global Overlay Dimensions").heading(scale_sz(0.8) as f32, theme.success),
+                slider_readout!(
+                    "Width:",
+                    live_slider! {
+                        theme, 500..=2000, settings.overlay.overlay_width.clamp(500, 2000),
+                        SettingsMessage::OverlayWidth, step 25u32,
+                    },
+                    format!("{}px", settings.overlay.overlay_width),
+                    62.0,
+                    theme,
+                ),
+                slider_readout!(
+                    "Height:",
+                    live_slider! {
+                        theme, 500..=1500, settings.overlay.overlay_height.clamp(500, 1500),
+                        SettingsMessage::OverlayHeight, step 25u32,
+                    },
+                    format!("{}px", settings.overlay.overlay_height),
+                    62.0,
+                    theme,
+                ),
+                slider_readout!(
+                    "Icon Size:",
+                    live_slider! {
+                        theme, 48..=160, settings.bar.launcher_icon_size,
+                        SettingsMessage::LauncherIconSize,
+                    },
+                    format!("{}px", settings.bar.launcher_icon_size),
+                    62.0,
+                    theme,
+                ),
             ]
             .spacing(8.0 * theme.scale),
             theme,
@@ -270,40 +190,28 @@ impl SettingsOverlay {
         let radius = settings.overlay.magnifier_radius.clamp(32, 1000);
         col = col.push(settings_card(
             column![
-                text("🔍 Magnifier Lens (Super+M)")
-                    .size(scale_sz(0.8) as f32)
-                    .bold()
-                    .color(theme.success),
-                text("Changes apply to Sway's round lens right away.")
-                    .size(scale_sz(0.85) as f32)
-                    .color(theme.text),
+                text("🔍 Magnifier Lens (Super+M)").heading(scale_sz(0.8) as f32, theme.success),
+                text("Changes apply to Sway's round lens right away.").styled(scale_sz(0.85) as f32, theme.text),
                 labeled_slider(
                     "Zoom Scale",
                     format!("{zoom:.2}x"),
                     theme,
                     0.8,
-                    segmented_slider(theme, 1.0f32..=8.0f32, zoom, SettingsMessage::MagnifierZoom,)
-                        .step(0.25f32)
-                        .on_release(SettingsMessage::CommitLive)
-                        .width(Length::Fill),
+                    live_slider! {
+                        theme, 1.0f32..=8.0f32, zoom, SettingsMessage::MagnifierZoom, step 0.25f32,
+                    },
                 ),
                 labeled_slider(
                     "Lens Size",
                     format!("{radius}px"),
                     theme,
                     0.8,
-                    segmented_slider(
-                        theme,
-                        32u32..=1000u32,
-                        radius,
-                        SettingsMessage::MagnifierRadius,
-                    )
-                    .step(8u32)
-                    .on_release(SettingsMessage::CommitLive)
-                    .width(Length::Fill),
+                    live_slider! {
+                        theme, 32u32..=1000u32, radius, SettingsMessage::MagnifierRadius, step 8u32,
+                    },
                 ),
                 row![crate::hex_btn! {
-                    text("↺ Reset to 2.0x / 140px").size(scale_sz(0.85) as f32).bold().color(theme.text),
+                    text("↺ Reset to 2.0x / 140px").heading(scale_sz(0.85) as f32, theme.text),
                     Some(SettingsMessage::ResetMagnifier), theme.surface_alt, theme.border, 1.0, cut,
                     iced::Padding::from([3.0 * theme.scale, 8.0 * theme.scale]), Length::Shrink,
                 },]
@@ -328,18 +236,11 @@ impl SettingsOverlay {
 
         col = col.push(settings_card(
             column![
-                text("🖼 Screenshot Save Format")
-                    .size(scale_sz(0.8) as f32)
-                    .bold()
-                    .color(theme.success),
+                text("🖼 Screenshot Save Format").heading(scale_sz(0.8) as f32, theme.success),
                 text("PNG saves in ~0.5s for 4K. JXL is 4-20x slower but 4-5x smaller.")
-                    .size(scale_sz(0.85) as f32)
-                    .color(theme.text),
+                    .styled(scale_sz(0.85) as f32, theme.text),
                 row![
-                    text("Format:")
-                        .size(scale_sz(0.85) as f32)
-                        .bold()
-                        .color(theme.text),
+                    text("Format:").heading(scale_sz(0.85) as f32, theme.text),
                     fmt_btn(ScreenshotSaveFormat::Png, "PNG (fast, large)"),
                     fmt_btn(ScreenshotSaveFormat::JxlFast, "JXL (balanced)"),
                     fmt_btn(ScreenshotSaveFormat::JxlBest, "JXL (smallest)"),

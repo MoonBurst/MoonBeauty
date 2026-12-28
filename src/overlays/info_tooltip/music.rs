@@ -103,15 +103,12 @@ impl App {
 
         let card_el = column![
             text(trunc_title)
-                .size((fs + 2) as f32)
-                .bold()
-                .color(card_text_bold)
+                .heading((fs + 2) as f32, card_text_bold)
                 .width(Length::Fill)
                 .align_x(Alignment::Center)
                 .wrapping(iced::widget::text::Wrapping::None),
             text(artist)
-                .size((fs) as f32)
-                .color(card_text_muted)
+                .styled((fs) as f32, card_text_muted)
                 .width(Length::Fill)
                 .align_x(Alignment::Center)
                 .wrapping(iced::widget::text::Wrapping::None),
@@ -135,7 +132,7 @@ impl App {
         let slider_fg = a(t.text);
         let slider_bg = a(t.muted);
         let seek_bar = row![
-            text(pos_str).size((fs - 2) as f32).color(text_col),
+            text(pos_str).styled((fs - 2) as f32, text_col),
             container(
                 iced::widget::slider(0.0..=len.max(1.0), pos, Message::MusicSeekPreview)
                     .on_release(Message::MusicSeekCommit)
@@ -144,7 +141,7 @@ impl App {
             )
             .width(Length::Fill)
             .padding([0, 8]),
-            text(len_str).size((fs - 2) as f32).color(text_col),
+            text(len_str).styled((fs - 2) as f32, text_col),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
@@ -153,7 +150,7 @@ impl App {
         // Volume bar
         let vol_h = VOL_H;
         let vol_bar = row![
-            text("VOL").size((fs - 2) as f32).bold().color(text_col),
+            text("VOL").heading((fs - 2) as f32, text_col),
             container(
                 iced::widget::slider(0..=100, vol, Message::MusicSetVolume)
                     .style(slider_style(slider_fg, slider_bg, slider_fg, 0.0))
@@ -161,9 +158,7 @@ impl App {
             )
             .width(Length::Fill)
             .padding([0, 8]),
-            text(format!("{}%", vol))
-                .size((fs - 2) as f32)
-                .color(text_col),
+            text(format!("{}%", vol)).styled((fs - 2) as f32, text_col),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
@@ -402,10 +397,7 @@ impl App {
         };
 
         let src_row = row![
-            text("Sources:")
-                .size((fs - 1) as f32)
-                .bold()
-                .color(text_col),
+            text("Sources:").heading((fs - 1) as f32, text_col),
             iced::widget::space::horizontal(),
             src_btn("Local", 0),
             src_btn("Spotify", 1),

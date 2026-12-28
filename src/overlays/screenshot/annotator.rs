@@ -11,6 +11,7 @@ use crate::libraries::config::settings::ScreenshotSaveFormat;
 use crate::libraries::style::{
     fill_box, flat_btn, framed_input,
     shape_box::{box_cut, hex_box, hex_button},
+    FillCenter, TextExt,
 };
 use iced::widget::canvas::{self, Canvas, Frame, Geometry};
 use iced::widget::{button, container, text, text_input, Column, Row, Stack};
@@ -498,11 +499,8 @@ impl AnnotatorOverlay {
     pub fn view<'a>(&'a self) -> Element<'a, AnnotatorMessage> {
         let cut = box_cut(1.0);
         if self.handle.is_none() {
-            return container(text(self.status.clone()).size(18).color(Color::WHITE))
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
+            return container(text(self.status.clone()).styled(18, Color::WHITE))
+                .fill_center()
                 .style(fill_box(Color::from_rgb(0.05, 0.02, 0.02), 0.0))
                 .into();
         }
@@ -539,34 +537,28 @@ impl AnnotatorOverlay {
         .width(Length::Fill)
         .height(Length::Fill);
 
-        let reveal_banner: Element<'a, AnnotatorMessage> =
-            if let Some(txt) = self.reveal_text.as_ref().filter(|_| self.reveal_mode) {
-                hex_box(
-                    container(
-                        text(txt.clone())
-                            .size(56)
-                            .color(Color::from_rgb(0.2, 1.0, 0.3))
-                            .font(iced::Font {
-                                weight: iced::font::Weight::Bold,
-                                ..Default::default()
-                            }),
-                    )
-                    .width(Length::Fill)
-                    .center_x(Length::Fill),
-                    Color::from_rgba(0.0, 0.0, 0.0, 0.88),
-                    Color::WHITE,
-                    2.0,
-                    cut,
-                    iced::Padding::from([32.0, 20.0]),
-                    Length::Fill,
-                    Length::Shrink,
+        let reveal_banner: Element<'a, AnnotatorMessage> = if let Some(txt) =
+            self.reveal_text.as_ref().filter(|_| self.reveal_mode)
+        {
+            crate::hex_box! {
+                container(
+                    text(txt.clone()).styled(56, Color::from_rgb(0.2, 1.0, 0.3))
+                        .font(iced::Font {
+                            weight: iced::font::Weight::Bold,
+                            ..Default::default()
+                        }),
                 )
-            } else {
-                container(text(""))
-                    .width(Length::Fill)
-                    .height(Length::Fixed(0.0))
-                    .into()
-            };
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+                Color::from_rgba(0.0, 0.0, 0.0, 0.88), Color::WHITE, 2.0, cut, iced::Padding::from([32.0, 20.0]),
+                Length::Fill, Length::Shrink,
+            }
+        } else {
+            container(text(""))
+                .width(Length::Fill)
+                .height(Length::Fixed(0.0))
+                .into()
+        };
 
         let canvas_stack = container(
             Stack::new().push(image_widget).push(canvas).push(
@@ -591,7 +583,7 @@ impl AnnotatorOverlay {
         for t in Tool::all() {
             let active = self.tool == t;
             tool_row = tool_row.push(crate::hex_btn! {
-                text(t.glyph()).size(20).color(Color::WHITE), Some(AnnotatorMessage::SetTool(t)),
+                text(t.glyph()).styled(20, Color::WHITE), Some(AnnotatorMessage::SetTool(t)),
                 if active { Color::from_rgb(0.04, 0.52, 1.0) } else { Color::from_rgba(0.15, 0.15, 0.20, 0.9) },
                 Color::WHITE, 1.0, cut, iced::Padding::from([6.0, 12.0]), Length::Shrink,
             });
@@ -601,20 +593,16 @@ impl AnnotatorOverlay {
         for c in PALETTE {
             let active = self.color == c;
             color_row = color_row.push(
-                button(hex_box(
-                    text(""),
-                    c,
+                button(crate::hex_box! {
+                    text(""), c,
                     if active {
                         Color::WHITE
                     } else {
                         Color::from_rgb(0.3, 0.3, 0.4)
                     },
-                    if active { 2.5 } else { 1.0 },
-                    cut,
-                    iced::Padding::from([0.0, 0.0]),
+                    if active { 2.5 } else { 1.0 }, cut, iced::Padding::from([0.0, 0.0]), Length::Fixed(24.0),
                     Length::Fixed(24.0),
-                    Length::Fixed(24.0),
-                ))
+                })
                 .on_press(AnnotatorMessage::SetColor(c))
                 .width(Length::Fixed(24.0))
                 .height(Length::Fixed(24.0))
@@ -647,14 +635,14 @@ impl AnnotatorOverlay {
             "👁 Reveal"
         };
         let reveal_btn = crate::hex_btn! {
-            text(reveal_label).size(13).color(Color::WHITE), Some(AnnotatorMessage::ToggleReveal),
+            text(reveal_label).styled(13, Color::WHITE), Some(AnnotatorMessage::ToggleReveal),
             if self.reveal_mode { Color::from_rgb(0.45, 0.25, 0.85) } else { Color::from_rgb(0.04, 0.52, 1.0) },
             Color::WHITE, 1.0, cut, iced::Padding::from([6.0, 12.0]), Length::Shrink,
         };
 
         let mk = |lbl: &'static str, msg: AnnotatorMessage| {
             crate::hex_btn! {
-                text(lbl).size(13).color(Color::WHITE), Some(msg), Color::from_rgba(0.15, 0.15, 0.20, 0.9),
+                text(lbl).styled(13, Color::WHITE), Some(msg), Color::from_rgba(0.15, 0.15, 0.20, 0.9),
                 Color::WHITE, 1.0, cut, iced::Padding::from([6.0, 12.0]), Length::Shrink,
             }
         };
@@ -662,20 +650,18 @@ impl AnnotatorOverlay {
         let mut font_controls = Row::new().spacing(6).align_y(Alignment::Center);
         if self.text_editing.is_some() {
             font_controls = font_controls
-                .push(text(" | Font:").size(13).color(Color::WHITE))
+                .push(text(" | Font:").styled(13, Color::WHITE))
                 .push(crate::hex_btn! {
-                    text("-").size(16).color(Color::WHITE), Some(AnnotatorMessage::FontSizeDown),
+                    text("-").styled(16, Color::WHITE), Some(AnnotatorMessage::FontSizeDown),
                     Color::from_rgba(0.15, 0.15, 0.20, 0.9), Color::WHITE, 1.0, cut, iced::Padding::from([2.0, 8.0]),
                     Length::Shrink,
                 })
                 .push(
-                    text(format!("{:.0}px", self.text_font_size))
-                        .size(14)
-                        .color(Color::WHITE)
+                    text(format!("{:.0}px", self.text_font_size)).styled(14, Color::WHITE)
                         .width(Length::Fixed(45.0)),
                 )
                 .push(crate::hex_btn! {
-                    text("+").size(16).color(Color::WHITE), Some(AnnotatorMessage::FontSizeUp),
+                    text("+").styled(16, Color::WHITE), Some(AnnotatorMessage::FontSizeUp),
                     Color::from_rgba(0.15, 0.15, 0.20, 0.9), Color::WHITE, 1.0, cut, iced::Padding::from([2.0, 8.0]),
                     Length::Shrink,
                 });
@@ -685,7 +671,7 @@ impl AnnotatorOverlay {
             Column::new()
                 .push(
                     Row::new()
-                        .push(text("Tools:").size(13).color(Color::WHITE))
+                        .push(text("Tools:").styled(13, Color::WHITE))
                         .push(tool_row)
                         .push(text(" ").size(13))
                         .push(color_row)
@@ -695,7 +681,7 @@ impl AnnotatorOverlay {
                 )
                 .push(
                     Row::new()
-                        .push(text("Watermark:").size(13).color(Color::WHITE))
+                        .push(text("Watermark:").styled(13, Color::WHITE))
                         .push(wm_input)
                         .push(reveal_btn)
                         .push(mk("Undo", AnnotatorMessage::Undo))
@@ -712,19 +698,15 @@ impl AnnotatorOverlay {
 
         let status_bar = if self.text_editing.is_some() {
             let hint = format!("[TEXT MODE] Drag the box to reposition · F2=place · Esc=cancel · [ ]=font ({:.0}px)", self.text_font_size);
-            container(text(hint).size(12).color(Color::WHITE))
+            container(text(hint).styled(12, Color::WHITE))
                 .width(Length::Fill)
                 .padding([6, 14])
                 .style(fill_box(Color::from_rgb(0.2, 0.2, 0.25), 0.0))
         } else {
-            container(
-                text(self.status.clone())
-                    .size(12)
-                    .color(Color::from_rgb(0.7, 0.7, 0.75)),
-            )
-            .width(Length::Fill)
-            .padding([6, 14])
-            .style(fill_box(Color::from_rgb(0.05, 0.05, 0.08), 0.0))
+            container(text(self.status.clone()).styled(12, Color::from_rgb(0.7, 0.7, 0.75)))
+                .width(Length::Fill)
+                .padding([6, 14])
+                .style(fill_box(Color::from_rgb(0.05, 0.05, 0.08), 0.0))
         };
 
         Column::new()

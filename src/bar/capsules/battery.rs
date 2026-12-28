@@ -1,7 +1,4 @@
-use super::{label, CapsuleAction};
-use crate::libraries::backend::UnifiedTelemetry;
-use crate::libraries::config::theme::ShellTheme;
-use iced::{Color, Element};
+use super::*;
 
 /// Case-insensitive `contains` for an ASCII needle, without the lowercase copy
 /// the bar used to allocate on every view.
