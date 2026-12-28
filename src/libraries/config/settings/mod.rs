@@ -615,12 +615,7 @@ impl ShellSettings {
     pub fn module_spans_rows(&self, id: &str) -> bool {
         match self.custom_module(id) {
             Some(def) => def.span_rows,
-            None => self
-                .modules
-                .span_rows
-                .get(id)
-                .copied()
-                .unwrap_or(false),
+            None => self.modules.span_rows.get(id).copied().unwrap_or(false),
         }
     }
 

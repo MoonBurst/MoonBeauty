@@ -84,10 +84,7 @@ impl SettingsOverlay {
                     bc,
                     1.0,
                     cut,
-                    Padding::from([
-                        1.5 * theme.scale,
-                        (flag_fs * 0.5).max(3.0 * theme.scale),
-                    ]),
+                    Padding::from([1.5 * theme.scale, (flag_fs * 0.5).max(3.0 * theme.scale)]),
                     Length::Shrink,
                 )
             };

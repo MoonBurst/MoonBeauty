@@ -88,8 +88,8 @@ impl MoonBeautyApp {
         // The dropdown's top strip covers the capsule's box. A tall module
         // covers both rows, so compare vertical overlap instead of row ids.
         let target_top = crate::bar::geometry::capsule_box_top_for(&self.settings, id);
-        let target_bottom = target_top
-            + crate::bar::geometry::capsule_box_height_for(&self.settings, id);
+        let target_bottom =
+            target_top + crate::bar::geometry::capsule_box_height_for(&self.settings, id);
         for row in [
             &self.settings.modules.bar_left,
             &self.settings.modules.bar_center,
@@ -101,8 +101,8 @@ impl MoonBeautyApp {
                     continue;
                 }
                 let other_top = crate::bar::geometry::capsule_box_top_for(&self.settings, other);
-                let other_bottom = other_top
-                    + crate::bar::geometry::capsule_box_height_for(&self.settings, other);
+                let other_bottom =
+                    other_top + crate::bar::geometry::capsule_box_height_for(&self.settings, other);
                 if other_top >= target_bottom - 0.5 || other_bottom <= target_top + 0.5 {
                     continue;
                 }

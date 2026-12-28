@@ -369,8 +369,7 @@ pub fn point_in_shape(
         }
         ShapeType::Slant { left, right } => {
             let span = (h - border_width).max(1.0);
-            let run = SlantAngle::new(slant_width.max(0.0) / span)
-                .run((h - border_width).max(0.0));
+            let run = SlantAngle::new(slant_width.max(0.0) / span).run((h - border_width).max(0.0));
             let run_for = |side: SlantSide| match side {
                 SlantSide::Left => run,
                 SlantSide::Right => -run,

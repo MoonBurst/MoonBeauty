@@ -255,9 +255,30 @@ static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
                 "PDT",
                 DstRule::Us,
             ),
-            ZoneSpec::dst("Mountain Time", &["America/Denver"], -420, "MST", "MDT", DstRule::Us),
-            ZoneSpec::dst("Central Time", &["America/Chicago"], -360, "CST", "CDT", DstRule::Us),
-            ZoneSpec::dst("Eastern Time", &["America/New_York"], -300, "EST", "EDT", DstRule::Us),
+            ZoneSpec::dst(
+                "Mountain Time",
+                &["America/Denver"],
+                -420,
+                "MST",
+                "MDT",
+                DstRule::Us,
+            ),
+            ZoneSpec::dst(
+                "Central Time",
+                &["America/Chicago"],
+                -360,
+                "CST",
+                "CDT",
+                DstRule::Us,
+            ),
+            ZoneSpec::dst(
+                "Eastern Time",
+                &["America/New_York"],
+                -300,
+                "EST",
+                "EDT",
+                DstRule::Us,
+            ),
             ZoneSpec::fixed("São Paulo", &["America/Sao_Paulo"], -180, "BRT"),
         ],
     },
@@ -274,7 +295,14 @@ static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
                 "CEST",
                 DstRule::Eu,
             ),
-            ZoneSpec::dst("Cairo", &["Africa/Cairo"], 120, "EET", "EEST", DstRule::Cairo),
+            ZoneSpec::dst(
+                "Cairo",
+                &["Africa/Cairo"],
+                120,
+                "EET",
+                "EEST",
+                DstRule::Cairo,
+            ),
             ZoneSpec::fixed("Moscow", &["Europe/Moscow"], 180, "MSK"),
         ],
     },
@@ -285,7 +313,14 @@ static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
             ZoneSpec::fixed("India", &["Asia/Kolkata", "Asia/Calcutta"], 330, "IST"),
             ZoneSpec::fixed("Singapore", &["Asia/Singapore"], 480, "SGT"),
             ZoneSpec::fixed("Tokyo", &["Asia/Tokyo"], 540, "JST"),
-            ZoneSpec::dst("Sydney", &["Australia/Sydney"], 600, "AEST", "AEDT", DstRule::Sydney),
+            ZoneSpec::dst(
+                "Sydney",
+                &["Australia/Sydney"],
+                600,
+                "AEST",
+                "AEDT",
+                DstRule::Sydney,
+            ),
         ],
     },
 ];
@@ -297,8 +332,7 @@ fn utc_at(year: i32, month: u32, day: u32, hour: u32, min: u32, sec: u32) -> Opt
 
 fn nth_weekday(year: i32, month: u32, weekday: Weekday, nth: u32) -> Option<NaiveDate> {
     let first = NaiveDate::from_ymd_opt(year, month, 1)?;
-    let delta =
-        (weekday.num_days_from_monday() + 7 - first.weekday().num_days_from_monday()) % 7;
+    let delta = (weekday.num_days_from_monday() + 7 - first.weekday().num_days_from_monday()) % 7;
     NaiveDate::from_ymd_opt(year, month, 1 + delta + 7 * (nth - 1))
 }
 
@@ -309,8 +343,7 @@ fn last_weekday(year: i32, month: u32, weekday: Weekday) -> Option<NaiveDate> {
         NaiveDate::from_ymd_opt(year, month + 1, 1)?
     };
     let last = next_month.pred_opt()?;
-    let delta =
-        (last.weekday().num_days_from_monday() + 7 - weekday.num_days_from_monday()) % 7;
+    let delta = (last.weekday().num_days_from_monday() + 7 - weekday.num_days_from_monday()) % 7;
     Some(last - Duration::days(delta as i64))
 }
 
@@ -782,11 +815,7 @@ mod tests {
 
     #[test]
     fn world_clock_winter_offsets_and_local_highlight() {
-        let cols = world_matrix_at(
-            utc("2026-12-27T07:35:00Z"),
-            Some("America/Chicago"),
-            -360,
-        );
+        let cols = world_matrix_at(utc("2026-12-27T07:35:00Z"), Some("America/Chicago"), -360);
         let expected = [
             ("Pacific Time", "PST", "11:35 PM"),
             ("Mountain Time", "MST", "12:35 AM"),
@@ -824,11 +853,7 @@ mod tests {
 
     #[test]
     fn world_clock_summer_offsets_and_paris_highlight() {
-        let cols = world_matrix_at(
-            utc("2026-07-01T12:00:00Z"),
-            Some("Europe/Paris"),
-            120,
-        );
+        let cols = world_matrix_at(utc("2026-07-01T12:00:00Z"), Some("Europe/Paris"), 120);
         let expected = [
             ("Pacific Time", "PDT", "05:00 AM"),
             ("Mountain Time", "MDT", "06:00 AM"),

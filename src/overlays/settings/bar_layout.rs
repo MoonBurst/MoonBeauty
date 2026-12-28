@@ -801,11 +801,7 @@ impl SettingsOverlay {
             } else {
                 "Drag the box to resize. Use ↺ for the default size."
             };
-            size_col = size_col.push(
-                text(hint)
-                    .size((scale_sz(0.5)) as f32)
-                    .color(theme.text),
-            );
+            size_col = size_col.push(text(hint).size((scale_sz(0.5)) as f32).color(theme.text));
         }
 
         // Tray controls
@@ -1048,8 +1044,8 @@ impl SettingsOverlay {
                 size_col,
                 extras
             ]
-                .spacing(14.0 * scale)
-                .width(Length::Fill),
+            .spacing(14.0 * scale)
+            .width(Length::Fill),
             theme.background,
             theme.text,
             1.5,

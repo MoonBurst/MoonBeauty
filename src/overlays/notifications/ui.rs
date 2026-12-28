@@ -85,7 +85,10 @@ pub enum NotifMessage {
     DismissToast(u32),
     ActivateToast(u32),
     InvokeToastAction(u32, String),
-    FinishToastActivation { id: u32, dismiss: bool },
+    FinishToastActivation {
+        id: u32,
+        dismiss: bool,
+    },
     HistoryActivateSelected,
     FinishHistoryActivation,
     ClearHistory,
@@ -984,8 +987,8 @@ impl NotificationOverlay {
 #[cfg(test)]
 mod tests {
     use super::{
-        hold_toast_capped, HistoryViewport, NotifMessage, NotificationOverlay,
-        NotificationToast, MAX_HELD_NOTIFS, MAX_PENDING_TOASTS,
+        hold_toast_capped, HistoryViewport, NotifMessage, NotificationOverlay, NotificationToast,
+        MAX_HELD_NOTIFS, MAX_PENDING_TOASTS,
     };
     use crate::libraries::config::{ShellSettings, ShellTheme};
     use std::time::Instant;

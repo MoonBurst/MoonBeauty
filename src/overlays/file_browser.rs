@@ -159,11 +159,7 @@ impl FileBrowser {
     }
 }
 
-fn search_below(
-    root: &std::path::Path,
-    kind: FileBrowserKind,
-    needle: &str,
-) -> Vec<SearchHit> {
+fn search_below(root: &std::path::Path, kind: FileBrowserKind, needle: &str) -> Vec<SearchHit> {
     let wanted = kind.extensions();
     let mut hits = Vec::new();
     let mut stack = vec![(root.to_path_buf(), 0usize)];
@@ -182,10 +178,7 @@ fn search_below(
                 break;
             }
             let path = entry.path();
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("");
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if name.is_empty() || name.starts_with('.') {
                 continue;
             }
@@ -342,16 +335,13 @@ where
             .bold()
             .color(text_col)
             .wrapping(iced::widget::text::Wrapping::None),
-        text_input(
-            "Type part of a file or folder name...",
-            &browser.query,
-        )
-        .font(shell_font(iced::font::Weight::Normal))
-        .on_input(on_query)
-        .padding(6.0 * scale)
-        .size(fs_lbl)
-        .width(Length::Fill)
-        .style(overlay_input_style(theme)),
+        text_input("Type part of a file or folder name...", &browser.query,)
+            .font(shell_font(iced::font::Weight::Normal))
+            .on_input(on_query)
+            .padding(6.0 * scale)
+            .size(fs_lbl)
+            .width(Length::Fill)
+            .style(overlay_input_style(theme)),
     ]
     .spacing(8.0 * scale)
     .align_y(Alignment::Center)
@@ -377,7 +367,9 @@ where
         for hit in &browser.results {
             if hit.is_dir {
                 let mut row_item = row![hex_button(
-                    text(format!("📁 {}", hit.label)).size(fs_lbl).color(text_col),
+                    text(format!("📁 {}", hit.label))
+                        .size(fs_lbl)
+                        .color(text_col),
                     Some(on_nav(hit.path.clone())),
                     row_bg,
                     border_col,
@@ -423,9 +415,12 @@ where
         }
         if browser.results.is_empty() {
             list_col = list_col.push(
-                text(format!("(No matches for \"{}\" in this folder or below)", browser.query.trim()))
-                    .size(fs_lbl)
-                    .color(text_col),
+                text(format!(
+                    "(No matches for \"{}\" in this folder or below)",
+                    browser.query.trim()
+                ))
+                .size(fs_lbl)
+                .color(text_col),
             );
         }
     } else {
@@ -487,7 +482,9 @@ where
         }
         if browser.dirs.is_empty() && browser.files.is_empty() {
             let empty = match kind {
-                FileBrowserKind::Image => "(No folders or PNG/JPG/WEBP/GIF images in this directory)",
+                FileBrowserKind::Image => {
+                    "(No folders or PNG/JPG/WEBP/GIF images in this directory)"
+                }
                 FileBrowserKind::CustomImage => {
                     "(No folders or PNG/JPG/WEBP/GIF/SVG images in this directory)"
                 }
@@ -596,7 +593,10 @@ mod tests {
         assert!(!b.results[0].is_dir);
 
         b.set_query(FileBrowserKind::Image, "pony".into());
-        assert!(b.results.iter().any(|h| h.is_dir && h.label.contains("Pony_Wiggle")));
+        assert!(b
+            .results
+            .iter()
+            .any(|h| h.is_dir && h.label.contains("Pony_Wiggle")));
 
         b.set_query(FileBrowserKind::Image, "output".into());
         assert_eq!(b.results.len(), 1);
@@ -613,8 +613,14 @@ mod tests {
         let dir = temp_dir("start");
         let file = dir.join("flame.gif");
         std::fs::write(&file, b"GIF").unwrap();
-        assert_eq!(start_dir_for_path(&file.to_string_lossy()), Some(dir.clone()));
-        assert_eq!(start_dir_for_path(&dir.to_string_lossy()), Some(dir.clone()));
+        assert_eq!(
+            start_dir_for_path(&file.to_string_lossy()),
+            Some(dir.clone())
+        );
+        assert_eq!(
+            start_dir_for_path(&dir.to_string_lossy()),
+            Some(dir.clone())
+        );
         assert_eq!(start_dir_for_path(""), None);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -216,17 +216,13 @@ fn fit_cover(frame: &image::RgbaImage, tw: u32, th: u32) -> image::RgbaImage {
     let src_ratio = fw as f32 / fh as f32;
     let (cw, ch) = if src_ratio > target_ratio {
         (
-            ((fh as f32) * target_ratio)
-                .round()
-                .clamp(1.0, fw as f32) as u32,
+            ((fh as f32) * target_ratio).round().clamp(1.0, fw as f32) as u32,
             fh,
         )
     } else {
         (
             fw,
-            ((fw as f32) / target_ratio)
-                .round()
-                .clamp(1.0, fh as f32) as u32,
+            ((fw as f32) / target_ratio).round().clamp(1.0, fh as f32) as u32,
         )
     };
     if cw == fw && ch == fh && fw == tw && fh == th {

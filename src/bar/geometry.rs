@@ -252,11 +252,7 @@ pub fn group_center_shift(items: &[&String], sp: f32) -> f32 {
     group_center_shift_with(items, sp, &capsule_actual_width)
 }
 
-fn group_center_shift_with(
-    items: &[&String],
-    sp: f32,
-    w_of: &dyn Fn(&str) -> f32,
-) -> f32 {
+fn group_center_shift_with(items: &[&String], sp: f32, w_of: &dyn Fn(&str) -> f32) -> f32 {
     let n = items.len();
     if n < 3 || n.is_multiple_of(2) {
         return 0.0;
@@ -423,10 +419,7 @@ pub(crate) fn left_children<'s>(
             })
             .collect();
     }
-    let obs: Vec<(f32, f32)> = obstacles
-        .iter()
-        .map(|(_, x, w)| (*x, *x + *w))
-        .collect();
+    let obs: Vec<(f32, f32)> = obstacles.iter().map(|(_, x, w)| (*x, *x + *w)).collect();
     let mut out = Vec::new();
     let mut next_pos = 0.0_f32;
     for (id, _) in own {
@@ -532,14 +525,8 @@ fn center_x_with(
     };
     let r1_left_tall = left_tall_positions(&r1_left, pad, sp, &width_of);
     let r2_left_tall = left_tall_positions(&r2_left, bottom_pad, sp, &width_of);
-    let r1_right_tall = right_tall_positions(
-        &r1_right,
-        pad,
-        sw_f,
-        sp,
-        entries_w(&r1_right),
-        &width_of,
-    );
+    let r1_right_tall =
+        right_tall_positions(&r1_right, pad, sw_f, sp, entries_w(&r1_right), &width_of);
     let r2_right_tall = right_tall_positions(
         &r2_right,
         bottom_pad,
@@ -642,10 +629,7 @@ fn center_x_with(
         }
     }
 
-    if has_bottom
-        && s.modules.bar_bottom.iter().any(|x| x == target)
-        && s.capsule_enabled(target)
-    {
+    if has_bottom && s.modules.bar_bottom.iter().any(|x| x == target) && s.capsule_enabled(target) {
         match s.bottom_align(target) {
             "left" => {
                 if let Some(c) = tall_center(&r2_left_tall) {
@@ -673,9 +657,7 @@ fn center_x_with(
                     .bar_bottom
                     .iter()
                     .filter(|id| {
-                        visible(id)
-                            && !is_tall_module(s, id)
-                            && s.bottom_align(id) == "center"
+                        visible(id) && !is_tall_module(s, id) && s.bottom_align(id) == "center"
                     })
                     .collect();
                 if let Some(c) = center_group(&ids) {
@@ -849,7 +831,10 @@ mod tests {
         let sp = 10.0;
         // The tall clock sits at the left edge, so the main-row items wrap
         // past its right edge instead of drawing over it.
-        assert_eq!(super::center_x_with(&s, 1000, "clock", sp, &widths), 64 + dx);
+        assert_eq!(
+            super::center_x_with(&s, 1000, "clock", sp, &widths),
+            64 + dx
+        );
         assert_eq!(
             super::center_x_with(&s, 1000, "weather", sp, &widths),
             164 + dx
@@ -864,7 +849,10 @@ mod tests {
         s.modules
             .bar_bottom_align
             .insert("clock".into(), "right".into());
-        assert_eq!(super::center_x_with(&s, 1000, "clock", sp, &widths), 936 + dx);
+        assert_eq!(
+            super::center_x_with(&s, 1000, "clock", sp, &widths),
+            936 + dx
+        );
         assert_eq!(
             super::center_x_with(&s, 1000, "weather", sp, &widths),
             726 + dx

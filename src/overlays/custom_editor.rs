@@ -815,7 +815,10 @@ mod tests {
         let mut settings = ShellSettings::default();
         let path = std::path::PathBuf::from("/tmp/flame.gif");
         ov.draft_name = "Flame".into();
-        ov.update(CustomEditorMessage::TestCycleImagePicked(path), &mut settings);
+        ov.update(
+            CustomEditorMessage::TestCycleImagePicked(path),
+            &mut settings,
+        );
         assert_eq!(ov.draft_test_cycle, "image:/tmp/flame.gif");
         assert!(!ov.browser.is_open());
         assert!(settings.modules.custom_modules.is_empty());

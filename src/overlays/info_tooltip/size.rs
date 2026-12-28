@@ -254,10 +254,7 @@ fn custom_module_size(settings: &ShellSettings, def: &CustomModuleDef, body: &st
         .map(|l| mono_w(l.chars().count(), fs_sm))
         .fold(0.0, f32::max);
     let edit_h = (header_h(settings.bar.tooltip_font_size) - 4.0).max(20.0);
-    let edit_w = super::custom::edit_button_width(
-        settings.bar.tooltip_font_size,
-        edit_h * 0.45,
-    );
+    let edit_w = super::custom::edit_button_width(settings.bar.tooltip_font_size, edit_h * 0.45);
     content = content.max(text_w(def.name.chars().count(), fs) + edit_w + 40.0);
     panel(content, SAFE, settings, stack.height())
 }

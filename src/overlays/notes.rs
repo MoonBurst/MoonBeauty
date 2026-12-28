@@ -111,7 +111,10 @@ impl NotesOverlay {
     }
 
     fn visible_notes(&self) -> Vec<u64> {
-        self.visible_note_items().into_iter().map(|n| n.id).collect()
+        self.visible_note_items()
+            .into_iter()
+            .map(|n| n.id)
+            .collect()
     }
 
     /// Move the list selection forward or backward through the visible notes.

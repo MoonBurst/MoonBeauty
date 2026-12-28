@@ -1,13 +1,13 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Color, Element, Length, Padding};
 
+use super::file_browser::{self, FileBrowser, FileBrowserKind};
 use crate::libraries::backend::system::{GpuInfo, SystemCollector};
 use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::{
     ContentRule, FriendProfile, ScreenshotSaveFormat, ShellSettings, BURN_IN_MAX_COLOR_SHIFT_DEG,
     BURN_IN_MAX_SHIFT_PX,
 };
-use super::file_browser::{self, FileBrowser, FileBrowserKind};
 
 /// The renderer is chosen when the process starts, so a change only lands
 /// after the bar has been restarted. The strip's last frame is held on screen
@@ -1518,8 +1518,7 @@ impl SettingsOverlay {
             },
             SettingsMessage::BrowseQueryChanged,
             SettingsMessage::BrowseCancel,
-            matches!(mode, BrowseMode::MusicDir)
-                .then_some(SettingsMessage::BrowseSelectCurrent),
+            matches!(mode, BrowseMode::MusicDir).then_some(SettingsMessage::BrowseSelectCurrent),
         )
     }
 
@@ -1770,7 +1769,10 @@ mod tests {
         ov.browse_mode = Some(super::BrowseMode::BarBackground);
         ov.browser.open(FileBrowserKind::Image, dir.clone());
         let picked = file.to_string_lossy().into_owned();
-        ov.update(SettingsMessage::BarBackgroundFilePicked(file.clone()), &mut settings);
+        ov.update(
+            SettingsMessage::BarBackgroundFilePicked(file.clone()),
+            &mut settings,
+        );
         assert_eq!(settings.bar.bar_background, picked);
         assert_eq!(ov.browse_mode, None);
         assert!(!ov.browser.is_open());

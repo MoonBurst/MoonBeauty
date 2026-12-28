@@ -81,9 +81,19 @@ impl TopBar {
         // Keep each side group in its configured order. A tall module stays
         // in its slot as a spacer in its own row, and is drawn over both rows.
         let r1_left = side_entries(settings, &settings.modules.bar_left, BarRegion::Left, None);
-        let r1_right = side_entries(settings, &settings.modules.bar_right, BarRegion::Right, None);
+        let r1_right = side_entries(
+            settings,
+            &settings.modules.bar_right,
+            BarRegion::Right,
+            None,
+        );
         let r2_left = if has_bottom_row {
-            side_entries(settings, &settings.modules.bar_bottom, BarRegion::Left, Some("left"))
+            side_entries(
+                settings,
+                &settings.modules.bar_bottom,
+                BarRegion::Left,
+                Some("left"),
+            )
         } else {
             Vec::new()
         };
@@ -105,18 +115,11 @@ impl TopBar {
             let widths: f32 = entries.iter().map(|(id, _)| item_natural_w(id)).sum();
             widths + spacing_natural * (entries.len() - 1) as f32
         };
-        let r1_left_tall_nat = left_tall_positions(
-            &r1_left,
-            pad_x,
-            spacing_natural,
-            &|id| item_natural_w(id),
-        );
-        let r2_left_tall_nat = left_tall_positions(
-            &r2_left,
-            bottom_pad,
-            spacing_natural,
-            &|id| item_natural_w(id),
-        );
+        let r1_left_tall_nat =
+            left_tall_positions(&r1_left, pad_x, spacing_natural, &|id| item_natural_w(id));
+        let r2_left_tall_nat = left_tall_positions(&r2_left, bottom_pad, spacing_natural, &|id| {
+            item_natural_w(id)
+        });
         let r1_right_tall_nat = right_tall_positions(
             &r1_right,
             pad_x,
@@ -183,13 +186,10 @@ impl TopBar {
                 }
                 sum
             };
-            let r1_left_slots_nat = left_children(
-                &r1_left,
-                &r2_left_tall_nat,
-                pad_x,
-                spacing_natural,
-                &|id| item_natural_w(id),
-            );
+            let r1_left_slots_nat =
+                left_children(&r1_left, &r2_left_tall_nat, pad_x, spacing_natural, &|id| {
+                    item_natural_w(id)
+                });
             let r2_left_slots_nat = left_children(
                 &r2_left,
                 &r1_left_tall_nat,
@@ -264,18 +264,9 @@ impl TopBar {
             let widths: f32 = entries.iter().map(|(id, _)| item_drawn_w(id)).sum();
             widths + spacing_px * (entries.len() - 1) as f32
         };
-        let r1_left_tall = left_tall_positions(
-            &r1_left,
-            pad_x,
-            spacing_px,
-            &|id| item_drawn_w(id),
-        );
-        let r2_left_tall = left_tall_positions(
-            &r2_left,
-            bottom_pad,
-            spacing_px,
-            &|id| item_drawn_w(id),
-        );
+        let r1_left_tall = left_tall_positions(&r1_left, pad_x, spacing_px, &|id| item_drawn_w(id));
+        let r2_left_tall =
+            left_tall_positions(&r2_left, bottom_pad, spacing_px, &|id| item_drawn_w(id));
         let r1_right_tall = right_tall_positions(
             &r1_right,
             pad_x,
@@ -316,20 +307,12 @@ impl TopBar {
         let (right_sl, right_sr, _) =
             region_capsule_slants(&settings.bar.slant_mode, BarRegion::Right, 0, 0);
 
-        let r1_left_slots = left_children(
-            &r1_left,
-            &r2_left_tall,
-            pad_x,
-            spacing_px,
-            &|id| item_drawn_w(id),
-        );
-        let r2_left_slots = left_children(
-            &r2_left,
-            &r1_left_tall,
-            bottom_pad,
-            spacing_px,
-            &|id| item_drawn_w(id),
-        );
+        let r1_left_slots = left_children(&r1_left, &r2_left_tall, pad_x, spacing_px, &|id| {
+            item_drawn_w(id)
+        });
+        let r2_left_slots = left_children(&r2_left, &r1_left_tall, bottom_pad, spacing_px, &|id| {
+            item_drawn_w(id)
+        });
         let r1_right_slots = right_children(&r1_right, r1_right_clear, &|id| item_drawn_w(id));
         let r2_right_slots = right_children(&r2_right, r2_right_clear, &|id| item_drawn_w(id));
         let render_slots = |slots: &[SideSlot], is_left: bool| -> Row<'a, TopBarMessage> {
@@ -591,7 +574,13 @@ impl TopBar {
                     .align_y(Alignment::Center)
                     .height(Length::Fixed(tall_box_h));
                 tall_row = tall_row.push(render_capsule_slot(
-                    id.as_str(), telemetry, theme, settings, sl, sr, region,
+                    id.as_str(),
+                    telemetry,
+                    theme,
+                    settings,
+                    sl,
+                    sr,
+                    region,
                 ));
                 let overlay = container(tall_row)
                     .width(Length::Fill)

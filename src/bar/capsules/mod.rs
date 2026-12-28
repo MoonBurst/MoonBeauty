@@ -648,7 +648,10 @@ mod tests {
     #[test]
     fn saved_sizes_apply_to_custom_and_unified_only() {
         let mut settings = ShellSettings::default();
-        settings.tooltip.tooltip_sizes.insert("custom".into(), (720, 480));
+        settings
+            .tooltip
+            .tooltip_sizes
+            .insert("custom".into(), (720, 480));
         settings
             .tooltip
             .tooltip_sizes
@@ -663,14 +666,8 @@ mod tests {
             .insert("clock".into(), (929, 560));
 
         assert_eq!(saved_info_size(&settings, "custom"), Some((720, 480)));
-        assert_eq!(
-            saved_info_size(&settings, "custom:vpn"),
-            Some((640, 300))
-        );
-        assert_eq!(
-            saved_info_size(&settings, "unified"),
-            Some((600, 624))
-        );
+        assert_eq!(saved_info_size(&settings, "custom:vpn"), Some((640, 300)));
+        assert_eq!(saved_info_size(&settings, "unified"), Some((600, 624)));
         assert_eq!(saved_info_size(&settings, "clock"), None);
         assert_eq!(saved_info_size(&settings, "net"), None);
 

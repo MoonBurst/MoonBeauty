@@ -809,10 +809,7 @@ pub fn render_history<'a>(
         }
     }
 
-    let pos_label = if let Some(i) = ov
-        .selected_history_index
-        .filter(|&i| i < ov.history.len())
-    {
+    let pos_label = if let Some(i) = ov.selected_history_index.filter(|&i| i < ov.history.len()) {
         // Render order is reversed: position in list (1-indexed, top-down)
         // = history.len() - i
         format!("{} / {}", ov.history.len() - i, ov.history.len())

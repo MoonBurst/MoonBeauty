@@ -214,11 +214,10 @@ impl MoonBeautyApp {
                     _ => 0,
                 };
                 self.notifs.update(msg);
-                if let Some(y) = self.notifs.scroll_offset_to_reveal_selected(
-                    step,
-                    &self.theme,
-                    &self.settings,
-                ) {
+                if let Some(y) =
+                    self.notifs
+                        .scroll_offset_to_reveal_selected(step, &self.theme, &self.settings)
+                {
                     return iced::widget::operation::scroll_to(
                         iced::widget::Id::new("history_list"),
                         iced::widget::operation::AbsoluteOffset { x: 0.0, y },

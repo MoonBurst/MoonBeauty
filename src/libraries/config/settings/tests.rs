@@ -126,9 +126,7 @@ fn old_custom_modules_load_without_a_test_cycle() {
 
 #[test]
 fn builtin_modules_default_to_one_row_and_can_span_both() {
-    let mut settings = parsed(
-        r#"{"bar_bottom":["clock"],"bar_bottom_align":{"clock":"left"}}"#,
-    );
+    let mut settings = parsed(r#"{"bar_bottom":["clock"],"bar_bottom_align":{"clock":"left"}}"#);
     assert!(!settings.module_spans_rows("clock"));
     settings.set_module_spans_rows("clock", true);
     assert!(settings.module_spans_rows("clock"));
