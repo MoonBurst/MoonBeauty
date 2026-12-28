@@ -7,6 +7,7 @@
 //! - Enter: save (annotated+watermarked) then close. Always.
 
 use super::magick_or_convert;
+use crate::libraries::backend::clock::local_now;
 use crate::libraries::config::settings::ScreenshotSaveFormat;
 use crate::libraries::style::{
     fill_box, flat_btn, framed_input,
@@ -17,6 +18,7 @@ use iced::widget::canvas::{self, Canvas, Frame, Geometry};
 use iced::widget::{button, container, text, text_input, Column, Row, Stack};
 use iced::{mouse, Alignment, Color, Element, Length, Point, Rectangle, Size};
 use std::path::{Path, PathBuf};
+use time::macros::format_description;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -1417,7 +1419,11 @@ pub fn save_revealed_proof(bytes: &[u8]) -> Result<PathBuf, String> {
     let dir = screenshots_dir()?;
     let stem = format!(
         "Revealed {}",
-        chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
+        local_now()
+            .format(&format_description!(
+                "[year]-[month]-[day] [hour]-[minute]-[second]"
+            ))
+            .unwrap_or_default()
     );
     let out = unique_path(&dir, &stem, "jxl");
     let tmp = dir.join(format!(".mbs-reveal-{}.png", std::process::id()));
@@ -1438,8 +1444,15 @@ pub fn save_annotated_image(
 ) -> Result<Vec<PathBuf>, String> {
     let save_dir = screenshots_dir()?;
 
-    let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
-    let time_str = chrono::Local::now().format("%H-%M").to_string();
+    let now = local_now();
+    let stamp = now
+        .format(&format_description!(
+            "[year][month][day]_[hour][minute][second]"
+        ))
+        .unwrap_or_default();
+    let time_str = now
+        .format(&format_description!("[hour]-[minute]"))
+        .unwrap_or_default();
 
     let composed_bytes = if annotations.is_empty() {
         std::fs::read(&source).map_err(|e| format!("read source: {e}"))?
@@ -1454,7 +1467,9 @@ pub fn save_annotated_image(
 
     let mut produced = Vec::new();
 
-    let date_str = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let date_str = now
+        .format(&format_description!("[year]-[month]-[day]"))
+        .unwrap_or_default();
     let names: Vec<String> = watermark
         .as_deref()
         .unwrap_or("")

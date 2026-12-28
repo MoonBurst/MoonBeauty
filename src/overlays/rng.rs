@@ -1,4 +1,4 @@
-use chrono::Local;
+use crate::libraries::backend::clock::local_now;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length, Padding};
 use std::fs::File;
@@ -8,6 +8,8 @@ use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row};
 use crate::libraries::style::TextExt;
+use time::macros::format_description;
+
 use crate::libraries::style::{
     active_bg, box_cut, flat_btn, hex_box, hex_button, inset_top_bottom, inset_x, overlay_scroll,
     FillCenter,
@@ -177,7 +179,9 @@ impl RngOverlay {
         self.history.insert(
             0,
             RollHistoryItem {
-                time_str: Local::now().format("%H:%M:%S").to_string(),
+                time_str: local_now()
+                    .format(&format_description!("[hour]:[minute]:[second]"))
+                    .unwrap_or_default(),
                 type_str: self.last_type_str.clone(),
                 total: self.last_total,
                 summary: summary.join(", "),

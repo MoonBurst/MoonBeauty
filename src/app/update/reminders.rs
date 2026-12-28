@@ -7,11 +7,13 @@
 
 use super::*;
 
-use chrono::Datelike as _;
 use moonbeauty::libraries::backend::clock::{
-    calendar_events_path, load_events_at, next_occurrence, CalendarEvent, CalendarEventKind,
+    calendar_events_path, load_events_at, local_now, next_occurrence, CalendarEvent,
+    CalendarEventKind,
 };
 use moonbeauty::overlays::reminders::{ReminderMessage, RemindersOverlay};
+use time::macros::format_description;
+use time::Date;
 
 const MAX_FIRED_ALERTS_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -52,7 +54,7 @@ pub(crate) fn save_fired_calendar_alerts_at(path: &std::path::Path, fired: &[Fir
 
 pub(crate) fn collect_due_calendar_alerts(
     events: &[CalendarEvent],
-    today: chrono::NaiveDate,
+    today: Date,
     fired: &[FiredCalendarAlert],
 ) -> Vec<DueCalendarAlert> {
     let mut due = Vec::new();
@@ -60,7 +62,7 @@ pub(crate) fn collect_due_calendar_alerts(
         let Some(occ_date) = next_occurrence(ev.month, ev.day, today) else {
             continue;
         };
-        let diff = occ_date.signed_duration_since(today).num_days();
+        let diff = (occ_date - today).whole_days();
         if diff < 0 {
             continue;
         }
@@ -87,7 +89,13 @@ pub(crate) fn collect_due_calendar_alerts(
             1 => format!("{kind_label} Tomorrow!"),
             n => format!("{kind_label} in {n} days"),
         };
-        let body = format!("{} ({})", ev.title, occ_date.format("%b %d"));
+        let body = format!(
+            "{} ({})",
+            ev.title,
+            occ_date
+                .format(&format_description!("[month repr:short] [day]"))
+                .unwrap_or_default()
+        );
         due.push(DueCalendarAlert {
             event_id: ev.id,
             year: occ_year,
@@ -105,7 +113,7 @@ pub(crate) fn collect_due_calendar_alerts(
 pub(crate) fn load_and_collect_due_calendar_alerts(
     events_path: &std::path::Path,
     fired_path: &std::path::Path,
-    today: chrono::NaiveDate,
+    today: Date,
 ) -> Vec<DueCalendarAlert> {
     let events = load_events_at(events_path);
     if events.is_empty() {
@@ -118,7 +126,7 @@ pub(crate) fn load_and_collect_due_calendar_alerts(
 /// Add delivered alerts to the fired list and drop years that are past.
 pub(crate) fn record_fired_calendar_alerts(
     fired_path: &std::path::Path,
-    today: chrono::NaiveDate,
+    today: Date,
     alerts: &[DueCalendarAlert],
 ) {
     if alerts.is_empty() {
@@ -148,7 +156,7 @@ pub(crate) fn record_fired_calendar_alerts(
 pub(crate) fn check_calendar_alerts_at(
     events_path: &std::path::Path,
     fired_path: &std::path::Path,
-    today: chrono::NaiveDate,
+    today: Date,
 ) -> Vec<DueCalendarAlert> {
     let due = load_and_collect_due_calendar_alerts(events_path, fired_path, today);
     record_fired_calendar_alerts(fired_path, today, &due);
@@ -217,7 +225,7 @@ impl MoonBeautyApp {
         if self.is_standalone || self.is_notif_surface {
             return Command::none();
         }
-        let now = chrono::Local::now().timestamp();
+        let now = local_now().unix_timestamp();
         let rem_path = RemindersOverlay::storage_path();
         let rem_sig = std::fs::metadata(&rem_path)
             .ok()
@@ -279,15 +287,12 @@ impl MoonBeautyApp {
             .map(|e| e.target_epoch)
             .min();
 
-        let today = chrono::Local::now().date_naive();
+        let today = local_now().date();
         let events_path = calendar_events_path();
         let events_sig = std::fs::metadata(&events_path)
             .ok()
             .map(|m| (m.modified().ok(), m.len()));
-        type CalCheckKey = (
-            chrono::NaiveDate,
-            Option<(Option<std::time::SystemTime>, u64)>,
-        );
+        type CalCheckKey = (Date, Option<(Option<std::time::SystemTime>, u64)>);
         static LAST_CAL_CHECK: std::sync::OnceLock<std::sync::Mutex<Option<CalCheckKey>>> =
             std::sync::OnceLock::new();
         let cal_lock = LAST_CAL_CHECK.get_or_init(|| std::sync::Mutex::new(None));
@@ -325,8 +330,7 @@ impl MoonBeautyApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
-    use moonbeauty::libraries::backend::clock::save_events_at;
+    use moonbeauty::libraries::backend::clock::{calendar_date, save_events_at};
 
     fn temp_pair(tag: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
         let dir = crate::libraries::process::test_temp_dir(&format!("mbs-cal-alerts-{tag}"));
@@ -347,7 +351,7 @@ mod tests {
             notify_days_before: vec![0],
         };
         save_events_at(&events_path, &[ev]).unwrap();
-        let day = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+        let day = calendar_date(2026, 6, 15).unwrap();
 
         let due = load_and_collect_due_calendar_alerts(&events_path, &fired_path, day);
         assert_eq!(due.len(), 1);
@@ -376,25 +380,25 @@ mod tests {
         save_events_at(&events_path, &[ev]).unwrap();
 
         // Non-matching offset
-        let d_none = NaiveDate::from_ymd_opt(2026, 6, 12).unwrap();
+        let d_none = calendar_date(2026, 6, 12).unwrap();
         assert!(check_calendar_alerts_at(&events_path, &fired_path, d_none).is_empty());
 
         // 7 days before fires once, then deduplicates
-        let d7 = NaiveDate::from_ymd_opt(2026, 6, 8).unwrap();
+        let d7 = calendar_date(2026, 6, 8).unwrap();
         let a7 = check_calendar_alerts_at(&events_path, &fired_path, d7);
         assert_eq!(a7.len(), 1);
         assert_eq!(a7[0].days_before, 7);
         assert!(check_calendar_alerts_at(&events_path, &fired_path, d7).is_empty());
 
         // 1 day before and day-of each fire once
-        let d1 = NaiveDate::from_ymd_opt(2026, 6, 14).unwrap();
+        let d1 = calendar_date(2026, 6, 14).unwrap();
         assert_eq!(
             check_calendar_alerts_at(&events_path, &fired_path, d1).len(),
             1
         );
         assert!(check_calendar_alerts_at(&events_path, &fired_path, d1).is_empty());
 
-        let d0 = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+        let d0 = calendar_date(2026, 6, 15).unwrap();
         assert_eq!(
             check_calendar_alerts_at(&events_path, &fired_path, d0).len(),
             1
@@ -417,14 +421,14 @@ mod tests {
         };
         save_events_at(&events_path, &[ev]).unwrap();
 
-        let jan2_2026 = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
+        let jan2_2026 = calendar_date(2026, 1, 2).unwrap();
         assert_eq!(
             check_calendar_alerts_at(&events_path, &fired_path, jan2_2026).len(),
             1
         );
 
         // Dec 28, 2026 is 5 days before Jan 2, 2027 (year = 2027)
-        let dec28_2026 = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let dec28_2026 = calendar_date(2026, 12, 28).unwrap();
         let a5 = check_calendar_alerts_at(&events_path, &fired_path, dec28_2026);
         assert_eq!(a5.len(), 1);
         assert_eq!(a5[0].year, 2027);
@@ -432,7 +436,7 @@ mod tests {
         assert!(check_calendar_alerts_at(&events_path, &fired_path, dec28_2026).is_empty());
 
         // Jan 2, 2027 fires (2027, 0) and prunes stale 2026 entry
-        let jan2_2027 = NaiveDate::from_ymd_opt(2027, 1, 2).unwrap();
+        let jan2_2027 = calendar_date(2027, 1, 2).unwrap();
         let a0 = check_calendar_alerts_at(&events_path, &fired_path, jan2_2027);
         assert_eq!(a0.len(), 1);
         assert_eq!(a0[0].year, 2027);
@@ -458,23 +462,23 @@ mod tests {
         save_events_at(&events_path, &[ev]).unwrap();
 
         // In 2024 (leap year): Feb 28 is 1 day before, Feb 29 is day-of
-        let feb28_2024 = NaiveDate::from_ymd_opt(2024, 2, 28).unwrap();
+        let feb28_2024 = calendar_date(2024, 2, 28).unwrap();
         let a2024_1 = check_calendar_alerts_at(&events_path, &fired_path, feb28_2024);
         assert_eq!(a2024_1.len(), 1);
         assert_eq!(a2024_1[0].days_before, 1);
 
-        let feb29_2024 = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
+        let feb29_2024 = calendar_date(2024, 2, 29).unwrap();
         let a2024_0 = check_calendar_alerts_at(&events_path, &fired_path, feb29_2024);
         assert_eq!(a2024_0.len(), 1);
         assert_eq!(a2024_0[0].days_before, 0);
 
         // In 2026 (non-leap year): Feb 27 is 1 day before, Feb 28 is day-of
-        let feb27_2026 = NaiveDate::from_ymd_opt(2026, 2, 27).unwrap();
+        let feb27_2026 = calendar_date(2026, 2, 27).unwrap();
         let a2026_1 = check_calendar_alerts_at(&events_path, &fired_path, feb27_2026);
         assert_eq!(a2026_1.len(), 1);
         assert_eq!(a2026_1[0].days_before, 1);
 
-        let feb28_2026 = NaiveDate::from_ymd_opt(2026, 2, 28).unwrap();
+        let feb28_2026 = calendar_date(2026, 2, 28).unwrap();
         let a2026_0 = check_calendar_alerts_at(&events_path, &fired_path, feb28_2026);
         assert_eq!(a2026_0.len(), 1);
         assert_eq!(a2026_0[0].days_before, 0);

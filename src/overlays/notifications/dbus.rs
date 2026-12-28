@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 #[derive(Debug, Clone)]
 pub struct IncomingNotification {
@@ -43,7 +43,7 @@ impl NotifServer {
         summary: String,
         body: String,
         actions: Vec<String>,
-        hints: HashMap<String, OwnedValue>,
+        hints: HashMap<String, OwnedVariant>,
         _expire_timeout: i32,
     ) -> u32 {
         // Cap payload fields at ingress before try_send into the bounded channel.
@@ -86,7 +86,7 @@ impl NotifServer {
         // can hold up to the D-Bus message-size cap. We only read two
         // keys; cap at ingress so a hostile sender can't pin a large map
         // in the bounded channel.
-        let hints: HashMap<String, OwnedValue> = hints.into_iter().take(32).collect();
+        let hints: HashMap<String, OwnedVariant> = hints.into_iter().take(32).collect();
 
         let is_urgent = hints
             .get("urgency")
@@ -96,8 +96,8 @@ impl NotifServer {
         let is_resident = hints
             .get("resident")
             .and_then(|v| match &**v {
-                zbus::zvariant::Value::Bool(b) => Some(*b),
-                zbus::zvariant::Value::U8(n) => Some(*n != 0),
+                zbus::Variant::Bool(b) => Some(*b),
+                zbus::Variant::U8(n) => Some(*n != 0),
                 _ => None,
             })
             .unwrap_or(false);
@@ -234,9 +234,8 @@ pub fn spawn_async(tx: tokio::sync::mpsc::Sender<NotificationEvent>) {
         rt.block_on(async move {
             let server = NotifServer { tx };
             let conn = zbus::connection::Builder::session()
-                .and_then(|b| b.name("org.freedesktop.Notifications"))
-                .and_then(|b| b.serve_at("/org/freedesktop/Notifications", server))
-                .expect("zbus builder")
+                .name("org.freedesktop.Notifications")
+                .serve_at("/org/freedesktop/Notifications", server)
                 .build()
                 .await;
             match conn {
@@ -251,10 +250,10 @@ pub fn spawn_async(tx: tokio::sync::mpsc::Sender<NotificationEvent>) {
     });
 }
 
-fn extract_hint_str(hints: &HashMap<String, OwnedValue>, keys: &[&str]) -> Option<String> {
+fn extract_hint_str(hints: &HashMap<String, OwnedVariant>, keys: &[&str]) -> Option<String> {
     for key in keys {
         if let Some(val) = hints.get(*key) {
-            if let zbus::zvariant::Value::Str(s) = &**val {
+            if let zbus::Variant::Str(s) = &**val {
                 let trimmed = s.as_str().trim();
                 if !trimmed.is_empty() {
                     return Some(crate::libraries::util::truncate_chars(trimmed, 512));

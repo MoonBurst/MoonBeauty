@@ -248,7 +248,7 @@ impl MoonBeautyApp {
                 unified_items: Vec::new(),
                 bar_time: ClockBackend::get_bar_time(),
                 next_alarm_epoch: if is_bar {
-                    let now = chrono::Local::now().timestamp();
+                    let now = crate::libraries::backend::clock::local_now().unix_timestamp();
                     RemindersOverlay::load()
                         .iter()
                         .filter(|e| e.target_epoch > now)

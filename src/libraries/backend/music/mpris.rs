@@ -6,8 +6,8 @@
 #![allow(clippy::type_complexity)]
 use std::collections::HashMap;
 use tokio::process::Command;
-use zbus::zvariant::OwnedValue;
 use zbus::Connection;
+use zbus::OwnedVariant;
 
 #[derive(Debug, Clone, Default)]
 pub struct MprisTrack {
@@ -175,7 +175,7 @@ impl MprisBackend {
             .await
             .ok()?;
         let t = std::time::Duration::from_secs(2);
-        let metadata: HashMap<String, OwnedValue> =
+        let metadata: HashMap<String, OwnedVariant> =
             tokio::time::timeout(t, proxy.get_property("Metadata"))
                 .await
                 .ok()?
@@ -183,7 +183,7 @@ impl MprisBackend {
 
         let get_str = |key: &str, max: usize| -> Option<String> {
             metadata.get(key).and_then(|v| match &**v {
-                zbus::zvariant::Value::Str(s) => Some(truncate_chars(s.as_str(), max)),
+                zbus::Variant::Str(s) => Some(truncate_chars(s.as_str(), max)),
                 _ => None,
             })
         };
@@ -195,13 +195,13 @@ impl MprisBackend {
         let artist = metadata
             .get("xesam:artist")
             .and_then(|v| match &**v {
-                zbus::zvariant::Value::Str(s) => Some(truncate_chars(s.as_str(), 512)),
-                zbus::zvariant::Value::Array(arr) => {
+                zbus::Variant::Str(s) => Some(truncate_chars(s.as_str(), 512)),
+                zbus::Variant::Array(arr) => {
                     let parts: Vec<String> = arr
                         .iter()
                         .take(8)
                         .filter_map(|item| {
-                            if let zbus::zvariant::Value::Str(s) = item {
+                            if let zbus::Variant::Str(s) = item {
                                 Some(truncate_chars(s.as_str(), 256))
                             } else {
                                 None
@@ -225,8 +225,8 @@ impl MprisBackend {
         let length_sec = metadata
             .get("mpris:length")
             .and_then(|v| match &**v {
-                zbus::zvariant::Value::I64(n) => Some(*n as f64 / 1_000_000.0),
-                zbus::zvariant::Value::U64(n) => Some(*n as f64 / 1_000_000.0),
+                zbus::Variant::I64(n) => Some(*n as f64 / 1_000_000.0),
+                zbus::Variant::U64(n) => Some(*n as f64 / 1_000_000.0),
                 _ => None,
             })
             .unwrap_or(0.0);
@@ -338,8 +338,7 @@ impl MprisBackend {
         };
         // Most players ignore the TrackId argument for SetPosition and just
         // seek within the current track. NoTrack is the safe sentinel.
-        let Ok(track_id) =
-            zbus::zvariant::ObjectPath::try_from("/org/mpris/MediaPlayer2/TrackList/NoTrack")
+        let Ok(track_id) = zbus::ObjectPath::try_from("/org/mpris/MediaPlayer2/TrackList/NoTrack")
         else {
             return;
         };

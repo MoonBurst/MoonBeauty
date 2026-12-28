@@ -110,9 +110,8 @@ pub fn spawn() {
                 items: Arc::new(Mutex::new(HashSet::new())),
             };
             let conn = zbus::connection::Builder::session()
-                .and_then(|b| b.name("org.kde.StatusNotifierWatcher"))
-                .and_then(|b| b.serve_at("/StatusNotifierWatcher", watcher))
-                .expect("zbus builder")
+                .name("org.kde.StatusNotifierWatcher")
+                .serve_at("/StatusNotifierWatcher", watcher)
                 .build()
                 .await;
             match conn {
@@ -440,7 +439,7 @@ pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMen
         .ok()?;
 
     // Menu property is ObjectPath, not String.
-    let menu_obj: zbus::zvariant::OwnedObjectPath = proxy.get_property("Menu").await.ok()?;
+    let menu_obj: zbus::OwnedObjectPath = proxy.get_property("Menu").await.ok()?;
     let menu_path: String = menu_obj.as_str().to_string();
     if menu_path.is_empty() {
         return None;
@@ -459,15 +458,15 @@ pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMen
 
     type RawItem = (
         i32,
-        std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-        Vec<zbus::zvariant::OwnedValue>,
+        std::collections::HashMap<String, zbus::OwnedVariant>,
+        Vec<zbus::OwnedVariant>,
     );
     let (_rev, layout): (u32, RawItem) = reply.body().deserialize().ok()?;
 
     fn parse_item(
         id: i32,
-        props: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
-        children: Vec<zbus::zvariant::OwnedValue>,
+        props: std::collections::HashMap<String, zbus::OwnedVariant>,
+        children: Vec<zbus::OwnedVariant>,
         depth: usize,
     ) -> Vec<TrayMenuItem> {
         // Cap recursion depth; real dbusmenu trees are 2-4 levels deep and
@@ -484,15 +483,15 @@ pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMen
         let mut items = Vec::new();
 
         let label = match props.get("label").map(|v| &**v) {
-            Some(zbus::zvariant::Value::Str(s)) => s.as_str().to_string(),
+            Some(zbus::Variant::Str(s)) => s.as_str().to_string(),
             _ => String::new(),
         };
         let enabled = match props.get("enabled").map(|v| &**v) {
-            Some(zbus::zvariant::Value::Bool(b)) => *b,
+            Some(zbus::Variant::Bool(b)) => *b,
             _ => true,
         };
         let visible = match props.get("visible").map(|v| &**v) {
-            Some(zbus::zvariant::Value::Bool(b)) => *b,
+            Some(zbus::Variant::Bool(b)) => *b,
             _ => true,
         };
         let label_clean = label.replace('_', "");
@@ -525,7 +524,7 @@ pub async fn get_menu_tree(bus: &str, path: &str) -> Option<(String, Vec<TrayMen
                 );
                 break;
             }
-            let val: zbus::zvariant::Value = c.into();
+            let val: zbus::Variant = c.into();
             if let Ok((cid, cprops, ckids)) = val.downcast::<RawItem>() {
                 items.extend(parse_item(cid, cprops, ckids, depth + 1));
             }
@@ -546,10 +545,7 @@ pub async fn trigger_menu_item(
     let conn = tray_session_conn().await?;
     let proxy = zbus::Proxy::new(&conn, bus, menu_path, "com.canonical.dbusmenu").await?;
     proxy
-        .call_method(
-            "Event",
-            &(id, "clicked", zbus::zvariant::Value::from(0i32), 0u32),
-        )
+        .call_method("Event", &(id, "clicked", zbus::Variant::from(0i32), 0u32))
         .await?;
     Ok(())
 }

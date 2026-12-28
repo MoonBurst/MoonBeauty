@@ -1,9 +1,11 @@
-use chrono::{Duration, Local};
 use iced::widget::{button, column, container, row, text, text_input, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use time::macros::format_description;
+use time::{Date, Duration, OffsetDateTime};
 
+use crate::libraries::backend::clock::{local_datetime_at, local_now};
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_insets, inset_row, ShapeBox, ShapeType};
@@ -27,6 +29,13 @@ pub struct ReminderEntry {
 
 pub const REMINDER_TASK_ID: &str = "rem_task";
 pub const REMINDER_WHEN_ID: &str = "rem_when";
+
+fn format_reminder_time(dt: OffsetDateTime) -> String {
+    dt.format(&format_description!(
+        "[weekday repr:short], [month repr:short] [day] [hour repr:12]:[minute] [period]"
+    ))
+    .unwrap_or_default()
+}
 
 #[derive(Debug, Clone)]
 pub enum ReminderMessage {
@@ -65,7 +74,7 @@ impl Default for RemindersOverlay {
 }
 
 fn is_ringing(entry: &ReminderEntry) -> bool {
-    entry.play_sound && entry.target_epoch <= Local::now().timestamp()
+    entry.play_sound && entry.target_epoch <= local_now().unix_timestamp()
 }
 
 impl RemindersOverlay {
@@ -106,7 +115,7 @@ impl RemindersOverlay {
     }
 
     pub fn parse_when(when_expr: &str) -> Result<(i64, String), String> {
-        let now = Local::now();
+        let now = local_now();
         let expr = when_expr.trim().to_lowercase();
         if expr.is_empty() {
             return Err("Enter a time, like 15m, 1 hour, or 5pm.".into());
@@ -114,10 +123,7 @@ impl RemindersOverlay {
 
         if let Some(minutes) = Self::relative_minutes(&expr) {
             let target = now + Duration::minutes(minutes);
-            return Ok((
-                target.timestamp(),
-                target.format("%a, %b %d %I:%M %p").to_string(),
-            ));
+            return Ok((target.unix_timestamp(), format_reminder_time(target)));
         }
 
         let is_tomorrow = expr.contains("tomorrow");
@@ -148,25 +154,26 @@ impl RemindersOverlay {
         };
         let (hour, min) = Self::parse_clock(&time_token)?;
 
-        let resolve = |date: chrono::NaiveDate| {
-            date.and_hms_opt(hour, min, 0)
-                .and_then(|t| t.and_local_timezone(Local).earliest())
+        let resolve = |date: Date| {
+            let hour = u8::try_from(hour).ok()?;
+            let min = u8::try_from(min).ok()?;
+            local_datetime_at(date, hour, min)
         };
         let mut date = if is_tomorrow {
-            now.date_naive() + Duration::days(1)
+            now.date() + Duration::days(1)
         } else {
-            now.date_naive()
+            now.date()
         };
         let mut local_target = resolve(date)
             .ok_or_else(|| "That time does not exist. Try 5pm or 17:00.".to_string())?;
-        if !is_tomorrow && local_target.timestamp() <= now.timestamp() {
+        if !is_tomorrow && local_target.unix_timestamp() <= now.unix_timestamp() {
             date += Duration::days(1);
             local_target = resolve(date)
                 .ok_or_else(|| "That time does not exist. Try 5pm or 17:00.".to_string())?;
         }
         Ok((
-            local_target.timestamp(),
-            local_target.format("%a, %b %d %I:%M %p").to_string(),
+            local_target.unix_timestamp(),
+            format_reminder_time(local_target),
         ))
     }
 
@@ -486,7 +493,7 @@ impl RemindersOverlay {
             Padding::from([14.0 * theme.scale, 20.0 * theme.scale]), Length::Shrink,
         };
 
-        let now = Local::now().timestamp();
+        let now = local_now().unix_timestamp();
         let mut list_col = column![].spacing(8.0 * theme.scale);
         for (idx, item) in self.entries.iter().enumerate() {
             let is_sel = self.selected_idx == Some(idx);
@@ -602,10 +609,13 @@ pub fn save_reminders(entries: &[ReminderEntry]) {
 #[cfg(test)]
 mod tests {
     use super::RemindersOverlay;
+    use crate::libraries::backend::clock::local_now;
+    use time::macros::format_description;
+    use time::{OffsetDateTime, UtcOffset};
 
     #[test]
     fn relative_times_accept_compact_and_spelled_units() {
-        let now = chrono::Local::now().timestamp();
+        let now = local_now().unix_timestamp();
         for (text, minutes) in [
             ("15m", 15),
             ("1h30m", 90),
@@ -631,24 +641,31 @@ mod tests {
 
     #[test]
     fn a_past_clock_time_moves_to_tomorrow() {
-        let now = chrono::Local::now();
-        let past = now - chrono::Duration::hours(1);
-        let text = past.format("%I:%M%p").to_string();
+        let now = local_now();
+        let past = now - time::Duration::hours(1);
+        let text = past
+            .format(&format_description!("[hour repr:12]:[minute][period]"))
+            .unwrap_or_default();
         let (epoch, _) = RemindersOverlay::parse_when(&text).unwrap();
-        assert!(epoch > now.timestamp(), "{text} fired in the past");
-        assert!(epoch <= now.timestamp() + 25 * 3600, "{text} moved too far");
+        assert!(epoch > now.unix_timestamp(), "{text} fired in the past");
+        assert!(
+            epoch <= now.unix_timestamp() + 25 * 3600,
+            "{text} moved too far"
+        );
     }
 
     #[test]
     fn tomorrow_clock_time_uses_tomorrow() {
-        use chrono::TimeZone as _;
-        let now = chrono::Local::now();
+        let now = local_now();
         let (epoch, _) = RemindersOverlay::parse_when("tomorrow 9am").unwrap();
-        let local = chrono::Local.timestamp_opt(epoch, 0).unwrap();
+        let instant = OffsetDateTime::from_unix_timestamp(epoch).unwrap();
+        let local = instant.to_offset(UtcOffset::local_offset_at(instant).unwrap());
+        assert_eq!(local.date(), now.date() + time::Duration::days(1));
         assert_eq!(
-            local.date_naive(),
-            now.date_naive() + chrono::Duration::days(1)
+            local
+                .format(&format_description!("[hour]:[minute]"))
+                .unwrap_or_default(),
+            "09:00"
         );
-        assert_eq!(local.format("%H:%M").to_string(), "09:00");
     }
 }

@@ -1,9 +1,10 @@
-use chrono::{Datelike as _, Local};
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length, Padding};
+use time::macros::format_description;
 
 use crate::libraries::backend::clock::{
-    CalendarEventKind, CalendarViewData, ClockBackend, UpcomingCalendarEvent,
+    local_now, month_number, CalendarEventKind, CalendarViewData, ClockBackend,
+    UpcomingCalendarEvent,
 };
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
@@ -76,7 +77,7 @@ fn kind_look(kind: CalendarEventKind, theme: &ShellTheme) -> (&'static str, iced
 impl CalendarOverlay {
     /// Build the overlay for one date with no events loaded from disk.
     fn base(view_year: i32, view_month: u32, selected_day: u32) -> Self {
-        let today = Local::now().date_naive();
+        let today = local_now().date();
         Self {
             view_year,
             view_month,
@@ -101,22 +102,24 @@ impl CalendarOverlay {
     }
 
     pub fn empty() -> Self {
-        let now = Local::now().date_naive();
-        Self::base(now.year(), now.month(), now.day())
+        let now = local_now().date();
+        Self::base(now.year(), month_number(now.month()), u32::from(now.day()))
     }
 
     /// Overlay pinned to one month, with `day` selected (today's day when
     /// `None`). Used when the calendar opens from the bar's calendar tooltip.
     pub fn new_at(view_year: i32, view_month: u32, day: Option<u32>) -> Self {
-        let sel_day = day.unwrap_or_else(|| Local::now().date_naive().day());
+        let sel_day = day.unwrap_or_else(|| u32::from(local_now().date().day()));
         let mut ov = Self::base(view_year, view_month, sel_day);
         ov.refresh();
         ov
     }
 
     pub fn new() -> Self {
-        let now = Local::now().date_naive();
-        let (mut view_year, mut view_month, mut sel_day) = (now.year(), now.month(), now.day());
+        let now = local_now().date();
+        let month = month_number(now.month());
+        let (mut view_year, mut view_month, mut sel_day) =
+            (now.year(), month, u32::from(now.day()));
         if let Ok(raw) = std::env::var("MBS_CALENDAR_DATE") {
             let parts: Vec<u32> = raw
                 .split(':')
@@ -194,13 +197,15 @@ impl CalendarOverlay {
                 self.refresh();
             }
             CalendarMessage::JumpToday => {
-                let now = Local::now().date_naive();
+                let now = local_now().date();
+                let month = month_number(now.month());
+                let day = u32::from(now.day());
                 self.view_year = now.year();
-                self.view_month = now.month();
-                self.selected_month = now.month();
-                self.selected_day = now.day();
-                self.month_input = now.month().to_string();
-                self.day_input = now.day().to_string();
+                self.view_month = month;
+                self.selected_month = month;
+                self.selected_day = day;
+                self.month_input = month.to_string();
+                self.day_input = day.to_string();
                 self.error = None;
                 self.refresh();
             }
@@ -656,7 +661,9 @@ impl CalendarOverlay {
                 };
                 let sub = format!(
                     "{} · Yearly · {} · {}",
-                    up.date.format("%b %d"),
+                    up.date
+                        .format(&format_description!("[month repr:short] [day]"))
+                        .unwrap_or_default(),
                     when,
                     alerts_str
                 );

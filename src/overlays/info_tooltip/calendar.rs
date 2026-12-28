@@ -1,5 +1,6 @@
 use super::*;
 use crate::libraries::style::{flat_btn, FillCenter};
+use time::macros::format_description;
 
 /// What the calendar body needs for one month.
 ///
@@ -296,7 +297,12 @@ impl App {
                 let when = match up.days_until {
                     0 => "Today".to_string(),
                     1 => "Tomorrow".to_string(),
-                    n => format!("{} ({n}d)", up.date.format("%b %d")),
+                    n => format!(
+                        "{} ({n}d)",
+                        up.date
+                            .format(&format_description!("[month repr:short] [day]"))
+                            .unwrap_or_default()
+                    ),
                 };
                 let line = row![
                     text(format!("{} {}", icon, up.event.title))

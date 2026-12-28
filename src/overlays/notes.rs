@@ -1,10 +1,11 @@
-use chrono::Local;
 use iced::widget::{button, column, container, row, text, Stack};
 use iced::{Alignment, Element, Length, Padding};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use time::macros::format_description;
 
+use crate::libraries::backend::clock::local_now;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{hex_card_insets, inset_row, ShapeBox, ShapeType};
@@ -192,7 +193,9 @@ impl NotesOverlay {
                 let clean = self.input_text.trim();
                 if !clean.is_empty() {
                     let max_id = self.notes.iter().map(|n| n.id).max().unwrap_or(0);
-                    let ts = Local::now().format("%Y-%m-%d %H:%M").to_string();
+                    let ts = local_now()
+                        .format(&format_description!("[year]-[month]-[day] [hour]:[minute]"))
+                        .unwrap_or_default();
                     self.notes.insert(
                         0,
                         NoteItem {

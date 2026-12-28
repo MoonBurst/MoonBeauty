@@ -12,13 +12,12 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Color, Element, Length, Task};
 use std::time::Instant;
 
-use crate::libraries::backend::clock::CalendarEventKind;
+use crate::libraries::backend::clock::{local_now, month_number, CalendarEventKind};
 use crate::libraries::backend::unified::checks::UnifiedItemStatus;
 use crate::libraries::backend::{ClockBackend, MprisTrack, SystemCollector};
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::config::ShellSettings;
 use crate::libraries::style::TextExt;
-use chrono::Datelike as _;
 
 use crate::overlays::tooltip_common::{
     shaped_bubble, shaped_button, tooltip_card, BubbleStyle, InBarTooltipConfig, SlantedRowSpec,
@@ -139,7 +138,7 @@ impl App {
     pub fn new_in_bar(cfg: &InBarTooltipConfig) -> (Self, Task<Message>) {
         use crate::overlays::tooltip_engine::TooltipShell;
         let mode = cfg.id.clone();
-        let now = chrono::Local::now();
+        let now = local_now();
         let app = Self {
             shell: TooltipShell::from_config(cfg, 0, 0),
             mode: mode.clone(),
@@ -154,7 +153,7 @@ impl App {
             music_seek_drag: None,
             music_sources: crate::libraries::backend::music::MusicSources::load(),
             cal_year: now.year(),
-            cal_month: now.month(),
+            cal_month: month_number(now.month()),
             open_calendar_editor: None,
             open_unified_editor: false,
             unified_toggle_error: None,
@@ -584,9 +583,9 @@ impl App {
             }
             Message::CalendarToday => {
                 self.shell.touch();
-                let now = chrono::Local::now();
+                let now = local_now();
                 self.cal_year = now.year();
-                self.cal_month = now.month();
+                self.cal_month = month_number(now.month());
                 self.data = Some(InfoData::Calendar(ClockBackend::compute_calendar(
                     self.cal_year,
                     self.cal_month,

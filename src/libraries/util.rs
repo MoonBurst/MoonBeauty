@@ -157,9 +157,9 @@ async fn send_alert_dbus(
         let Some(connection) = conn.as_ref() else {
             return false;
         };
-        let mut hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> =
+        let mut hints: std::collections::HashMap<&str, zbus::Variant<'_>> =
             std::collections::HashMap::new();
-        hints.insert("urgency", zbus::zvariant::Value::U8(level));
+        hints.insert("urgency", zbus::Variant::U8(level));
         connection
             .call_method(
                 Some("org.freedesktop.Notifications"),

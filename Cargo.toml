@@ -36,7 +36,7 @@ tokio = { version = "1.38", features = [
 futures-util = "0.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-chrono = { version = "0.4", features = ["serde"] }
+time = { version = "0.3", features = ["local-offset", "macros", "formatting", "parsing"] }
 dirs = "5.0"
 walkdir = "2.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
@@ -48,8 +48,8 @@ async-imap = { version = "0.10", default-features = false, features = ["runtime-
 async-native-tls = { version = "0.5", default-features = false, features = ["runtime-tokio"] }
 mail-parser = "0.9"
 html2text = "0.12"
-rfd = { version = "0.14", default-features = false, features = ["xdg-portal", "tokio"] }
-zbus = { version = "4.4", features = ["tokio"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+zbus = { version = "6.9", features = ["tokio"] }
 # `iced_tiny_skia` depends on softbuffer but leaves its platform backend to the
 # consumer, so ask for the Wayland one explicitly.
 softbuffer = { version = "0.4", default-features = false, features = ["wayland"] }

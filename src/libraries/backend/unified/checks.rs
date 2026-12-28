@@ -732,7 +732,7 @@ async fn systemd_state(unit: &str) -> Result<String, String> {
         .call_method("GetUnit", &(unit,))
         .await
         .map_err(|e| e.to_string())?;
-    let unit_path: zbus::zvariant::OwnedObjectPath =
+    let unit_path: zbus::OwnedObjectPath =
         reply.body().deserialize().map_err(|e| format!("{:?}", e))?;
 
     let unit_proxy = zbus::Proxy::new(

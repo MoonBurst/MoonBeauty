@@ -1,10 +1,40 @@
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Utc, Weekday};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use time::macros::format_description;
+use time::{Date, Duration, Month, OffsetDateTime, UtcOffset, Weekday};
 
 const MAX_CALENDAR_EVENTS_BYTES: u64 = 4 * 1024 * 1024;
 const DEFAULT_UPCOMING_DAYS: u32 = 30;
+
+/// Current local date and time. Falls back to UTC if the system offset is unknown.
+pub fn local_now() -> OffsetDateTime {
+    OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc())
+}
+
+/// Current month number (1-12).
+pub fn month_number(month: Month) -> u32 {
+    u32::from(u8::from(month))
+}
+
+/// Convert a wall-clock date and time in the local zone to an instant.
+/// Returns `None` for a time that does not exist because of a DST jump.
+/// For a time that happens twice, returns the earlier instant.
+pub fn local_datetime_at(date: Date, hour: u8, minute: u8) -> Option<OffsetDateTime> {
+    let wall = date.with_hms(hour, minute, 0).ok()?.assume_utc();
+    let offsets = [
+        UtcOffset::local_offset_at(wall - Duration::days(1)).ok()?,
+        UtcOffset::local_offset_at(wall).ok()?,
+        UtcOffset::local_offset_at(wall + Duration::days(1)).ok()?,
+    ];
+    offsets
+        .into_iter()
+        .filter_map(|offset| {
+            let candidate = wall - Duration::seconds(i64::from(offset.whole_seconds()));
+            (UtcOffset::local_offset_at(candidate).ok()? == offset).then_some(candidate)
+        })
+        .min_by_key(|candidate| candidate.unix_timestamp())
+}
 
 #[derive(Debug, Clone)]
 pub struct WorldZoneColumn {
@@ -33,7 +63,7 @@ pub struct CalendarEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpcomingCalendarEvent {
     pub event: CalendarEvent,
-    pub date: NaiveDate,
+    pub date: Date,
     pub days_until: u32,
 }
 
@@ -50,17 +80,24 @@ fn max_day_for_month(month: u32) -> u32 {
     }
 }
 
+/// Build a calendar date from a year, month (1-12), and day.
+pub fn calendar_date(year: i32, month: u32, day: u32) -> Option<Date> {
+    let month = Month::try_from(u8::try_from(month).ok()?).ok()?;
+    let day = u8::try_from(day).ok()?;
+    Date::from_calendar_date(year, month, day).ok()
+}
+
 /// Resolve `(month, day)` in `year`. Feb 29 falls back to Feb 28 in non-leap years.
-pub fn resolve_event_date(year: i32, month: u32, day: u32) -> Option<NaiveDate> {
+pub fn resolve_event_date(year: i32, month: u32, day: u32) -> Option<Date> {
     if month == 2 && day == 29 {
-        NaiveDate::from_ymd_opt(year, 2, 29).or_else(|| NaiveDate::from_ymd_opt(year, 2, 28))
+        calendar_date(year, 2, 29).or_else(|| calendar_date(year, 2, 28))
     } else {
-        NaiveDate::from_ymd_opt(year, month, day)
+        calendar_date(year, month, day)
     }
 }
 
 /// Next occurrence of `(month, day)` on or after `today`.
-pub fn next_occurrence(month: u32, day: u32, today: NaiveDate) -> Option<NaiveDate> {
+pub fn next_occurrence(month: u32, day: u32, today: Date) -> Option<Date> {
     let this_year = resolve_event_date(today.year(), month, day)?;
     if this_year >= today {
         Some(this_year)
@@ -102,7 +139,7 @@ pub fn add_event_at(
     notify_days_before.dedup();
 
     let mut events = load_events_at(path);
-    let now_ms = Utc::now().timestamp_millis().max(1) as u64;
+    let now_ms = (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000).max(1) as u64;
     let max_id = events.iter().map(|e| e.id).max().unwrap_or(0);
     let id = now_ms.max(max_id + 1);
 
@@ -140,7 +177,10 @@ pub fn month_events_for(
             continue;
         }
         if let Some(resolved) = resolve_event_date(year, ev.month, ev.day) {
-            by_day.entry(resolved.day()).or_default().push(ev.clone());
+            by_day
+                .entry(u32::from(resolved.day()))
+                .or_default()
+                .push(ev.clone());
         }
     }
     for list in by_day.values_mut() {
@@ -151,7 +191,7 @@ pub fn month_events_for(
 
 pub fn upcoming_events_from(
     events: &[CalendarEvent],
-    today: NaiveDate,
+    today: Date,
     within_days: u32,
 ) -> Vec<UpcomingCalendarEvent> {
     let mut out = Vec::new();
@@ -159,7 +199,7 @@ pub fn upcoming_events_from(
         let Some(date) = next_occurrence(ev.month, ev.day, today) else {
             continue;
         };
-        let diff = date.signed_duration_since(today).num_days();
+        let diff = (date - today).whole_days();
         if diff >= 0 && diff <= within_days as i64 {
             out.push(UpcomingCalendarEvent {
                 event: ev.clone(),
@@ -277,71 +317,128 @@ static WORLD_COLUMNS: &[ZoneColumnSpec] = &[
     },
 ];
 
-fn utc_at(year: i32, month: u32, day: u32, hour: u32, min: u32, sec: u32) -> Option<DateTime<Utc>> {
-    Utc.with_ymd_and_hms(year, month, day, hour, min, sec)
-        .single()
+fn utc_at(
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    min: u32,
+    sec: u32,
+) -> Option<OffsetDateTime> {
+    let date = calendar_date(year, month, day)?;
+    date.with_hms(
+        u8::try_from(hour).ok()?,
+        u8::try_from(min).ok()?,
+        u8::try_from(sec).ok()?,
+    )
+    .ok()
+    .map(|dt| dt.assume_utc())
 }
 
-fn nth_weekday(year: i32, month: u32, weekday: Weekday, nth: u32) -> Option<NaiveDate> {
-    let first = NaiveDate::from_ymd_opt(year, month, 1)?;
-    let delta = (weekday.num_days_from_monday() + 7 - first.weekday().num_days_from_monday()) % 7;
-    NaiveDate::from_ymd_opt(year, month, 1 + delta + 7 * (nth - 1))
+fn nth_weekday(year: i32, month: u32, weekday: Weekday, nth: u32) -> Option<Date> {
+    let first = calendar_date(year, month, 1)?;
+    let delta =
+        (weekday.number_days_from_monday() + 7 - first.weekday().number_days_from_monday()) % 7;
+    let day = u32::from(delta) + 1 + 7 * nth.checked_sub(1)?;
+    calendar_date(year, month, day)
 }
 
-fn last_weekday(year: i32, month: u32, weekday: Weekday) -> Option<NaiveDate> {
-    let next_month = if month == 12 {
-        NaiveDate::from_ymd_opt(year + 1, 1, 1)?
+fn last_weekday(year: i32, month: u32, weekday: Weekday) -> Option<Date> {
+    let (next_year, next_month) = if month == 12 {
+        (year + 1, 1)
     } else {
-        NaiveDate::from_ymd_opt(year, month + 1, 1)?
+        (year, month + 1)
     };
-    let last = next_month.pred_opt()?;
-    let delta = (last.weekday().num_days_from_monday() + 7 - weekday.num_days_from_monday()) % 7;
-    Some(last - Duration::days(delta as i64))
+    let last = calendar_date(next_year, next_month, 1)?.previous_day()?;
+    let delta =
+        (last.weekday().number_days_from_monday() + 7 - weekday.number_days_from_monday()) % 7;
+    Some(last - Duration::days(i64::from(delta)))
 }
 
-fn rule_is_dst(rule: DstRule, utc: DateTime<Utc>, std_offset_min: i32) -> bool {
+fn rule_is_dst(rule: DstRule, utc: OffsetDateTime, std_offset_min: i32) -> bool {
     let year = utc.year();
     match rule {
         DstRule::None => false,
         DstRule::Us => {
             // DST starts at 02:00 standard time on the second Sunday in March
             // and ends at 02:00 daylight time on the first Sunday in November.
-            let Some(start_day) = nth_weekday(year, 3, Weekday::Sun, 2) else {
+            let Some(start_day) = nth_weekday(year, 3, Weekday::Sunday, 2) else {
                 return false;
             };
-            let Some(end_day) = nth_weekday(year, 11, Weekday::Sun, 1) else {
+            let Some(end_day) = nth_weekday(year, 11, Weekday::Sunday, 1) else {
                 return false;
             };
             let start = utc_at(
                 start_day.year(),
-                start_day.month(),
-                start_day.day(),
+                month_number(start_day.month()),
+                u32::from(start_day.day()),
                 2,
                 0,
                 0,
             )
-            .map(|t| t - Duration::minutes(std_offset_min as i64));
-            let end = utc_at(end_day.year(), end_day.month(), end_day.day(), 2, 0, 0)
-                .map(|t| t - Duration::minutes((std_offset_min + 60) as i64));
+            .map(|t| t - Duration::minutes(i64::from(std_offset_min)));
+            let end = utc_at(
+                end_day.year(),
+                month_number(end_day.month()),
+                u32::from(end_day.day()),
+                2,
+                0,
+                0,
+            )
+            .map(|t| t - Duration::minutes(i64::from(std_offset_min + 60)));
             matches!((start, end), (Some(s), Some(e)) if utc >= s && utc < e)
         }
         DstRule::Eu => {
             // DST runs from 01:00 UTC on the last Sunday in March to 01:00 UTC
             // on the last Sunday in October.
-            let start = last_weekday(year, 3, Weekday::Sun)
-                .and_then(|d| utc_at(d.year(), d.month(), d.day(), 1, 0, 0));
-            let end = last_weekday(year, 10, Weekday::Sun)
-                .and_then(|d| utc_at(d.year(), d.month(), d.day(), 1, 0, 0));
+            let start = last_weekday(year, 3, Weekday::Sunday).and_then(|d| {
+                utc_at(
+                    d.year(),
+                    month_number(d.month()),
+                    u32::from(d.day()),
+                    1,
+                    0,
+                    0,
+                )
+            });
+            let end = last_weekday(year, 10, Weekday::Sunday).and_then(|d| {
+                utc_at(
+                    d.year(),
+                    month_number(d.month()),
+                    u32::from(d.day()),
+                    1,
+                    0,
+                    0,
+                )
+            });
             matches!((start, end), (Some(s), Some(e)) if utc >= s && utc < e)
         }
         DstRule::Cairo => {
             // DST starts at 00:00 standard time on the last Friday in April and
             // ends at 24:00 daylight time on the last Thursday in October.
-            let start = last_weekday(year, 4, Weekday::Fri)
-                .and_then(|d| utc_at(d.year(), d.month(), d.day(), 0, 0, 0))
+            let start = last_weekday(year, 4, Weekday::Friday)
+                .and_then(|d| {
+                    utc_at(
+                        d.year(),
+                        month_number(d.month()),
+                        u32::from(d.day()),
+                        0,
+                        0,
+                        0,
+                    )
+                })
                 .map(|t| t - Duration::hours(2));
-            let end = last_weekday(year, 10, Weekday::Thu)
-                .and_then(|d| utc_at(d.year(), d.month(), d.day(), 0, 0, 0))
+            let end = last_weekday(year, 10, Weekday::Thursday)
+                .and_then(|d| {
+                    utc_at(
+                        d.year(),
+                        month_number(d.month()),
+                        u32::from(d.day()),
+                        0,
+                        0,
+                        0,
+                    )
+                })
                 .map(|t| t + Duration::hours(21));
             matches!((start, end), (Some(s), Some(e)) if utc >= s && utc < e)
         }
@@ -349,18 +446,36 @@ fn rule_is_dst(rule: DstRule, utc: DateTime<Utc>, std_offset_min: i32) -> bool {
             // Southern hemisphere: DST runs from 02:00 standard time on the
             // first Sunday in October to 03:00 daylight time on the first
             // Sunday in April.
-            let end = nth_weekday(year, 4, Weekday::Sun, 1)
-                .and_then(|d| utc_at(d.year(), d.month(), d.day(), 3, 0, 0))
+            let end = nth_weekday(year, 4, Weekday::Sunday, 1)
+                .and_then(|d| {
+                    utc_at(
+                        d.year(),
+                        month_number(d.month()),
+                        u32::from(d.day()),
+                        3,
+                        0,
+                        0,
+                    )
+                })
                 .map(|t| t - Duration::hours(11));
-            let start = nth_weekday(year, 10, Weekday::Sun, 1)
-                .and_then(|d| utc_at(d.year(), d.month(), d.day(), 2, 0, 0))
+            let start = nth_weekday(year, 10, Weekday::Sunday, 1)
+                .and_then(|d| {
+                    utc_at(
+                        d.year(),
+                        month_number(d.month()),
+                        u32::from(d.day()),
+                        2,
+                        0,
+                        0,
+                    )
+                })
                 .map(|t| t - Duration::hours(10));
             matches!((start, end), (Some(s), Some(e)) if utc >= s || utc < e)
         }
     }
 }
 
-fn zone_offset_and_abbr(zone: &ZoneSpec, utc: DateTime<Utc>) -> (i32, &'static str) {
+fn zone_offset_and_abbr(zone: &ZoneSpec, utc: OffsetDateTime) -> (i32, &'static str) {
     let dst = rule_is_dst(zone.rule, utc, zone.std_offset_min);
     let offset_min = zone.std_offset_min + if dst { 60 } else { 0 };
     let abbr = if dst { zone.dst_abbr } else { zone.std_abbr };
@@ -415,7 +530,7 @@ fn local_zone_id() -> Option<String> {
 }
 
 fn world_matrix_at(
-    now_utc: DateTime<Utc>,
+    now_utc: OffsetDateTime,
     local_id: Option<&str>,
     local_offset_min: i32,
 ) -> Vec<WorldZoneColumn> {
@@ -427,9 +542,9 @@ fn world_matrix_at(
                 .iter()
                 .map(|zone| {
                     let (offset_min, abbr) = zone_offset_and_abbr(zone, now_utc);
-                    let time = (now_utc + Duration::minutes(offset_min as i64))
-                        .format("%I:%M %p")
-                        .to_string();
+                    let time = (now_utc + Duration::minutes(i64::from(offset_min)))
+                        .format(&format_description!("[hour repr:12]:[minute] [period]"))
+                        .unwrap_or_default();
                     let is_me = match local_id {
                         Some(id) => zone.ids.contains(&id),
                         None => offset_min == local_offset_min,
@@ -449,14 +564,16 @@ pub struct ClockBackend;
 
 impl ClockBackend {
     pub fn get_bar_time() -> String {
-        Local::now().format("%I:%M %p").to_string()
+        local_now()
+            .format(&format_description!("[hour repr:12]:[minute] [period]"))
+            .unwrap_or_default()
     }
 
     pub fn get_world_matrix() -> Vec<WorldZoneColumn> {
-        let now_utc = Utc::now();
+        let now_utc = OffsetDateTime::now_utc();
         let local_id = local_zone_id();
-        let local = Local::now();
-        let local_offset_min = (local.naive_local() - local.naive_utc()).num_minutes() as i32;
+        let local = local_now();
+        let local_offset_min = i32::from(local.offset().whole_minutes());
         world_matrix_at(now_utc, local_id.as_deref(), local_offset_min)
     }
 
@@ -487,48 +604,43 @@ impl ClockBackend {
 
     pub fn upcoming_events(within_days: u32) -> Vec<UpcomingCalendarEvent> {
         let events = Self::load_events();
-        upcoming_events_from(&events, Local::now().date_naive(), within_days)
+        upcoming_events_from(&events, local_now().date(), within_days)
     }
 
     pub fn compute_calendar(year: i32, month: u32) -> CalendarViewData {
-        let now = Local::now();
+        let now = local_now();
         let events = Self::load_events();
-        Self::compute_calendar_with_events(year, month, now.date_naive(), &events)
+        Self::compute_calendar_with_events(year, month, now.date(), &events)
     }
 
     pub fn compute_calendar_with_events(
         year: i32,
         month: u32,
-        today: NaiveDate,
+        today: Date,
         events: &[CalendarEvent],
     ) -> CalendarViewData {
         let y = if year > 0 { year } else { today.year() };
+        let today_month = month_number(today.month());
         let m = if (1..=12).contains(&month) {
             month
         } else {
-            today.month()
+            today_month
         };
 
-        let first_day = NaiveDate::from_ymd_opt(y, m, 1).unwrap_or_default();
-        let first_day_offset = first_day.weekday().num_days_from_sunday() as usize;
+        let first_day = calendar_date(y, m, 1).unwrap_or(Date::MIN);
+        let first_day_offset = first_day.weekday().number_days_from_sunday() as usize;
+        let days_in_month = u32::from(first_day.month().length(first_day.year()));
 
-        let days_in_month = if m == 12 {
-            NaiveDate::from_ymd_opt(y + 1, 1, 1)
-        } else {
-            NaiveDate::from_ymd_opt(y, m + 1, 1)
-        }
-        .unwrap_or_default()
-        .signed_duration_since(first_day)
-        .num_days() as u32;
-
-        let today_day = if y == today.year() && m == today.month() {
-            today.day()
+        let today_day = if y == today.year() && m == today_month {
+            u32::from(today.day())
         } else {
             0
         };
 
         CalendarViewData {
-            month_label: first_day.format("%B %Y").to_string(),
+            month_label: first_day
+                .format(&format_description!("[month repr:long] [year]"))
+                .unwrap_or_default(),
             year: y,
             month: m,
             first_day_offset,
@@ -627,18 +739,9 @@ mod tests {
             notify_days_before: vec![0, 1],
         };
 
-        assert_eq!(
-            resolve_event_date(2024, 2, 29),
-            NaiveDate::from_ymd_opt(2024, 2, 29)
-        );
-        assert_eq!(
-            resolve_event_date(2026, 2, 29),
-            NaiveDate::from_ymd_opt(2026, 2, 28)
-        );
-        assert_eq!(
-            resolve_event_date(2100, 2, 29),
-            NaiveDate::from_ymd_opt(2100, 2, 28)
-        );
+        assert_eq!(resolve_event_date(2024, 2, 29), calendar_date(2024, 2, 29));
+        assert_eq!(resolve_event_date(2026, 2, 29), calendar_date(2026, 2, 28));
+        assert_eq!(resolve_event_date(2100, 2, 29), calendar_date(2100, 2, 28));
 
         let leap_markers = month_events_for(std::slice::from_ref(&leap_bday), 2024, 2);
         assert!(leap_markers.contains_key(&29));
@@ -648,26 +751,23 @@ mod tests {
         assert!(non_leap_markers.contains_key(&28));
         assert!(!non_leap_markers.contains_key(&29));
 
-        let today_leap = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
+        let today_leap = calendar_date(2024, 2, 29).unwrap();
         let up_leap = upcoming_events_from(std::slice::from_ref(&leap_bday), today_leap, 5);
         assert_eq!(up_leap.len(), 1);
         assert_eq!(up_leap[0].days_until, 0);
         assert_eq!(up_leap[0].date, today_leap);
 
-        let after_leap = NaiveDate::from_ymd_opt(2024, 3, 1).unwrap();
+        let after_leap = calendar_date(2024, 3, 1).unwrap();
         assert_eq!(
             next_occurrence(2, 29, after_leap),
-            NaiveDate::from_ymd_opt(2025, 2, 28)
+            calendar_date(2025, 2, 28)
         );
 
-        let before_non_leap = NaiveDate::from_ymd_opt(2026, 2, 25).unwrap();
+        let before_non_leap = calendar_date(2026, 2, 25).unwrap();
         let up_non_leap = upcoming_events_from(&[leap_bday], before_non_leap, 7);
         assert_eq!(up_non_leap.len(), 1);
         assert_eq!(up_non_leap[0].days_until, 3);
-        assert_eq!(
-            up_non_leap[0].date,
-            NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
-        );
+        assert_eq!(up_non_leap[0].date, calendar_date(2026, 2, 28).unwrap());
     }
 
     #[test]
@@ -699,24 +799,18 @@ mod tests {
             },
         ];
 
-        let dec28 = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let dec28 = calendar_date(2026, 12, 28).unwrap();
         let upcoming = upcoming_events_from(&events, dec28, 7);
         assert_eq!(upcoming.len(), 2);
         assert_eq!(upcoming[0].event.title, "NYE");
         assert_eq!(upcoming[0].days_until, 3);
-        assert_eq!(
-            upcoming[0].date,
-            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
-        );
+        assert_eq!(upcoming[0].date, calendar_date(2026, 12, 31).unwrap());
         assert_eq!(upcoming[1].event.title, "Jan Second");
         assert_eq!(upcoming[1].days_until, 5);
-        assert_eq!(
-            upcoming[1].date,
-            NaiveDate::from_ymd_opt(2027, 1, 2).unwrap()
-        );
+        assert_eq!(upcoming[1].date, calendar_date(2027, 1, 2).unwrap());
 
         // Dec 2023 -> Feb 29, 2024 leap year rollover
-        let dec20_2023 = NaiveDate::from_ymd_opt(2023, 12, 20).unwrap();
+        let dec20_2023 = calendar_date(2023, 12, 20).unwrap();
         let leap_ev = vec![CalendarEvent {
             id: 4,
             title: "Leap".into(),
@@ -727,10 +821,7 @@ mod tests {
         }];
         let cross_leap = upcoming_events_from(&leap_ev, dec20_2023, 80);
         assert_eq!(cross_leap.len(), 1);
-        assert_eq!(
-            cross_leap[0].date,
-            NaiveDate::from_ymd_opt(2024, 2, 29).unwrap()
-        );
+        assert_eq!(cross_leap[0].date, calendar_date(2024, 2, 29).unwrap());
         assert_eq!(cross_leap[0].days_until, 71);
 
         let view = ClockBackend::compute_calendar_with_events(2026, 12, dec28, &events);
@@ -738,10 +829,10 @@ mod tests {
         assert_eq!(view.upcoming_events.len(), 3);
     }
 
-    fn utc(rfc3339: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(rfc3339)
+    fn utc(rfc3339: &str) -> OffsetDateTime {
+        OffsetDateTime::parse(rfc3339, &time::format_description::well_known::Rfc3339)
             .unwrap()
-            .with_timezone(&Utc)
+            .to_offset(UtcOffset::UTC)
     }
 
     fn find_zone<'a>(

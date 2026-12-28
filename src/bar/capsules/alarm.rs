@@ -4,7 +4,7 @@ pub(super) fn render<'a, Message: 'a>(
     telemetry: &'a UnifiedTelemetry,
     theme: &ShellTheme,
 ) -> (Element<'a, Message>, CapsuleAction, Color) {
-    let now = chrono::Local::now().timestamp();
+    let now = crate::libraries::backend::clock::local_now().unix_timestamp();
     let (txt, col) = match telemetry.next_alarm_epoch.filter(|&epoch| epoch > now) {
         Some(target_epoch) => {
             let diff = (target_epoch - now).max(0);

@@ -1,9 +1,10 @@
 use super::coordinator::LockIpc;
-use chrono::Local;
 use iced::widget::{column, container, text};
 use iced::{Alignment, Element, Length, Padding};
 use std::sync::mpsc;
+use time::macros::format_description;
 
+use crate::libraries::backend::clock::local_now;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::{ShapeBox, ShapeType};
 use crate::libraries::style::{fill_box, inset_x, TextExt};
@@ -221,9 +222,13 @@ impl LockscreenOverlay {
     }
 
     pub fn view<'a>(&'a self, theme: &'a ShellTheme) -> Element<'a, LockMessage> {
-        let now = Local::now();
-        let time_str = now.format("%H:%M").to_string();
-        let date_str = now.format("%A, %B %d").to_string();
+        let now = local_now();
+        let time_str = now
+            .format(&format_description!("[hour]:[minute]"))
+            .unwrap_or_default();
+        let date_str = now
+            .format(&format_description!("[weekday], [month repr:long] [day]"))
+            .unwrap_or_default();
 
         let card_w = 640.0_f32;
         let card_h = 460.0_f32;

@@ -1,4 +1,3 @@
-use chrono::Local;
 use iced::Element;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
@@ -6,9 +5,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
+use time::macros::format_description;
 
 use super::icon_resolve::{avatar_path_for, resolve_app_icon};
 use super::view::{history_row_height, HISTORY_ROW_GAP};
+use crate::libraries::backend::clock::local_now;
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::shape_box::AngledHexGeometry;
@@ -602,7 +603,9 @@ impl NotificationOverlay {
             app_name: app_name.to_string(),
             summary: summary.to_string(),
             body: body.to_string(),
-            timestamp: Local::now().format("%I:%M %p").to_string(),
+            timestamp: local_now()
+                .format(&format_description!("[hour repr:12]:[minute] [period]"))
+                .unwrap_or_default(),
             is_read: false,
             is_urgent,
             is_resident,
