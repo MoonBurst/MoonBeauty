@@ -211,29 +211,19 @@ async fn check_one(item: &UnifiedItem, ctx: &CheckCtx) -> UnifiedItemStatus {
     }
 }
 
+fn with_ok(ok: bool, fail: impl FnOnce() -> String) -> (bool, String) {
+    (ok, if ok { String::new() } else { fail() })
+}
+
 async fn check_item(check: &UnifiedCheck, ctx: &CheckCtx) -> (bool, String, bool) {
     let (ok, msg) = match check {
         UnifiedCheck::Process { name } => {
             let ok = ctx.proc_names().contains(name);
-            (
-                ok,
-                if ok {
-                    String::new()
-                } else {
-                    format!("{} not running", name)
-                },
-            )
+            with_ok(ok, || format!("{} not running", name))
         }
         UnifiedCheck::PortOpen { port } => {
             let ok = port_open(*port).await;
-            (
-                ok,
-                if ok {
-                    String::new()
-                } else {
-                    format!("port {} closed", port)
-                },
-            )
+            with_ok(ok, || format!("port {} closed", port))
         }
         UnifiedCheck::SystemdActive { unit } => match systemd_state(unit).await {
             Ok(state) => {
@@ -251,25 +241,11 @@ async fn check_item(check: &UnifiedCheck, ctx: &CheckCtx) -> (bool, String, bool
         },
         UnifiedCheck::File { path } => {
             let ok = std::path::Path::new(path).is_file();
-            (
-                ok,
-                if ok {
-                    String::new()
-                } else {
-                    format!("missing: {}", path)
-                },
-            )
+            with_ok(ok, || format!("missing: {}", path))
         }
         UnifiedCheck::Directory { path } => {
             let ok = std::path::Path::new(path).is_dir();
-            (
-                ok,
-                if ok {
-                    String::new()
-                } else {
-                    format!("no dir: {}", path)
-                },
-            )
+            with_ok(ok, || format!("no dir: {}", path))
         }
         UnifiedCheck::Mounted { path } => {
             let ok = is_mounted(ctx.mounts.as_deref().unwrap_or(""), path);

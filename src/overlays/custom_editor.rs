@@ -547,6 +547,10 @@ impl CustomEditorOverlay {
         };
 
         let chip = |label, msg, col| editor_shell::chip(label, msg, col, col, &l);
+        let mono_row =
+            |label: &'a str, placeholder: &'a str, value: &'a str, msg: fn(String) -> Msg| {
+                editor_shell::monospace_row(label, placeholder, value, msg, None, 110.0, &l)
+            };
         let mut form_col = column![
             editor_shell::form_header(
                 if self.editing_idx.is_some() {
@@ -632,32 +636,23 @@ impl CustomEditorOverlay {
             .push(
                 text("Rows: Both makes the module use both bar rows on the left or right side.").styled(l.fs_xs, l.muted),
             )
-            .push(editor_shell::monospace_row(
+            .push(mono_row(
                 "Left Click Cmd:",
                 "optional command (when Click: Run Cmd)",
                 &self.draft_left_click_cmd,
                 Msg::LeftClickCmdChanged,
-                None,
-                110.0,
-                &l,
             ))
-            .push(editor_shell::monospace_row(
+            .push(mono_row(
                 "Right Click Cmd:",
                 "optional right-click shell command",
                 &self.draft_right_click_cmd,
                 Msg::RightClickCmdChanged,
-                None,
-                110.0,
-                &l,
             ))
-            .push(editor_shell::monospace_row(
+            .push(mono_row(
                 "Body Cmd:",
                 "optional tooltip/overlay body command",
                 &self.draft_body_cmd,
                 Msg::BodyCmdChanged,
-                None,
-                110.0,
-                &l,
             ));
 
         if self.draft_open_mode == CustomOpenMode::Overlay {
@@ -675,32 +670,23 @@ impl CustomEditorOverlay {
                     110.0,
                     &l,
                 ))
-                .push(editor_shell::monospace_row(
+                .push(mono_row(
                     "Input Cmd:",
                     "optional cmd using $1 / $MBS_INPUT (blank = filter list)",
                     &self.draft_input_cmd,
                     Msg::InputCmdChanged,
-                    None,
-                    110.0,
-                    &l,
                 ))
-                .push(editor_shell::monospace_row(
+                .push(mono_row(
                     "List Cmd:",
                     "optional cmd outputting one row per line",
                     &self.draft_list_cmd,
                     Msg::ListCmdChanged,
-                    None,
-                    110.0,
-                    &l,
                 ))
-                .push(editor_shell::monospace_row(
+                .push(mono_row(
                     "On Select Cmd:",
                     "cmd run with selected line as $1 / $MBS_INPUT",
                     &self.draft_list_action_cmd,
                     Msg::ListActionCmdChanged,
-                    None,
-                    110.0,
-                    &l,
                 ));
         }
 

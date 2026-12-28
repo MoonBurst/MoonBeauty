@@ -21,6 +21,19 @@ impl EmailOverlay {
         self.parsed_cache.insert(cache_key, mail);
     }
 
+    fn selection_effect(&mut self, visible: &[usize]) -> EmailEffect {
+        let mut effects = Vec::new();
+        if let Some(effect) = self.select_mail_effect() {
+            effects.push(effect);
+        }
+        let vis_pos = visible
+            .iter()
+            .position(|&i| i == self.selected_index)
+            .unwrap_or(0);
+        effects.push(EmailEffect::ScrollList(vis_pos));
+        EmailEffect::Batch(effects)
+    }
+
     /// Applies the message to the overlay's own state and returns the external
     /// work (network, clipboard, file dialogs) the app layer must run.
     pub fn update(&mut self, message: EmailMessage) -> EmailEffect {
@@ -417,19 +430,15 @@ impl EmailOverlay {
                     self.parsed_email = None;
                     return EmailEffect::None;
                 };
-                let mut effects = Vec::new();
                 if !visible.contains(&self.selected_index) {
                     self.selected_index = first_idx;
-                    if let Some(effect) = self.select_mail_effect() {
-                        effects.push(effect);
-                    }
+                    return self.selection_effect(&visible);
                 }
                 let vis_pos = visible
                     .iter()
                     .position(|&i| i == self.selected_index)
                     .unwrap_or(0);
-                effects.push(EmailEffect::ScrollList(vis_pos));
-                EmailEffect::Batch(effects)
+                EmailEffect::ScrollList(vis_pos)
             }
             EmailMessage::CloseSearch => self.close_search(),
             EmailMessage::SelectMailNext | EmailMessage::SelectMailPrev => {
@@ -451,16 +460,7 @@ impl EmailOverlay {
                             None => first,
                         };
                 }
-                let mut effects = Vec::new();
-                if let Some(effect) = self.select_mail_effect() {
-                    effects.push(effect);
-                }
-                let vis_pos = visible
-                    .iter()
-                    .position(|&i| i == self.selected_index)
-                    .unwrap_or(0);
-                effects.push(EmailEffect::ScrollList(vis_pos));
-                EmailEffect::Batch(effects)
+                self.selection_effect(&visible)
             }
             EmailMessage::SelectFolderNext | EmailMessage::SelectFolderPrev => {
                 if self.is_composing

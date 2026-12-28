@@ -5,6 +5,20 @@ use crate::libraries::style::shape_box::{box_cut, hex_box, hex_button};
 use iced::mouse;
 use iced::widget::{column, MouseArea};
 
+fn enabled_ids<'a>(list: &'a [String], settings: &ShellSettings) -> Vec<&'a str> {
+    list.iter()
+        .filter(|id| settings.capsule_enabled(id))
+        .map(String::as_str)
+        .collect()
+}
+
+fn bottom_aligned_ids<'a>(ids: &[&'a str], settings: &ShellSettings, align: &str) -> Vec<&'a str> {
+    ids.iter()
+        .copied()
+        .filter(|id| settings.bottom_align(id) == align)
+        .collect()
+}
+
 impl SettingsOverlay {
     pub(super) fn view_bar_layout<'a>(
         &'a self,
@@ -97,50 +111,14 @@ impl SettingsOverlay {
             .as_deref()
             .filter(|id| capsule_exists(settings, id));
 
-        let left_ids: Vec<&str> = settings
-            .modules
-            .bar_left
-            .iter()
-            .filter(|id| settings.capsule_enabled(id))
-            .map(String::as_str)
-            .collect();
-        let center_ids: Vec<&str> = settings
-            .modules
-            .bar_center
-            .iter()
-            .filter(|id| settings.capsule_enabled(id))
-            .map(String::as_str)
-            .collect();
-        let right_ids: Vec<&str> = settings
-            .modules
-            .bar_right
-            .iter()
-            .filter(|id| settings.capsule_enabled(id))
-            .map(String::as_str)
-            .collect();
-        let bottom_ids: Vec<&str> = settings
-            .modules
-            .bar_bottom
-            .iter()
-            .filter(|id| settings.capsule_enabled(id))
-            .map(String::as_str)
-            .collect();
+        let left_ids = enabled_ids(&settings.modules.bar_left, settings);
+        let center_ids = enabled_ids(&settings.modules.bar_center, settings);
+        let right_ids = enabled_ids(&settings.modules.bar_right, settings);
+        let bottom_ids = enabled_ids(&settings.modules.bar_bottom, settings);
 
-        let bottom_left_ids: Vec<&str> = bottom_ids
-            .iter()
-            .copied()
-            .filter(|id| settings.bottom_align(id) == "left")
-            .collect();
-        let bottom_center_ids: Vec<&str> = bottom_ids
-            .iter()
-            .copied()
-            .filter(|id| settings.bottom_align(id) == "center")
-            .collect();
-        let bottom_right_ids: Vec<&str> = bottom_ids
-            .iter()
-            .copied()
-            .filter(|id| settings.bottom_align(id) == "right")
-            .collect();
+        let bottom_left_ids = bottom_aligned_ids(&bottom_ids, settings, "left");
+        let bottom_center_ids = bottom_aligned_ids(&bottom_ids, settings, "center");
+        let bottom_right_ids = bottom_aligned_ids(&bottom_ids, settings, "right");
 
         let hidden_ids: Vec<String> = ALL_CAPSULES
             .iter()

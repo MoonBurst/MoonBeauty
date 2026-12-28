@@ -2,6 +2,27 @@
 
 use super::*;
 
+async fn delete_and_expunge(
+    session: &mut async_imap::Session<async_native_tls::TlsStream<TcpStream>>,
+    id: &str,
+) -> Result<(), String> {
+    let _: Vec<_> = session
+        .uid_store(id, r"+FLAGS (\Deleted)")
+        .await
+        .map_err(|e| e.to_string())?
+        .try_collect()
+        .await
+        .map_err(|e| e.to_string())?;
+    let _: Vec<_> = session
+        .expunge()
+        .await
+        .map_err(|e| e.to_string())?
+        .try_collect()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub async fn toggle_star(id: &str, folder: &str, star: bool) -> Result<(), String> {
     // Numeric-uid and folder gates before IMAP commands.
     gate_imap(id, folder)?;
@@ -56,20 +77,7 @@ async fn imap_move_message(
         .uid_copy(id, dest_imap_folder)
         .await
         .map_err(|e| e.to_string())?;
-    let _: Vec<_> = session
-        .uid_store(id, r"+FLAGS (\Deleted)")
-        .await
-        .map_err(|e| e.to_string())?
-        .try_collect()
-        .await
-        .map_err(|e| e.to_string())?;
-    let _: Vec<_> = session
-        .expunge()
-        .await
-        .map_err(|e| e.to_string())?
-        .try_collect()
-        .await
-        .map_err(|e| e.to_string())?;
+    delete_and_expunge(&mut session, id).await?;
     let _ = session.logout().await;
     Ok(())
 }
@@ -102,20 +110,7 @@ pub async fn delete_message(id: &str, folder: &str) -> Result<(), String> {
         .select(map_gmail_folder(folder))
         .await
         .map_err(|e| e.to_string())?;
-    let _: Vec<_> = session
-        .uid_store(id, "+FLAGS (\\Deleted)")
-        .await
-        .map_err(|e| e.to_string())?
-        .try_collect()
-        .await
-        .map_err(|e| e.to_string())?;
-    let _: Vec<_> = session
-        .expunge()
-        .await
-        .map_err(|e| e.to_string())?
-        .try_collect()
-        .await
-        .map_err(|e| e.to_string())?;
+    delete_and_expunge(&mut session, id).await?;
     let _ = session.logout().await;
     // Drop the row from the local index only after the server accepted it.
     let mut envs = load_index(folder);
