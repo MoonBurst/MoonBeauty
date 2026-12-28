@@ -35,6 +35,8 @@ const CACHE_TTL_SECS: u64 = 300;
 const MAX_INDEX_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_STATE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_IPC_BYTES: u64 = 1024 * 1024;
+/// Most local search hits returned to the music search fields.
+const SEARCH_RESULT_LIMIT: usize = 50;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IndexedTrack {
@@ -277,6 +279,31 @@ impl MusicIndex {
             search_keys,
         }
     }
+}
+
+/// Filter the index for a query and stop after `limit` hits. Case and outer
+/// spaces in the query do not change the search.
+fn search_index(index: &MusicIndex, query: &str, limit: usize) -> Vec<(String, String)> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut hits = Vec::new();
+    for (track, keys) in index.tracks.iter().zip(index.search_keys.iter()) {
+        if !keys.iter().any(|k| k.contains(&q)) {
+            continue;
+        }
+        let label = if track.artist.is_empty() {
+            track.title.clone()
+        } else {
+            format!("{} — {}", track.artist, track.title)
+        };
+        hits.push((label, track.path.clone()));
+        if hits.len() >= limit {
+            break;
+        }
+    }
+    hits
 }
 
 type IndexMemCache = Mutex<Option<(Instant, Vec<String>, Arc<MusicIndex>)>>;
@@ -1133,25 +1160,10 @@ impl LocalMusicBackend {
     }
 
     pub async fn search_songs(query: &str) -> Vec<(String, String)> {
-        let q = query.trim().to_lowercase();
+        let query = query.to_string();
         tokio::task::spawn_blocking(move || {
             let index = load_or_build_index(false);
-            let mut hits = Vec::new();
-            for (track, keys) in index.tracks.iter().zip(index.search_keys.iter()) {
-                if !q.is_empty() && !keys.iter().any(|k| k.contains(&q)) {
-                    continue;
-                }
-                let label = if track.artist.is_empty() {
-                    track.title.clone()
-                } else {
-                    format!("{} — {}", track.artist, track.title)
-                };
-                hits.push((label, track.path.clone()));
-                if hits.len() >= 500 {
-                    break;
-                }
-            }
-            hits
+            search_index(&index, &query, SEARCH_RESULT_LIMIT)
         })
         .await
         .unwrap_or_default()
@@ -1200,5 +1212,56 @@ impl LocalMusicBackend {
 
     pub async fn set_volume(vol: u8) {
         Self::run(AudioCmd::SetVolume(vol), true).await;
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    fn index(tracks: &[(&str, &str, &str)]) -> MusicIndex {
+        MusicIndex::new(
+            tracks
+                .iter()
+                .map(|(path, title, artist)| IndexedTrack {
+                    path: (*path).to_string(),
+                    title: (*title).to_string(),
+                    artist: (*artist).to_string(),
+                    album: String::new(),
+                    duration_sec: 0.0,
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn empty_and_space_queries_return_no_hits() {
+        let idx = index(&[("/m/a.flac", "Alpha", "Artist")]);
+        assert!(search_index(&idx, "", 50).is_empty());
+        assert!(search_index(&idx, "   ", 50).is_empty());
+    }
+
+    #[test]
+    fn search_is_case_insensitive_and_trims() {
+        let idx = index(&[
+            ("/m/a.flac", "Alpha", "Artist"),
+            ("/m/b.flac", "Beta", "Other"),
+        ]);
+        let hits = search_index(&idx, "  ALPHA ", 50);
+        assert_eq!(
+            hits,
+            vec![("Artist — Alpha".to_string(), "/m/a.flac".to_string())]
+        );
+    }
+
+    #[test]
+    fn hits_stop_at_the_limit() {
+        let idx = index(&[
+            ("/m/a.flac", "Song A", ""),
+            ("/m/b.flac", "Song B", ""),
+            ("/m/c.flac", "Song C", ""),
+        ]);
+        assert_eq!(search_index(&idx, "song", 2).len(), 2);
+        assert_eq!(search_index(&idx, "song", SEARCH_RESULT_LIMIT).len(), 3);
     }
 }

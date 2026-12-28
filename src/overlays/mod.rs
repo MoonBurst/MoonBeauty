@@ -8,6 +8,7 @@ pub mod custom_overlay;
 pub mod dictionary;
 pub mod editor_shell;
 pub mod email;
+pub mod file_browser;
 pub mod info_tooltip;
 pub mod launcher;
 pub mod launcher_conversions;

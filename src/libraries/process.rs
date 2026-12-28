@@ -166,6 +166,37 @@ pub fn private_write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Resu
     f.sync_all()
 }
 
+/// Take an exclusive advisory lock on `path` (creating the lock file at mode
+/// 0600) and return the open file. The kernel releases the lock when the file
+/// drops, so a cross-process read-modify-write holds it for its whole span.
+pub fn lock_file_exclusive(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    use std::os::unix::io::AsRawFd as _;
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)?;
+    #[allow(unsafe_code)]
+    loop {
+        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
+        if rc == 0 {
+            return Ok(file);
+        }
+        let err = std::io::Error::last_os_error();
+        if err.kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        }
+        return Err(err);
+    }
+}
+
 /// Append `bytes` to `path` at mode 0600, creating the file and its parent dir
 /// at 0700 when they are missing.
 pub(crate) fn private_append_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -1002,8 +1033,11 @@ mod unique_tmp_tests {
         atomic_write_private(&p, b"second").unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"second");
         assert!(
-            !d.join("state.tmp").exists(),
-            "temp file must be renamed away"
+            std::fs::read_dir(&d)
+                .unwrap()
+                .flatten()
+                .all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")),
+            "no temp file may be left behind"
         );
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -1239,9 +1273,21 @@ pub fn atomic_write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Re
             std::fs::create_dir_all(parent)?;
         }
     }
-    let tmp = path.with_extension("tmp");
-    private_write_file(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)?;
+    // A unique sibling temp name lets two processes write the same target
+    // without sharing one temp file; rename swaps each finished file in whole.
+    let stem = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
+    let tmp = path.with_file_name(format!(".{}.{}.tmp", stem, random_token()));
+    if let Err(e) = private_write_file(&tmp, bytes) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     // The rename itself is only durable once the directory entry is flushed,
     // so a crash can otherwise roll back to the previous version of the file.
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {

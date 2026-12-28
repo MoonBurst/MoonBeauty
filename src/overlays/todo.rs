@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType};
+use crate::libraries::style::shape_box::{
+    hex_insets, inset_row, themed_hex_card, ShapeBox, ShapeType,
+};
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
     flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
@@ -394,7 +396,8 @@ impl TodoOverlay {
             ONCE.get_or_init(|| {
                 crate::dbg_log!(
                     "[todo-view] overlay_font_size={} normal_font_size={}",
-                    theme.font_size_overlay, theme.font_size_normal
+                    theme.font_size_overlay,
+                    theme.font_size_normal
                 );
             });
         }

@@ -4,8 +4,12 @@ use iced::widget::column;
 /// Body lines a custom module shows, and the height of one at `fs`. The sizer
 /// reads both.
 pub(super) const MAX_LINES: usize = 12;
-/// Width of the header's Edit button. `size` reads it too.
-pub(super) const EDIT_W: f32 = 64.0;
+/// Width of the header's Edit button for a given small-font size and side
+/// padding. `size` reads it too, so the box is reserved at the same width.
+pub(super) fn edit_button_width(fs: u16, pad: f32) -> f32 {
+    let fs_sm = crate::libraries::style::small_fs(fs) as f32;
+    (4.0 * (fs_sm * 0.62) + pad * 2.0 + 16.0).max(52.0)
+}
 
 impl App {
     pub(super) fn render_custom<'a>(
@@ -20,30 +24,11 @@ impl App {
         let mut y = *y_ref;
         let a = crate::libraries::style::fade(alpha);
         let text_col = a(t.text);
-        let muted = a(t.muted);
-        let fs_sm = crate::libraries::style::small_fs(fs);
         let gap = crate::libraries::style::GAP;
-        let bubble = self.shell.bubbles();
 
         let header_h = crate::libraries::style::header_h(fs);
-        let btn_h = (header_h - 4.0).max(20.0);
-        let create_btn = header_action(
-            "+ Create",
-            Message::CustomOpenEditor(None),
-            t,
-            alpha,
-            bubble,
-            96.0,
-            btn_h,
-            fs_sm,
-        );
-        let header = header_row("CUSTOM MODULE", text_col, fs, Some(create_btn));
+        let header = header_row("CUSTOM MODULE", text_col, fs, None);
         col = spec.push(col, &mut y, header, header_h, gap);
-        let msg = text("Create standalone capsules & overlays via + Create")
-            .size((fs) as f32)
-            .color(muted)
-            .into();
-        col = spec.push(col, &mut y, msg, 20.0, 0.0);
         *y_ref = y;
         col
     }
@@ -77,7 +62,7 @@ impl App {
             t,
             alpha,
             bubble,
-            EDIT_W,
+            edit_button_width(fs, bubble.pad(edit_h)),
             edit_h,
             fs_sm,
         );

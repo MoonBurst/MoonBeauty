@@ -5,7 +5,9 @@ pub mod email;
 pub mod music;
 pub mod system;
 
-pub use audio::{play_alarm_sound, resolve_alarm_sound_path, AudioBackend, AudioStatus};
+pub use audio::{
+    play_alarm_sound, resolve_alarm_sound_path, stop_alarm_sound, AudioBackend, AudioStatus,
+};
 pub use clock::{CalendarViewData, ClockBackend, WorldZoneColumn};
 pub use custom::CustomModuleStatus;
 pub use music::{

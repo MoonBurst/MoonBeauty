@@ -123,7 +123,7 @@ fn sweep_stale_lockscreen_sockets(runtime_dir: &str, current_pid: u32) {
         }
         if std::fs::remove_file(entry.path()).is_ok() {
             cleaned += 1;
-            eprintln!(
+            crate::dbg_log!(
                 "[lock-coord] cleaned stale socket {:?} (pid {} no longer a coordinator)",
                 entry.path(),
                 pid
@@ -131,7 +131,7 @@ fn sweep_stale_lockscreen_sockets(runtime_dir: &str, current_pid: u32) {
         }
     }
     if cleaned > 0 {
-        eprintln!("[lock-coord] swept {} stale socket file(s)", cleaned);
+        crate::dbg_log!("[lock-coord] swept {} stale socket file(s)", cleaned);
     }
 }
 
@@ -326,7 +326,7 @@ impl LockCoordinator {
                 {
                     Ok(c) => c,
                     Err(e) => {
-                        eprintln!(
+                        crate::dbg_log!(
                             "[lock-coord] output stream unavailable ({}); polling instead",
                             e
                         );
@@ -360,10 +360,19 @@ impl LockCoordinator {
                             // Do NOT kill the child. On TTY switch, sway
                             // may emit "removed" for temporarily unavailable
                             // outputs; keeping the child alive as a blocker
-                            // avoids an unlocked-screen window.
-                            eprintln!(
+                            // avoids an unlocked-screen window. If the primary
+                            // output vanished, give its keyboard grab to a
+                            // remaining output so typing still reaches us.
+                            crate::dbg_log!(
                                 "[lock-coord] hotplug: output removed: {:?} (child kept as blocker)",
                                 output
+                            );
+                            let active = LockCoordinator::list_outputs();
+                            ensure_primary_output(
+                                &active,
+                                &socket_watch,
+                                &children_watch,
+                                &primary_output_watch,
                             );
                         }
                         _ => {}
@@ -389,7 +398,7 @@ impl LockCoordinator {
                 let desktop_tty = match read_tty() {
                     Some(v) => v,
                     None => {
-                        eprintln!(
+                        crate::dbg_log!(
                             "[lock-coord] TTY watcher disabled: \
                              /sys/class/tty/tty0/active unreadable"
                         );
@@ -411,7 +420,7 @@ impl LockCoordinator {
                     if now_tty.as_deref() == Some(desktop_tty.as_str())
                         && last_tty.as_deref() != Some(desktop_tty.as_str())
                     {
-                        eprintln!(
+                        crate::dbg_log!(
                             "[lock-coord] TTY return to desktop (from {:?}): respawning",
                             last_tty
                         );
@@ -466,14 +475,14 @@ impl LockCoordinator {
                         for (output, child) in map.iter_mut() {
                             match child.try_wait() {
                                 Ok(Some(status)) => {
-                                    eprintln!(
+                                    crate::dbg_log!(
                                         "[lock-coord] WATCHDOG: child output={:?} died: {:?}",
                                         output, status
                                     );
                                     dead.push(output.clone());
                                 }
                                 Ok(None) => {}
-                                Err(e) => eprintln!(
+                                Err(e) => crate::dbg_log!(
                                     "[lock-coord] WATCHDOG: try_wait {:?} err: {}",
                                     output, e
                                 ),
@@ -489,7 +498,7 @@ impl LockCoordinator {
                             .unwrap()
                             .as_deref()
                             == Some(output.as_str());
-                        eprintln!(
+                        crate::dbg_log!(
                             "[lock-coord] WATCHDOG: respawning {:?} primary={}",
                             output, is_primary
                         );
@@ -515,11 +524,11 @@ impl LockCoordinator {
                 let Ok(mut intr) = signal(SignalKind::interrupt())   else { return; };
                 loop {
                     tokio::select! {
-                        _ = usr1.recv() => eprintln!("[lock-coord] SIGUSR1 ignored"),
-                        _ = usr2.recv() => eprintln!("[lock-coord] SIGUSR2 ignored"),
-                        _ = hup.recv()  => eprintln!("[lock-coord] SIGHUP ignored"),
-                        _ = term.recv() => eprintln!("[lock-coord] SIGTERM ignored — unlock needs the password"),
-                        _ = intr.recv() => eprintln!("[lock-coord] SIGINT ignored — unlock needs the password"),
+                        _ = usr1.recv() => crate::dbg_log!("[lock-coord] SIGUSR1 ignored"),
+                        _ = usr2.recv() => crate::dbg_log!("[lock-coord] SIGUSR2 ignored"),
+                        _ = hup.recv()  => crate::dbg_log!("[lock-coord] SIGHUP ignored"),
+                        _ = term.recv() => crate::dbg_log!("[lock-coord] SIGTERM ignored — unlock needs the password"),
+                        _ = intr.recv() => crate::dbg_log!("[lock-coord] SIGINT ignored — unlock needs the password"),
                     }
                 }
             });
@@ -555,7 +564,7 @@ impl LockCoordinator {
                                 const MAX_PER_KEY: usize = 64;
                                 let room = MAX_BUF.saturating_sub(buffer.chars().count());
                                 if room == 0 {
-                                    eprintln!(
+                                    crate::dbg_log!(
                                         "[lock-coord] buffer at cap ({}), ignoring Key",
                                         MAX_BUF
                                     );
@@ -593,20 +602,20 @@ impl LockCoordinator {
                                     .map(|prev| now.duration_since(prev) < min_delay)
                                     .unwrap_or(false);
                                 if buffer.is_empty() {
-                                    eprintln!("[lock-coord] ignoring empty Submit");
+                                    crate::dbg_log!("[lock-coord] ignoring empty Submit");
                                 } else if too_soon {
-                                    eprintln!(
+                                    crate::dbg_log!(
                                         "[lock-coord] Submit rate-limited (fail_streak={}, min_delay={:?})",
                                         fail_streak, min_delay
                                     );
                                 } else {
-                                    eprintln!(
+                                    crate::dbg_log!(
                                         "[lock-coord] submit from peer {} (len={})",
                                         peer_id, buffer.chars().count()
                                     );
                                     let ok = Self::authenticate(&buffer).await;
                                     if ok {
-                                        eprintln!("[lock-coord] SUCCESS");
+                                        crate::dbg_log!("[lock-coord] SUCCESS");
                                         Self::broadcast(&mut peers, &LockIpc::Success).await;
                                         tokio::time::sleep(Duration::from_millis(200)).await;
                                         Self::kill_all(&children);
@@ -617,7 +626,7 @@ impl LockCoordinator {
                                     } else {
                                         fail_streak = fail_streak.saturating_add(1);
                                         last_failed_submit = Some(now);
-                                        eprintln!(
+                                        crate::dbg_log!(
                                             "[lock-coord] auth failed (fail_streak={})",
                                             fail_streak
                                         );
@@ -654,7 +663,7 @@ impl LockCoordinator {
         }
         for i in dead.into_iter().rev() {
             let p = peers.remove(i);
-            eprintln!("[lock-coord] peer {} removed", p.id);
+            crate::dbg_log!("[lock-coord] peer {} removed", p.id);
         }
     }
 
@@ -731,7 +740,7 @@ impl LockCoordinator {
         use tokio::io::AsyncWriteExt as _;
         let clean = password;
         if clean.is_empty() {
-            eprintln!("[lock-coord] auth: empty password");
+            crate::dbg_log!("[lock-coord] auth: empty password");
             return false;
         }
 
@@ -739,7 +748,7 @@ impl LockCoordinator {
         #[cfg(feature = "lock-debug-bypass")]
         if let Ok(debug_pass) = std::env::var("MBS_LOCK_DEBUG_PASS") {
             if !debug_pass.is_empty() && debug_pass == clean {
-                eprintln!("[lock-coord] DEBUG BYPASS (compile-time feature): matched");
+                crate::dbg_log!("[lock-coord] DEBUG BYPASS (compile-time feature): matched");
                 return true;
             }
         }
@@ -789,20 +798,20 @@ impl LockCoordinator {
                                 return true;
                             }
                         }
-                        Ok(Err(e)) => eprintln!("[lock-coord] pamtester wait: {}", e),
-                        Err(_) => eprintln!("[lock-coord] pamtester TIMEOUT"),
+                        Ok(Err(e)) => crate::dbg_log!("[lock-coord] pamtester wait: {}", e),
+                        Err(_) => crate::dbg_log!("[lock-coord] pamtester TIMEOUT"),
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    eprintln!("[lock-coord] pamtester not installed");
+                    crate::dbg_log!("[lock-coord] pamtester not installed");
                 }
-                Err(e) => eprintln!("[lock-coord] pamtester spawn: {}", e),
+                Err(e) => crate::dbg_log!("[lock-coord] pamtester spawn: {}", e),
             }
         }
 
         // ── Strategy 1: sudo -S -k -v, guarded by NOPASSWD check ──
         if sudo_is_nopasswd() {
-            eprintln!("[lock-coord] sudo is NOPASSWD — refusing to use it as auth oracle");
+            crate::dbg_log!("[lock-coord] sudo is NOPASSWD — refusing to use it as auth oracle");
         } else {
             let sudo_bin = find_bin("sudo").unwrap_or_else(|| std::path::PathBuf::from("sudo"));
             crate::dbg_log!("[lock-coord] trying sudo -v");
@@ -846,18 +855,18 @@ impl LockCoordinator {
                                 return true;
                             }
                         }
-                        Ok(Err(e)) => eprintln!("[lock-coord] sudo wait: {}", e),
-                        Err(_) => eprintln!("[lock-coord] sudo TIMEOUT"),
+                        Ok(Err(e)) => crate::dbg_log!("[lock-coord] sudo wait: {}", e),
+                        Err(_) => crate::dbg_log!("[lock-coord] sudo TIMEOUT"),
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    eprintln!("[lock-coord] sudo not installed");
+                    crate::dbg_log!("[lock-coord] sudo not installed");
                 }
-                Err(e) => eprintln!("[lock-coord] sudo spawn: {}", e),
+                Err(e) => crate::dbg_log!("[lock-coord] sudo spawn: {}", e),
             }
         }
 
-        eprintln!("[lock-coord] ALL AUTH STRATEGIES FAILED");
+        crate::dbg_log!("[lock-coord] ALL AUTH STRATEGIES FAILED");
         false
     }
 
@@ -880,23 +889,63 @@ fn adopt_output(
 ) {
     let is_primary = {
         let mut po = primary_output.lock().unwrap();
-        if po.as_deref() == Some(output) {
-            true
-        } else if po.is_none() {
-            *po = Some(output.to_string());
-            true
-        } else {
-            false
+        match po.as_deref() {
+            Some(existing) if !existing.is_empty() => existing == output,
+            _ => {
+                *po = Some(output.to_string());
+                true
+            }
         }
     };
     if let Ok(mut map) = children.lock() {
         if let Some(mut old) = map.remove(output) {
-            eprintln!("[lock-coord] hotplug: replacing child for {:?}", output);
+            crate::dbg_log!("[lock-coord] hotplug: replacing child for {:?}", output);
             let _ = old.kill();
             let _ = old.wait();
         }
     }
     LockCoordinator::spawn_child(output, socket_path, children, is_primary);
+}
+
+/// If the primary output is gone (or there was never one), promote a remaining
+/// active output and replace its child with a fresh primary one. The old
+/// primary child stays alive as a blocker.
+fn ensure_primary_output(
+    active: &[String],
+    socket_path: &Path,
+    children: &Arc<Mutex<HashMap<String, Child>>>,
+    primary_output: &Arc<Mutex<Option<String>>>,
+) {
+    if active.is_empty() {
+        return;
+    }
+    let needs_primary = {
+        let Ok(po) = primary_output.lock() else {
+            return;
+        };
+        !matches!(
+            po.as_deref(),
+            Some(name) if !name.is_empty() && active.iter().any(|o| o == name)
+        )
+    };
+    if !needs_primary {
+        return;
+    }
+    let candidate = active[0].clone();
+    if let Ok(mut po) = primary_output.lock() {
+        *po = Some(candidate.clone());
+    }
+    if let Ok(mut map) = children.lock() {
+        if let Some(mut old) = map.remove(&candidate) {
+            crate::dbg_log!(
+                "[lock-coord] primary moved to {:?}: replacing child",
+                candidate
+            );
+            let _ = old.kill();
+            let _ = old.wait();
+        }
+    }
+    LockCoordinator::spawn_child(&candidate, socket_path, children, true);
 }
 
 /// Universal output hotplug fallback: diff the compositor's output list.
@@ -928,6 +977,7 @@ async fn watch_outputs_poll(
         }
         // Forget outputs that vanished so a replug rebuilds their surface.
         known.retain(|o| now.iter().any(|n| n == o));
+        ensure_primary_output(&now, &socket_path, &children, &primary_output);
         let added: Vec<String> = now.into_iter().filter(|o| !known.contains(o)).collect();
         for output in added {
             tokio::time::sleep(Duration::from_millis(300)).await;

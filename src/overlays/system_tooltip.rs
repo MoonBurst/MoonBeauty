@@ -1,5 +1,5 @@
 use iced::widget::{button, column, container, text, Column, Stack};
-use iced::{Color, Element, Length, Task, Theme};
+use iced::{Color, Element, Length, Task};
 use std::time::Instant;
 
 use crate::libraries::backend::system::{GpuInfo, ProcessItem, SystemCollector};
@@ -10,7 +10,7 @@ use crate::libraries::style::flat_btn;
 use crate::libraries::style::inset_y;
 use crate::overlays::tooltip_common::{
     header_row, proc_kill_row, slanted_search_bar, truncate_proc_name, BubbleStyle,
-    InBarTooltipConfig, SlantedRowSpec,
+    DiagonalScrollbar, InBarTooltipConfig, SlantedRowSpec,
 };
 use crate::overlays::tooltip_engine::TooltipShell;
 
@@ -296,131 +296,6 @@ fn leading_number(s: &str) -> f64 {
     first.trim_end_matches('%').parse().unwrap_or(0.0)
 }
 
-struct DiagonalScrollbar {
-    y_top: f32,
-    list_h: f32,
-    content_h: f32,
-    scroll_y: f32,
-    total_h: f32,
-    surface_w: f32,
-    /// Left edge of the body where it meets the capsule, in surface coords.
-    body_left: f32,
-    body_w: f32,
-    /// Signed slide of the body's sides over the full height: positive when
-    /// the body leans right, negative when it leans left.
-    shear: f32,
-    half_tt: f32,
-    rail_color: Color,
-    thumb_color: Color,
-}
-
-impl DiagonalScrollbar {
-    /// Centre of the rail at a local y. The rail sits on the body's right
-    /// edge, which slides with the body's lean, so it must move the same way
-    /// the edge does (and it lives in surface coordinates because the edge
-    /// travels outside the body's top-row width).
-    fn track_cx(&self, local_y: f32) -> f32 {
-        let global_y = self.y_top + local_y;
-        let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
-        let border_x = self.body_left + self.body_w + self.shear * frac - self.half_tt;
-        (border_x - 8.0).clamp(6.0, (self.surface_w - 6.0).max(6.0))
-    }
-}
-
-impl iced::widget::canvas::Program<Message> for DiagonalScrollbar {
-    type State = bool;
-
-    fn update(
-        &self,
-        dragging: &mut Self::State,
-        event: &iced::Event,
-        bounds: iced::Rectangle,
-        cursor: iced::mouse::Cursor,
-    ) -> Option<iced::widget::Action<Message>> {
-        use iced::mouse;
-        if self.content_h <= self.list_h + 1.0 {
-            *dragging = false;
-            return None;
-        }
-        match event {
-            iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                if let Some(pt) = cursor.position_in(bounds) {
-                    if (pt.x - self.track_cx(pt.y)).abs() <= 10.0 {
-                        *dragging = true;
-                        let frac = (pt.y / bounds.height.max(1.0)).clamp(0.0, 1.0);
-                        return Some(iced::widget::Action::publish(Message::ScrollToFraction(
-                            frac,
-                        )));
-                    }
-                }
-            }
-            iced::Event::Mouse(mouse::Event::CursorMoved { .. }) if *dragging => {
-                if let Some(pt) = cursor.position() {
-                    let frac = ((pt.y - bounds.y) / bounds.height.max(1.0)).clamp(0.0, 1.0);
-                    return Some(iced::widget::Action::publish(Message::ScrollToFraction(
-                        frac,
-                    )));
-                }
-            }
-            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if *dragging => {
-                *dragging = false;
-                return Some(iced::widget::Action::publish(Message::Noop));
-            }
-            _ => {}
-        }
-        None
-    }
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &Theme,
-        bounds: iced::Rectangle,
-        _cursor: iced::mouse::Cursor,
-    ) -> Vec<iced::widget::canvas::Geometry> {
-        let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
-        if self.content_h <= self.list_h + 1.0 {
-            return vec![frame.into_geometry()];
-        }
-        let h = bounds.height.max(1.0);
-        if !h.is_finite() || h <= 8.0 {
-            return vec![frame.into_geometry()];
-        }
-
-        let rail_hw = 1.5;
-        let (rx0, rx1) = (self.track_cx(2.0), self.track_cx(h - 2.0));
-        let rail_path = iced::widget::canvas::Path::new(|b| {
-            b.move_to(iced::Point::new(rx0 - rail_hw, 2.0));
-            b.line_to(iced::Point::new(rx0 + rail_hw, 2.0));
-            b.line_to(iced::Point::new(rx1 + rail_hw, h - 2.0));
-            b.line_to(iced::Point::new(rx1 - rail_hw, h - 2.0));
-            b.close();
-        });
-        frame.fill(&rail_path, self.rail_color);
-
-        let track_span = (h - 4.0).max(1.0);
-        let min_thumb = 24.0_f32.min(track_span);
-        let thumb_h = ((self.list_h / self.content_h) * track_span).clamp(min_thumb, track_span);
-        let max_scroll = (self.content_h - self.list_h).max(1.0);
-        let scroll_frac = (self.scroll_y / max_scroll).clamp(0.0, 1.0);
-        let ty0 = 2.0 + scroll_frac * (track_span - thumb_h);
-        let ty1 = ty0 + thumb_h;
-        let (tx0, tx1) = (self.track_cx(ty0), self.track_cx(ty1));
-        let thumb_hw = 2.5;
-        let thumb_path = iced::widget::canvas::Path::new(|b| {
-            b.move_to(iced::Point::new(tx0 - thumb_hw, ty0));
-            b.line_to(iced::Point::new(tx0 + thumb_hw, ty0));
-            b.line_to(iced::Point::new(tx1 + thumb_hw, ty1));
-            b.line_to(iced::Point::new(tx1 - thumb_hw, ty1));
-            b.close();
-        });
-        frame.fill(&thumb_path, self.thumb_color);
-
-        vec![frame.into_geometry()]
-    }
-}
-
 impl App {
     /// The processes whose name holds the search text, in the order the bar
     /// collected them. The header's tally, the list and the scroll length all
@@ -583,6 +458,8 @@ impl App {
                 a: hex_to_color(&t.palette.base0d).a * alpha,
                 ..hex_to_color(&t.palette.base0d)
             },
+            on_fraction: Message::ScrollToFraction,
+            on_release: || Message::Noop,
         })
         .width(Length::Fixed(spec.surface_w))
         .height(Length::Fixed(list_h))
@@ -794,39 +671,8 @@ fn select_gpu_index(gpu_list: &[GpuInfo], selected_id: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{select_gpu_index, DiagonalScrollbar};
+    use super::select_gpu_index;
     use crate::libraries::backend::system::GpuInfo;
-    use iced::Color;
-
-    fn bar(shear: f32) -> DiagonalScrollbar {
-        DiagonalScrollbar {
-            y_top: 0.0,
-            list_h: 200.0,
-            content_h: 400.0,
-            scroll_y: 0.0,
-            total_h: 400.0,
-            surface_w: 400.0,
-            body_left: 20.0,
-            body_w: 200.0,
-            shear,
-            half_tt: 2.0,
-            rail_color: Color::BLACK,
-            thumb_color: Color::BLACK,
-        }
-    }
-
-    #[test]
-    fn scrollbar_rail_follows_the_body_lean() {
-        // Right edge sits 8px inside the body's border, at the body's top row.
-        let edge = 20.0 + 200.0 - 2.0 - 8.0;
-        let right = bar(100.0);
-        assert!((right.track_cx(0.0) - edge).abs() < 0.01);
-        assert!((right.track_cx(400.0) - (edge + 100.0)).abs() < 0.01);
-
-        // A body leaning left must carry the rail left, not right.
-        let left = bar(-100.0);
-        assert!((left.track_cx(400.0) - (edge - 100.0)).abs() < 0.01);
-    }
 
     fn gpu(card_id: &str) -> GpuInfo {
         GpuInfo {

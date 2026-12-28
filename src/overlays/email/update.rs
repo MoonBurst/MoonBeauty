@@ -128,12 +128,26 @@ impl EmailOverlay {
                 source,
                 id,
                 error,
+                restore,
             } => {
                 self.pending_deletes
                     .remove(&envelope_tombstone_key(&folder, &id));
                 if source != folder {
                     self.pending_deletes
                         .remove(&envelope_tombstone_key(&source, &id));
+                }
+                if let Some((index, env)) = restore {
+                    if folder == self.active_folder
+                        && !self.envelopes.iter().any(|e| e.id == env.id)
+                    {
+                        let old_len = self.envelopes.len();
+                        let at = index.min(old_len);
+                        self.envelopes.insert(at, env);
+                        if old_len > 0 && at <= self.selected_index {
+                            self.selected_index =
+                                (self.selected_index + 1).min(self.envelopes.len() - 1);
+                        }
+                    }
                 }
                 self.imap_error = Some(error);
                 self.is_loading = false;
@@ -316,7 +330,9 @@ impl EmailOverlay {
                     return EmailEffect::None;
                 }
                 if self.is_composing {
-                    self.cancel_compose();
+                    if !self.cancel_compose() {
+                        return EmailEffect::None;
+                    }
                     if self.active_folder == "Drafts" {
                         return self.select_mail_effect().unwrap_or(EmailEffect::None);
                     }
@@ -490,6 +506,16 @@ impl EmailOverlay {
             }
             EmailMessage::ReplySelected => self.reply_selected(),
             EmailMessage::EditDraft(id) => self.edit_draft(id),
+            EmailMessage::ToggleStarFailed { id, star, error } => {
+                if let Some(mail) = self.envelopes.iter_mut().find(|m| m.id == id) {
+                    if mail.is_starred == star {
+                        mail.is_starred = !star;
+                    }
+                }
+                self.imap_error = Some(error);
+                self.is_loading = false;
+                EmailEffect::None
+            }
             EmailMessage::ToggleStar => {
                 if self.visible_pos().is_none() {
                     return EmailEffect::None;

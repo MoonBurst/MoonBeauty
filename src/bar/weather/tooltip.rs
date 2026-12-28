@@ -35,6 +35,9 @@ fn cell_h(fs: u16) -> f32 {
     fs as f32 + 12.0
 }
 
+const ADDR_HINT: &str = "Up/Down to choose. Enter to go.";
+const FORECAST_LABEL: &str = "Forecast";
+
 /// Height the dropdown needs for `lines` forecast rows, or for the address box
 /// when there is no forecast.
 ///
@@ -46,11 +49,23 @@ pub fn dropdown_height(settings: &ShellSettings, lines: usize) -> u32 {
     let rows = if lines == 0 {
         // What happened (up to two lines), the field, two suggestion boxes,
         // the hint, and the two lines of small print.
+        let configured_w = settings
+            .tooltip
+            .tooltip_sizes
+            .get("weather")
+            .map(|size| size.0)
+            .unwrap_or(settings.tooltip.tooltip_width_px) as f32;
+        let width = if settings.tooltip.tooltip_sizes.contains_key("weather") {
+            configured_w
+        } else {
+            configured_w * 1.2
+        };
+        let hint_h = addr_hint_row_h((width - 32.0).max(10.0), fs, true);
         header_h(fs)
             + cell_h(fs) * 2.0
             + (cell_h(fs) + 6.0)
             + (cell_h(fs) + 6.0) * 2.0
-            + cell_h(fs)
+            + hint_h
             + crate::libraries::style::line_h(small_fs(fs) as f32, 2)
             + GAP * 7.0
     } else {
@@ -96,6 +111,21 @@ fn wrapped_lines(s: &str, per_line: usize) -> usize {
     lines
 }
 
+/// Height of the address hint row. One line keeps the old cell height; extra
+/// wrapped lines add their real line height so the small print below is not
+/// overlapped when the tooltip is narrow or the font is large.
+fn addr_hint_row_h(inner_w: f32, fs: u16, has_forecast: bool) -> f32 {
+    let size = (fs.saturating_sub(2).max(9)) as f32;
+    let forecast_w = if has_forecast {
+        FORECAST_LABEL.chars().count() as f32 * (size * 0.65)
+    } else {
+        0.0
+    };
+    let avail = (inner_w - forecast_w).max(60.0);
+    let lines = wrapped_lines(ADDR_HINT, chars_per_line(avail, size));
+    cell_h(fs) + crate::libraries::style::line_h(size, lines.saturating_sub(1))
+}
+
 /// One line of explanation, wrapped to the body's own width instead of running
 /// past its leaning edge.
 fn explain<'a>(
@@ -136,6 +166,9 @@ pub enum Message {
     AddressTyped(String),
     AddressBackspace,
     AddressSubmit,
+    /// Move the suggestion highlight down or up.
+    SelectSuggestionNext,
+    SelectSuggestionPrev,
     /// The typing pause is over: ask for suggestions for this typing round.
     SuggestDue(u64),
     /// Suggestions came back for typing round `u64`.
@@ -166,6 +199,8 @@ pub struct App {
     saved: Option<(f64, f64)>,
     /// Places that match the typed text, best first.
     suggestions: Vec<Place>,
+    /// Highlighted suggestion, when the user moved through the list.
+    selected_suggestion: Option<usize>,
     /// Counting of typing rounds: a reply for an older round is dropped, so
     /// the list always belongs to the text in the box.
     typing_round: u64,
@@ -195,6 +230,7 @@ impl App {
             addr_error: None,
             saved,
             suggestions: Vec::new(),
+            selected_suggestion: None,
             typing_round: 0,
             focus_left: 0,
         };
@@ -216,6 +252,7 @@ impl App {
         self.note = None;
         self.addr_error = None;
         self.suggestions.clear();
+        self.selected_suggestion = None;
         self.typing_round += 1;
         // The field is created by this same frame, so the first focus may run
         // before it exists. The ticks below try again while it takes hold.
@@ -230,6 +267,7 @@ impl App {
         self.shell.touch();
         // The old list belongs to text that is no longer there.
         self.suggestions.clear();
+        self.selected_suggestion = None;
         self.typing_round += 1;
         let round = self.typing_round;
         if self.address.trim().chars().count() < 3 {
@@ -241,6 +279,24 @@ impl App {
             async move { tokio::time::sleep(SUGGEST_DELAY).await },
             move |_| Message::SuggestDue(round),
         )
+    }
+
+    /// Move the suggestion highlight with wrap-around; starts at the first
+    /// item on Down and the last on Up.
+    fn step_suggestion(&mut self, forward: bool) -> Task<Message> {
+        let len = self.suggestions.len().min(MAX_SUGGESTIONS);
+        if len == 0 {
+            return Task::none();
+        }
+        let next = match (self.selected_suggestion, forward) {
+            (None, true) => 0,
+            (None, false) => len - 1,
+            (Some(i), true) => (i + 1) % len,
+            (Some(i), false) => (i + len - 1) % len,
+        };
+        self.selected_suggestion = Some(next);
+        self.shell.touch();
+        Task::none()
     }
 
     /// Write the place into the settings and fetch its weather.
@@ -308,6 +364,7 @@ impl App {
             Message::OpenAddr => return self.open_address(),
             Message::CloseAddr => {
                 self.addr_open = false;
+                self.selected_suggestion = None;
             }
             Message::AddressChanged(s) => return self.type_address(s),
             // The field is rebuilt from the new text anyway, so the old one is
@@ -322,6 +379,8 @@ impl App {
                 let next = std::mem::take(&mut self.address);
                 return self.type_address(next);
             }
+            Message::SelectSuggestionNext => return self.step_suggestion(true),
+            Message::SelectSuggestionPrev => return self.step_suggestion(false),
             Message::SuggestDue(round) => {
                 if round != self.typing_round {
                     return Task::none();
@@ -343,29 +402,42 @@ impl App {
                 match result {
                     Ok(places) => {
                         self.suggestions = places;
+                        self.selected_suggestion = None;
                         if !self.suggestions.is_empty() {
                             self.shell.touch();
                         }
                     }
                     // A failed suggestion is not worth a line of its own: the
                     // user can still press Enter, and that failure is shown.
-                    Err(_) => self.suggestions.clear(),
+                    Err(_) => {
+                        self.suggestions.clear();
+                        self.selected_suggestion = None;
+                    }
                 }
             }
             Message::PickPlace(place) => {
                 self.address = place.label.clone();
                 self.suggestions.clear();
+                self.selected_suggestion = None;
                 self.typing_round += 1;
                 self.shell.touch();
                 return self.set_location(place);
             }
             Message::AddressSubmit => {
+                if let Some(place) = self
+                    .selected_suggestion
+                    .and_then(|i| self.suggestions.get(i))
+                    .cloned()
+                {
+                    return self.update(Message::PickPlace(place));
+                }
                 let query = self.address.trim().to_string();
                 if query.is_empty() {
                     self.addr_error = Some("Type an address or a place.".into());
                     return Task::none();
                 }
                 self.suggestions.clear();
+                self.selected_suggestion = None;
                 self.typing_round += 1;
                 self.searching = true;
                 self.addr_error = None;
@@ -411,6 +483,7 @@ impl App {
         let muted = a(t.muted);
         let focus = a(t.focus);
         let low = small_fs(fs) as f32;
+        let hint_h = addr_hint_row_h(spec.inner_w(), fs, self.weather.is_some());
         // The rows have to stay inside the body: the height was measured for
         // two lines of explanation, and a dragged size can be shorter still.
         let room = self.shell.h as f32 - V_PAD * 2.0;
@@ -467,10 +540,11 @@ impl App {
         let sug_size = (fs.saturating_sub(1).max(9)) as f32;
         // Room the hint and the small print still need, so the list can never
         // push them out of the body.
-        let reserve = cell_h(fs) + GAP + crate::libraries::style::line_h(low, 2) + GAP * 2.0;
+        let reserve = hint_h + GAP + crate::libraries::style::line_h(low, 2) + GAP * 2.0;
         let box_w = spec.inner_w();
         let line_h = crate::libraries::style::line_h(sug_size, 1);
-        for place in self.suggestions.iter().take(MAX_SUGGESTIONS) {
+        for (idx, place) in self.suggestions.iter().take(MAX_SUGGESTIONS).enumerate() {
+            let selected = self.selected_suggestion == Some(idx);
             // A slanted box loses width on both sides as it gets taller, so the
             // padding decides the wrapped height and the height decides the
             // padding. Two rounds settle it, and the text always has a line of
@@ -487,12 +561,12 @@ impl App {
             }
             let label = text(place.label.clone())
                 .size(sug_size)
-                .color(text_col)
+                .color(if selected { focus } else { text_col })
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph);
             let face = shaped_bubble(
                 bubble,
                 a(t.surface_alt),
-                text_col,
+                if selected { focus } else { text_col },
                 box_w,
                 box_h,
                 10.0,
@@ -507,7 +581,7 @@ impl App {
         // How to use it, and the way back to the forecast.
         let hint_size = (fs.saturating_sub(2).max(9)) as f32;
         let mut hint = row![
-            text("Press Enter to search.")
+            text(ADDR_HINT)
                 .size(hint_size)
                 .color(muted)
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
@@ -517,11 +591,11 @@ impl App {
         .width(Length::Fill);
         if self.weather.is_some() {
             hint = hint.push(
-                mouse_area(text("Forecast").size(hint_size).color(text_col))
+                mouse_area(text(FORECAST_LABEL).size(hint_size).color(text_col))
                     .on_press(Message::CloseAddr),
             );
         }
-        col = spec.push(col, y, hint.into(), cell_h(fs), GAP);
+        col = spec.push(col, y, hint.into(), hint_h, GAP);
 
         let uses = match &self.saved {
             Some((lat, lon)) => format!("Weather uses {lat:.2}, {lon:.2}."),
@@ -660,7 +734,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{chars_per_line, wrapped_lines};
+    use super::{addr_hint_row_h, cell_h, chars_per_line, wrapped_lines};
 
     #[test]
     fn a_long_address_wraps_instead_of_running_past_the_edge() {
@@ -680,5 +754,11 @@ mod tests {
         // A word with no space in it breaks inside itself rather than hanging
         // outside the body.
         assert_eq!(wrapped_lines(&"x".repeat(80), per), 3);
+    }
+
+    #[test]
+    fn wrapped_hint_reserves_extra_line_height() {
+        assert!(addr_hint_row_h(160.0, 14, true) > cell_h(14));
+        assert!(addr_hint_row_h(160.0, 28, true) > addr_hint_row_h(420.0, 14, true));
     }
 }

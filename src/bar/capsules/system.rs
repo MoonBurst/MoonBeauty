@@ -59,13 +59,24 @@ fn status_col(theme: &ShellTheme, danger: bool, warn: bool) -> Color {
     }
 }
 
+/// Colour for the filler digits of a system readout. With a bar background
+/// set, capsules are clear and the fillers are invisible instead of showing
+/// the palette colour.
+fn pad_color(settings: &ShellSettings, theme: &ShellTheme) -> Color {
+    if crate::bar::background::enabled(settings) {
+        Color::TRANSPARENT
+    } else {
+        theme.background
+    }
+}
+
 /// Push `val` zero-padded to `width` characters followed by `suffix`.
 ///
-/// The padding is drawn in the bar background colour so the digits stay
-/// right-aligned without a visible filler.
+/// The padding is drawn in `pad_col` so the digits stay right-aligned
+/// without a visible filler.
 fn push_num(
     segments: &mut Vec<(String, Color)>,
-    theme: &ShellTheme,
+    pad_col: Color,
     val: u32,
     width: usize,
     suffix: &str,
@@ -76,7 +87,7 @@ fn push_num(
     let pad = width.saturating_sub(s.len());
     segments.push((" ".to_string(), space_col));
     if pad > 0 {
-        segments.push(("0".repeat(pad), theme.background));
+        segments.push(("0".repeat(pad), pad_col));
     }
     segments.push((format!("{}{}", s, suffix), col));
 }
@@ -84,6 +95,7 @@ fn push_num(
 fn render_cpu<'a, Message: 'a>(
     telemetry: &'a UnifiedTelemetry,
     theme: &ShellTheme,
+    settings: &ShellSettings,
 ) -> (Element<'a, Message>, CapsuleAction, Color) {
     let danger = telemetry.cpu.temp_c >= theme.cpu_temp_danger
         || u32::from(telemetry.cpu.usage_pct) >= theme.cpu_usage_danger;
@@ -103,7 +115,7 @@ fn render_cpu<'a, Message: 'a>(
         (" ".to_string(), theme.success),
     ];
     if pad > 0 {
-        segments.push(("0".repeat(pad), theme.background));
+        segments.push(("0".repeat(pad), pad_color(settings, theme)));
     }
     segments.push((format!("{}% {}°C", usage, telemetry.cpu.temp_c), val_col));
     (
@@ -166,9 +178,10 @@ fn render_gpu<'a, Message: 'a>(
         telemetry.gpu.name.clone()
     };
     let mut segments: Vec<(String, Color)> = vec![(format!("{}:", name), theme.success)];
+    let pad_col = pad_color(settings, theme);
     push_num(
         &mut segments,
-        theme,
+        pad_col,
         telemetry.gpu.usage_pct as u32,
         3,
         "%",
@@ -177,7 +190,7 @@ fn render_gpu<'a, Message: 'a>(
     );
     push_num(
         &mut segments,
-        theme,
+        pad_col,
         telemetry.gpu.temp_c,
         3,
         "°C",
@@ -186,7 +199,7 @@ fn render_gpu<'a, Message: 'a>(
     );
     push_num(
         &mut segments,
-        theme,
+        pad_col,
         telemetry.gpu.power_w,
         3,
         "W",
@@ -195,7 +208,7 @@ fn render_gpu<'a, Message: 'a>(
     );
     push_num(
         &mut segments,
-        theme,
+        pad_col,
         telemetry.gpu.vram_free_gib,
         2,
         "GiB",
@@ -218,6 +231,7 @@ fn render_gpu<'a, Message: 'a>(
 fn render_ram<'a, Message: 'a>(
     telemetry: &'a UnifiedTelemetry,
     theme: &ShellTheme,
+    settings: &ShellSettings,
 ) -> (Element<'a, Message>, CapsuleAction, Color) {
     let display = if telemetry.ram.effective_avail_gib > 0.0 {
         telemetry.ram.effective_avail_gib
@@ -237,7 +251,7 @@ fn render_ram<'a, Message: 'a>(
         let pad = 2usize.saturating_sub(int_part.len());
         segments.push((" ".to_string(), val_col));
         if pad > 0 {
-            segments.push(("0".repeat(pad), theme.background));
+            segments.push(("0".repeat(pad), pad_color(settings, theme)));
         }
         segments.push((format!("{}.{} GiB", int_part, frac_part), val_col));
     }
@@ -262,9 +276,9 @@ pub(super) fn render<'a, Message: 'a>(
     settings: &ShellSettings,
 ) -> Option<(Element<'a, Message>, CapsuleAction, Color)> {
     Some(match Kind::of(id)? {
-        Kind::Cpu => render_cpu(telemetry, theme),
+        Kind::Cpu => render_cpu(telemetry, theme, settings),
         Kind::Gpu => render_gpu(telemetry, theme, settings),
-        Kind::Ram => render_ram(telemetry, theme),
+        Kind::Ram => render_ram(telemetry, theme, settings),
     })
 }
 

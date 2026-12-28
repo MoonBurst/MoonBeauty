@@ -116,6 +116,10 @@ async fn wait_activation_token(
     }
 }
 
+fn is_alarm_toast(t: &moonbeauty::overlays::notifications::NotificationToast) -> bool {
+    t.app_name.trim().eq_ignore_ascii_case("Alarm") && t.summary.contains("Timer Complete")
+}
+
 impl MoonBeautyApp {
     fn trigger_toast_handshake(
         &mut self,
@@ -123,6 +127,9 @@ impl MoonBeautyApp {
         action_key: Option<String>,
         force_focus: bool,
     ) -> Command<Message> {
+        if is_alarm_toast(&t) {
+            moonbeauty::libraries::backend::stop_alarm_sound();
+        }
         let nid = t.id;
         let is_resident = t.is_resident;
         if !is_resident {
@@ -201,11 +208,17 @@ impl MoonBeautyApp {
             NotifMessage::HistorySelectNext
             | NotifMessage::HistorySelectPrev
             | NotifMessage::HistoryDeleteSelected => {
+                let step = match msg {
+                    NotifMessage::HistorySelectPrev => 1,
+                    NotifMessage::HistorySelectNext => -1,
+                    _ => 0,
+                };
                 self.notifs.update(msg);
-                if let Some(y) = self
-                    .notifs
-                    .scroll_offset_for_selected(&self.theme, &self.settings)
-                {
+                if let Some(y) = self.notifs.scroll_offset_to_reveal_selected(
+                    step,
+                    &self.theme,
+                    &self.settings,
+                ) {
                     return iced::widget::operation::scroll_to(
                         iced::widget::Id::new("history_list"),
                         iced::widget::operation::AbsoluteOffset { x: 0.0, y },
@@ -213,6 +226,14 @@ impl MoonBeautyApp {
                 }
             }
             NotifMessage::DismissToast(id) => {
+                if self
+                    .notifs
+                    .active_toasts
+                    .iter()
+                    .any(|t| t.id == id && is_alarm_toast(t))
+                {
+                    moonbeauty::libraries::backend::stop_alarm_sound();
+                }
                 self.notifs.dismiss_toast_ui(id);
                 if self.is_notif_surface || self.notif_window_id.is_some() {
                     self.notifs.mark_history_closed(id);
@@ -265,6 +286,14 @@ impl MoonBeautyApp {
             }
             NotifMessage::FinishToastActivation { id, dismiss } => {
                 if dismiss {
+                    if self
+                        .notifs
+                        .active_toasts
+                        .iter()
+                        .any(|t| t.id == id && is_alarm_toast(t))
+                    {
+                        moonbeauty::libraries::backend::stop_alarm_sound();
+                    }
                     self.notifs.dismiss_toast_ui(id);
                     if self.is_notif_surface || self.notif_window_id.is_some() {
                         self.notifs.mark_history_closed(id);
@@ -273,10 +302,10 @@ impl MoonBeautyApp {
                 }
             }
             NotifMessage::HistoryActivateSelected => {
-                let Some(sel_id) = self.notifs.selected_history_id else {
+                let Some(sel_index) = self.notifs.selected_history_index else {
                     return Command::none();
                 };
-                let Some(t) = self.notifs.history.iter().find(|t| t.id == sel_id).cloned() else {
+                let Some(t) = self.notifs.history.get(sel_index).cloned() else {
                     return Command::none();
                 };
 
@@ -405,7 +434,14 @@ impl MoonBeautyApp {
                     // Dismiss the front active toast first so newer ones stay
                     // visible; if every visible toast is already exiting, take
                     // the oldest queued one so fast presses are not lost.
+                    let stop_alarm = self
+                        .notifs
+                        .oldest_active_toast()
+                        .is_some_and(|t| is_alarm_toast(&t));
                     if let Some(oid) = self.notifs.dismiss_one() {
+                        if stop_alarm {
+                            moonbeauty::libraries::backend::stop_alarm_sound();
+                        }
                         self.notifs.mark_history_closed(oid);
                         let sync = self.sync_notif_surface_and_count();
                         expired_cmds.push(sync);
@@ -434,6 +470,14 @@ impl MoonBeautyApp {
                     is_resident,
                     close_notification,
                 } => {
+                    if self
+                        .notifs
+                        .active_toasts
+                        .iter()
+                        .any(|t| t.id == id && is_alarm_toast(t))
+                    {
+                        moonbeauty::libraries::backend::stop_alarm_sound();
+                    }
                     self.notifs.dismiss_toast_ui(id);
                     if close_notification && !is_resident {
                         self.notifs.mark_history_closed(id);
@@ -549,6 +593,14 @@ impl MoonBeautyApp {
         }
         let n = match event {
             NotificationEvent::Close(id) => {
+                if self
+                    .notifs
+                    .active_toasts
+                    .iter()
+                    .any(|t| t.id == id && is_alarm_toast(t))
+                {
+                    moonbeauty::libraries::backend::stop_alarm_sound();
+                }
                 let found = self.notifs.close_from_client(id);
                 self.notifs.mark_history_closed(id);
                 let sync = self.sync_notif_surface_and_count();
@@ -617,7 +669,14 @@ impl MoonBeautyApp {
 
     pub(crate) fn dismiss_latest_notif(&mut self) -> Command<Message> {
         if self.notif_window_id.is_some() {
+            let stop_alarm = self
+                .notifs
+                .oldest_active_toast()
+                .is_some_and(|t| is_alarm_toast(&t));
             if let Some(oid) = self.notifs.dismiss_one() {
+                if stop_alarm {
+                    moonbeauty::libraries::backend::stop_alarm_sound();
+                }
                 self.notifs.mark_history_closed(oid);
                 return Command::batch([
                     self.sync_notif_surface_and_count(),

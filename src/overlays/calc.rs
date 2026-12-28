@@ -3,10 +3,8 @@ use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::{
-    inset_x, overlay_input_padding, overlay_input_style, shell_font,
-};
 use crate::libraries::style::shape_box::{inset_row, themed_hex_card, AngledHexGeometry};
+use crate::libraries::style::{inset_x, overlay_input_padding, overlay_input_style, shell_font};
 
 #[derive(Debug, Clone)]
 pub enum CalcMessage {
@@ -47,8 +45,9 @@ impl CalculatorOverlay {
 
     pub fn update(&mut self, message: CalcMessage) {
         if let CalcMessage::InputChanged(val) = message {
-            self.input_text = val.clone();
-            self.result_text = Self::evaluate(&val);
+            let result = Self::evaluate(&val);
+            self.input_text = val;
+            self.result_text = result;
         }
     }
 
@@ -80,8 +79,7 @@ impl CalculatorOverlay {
                 num_buf.push(c);
             } else {
                 if !num_buf.is_empty() {
-                    tokens.push(num_buf.clone());
-                    num_buf.clear();
+                    tokens.push(std::mem::take(&mut num_buf));
                 }
                 if !c.is_whitespace() {
                     tokens.push(c.to_string());

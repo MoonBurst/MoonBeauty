@@ -1,5 +1,7 @@
 use super::*;
-use crate::libraries::style::{bare_input, overlay_scroll_style, slider_style};
+use crate::libraries::config::theme::hex_to_color;
+use crate::libraries::style::{bare_input, slider_style};
+use crate::overlays::tooltip_common::DiagonalScrollbar;
 use iced::widget::column;
 
 /// Row heights the music dropdown draws. `size` reads these same numbers, so
@@ -10,7 +12,25 @@ pub(super) const VOL_H: f32 = 20.0;
 pub(super) const CTRL_H: f32 = 32.0;
 pub(super) const ACT_H: f32 = 28.0;
 pub(super) const SEARCH_H: f32 = 32.0;
-pub(super) const RESULTS_H: f32 = 100.0;
+pub(super) const RESULT_ROW_H: f32 = 28.0;
+pub(super) const RESULT_GAP: f32 = 6.0;
+pub(super) const RESULT_PITCH: f32 = RESULT_ROW_H + RESULT_GAP;
+/// The results viewport holds four whole rows, so no row is ever cut off.
+pub(super) const RESULTS_H: f32 = 4.0 * RESULT_ROW_H + 3.0 * RESULT_GAP;
+
+/// Height of the local search result rows: one row per hit, gap between.
+pub(super) fn results_content_h(count: usize) -> f32 {
+    if count == 0 {
+        0.0
+    } else {
+        count as f32 * RESULT_PITCH - RESULT_GAP
+    }
+}
+
+/// Largest scroll offset the results viewport allows.
+pub(super) fn results_max_scroll(count: usize) -> f32 {
+    (results_content_h(count) - RESULTS_H).max(0.0)
+}
 pub(super) const SOURCES_H: f32 = 36.0;
 
 impl App {
@@ -108,7 +128,7 @@ impl App {
                 .width(Length::Fill)
                 .center_x(Length::Fill),
         );
-        col = spec.push(col, &mut y, card_layer, card_h, gap * 2.0);
+        col = spec.push(col, &mut y, card_layer, card_h, gap);
 
         // Seek bar
         let seek_h = SEEK_H;
@@ -147,7 +167,7 @@ impl App {
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill);
-        col = spec.push(col, &mut y, vol_bar.into(), vol_h, gap * 2.0);
+        col = spec.push(col, &mut y, vol_bar.into(), vol_h, gap);
 
         // Playback controls
         let ctrl_h = CTRL_H;
@@ -185,7 +205,7 @@ impl App {
         .width(Length::Fill)
         .height(Length::Fixed(ctrl_h))
         .into();
-        col = spec.push(col, &mut y, ctrl_row, ctrl_h, gap * 2.0);
+        col = spec.push(col, &mut y, ctrl_row, ctrl_h, gap);
 
         // Actions (folder / trash)
         let act_h = ACT_H;
@@ -227,7 +247,7 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fixed(act_h))
             .into();
-        col = spec.push(col, &mut y, act_row, act_h, gap * 2.0);
+        col = spec.push(col, &mut y, act_row, act_h, gap);
         // ── Search UI ──
         let search_h = SEARCH_H;
         let search_input = text_input("Search local music...", &self.music_search_query)
@@ -255,32 +275,100 @@ impl App {
         col = spec.push(col, &mut y, search_field, search_h, gap);
 
         if !self.music_search_results.is_empty() {
-            let mut results_col = column![].spacing(2);
+            let count = self.music_search_results.len();
+            let content_h = results_content_h(count);
+            let results_y = y;
+            let result_fs = fs.saturating_sub(3).max(10);
+            let label_w = (inner_w - 2.0 * (bubble.pad(RESULT_ROW_H) + 8.0)).max(20.0);
+            let max_chars = ((label_w / (result_fs as f32 * 0.62)).floor() as usize).max(8);
+            let mut results_col = column![]
+                .spacing(RESULT_GAP)
+                .width(Length::Fixed(spec.surface_w));
             for (i, (title, url)) in self.music_search_results.iter().enumerate() {
                 let url_clone = url.clone();
                 let is_sel = i == self.music_selected_idx;
                 let bg = if is_sel { text_col_l } else { bg_col_l };
                 let fg = if is_sel { bg_col_l } else { text_col_l };
+                let label = crate::libraries::util::truncate_tail(title, max_chars, "...");
 
                 let btn = shaped_button(
-                    title.clone(),
+                    label,
                     Message::MusicPlaySong(url_clone),
                     bubble,
                     bg,
                     fg,
                     text_col_l,
                     inner_w,
-                    24.0,
-                    fs - 3,
+                    RESULT_ROW_H,
+                    result_fs,
                 );
-                results_col = results_col.push(btn);
+                // Each row slides with the body's lean at the height where it
+                // sits on screen, so the stack stays parallel to the edge.
+                let screen_y = (results_y + i as f32 * RESULT_PITCH - self.music_scroll_y
+                    + RESULT_ROW_H * 0.5)
+                    .clamp(0.0, spec.total_h);
+                results_col = results_col.push(spec.row(btn, screen_y, RESULT_ROW_H));
             }
             let scroll_results = scrollable(results_col)
                 .id(iced::widget::Id::new("music_scroll"))
-                .style(overlay_scroll_style(t))
-                .height(Length::Fixed(RESULTS_H));
+                .direction(iced::widget::scrollable::Direction::Vertical(
+                    iced::widget::scrollable::Scrollbar::hidden(),
+                ))
+                .width(Length::Fixed(spec.surface_w))
+                .height(Length::Fixed(RESULTS_H))
+                .on_scroll(|vp| Message::MusicScrolled(vp.absolute_offset().y));
+            let half_tt = self.shell.settings.bar.control_border_width * 0.5;
+            let rail_color = Color {
+                a: t.background.a * alpha,
+                ..t.background
+            };
+            let thumb_color = Color {
+                a: hex_to_color(&t.palette.base0d).a * alpha,
+                ..hex_to_color(&t.palette.base0d)
+            };
+            let scrollbar = iced::widget::canvas::Canvas::new(DiagonalScrollbar {
+                y_top: results_y,
+                list_h: RESULTS_H,
+                content_h,
+                scroll_y: self.music_scroll_y,
+                total_h: spec.total_h,
+                surface_w: spec.surface_w,
+                body_left: spec.body_left,
+                body_w: spec.w_f,
+                shear: spec.shear,
+                half_tt,
+                rail_color,
+                thumb_color,
+                on_fraction: Message::MusicScrollToFraction,
+                on_release: || Message::Noop,
+            })
+            .width(Length::Fixed(spec.surface_w))
+            .height(Length::Fixed(RESULTS_H));
 
-            col = spec.push(col, &mut y, scroll_results.into(), RESULTS_H, gap);
+            // The native scrollable moves in pixels, which cuts rows at the
+            // viewport edge. Catch the wheel here and step by whole rows.
+            let wheel_area: Element<'_, Message> = iced::widget::MouseArea::new(
+                container(iced::widget::Space::new())
+                    .width(Length::Fixed(spec.surface_w))
+                    .height(Length::Fixed(RESULTS_H)),
+            )
+            .on_scroll(|delta| {
+                let rows = match delta {
+                    iced::mouse::ScrollDelta::Lines { y, .. } => -y,
+                    iced::mouse::ScrollDelta::Pixels { y, .. } => -y / RESULT_PITCH,
+                };
+                Message::MusicWheel(rows)
+            })
+            .into();
+            let results_stack: Element<'_, Message> = iced::widget::Stack::new()
+                .push(scroll_results)
+                .push(wheel_area)
+                .push(scrollbar)
+                .width(Length::Fixed(spec.surface_w))
+                .height(Length::Fixed(RESULTS_H))
+                .into();
+            col = col.push(results_stack);
+            y += RESULTS_H + gap;
         }
 
         // Sources row

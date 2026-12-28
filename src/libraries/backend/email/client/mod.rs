@@ -181,7 +181,10 @@ mod cache_dir_tests {
 
 #[cfg(test)]
 mod draft_tests {
-    use super::store::{delete_draft_from_str, load_drafts_from_str, read_draft_from_str};
+    use super::store::{
+        append_draft_to_str, delete_draft_from_str, load_drafts_from_str, read_draft_from_str,
+        read_draft_with_attachments_from_str,
+    };
 
     #[test]
     fn drafts_id_matches_body_and_delete_newest_first() {
@@ -213,6 +216,42 @@ mod draft_tests {
             read_draft_from_str(&after_delete, &remaining[0].id)
                 .unwrap()
                 .text,
+            "Body old"
+        );
+    }
+
+    #[test]
+    fn new_draft_format_keeps_separators_and_attachments() {
+        let body = "line one\n---\nSubject: not a header\nline two";
+        let to = "a@example.com\nBcc: other@example.com";
+        let subject = "hello\n---\nworld";
+        let attachments = vec![std::path::PathBuf::from("/tmp/report.pdf")];
+        let raw = append_draft_to_str("", to, subject, body, &attachments).unwrap();
+        let envs = load_drafts_from_str(&raw);
+        assert_eq!(envs.len(), 1);
+        assert_eq!(envs[0].sender, to);
+        assert_eq!(envs[0].subject, subject);
+        assert_eq!(read_draft_from_str(&raw, &envs[0].id).unwrap().text, body);
+        let (_, saved_attachments) =
+            read_draft_with_attachments_from_str(&raw, &envs[0].id).unwrap();
+        assert_eq!(saved_attachments, attachments);
+        let after_delete = delete_draft_from_str(&raw, &envs[0].id).unwrap();
+        assert!(load_drafts_from_str(&after_delete).is_empty());
+    }
+
+    #[test]
+    fn appending_to_a_legacy_file_migrates_it_without_splitting_the_body() {
+        let legacy = "To: old@example.com\nSubject: Older\nBody old\n---\n";
+        let raw =
+            append_draft_to_str(legacy, "new@example.com", "Newer", "x\n---\ny", &[]).unwrap();
+        let envs = load_drafts_from_str(&raw);
+        assert_eq!(envs.len(), 2);
+        assert_eq!(
+            read_draft_from_str(&raw, &envs[0].id).unwrap().text,
+            "x\n---\ny"
+        );
+        assert_eq!(
+            read_draft_from_str(&raw, &envs[1].id).unwrap().text,
             "Body old"
         );
     }

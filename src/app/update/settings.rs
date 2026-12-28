@@ -162,19 +162,11 @@ impl MoonBeautyApp {
             SettingsMessage::AvatarUpdated => {
                 return Command::none();
             }
-            SettingsMessage::ImportAlarmSound => {
+            SettingsMessage::AlarmSoundFilePicked(src_path) => {
+                self.settings_ui
+                    .update(SettingsMessage::BrowseCancel, &mut self.settings);
                 return Command::perform(
                     async move {
-                        let file = rfd::AsyncFileDialog::new()
-                            .add_filter(
-                                "Audio",
-                                &["wav", "mp3", "ogg", "flac", "opus", "m4a", "aac"],
-                            )
-                            .add_filter("All Files", &["*"])
-                            .pick_file()
-                            .await;
-                        let f = file?;
-                        let src_path = f.path().to_path_buf();
                         tokio::task::spawn_blocking(move || {
                             moonbeauty::overlays::settings::import_alarm_sound_file(&src_path).ok()
                         })

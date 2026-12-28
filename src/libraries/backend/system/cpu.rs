@@ -27,9 +27,8 @@ impl SystemCollector {
     }
 
     async fn collect_all_inner(use_pss: bool, include_procs: bool) -> (CpuMetrics, RamMetrics) {
-        let temp_c = read_cpu_temp();
-
         tokio::task::spawn_blocking(move || {
+            let temp_c = read_cpu_temp();
             use std::collections::HashMap;
             use std::sync::Mutex;
             static PREV_TOTAL: Mutex<Option<(u64, u64)>> = Mutex::new(None);
@@ -78,6 +77,7 @@ impl SystemCollector {
                 procs_ram_raw.clear();
 
                 if include_procs {
+                    let prev_procs = PREV_PROCS.lock().unwrap();
                     if let Ok(entries) = std::fs::read_dir("/proc") {
                         for entry in entries.flatten() {
                             if let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() {
@@ -99,8 +99,7 @@ impl SystemCollector {
                                                 let proc_ticks = utime + stime;
                                                 next_procs.insert(pid, proc_ticks);
 
-                                                let g_procs = PREV_PROCS.lock().unwrap();
-                                                if let Some(prev_map) = g_procs.as_ref() {
+                                                if let Some(prev_map) = prev_procs.as_ref() {
                                                     if let Some(&prev_ticks) = prev_map.get(&pid) {
                                                         let delta_proc =
                                                             proc_ticks.saturating_sub(prev_ticks);
@@ -154,6 +153,7 @@ impl SystemCollector {
                             }
                         }
                     }
+                    drop(prev_procs);
                     *PREV_PROCS.lock().unwrap() = Some(next_procs);
                 }
 

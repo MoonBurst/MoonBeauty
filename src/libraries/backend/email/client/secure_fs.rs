@@ -34,6 +34,13 @@ pub(crate) fn secure_write(path: &std::path::Path, bytes: &[u8]) -> std::io::Res
     crate::libraries::process::private_write_file(path, bytes)
 }
 
+/// Atomic variant of [`secure_write`]: write a sibling temp file and rename it
+/// over `path`, so a crash never leaves a partial config or drafts file.
+pub(crate) fn secure_write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    prepare_parent(path)?;
+    crate::libraries::process::atomic_write_private(path, bytes)
+}
+
 pub(crate) async fn secure_write_async(
     path: &std::path::Path,
     bytes: &[u8],
@@ -51,8 +58,9 @@ pub(crate) async fn secure_write_async(
     f.write_all(bytes).await
 }
 
-/// Append-only variant for logs (`drafts.txt`). Same permission model
-/// as secure_write.
+/// Append-only variant kept for the permission test: drafts now use atomic
+/// JSON writes, but the helper still documents the append mode contract.
+#[cfg(test)]
 pub(crate) fn secure_append(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     crate::libraries::process::private_append_file(path, bytes)
 }

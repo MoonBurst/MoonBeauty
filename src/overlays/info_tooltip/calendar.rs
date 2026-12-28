@@ -110,8 +110,11 @@ impl App {
         let header = header_row("CALENDAR", text_col, fs, Some(add_btn));
         col = spec.push(col, &mut y, header, header_h, gap);
 
-        // Month navigation
+        // Month navigation. Size each arrow button to its label plus the
+        // bubble's slant padding, so the glyph fits and the button is clickable.
         let month_h = month_h(fs);
+        let nav_h = (month_h - 4.0).max(18.0);
+        let nav_w = (fs as f32 * 0.62 + (bubble.pad(nav_h) + 8.0) * 2.0 + 12.0).max(48.0);
         let nav_btn = |lbl: &'static str, msg: Message| -> Element<'a, Message> {
             shaped_button(
                 lbl.to_string(),
@@ -120,8 +123,8 @@ impl App {
                 surf_col,
                 text_col,
                 border,
-                32.0,
-                (month_h - 4.0).max(18.0),
+                nav_w,
+                nav_h,
                 fs,
             )
         };
@@ -286,7 +289,7 @@ impl App {
                 &mut y,
                 text("UPCOMING").size(fs_sm).bold().color(muted).into(),
                 sec_h,
-                4.0,
+                gap,
             );
             let item_h = fs_sm + 6.0;
             for up in c.upcoming_events.iter().take(4) {
@@ -317,19 +320,9 @@ impl App {
                 .spacing(6)
                 .align_y(Alignment::Center)
                 .width(Length::Fill);
-                col = spec.push(col, &mut y, line.into(), item_h, 2.0);
+                col = spec.push(col, &mut y, line.into(), item_h, gap);
             }
         }
-
-        crate::dbg_log!(
-            "[calendar-size] rows={} upcoming={} content_bottom={:.1} cell_h={:.1} panel_h={:.1} panel_w={:.1}",
-            grid_rows,
-            c.upcoming_events.len().min(4),
-            y,
-            cell_h,
-            total_h,
-            w_f
-        );
 
         *y_ref = y;
         col

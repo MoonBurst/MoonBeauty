@@ -67,6 +67,11 @@ pub enum EmailMessage {
         source: String,
         id: String,
         error: String,
+        /// The hidden row to put back when the server request failed.
+        restore: Option<(
+            usize,
+            crate::libraries::backend::email::client::NativeEnvelope,
+        )>,
     },
     SetLoading,
     OpenComposer,
@@ -109,6 +114,12 @@ pub enum EmailMessage {
     CloseSearch,
     OpenLink(String),
     ToggleStar,
+    /// The server rejected the star change; put the row back how it was.
+    ToggleStarFailed {
+        id: String,
+        star: bool,
+        error: String,
+    },
     DeleteSelected,
     SaveContact,
     ContactSaved(String),
@@ -395,11 +406,13 @@ impl EmailOverlay {
         }
 
         // Hide rows whose delete is still in flight.
-        let tombstones = self.pending_deletes.clone();
-        self.envelopes = envs
-            .into_iter()
-            .filter(|m| !tombstones.contains(&envelope_tombstone_key(folder, &m.id)))
-            .collect();
+        let envelopes: Vec<_> = {
+            let tombstones = &self.pending_deletes;
+            envs.into_iter()
+                .filter(|m| !tombstones.contains(&envelope_tombstone_key(folder, &m.id)))
+                .collect()
+        };
+        self.envelopes = envelopes;
 
         if self.selected_index >= self.envelopes.len() {
             self.selected_index = self.envelopes.len().saturating_sub(1);
@@ -541,14 +554,30 @@ impl EmailOverlay {
             .position(|(i, _)| *i == self.selected_index)
     }
 
-    fn cancel_compose(&mut self) {
-        if let Some(draft_id) = self.editing_draft_id.take() {
-            if let Err(e) = crate::libraries::backend::email::client::delete_draft(&draft_id) {
-                eprintln!("[draft] delete failed for {}: {e}", draft_id);
-                self.imap_error = Some(format!("Draft delete failed: {e}"));
+    fn cancel_compose(&mut self) -> bool {
+        // Save the new contents before removing the old draft, so a failed
+        // save cannot lose the only copy.
+        let old_draft = self.editing_draft_id.take();
+        match self.save_current_draft() {
+            Ok(_) => {
+                if let Some(draft_id) = old_draft {
+                    if let Err(e) =
+                        crate::libraries::backend::email::client::delete_draft(&draft_id)
+                    {
+                        eprintln!("[draft] delete failed for {}: {e}", draft_id);
+                        self.imap_error = Some(format!(
+                            "Saved draft, but could not remove the old copy: {e}"
+                        ));
+                    }
+                }
+            }
+            Err(e) => {
+                self.editing_draft_id = old_draft;
+                eprintln!("[draft] save failed: {e}");
+                self.imap_error = Some(format!("Draft save failed: {e}"));
+                return false;
             }
         }
-        self.save_current_draft();
         let was_reply = self.reply_from_fullview;
         self.is_composing = false;
         self.compose_body = iced::widget::text_editor::Content::new();
@@ -566,16 +595,21 @@ impl EmailOverlay {
         } else if was_reply && self.parsed_email.is_some() {
             self.fullscreen_read = true;
         }
+        true
     }
 
     fn edit_draft(&mut self, id: String) -> EmailEffect {
         if let Some(mail) = self.envelopes.iter().find(|e| e.id == id).cloned() {
+            let (disk_body, attachments) =
+                crate::libraries::backend::email::client::read_draft_with_attachments(&id)
+                    .map(|(parsed, files)| (Some(parsed.text), files))
+                    .unwrap_or((None, Vec::new()));
             let body = if self.active_mail_id.as_deref() == Some(id.as_str()) {
                 self.parsed_email.as_ref().map(|p| p.text.clone())
             } else {
                 None
             }
-            .or_else(|| crate::libraries::backend::email::client::read_draft(&id).map(|p| p.text))
+            .or(disk_body)
             .unwrap_or_default();
 
             let to = if !mail.sender_email.trim().is_empty() {
@@ -590,7 +624,7 @@ impl EmailOverlay {
             self.compose_to = to;
             self.compose_subject = mail.subject;
             self.compose_body = iced::widget::text_editor::Content::with_text(&body);
-            self.compose_attachments.clear();
+            self.compose_attachments = attachments;
             self.selected_autocomplete_idx = None;
         }
         EmailEffect::FocusCompose
@@ -609,12 +643,10 @@ impl EmailOverlay {
             } else {
                 mail.sender
             };
-            let subj = if mail
-                .subject
-                .trim_start()
-                .to_ascii_lowercase()
-                .starts_with("re:")
-            {
+            let subj = if crate::libraries::util::starts_with_ignore_case(
+                mail.subject.trim_start(),
+                "re:",
+            ) {
                 mail.subject
             } else {
                 format!("Re: {}", mail.subject)
@@ -633,23 +665,32 @@ impl EmailOverlay {
 }
 
 impl EmailOverlay {
-    fn save_current_draft(&self) {
+    fn save_current_draft(&self) -> Result<bool, String> {
         let to = &self.compose_to;
         let sub = &self.compose_subject;
         let body = self.compose_body.text();
-        if to.is_empty() && sub.is_empty() && body.trim().is_empty() {
+        if to.is_empty()
+            && sub.is_empty()
+            && body.trim().is_empty()
+            && self.compose_attachments.is_empty()
+        {
             crate::dbg_log!("[draft] compose is empty, skipping save");
-            return;
+            return Ok(false);
         }
         crate::dbg_log!(
-            "[draft] saving from overlay: to={:?}, subj={:?}, body_len={}",
+            "[draft] saving from overlay: to={:?}, subj={:?}, body_len={} attachments={}",
             to,
             sub,
-            body.len()
+            body.len(),
+            self.compose_attachments.len()
         );
-        if let Err(e) = crate::libraries::backend::email::client::save_draft_sync(to, sub, &body) {
-            eprintln!("[draft] save failed: {e}");
-        }
+        crate::libraries::backend::email::client::save_draft_sync(
+            to,
+            sub,
+            &body,
+            &self.compose_attachments,
+        )?;
+        Ok(true)
     }
 }
 
@@ -717,6 +758,7 @@ mod search_delete_tests {
             source: "INBOX".into(),
             id: "7".into(),
             error: "imap down".into(),
+            restore: Some((0, env("7", "back"))),
         });
         assert!(ov.pending_deletes.is_empty());
         ov.update(EmailMessage::NetworkEnvelopesLoaded(

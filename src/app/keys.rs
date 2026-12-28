@@ -8,21 +8,22 @@ pub fn focused_app_id() -> Option<String> {
 }
 
 pub fn notification_candidates(app_name: &str, desktop_entry: Option<&str>) -> Vec<String> {
-    use std::collections::HashSet;
     let lower = app_name.to_lowercase();
-    let mut cand_set: HashSet<String> = HashSet::new();
-    cand_set.insert(lower.clone());
-    cand_set.insert(lower.replace(' ', "-"));
-    cand_set.insert(lower.replace(' ', "_"));
-    cand_set.insert(lower.replace(' ', ""));
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |s: String| {
+        if !s.is_empty() && moonbeauty::libraries::process::is_safe_app_id(&s) && !out.contains(&s)
+        {
+            out.push(s);
+        }
+    };
+    push(lower.clone());
+    push(lower.replace(' ', "-"));
+    push(lower.replace(' ', "_"));
+    push(lower.replace(' ', ""));
     if let Some(de) = desktop_entry {
-        let de_clean = de.trim_end_matches(".desktop").to_lowercase();
-        cand_set.insert(de_clean);
+        push(de.trim_end_matches(".desktop").to_lowercase());
     }
-    cand_set
-        .into_iter()
-        .filter(|s| !s.is_empty() && moonbeauty::libraries::process::is_safe_app_id(s))
-        .collect()
+    out
 }
 
 pub fn is_app_focused(candidates: &[String]) -> bool {
@@ -60,15 +61,36 @@ pub fn focus_notification_app(
             }
         }
     }
-    if let Some(first) = candidates.first() {
+    for cand in &candidates {
         let mut cmd = std::process::Command::new("gtk-launch");
-        cmd.arg(first);
+        cmd.arg(cand);
         if let Some(tok) = activation_token.filter(|s| !s.is_empty()) {
             cmd.env("XDG_ACTIVATION_TOKEN", tok);
         }
-        let _ = cmd.status();
+        if cmd.status().map(|s| s.success()).unwrap_or(false) {
+            return true;
+        }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::notification_candidates;
+
+    #[test]
+    fn candidates_keep_priority_order_and_skip_duplicates() {
+        assert_eq!(
+            notification_candidates("Mozilla Firefox", Some("firefox.desktop")),
+            vec![
+                "mozilla-firefox",
+                "mozilla_firefox",
+                "mozillafirefox",
+                "firefox"
+            ]
+        );
+        assert_eq!(notification_candidates("Vesktop", None), vec!["vesktop"]);
+    }
 }
 
 pub fn handle_lock_keypress(
@@ -417,6 +439,8 @@ pub fn handle_weather_address_keypress(
         Key::Named(Named::Backspace) if !field_took_it => {
             Some(Message::InBarWeatherTip(Tip::AddressBackspace))
         }
+        Key::Named(Named::ArrowDown) => Some(Message::InBarWeatherTip(Tip::SelectSuggestionNext)),
+        Key::Named(Named::ArrowUp) => Some(Message::InBarWeatherTip(Tip::SelectSuggestionPrev)),
         Key::Named(_) => None,
         Key::Character(_) if field_took_it => None,
         _ => {

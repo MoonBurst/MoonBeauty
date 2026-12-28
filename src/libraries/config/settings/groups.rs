@@ -37,6 +37,10 @@ pub struct BarSettings {
     pub slant_mode: String,
     #[serde(default = "super::default_bar_shape", alias = "barShapeStyle")]
     pub bar_shape: String,
+    /// Path to a still image or animated GIF drawn behind the bar. Empty
+    /// uses the palette background colour.
+    #[serde(default, alias = "barBackground")]
+    pub bar_background: String,
     #[serde(default = "super::default_bar_shape", alias = "moduleShapeStyle")]
     pub module_shape: String,
     #[serde(
@@ -124,6 +128,7 @@ impl Default for BarSettings {
             slant_width: super::default_slant_width(),
             slant_mode: super::default_slant_mode(),
             bar_shape: super::default_bar_shape(),
+            bar_background: String::new(),
             module_shape: "slant".into(),
             global_border_width: super::default_global_border_width(),
             control_border_width: super::default_control_border_width(),
@@ -389,6 +394,10 @@ pub struct ModuleSettings {
     /// Per-module placement on the second row: "left", "center" or "right".
     #[serde(default, alias = "barBottomAlign")]
     pub bar_bottom_align: HashMap<String, String>,
+    /// Built-in modules that span both bar rows on the left or right side.
+    /// Custom modules keep the same option in `CustomModuleDef::span_rows`.
+    #[serde(default, alias = "spanRows")]
+    pub span_rows: HashMap<String, bool>,
     #[serde(default = "super::default_visible_capsules", alias = "visibleCapsules")]
     pub visible_capsules: HashMap<String, bool>,
     #[serde(default, alias = "unifiedItems")]
@@ -407,6 +416,7 @@ impl Default for ModuleSettings {
             bar_right: super::default_bar_right(),
             bar_bottom: Vec::new(),
             bar_bottom_align: HashMap::new(),
+            span_rows: HashMap::new(),
             visible_capsules: super::default_visible_capsules(),
             unified_items: Vec::new(),
             custom_modules: Vec::new(),

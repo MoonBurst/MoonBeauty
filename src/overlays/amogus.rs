@@ -259,6 +259,8 @@ impl AmogusOverlay {
                     c.safe = false;
                     c.impostor = false;
                     c.vented = false;
+                    c.caught = false;
+                    c.shapeshift = false;
                 }
             }
             AmogusMessage::ScanFinished(active_colors) => {
@@ -376,19 +378,16 @@ impl AmogusOverlay {
 
         let per_row = 6;
         let gap = 12.0;
+        let badge_fs = fs * 0.8;
 
         let mut grid_col = column![].spacing(gap);
 
-        for chunk in self.crewmates.chunks(per_row) {
+        for (chunk_idx, chunk) in self.crewmates.chunks(per_row).enumerate() {
             let mut grid_row = row![].spacing(gap).align_y(iced::alignment::Vertical::Top);
             let mut actual_count = 0;
 
             for (idx_offset, c) in chunk.iter().enumerate() {
-                let actual_idx = self
-                    .crewmates
-                    .iter()
-                    .position(|x| x.name == c.name)
-                    .unwrap_or(idx_offset);
+                let actual_idx = chunk_idx * per_row + idx_offset;
                 let col = if c.dead {
                     theme.muted
                 } else if c.impostor {
@@ -435,7 +434,6 @@ impl AmogusOverlay {
                     .height(Length::Fixed(60.0 * theme.scale))
                     .push(bean_clickable);
 
-                let badge_fs = fs * 0.8;
                 let mut badge_col = column![]
                     .spacing(2.0 * theme.scale)
                     .align_x(iced::alignment::Horizontal::Right);
@@ -663,9 +661,9 @@ impl AmogusOverlay {
                 .style(overlay_scroll_style(theme))
                 .height(Length::Fill),
         )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(inset_x(body_inset));
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(inset_x(body_inset));
 
         let footer_row = inset_row(
             text("Click sprite to toggle Dead  •  Safe  •  Caught  •  Vented  •  Viper  •  Shapeshift")

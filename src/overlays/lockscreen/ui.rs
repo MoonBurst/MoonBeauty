@@ -60,7 +60,7 @@ impl LockscreenOverlay {
                     (Some(pair.0), Some(pair.1))
                 }
                 None => {
-                    eprintln!("[lock-child] !!! socket set but connect failed");
+                    crate::dbg_log!("[lock-child] !!! socket set but connect failed");
                     (None, None)
                 }
             }
@@ -88,7 +88,7 @@ impl LockscreenOverlay {
                 p
             }
             Err(_) => {
-                eprintln!("[lock-child] MBS_LOCK_SOCKET NOT SET");
+                crate::dbg_log!("[lock-child] MBS_LOCK_SOCKET NOT SET");
                 return None;
             }
         };
@@ -99,7 +99,7 @@ impl LockscreenOverlay {
                 s
             }
             Err(e) => {
-                eprintln!("[lock-child] connect failed: {}", e);
+                crate::dbg_log!("[lock-child] connect failed: {}", e);
                 return None;
             }
         };
@@ -124,7 +124,7 @@ impl LockscreenOverlay {
                     break;
                 }
             }
-            eprintln!("[lock-child] coordinator reader closed");
+            crate::dbg_log!("[lock-child] coordinator reader closed");
         });
 
         // Writer thread: us → coordinator
@@ -138,7 +138,7 @@ impl LockscreenOverlay {
                     break;
                 }
             }
-            eprintln!("[lock-child] coordinator writer closed");
+            crate::dbg_log!("[lock-child] coordinator writer closed");
         });
 
         Some((out_tx, in_rx))
@@ -221,8 +221,9 @@ impl LockscreenOverlay {
     }
 
     pub fn view<'a>(&'a self, theme: &'a ShellTheme) -> Element<'a, LockMessage> {
-        let time_str = Local::now().format("%H:%M").to_string();
-        let date_str = Local::now().format("%A, %B %d").to_string();
+        let now = Local::now();
+        let time_str = now.format("%H:%M").to_string();
+        let date_str = now.format("%A, %B %d").to_string();
 
         let card_w = 640.0_f32;
         let card_h = 460.0_f32;

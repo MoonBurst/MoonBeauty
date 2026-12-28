@@ -213,9 +213,10 @@ fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
             // A zone is its name and code on the left and the time beside it.
             let label =
                 text_w(name.chars().count(), fs - 2.0).max(text_w(code.chars().count(), fs - 3.0));
-            // The name is drawn bold and the column gives the time a fixed
-            // slot, so leave it room rather than letting the two collide.
-            col_w = col_w.max(label * 1.1 + text_w(time.chars().count(), fs + 1.0) + 72.0);
+            // The name and time are drawn bold in the monospace shell font,
+            // with a gap between them and slant padding around the bubble.
+            // Leave enough room so they cannot collide.
+            col_w = col_w.max(label * 1.12 + text_w(time.chars().count(), fs + 1.0) * 1.05 + 88.0);
         }
         if i > 0 {
             content += 12.0; // the grid's spacing
@@ -228,10 +229,9 @@ fn clock_size(settings: &ShellSettings, cols: &[WorldZoneColumn]) -> TipSize {
 fn custom_hub_size(settings: &ShellSettings) -> TipSize {
     let fs = settings.bar.tooltip_font_size as f32;
     let h = Stack::new()
-        .row(header_h(settings.bar.tooltip_font_size)) // header with "+ Create"
-        .row(20.0) // the hint line
+        .row(header_h(settings.bar.tooltip_font_size)) // header
         .height();
-    let content = text_w(47, fs).max(text_w(14, fs) + 96.0 + 40.0);
+    let content = text_w("CUSTOM MODULE".chars().count(), fs);
     panel(content, SAFE, settings, h)
 }
 
@@ -253,6 +253,11 @@ fn custom_module_size(settings: &ShellSettings, def: &CustomModuleDef, body: &st
         .iter()
         .map(|l| mono_w(l.chars().count(), fs_sm))
         .fold(0.0, f32::max);
-    content = content.max(text_w(def.name.chars().count(), fs) + super::custom::EDIT_W + 40.0);
+    let edit_h = (header_h(settings.bar.tooltip_font_size) - 4.0).max(20.0);
+    let edit_w = super::custom::edit_button_width(
+        settings.bar.tooltip_font_size,
+        edit_h * 0.45,
+    );
+    content = content.max(text_w(def.name.chars().count(), fs) + edit_w + 40.0);
     panel(content, SAFE, settings, stack.height())
 }

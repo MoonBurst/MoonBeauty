@@ -89,10 +89,35 @@ pub enum NotifMessage {
     HistoryActivateSelected,
     FinishHistoryActivation,
     ClearHistory,
-    HistorySelect(u32),
+    HistorySelect(usize),
     HistorySelectNext,
     HistorySelectPrev,
     HistoryDeleteSelected,
+    /// Viewport metrics reported by the history list's scrollable.
+    HistoryScrolled {
+        offset_from_bottom: f32,
+        viewport_height: f32,
+        content_height: f32,
+    },
+}
+
+/// Viewport metrics of the history list, measured from its anchored bottom.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HistoryViewport {
+    /// Scroll offset from the bottom of the list (0 = newest row).
+    pub offset_from_bottom: f32,
+    /// Height of the visible part of the list.
+    pub viewport_height: f32,
+    /// Total height of the list content.
+    pub content_height: f32,
+}
+
+/// Position and height of the selected history row inside the list content.
+struct HistoryRowGeometry {
+    /// Distance from the end of the list to the row's bottom edge.
+    bottom_from_end: f32,
+    /// Height of the row.
+    height: f32,
 }
 
 pub struct NotificationOverlay {
@@ -108,7 +133,11 @@ pub struct NotificationOverlay {
     /// expires or is dismissed.
     pub pending_toasts: VecDeque<NotificationToast>,
     pub history: Vec<NotificationToast>,
-    pub selected_history_id: Option<u32>,
+    /// Index into `history` of the selected row (0 = newest).
+    pub selected_history_index: Option<usize>,
+    /// Latest viewport metrics of the history list. Used to scroll by the
+    /// smallest amount that keeps the selected row visible.
+    pub history_viewport: Option<HistoryViewport>,
     pub state_reader: super::state::NotifStateReader,
     history_file_sig: Option<(Option<std::time::SystemTime>, u64, u64)>,
     logged_icons: Mutex<HashSet<u32>>,
@@ -147,6 +176,9 @@ impl Default for NotificationOverlay {
 
 impl NotificationOverlay {
     pub(super) fn should_log_icon(&self, id: u32) -> bool {
+        if !crate::debug_enabled() {
+            return false;
+        }
         let mut guard = match self.logged_icons.lock() {
             Ok(g) => g,
             Err(_) => return true,
@@ -167,7 +199,42 @@ impl NotificationOverlay {
         }
         let sig = Self::history_file_sig();
         if sig != self.history_file_sig {
-            self.history = Self::load_history();
+            // Keep the selection on the same row when new notifications are
+            // prepended or the file is trimmed. Rows can share an id (the
+            // daemon reuses ids across restarts), so match on the full entry.
+            let previous = self.selected_history_index.and_then(|i| {
+                self.history.get(i).map(|t| {
+                    (
+                        t.id,
+                        t.daemon_pid,
+                        t.timestamp.clone(),
+                        t.summary.clone(),
+                        t.body.clone(),
+                    )
+                })
+            });
+            let old_index = self.selected_history_index;
+            let history = Self::load_history();
+            self.selected_history_index = match previous {
+                Some((id, pid, timestamp, summary, body)) => history
+                    .iter()
+                    .position(|t| {
+                        t.id == id
+                            && t.daemon_pid == pid
+                            && t.timestamp == timestamp
+                            && t.summary == summary
+                            && t.body == body
+                    })
+                    .or_else(|| {
+                        if history.is_empty() {
+                            None
+                        } else {
+                            Some(old_index.unwrap_or(0).min(history.len() - 1))
+                        }
+                    }),
+                None => None,
+            };
+            self.history = history;
             self.history_file_sig = sig;
         }
     }
@@ -175,13 +242,14 @@ impl NotificationOverlay {
     pub fn new() -> Self {
         let history = Self::load_history();
         let history_file_sig = Self::history_file_sig();
-        let selected_history_id = history.first().map(|t| t.id);
+        let selected_history_index = (!history.is_empty()).then_some(0);
         Self {
             icon_cache: std::collections::HashMap::new(),
             active_toasts: Vec::new(),
             pending_toasts: VecDeque::new(),
             history,
-            selected_history_id,
+            selected_history_index,
+            history_viewport: None,
             state_reader: super::state::NotifStateReader::new(),
             history_file_sig,
             logged_icons: Mutex::new(HashSet::new()),
@@ -194,7 +262,8 @@ impl NotificationOverlay {
             active_toasts: Vec::new(),
             pending_toasts: VecDeque::new(),
             history: Vec::new(),
-            selected_history_id: None,
+            selected_history_index: None,
+            history_viewport: None,
             state_reader: super::state::NotifStateReader::new(),
             history_file_sig: None,
             logged_icons: Mutex::new(HashSet::new()),
@@ -206,22 +275,27 @@ impl NotificationOverlay {
         crate::libraries::process::cache_path("notification_history.json")
     }
 
-    /// Pixel offset from the end of the list that brings the selected
-    /// history row into view, using the actual computed row heights.
+    /// Start a history session on the newest entry, at the bottom.
+    pub fn reset_history_session(&mut self) {
+        self.selected_history_index = (!self.history.is_empty()).then_some(0);
+        self.history_viewport = None;
+    }
+
+    /// Geometry of the selected history row inside the list content.
     ///
-    /// `render_history` anchors the list to its bottom, so 0 is the newest
-    /// row and larger values reach back into older rows. Returns None if no
-    /// row is selected. render_history uses the same row geometry, so the two
-    /// always agree.
-    pub fn scroll_offset_for_selected(
+    /// render_history uses the same row geometry, so the two always agree.
+    fn history_row_geometry(
         &self,
         theme: &ShellTheme,
-        settings: &crate::libraries::config::settings::ShellSettings,
-    ) -> Option<f32> {
-        let id = self.selected_history_id?;
+        settings: &ShellSettings,
+    ) -> Option<HistoryRowGeometry> {
+        let selected = self.selected_history_index?;
+        if selected >= self.history.len() {
+            return None;
+        }
 
-        let (win_w, _) = settings.get_window_size("history", 960, 720);
-        let hex = AngledHexGeometry::new(win_w, win_w, theme.overlay_cut, theme.overlay_angle);
+        let (win_w, win_h) = settings.get_window_size("history", 960, 720);
+        let hex = AngledHexGeometry::new(win_w, win_h, theme.overlay_cut, theme.overlay_angle);
         let header_inset = hex.inset_at(20.0, 16.0);
         let body_inset = header_inset + 4.0;
         let row_w = win_w - body_inset * 2.0;
@@ -229,18 +303,73 @@ impl NotificationOverlay {
         let fs_sm = fs * 0.85;
         let icon_size = settings.bar.launcher_icon_size as f32;
 
-        // Rows render oldest first, so the newest row sits at the bottom.
-        let mut top: f32 = 0.0;
-        let mut selected_bottom: Option<f32> = None;
-        for toast in self.history.iter().rev() {
+        // History is newest-first and renders oldest-first with the newest
+        // row at the bottom, so accumulate from the end of the list.
+        let mut bottom = 0.0;
+        for (i, toast) in self.history.iter().enumerate() {
             let height = history_row_height(toast, row_w, fs, fs_sm, icon_size);
-            if toast.id == id {
-                selected_bottom = Some(top + height);
+            if i == selected {
+                return Some(HistoryRowGeometry {
+                    bottom_from_end: bottom,
+                    height,
+                });
             }
-            top += height + HISTORY_ROW_GAP;
+            bottom += height + HISTORY_ROW_GAP;
         }
-        let total = (top - HISTORY_ROW_GAP).max(0.0);
-        Some((total - selected_bottom?).max(0.0))
+        None
+    }
+
+    /// Scroll offset that keeps the selected history row visible, or None
+    /// when the row is already fully visible.
+    ///
+    /// `step` is the direction the selection moved in history order: positive
+    /// is visually up (older rows), negative is visually down (newer rows),
+    /// and zero only reveals the row if it is out of view. `render_history`
+    /// anchors the list to its bottom, so 0 is the newest row and larger
+    /// offsets reach back into older rows. The list scrolls only when the
+    /// selected row leaves the viewport, and never moves it to an edge that
+    /// is already visible.
+    pub fn scroll_offset_to_reveal_selected(
+        &mut self,
+        step: i32,
+        theme: &ShellTheme,
+        settings: &ShellSettings,
+    ) -> Option<f32> {
+        let view = self.history_viewport?;
+        let geo = self.history_row_geometry(theme, settings)?;
+        let viewport_height = view.viewport_height;
+        if viewport_height <= 0.0 {
+            return None;
+        }
+        let max_offset = (view.content_height - viewport_height).max(0.0);
+        if max_offset <= 0.0 {
+            return None;
+        }
+
+        let offset = view.offset_from_bottom.clamp(0.0, max_offset);
+        // Row edges measured from the bottom of the content, where the
+        // viewport shows [offset, offset + viewport_height].
+        let row_bottom = geo.bottom_from_end.max(0.0);
+        let row_top = row_bottom + geo.height;
+        let visible_top = offset + viewport_height;
+        let extends_above = row_top > visible_top + 0.5;
+        let extends_below = row_bottom < offset - 0.5;
+
+        let target = if extends_above && (step >= 0 || !extends_below) {
+            row_top - viewport_height
+        } else if extends_below {
+            row_bottom
+        } else {
+            return None;
+        };
+        let target = target.clamp(0.0, max_offset);
+        if (target - offset).abs() <= 0.5 {
+            return None;
+        }
+        if let Some(v) = self.history_viewport.as_mut() {
+            v.offset_from_bottom = target;
+        }
+        Some(target)
     }
 
     pub fn load_history() -> Vec<NotificationToast> {
@@ -334,9 +463,14 @@ impl NotificationOverlay {
     /// Dismiss the front active toast, or the oldest queued toast when every
     /// visible toast is already exiting.
     pub fn dismiss_one(&mut self) -> Option<u32> {
-        if let Some(t) = self.oldest_active_toast() {
-            self.dismiss_toast_ui(t.id);
-            Some(t.id)
+        if let Some(id) = self
+            .active_toasts
+            .iter()
+            .find(|t| t.exit_started_at.is_none())
+            .map(|t| t.id)
+        {
+            self.dismiss_toast_ui(id);
+            Some(id)
         } else {
             self.pending_toasts.pop_front().map(|t| t.id)
         }
@@ -374,6 +508,7 @@ impl NotificationOverlay {
         settings: &ShellSettings,
     ) -> Vec<u32> {
         // Payloads are pre-capped at NotifServer::notify ingress.
+        let dnd = super::state::dnd_active();
         self.active_toasts.retain(|t| t.id != id);
         self.pending_toasts.retain(|t| t.id != id);
 
@@ -389,7 +524,7 @@ impl NotificationOverlay {
         });
 
         if let Some(p) = matched_profile {
-            if p.sound && !is_test {
+            if p.sound && !is_test && !dnd {
                 if let Some(path) = &p.sound_path {
                     Self::play_sound(path.clone(), settings.notifications.notif_volume);
                 }
@@ -495,7 +630,7 @@ impl NotificationOverlay {
             closed: false,
         };
 
-        if super::state::dnd_active() {
+        if dnd {
             crate::dbg_log!(
                 "[dnd] holding notification back while paused: {:?}",
                 summary
@@ -755,22 +890,20 @@ impl NotificationOverlay {
     }
 
     /// Move the history selection by `step` places in array order.
-    /// History is stored newest-first, so -1 is visually down (older)
-    /// and +1 is visually up (newer). A missing selection starts at the
+    /// History is stored newest-first, so -1 is visually down (newer)
+    /// and +1 is visually up (older). A missing selection starts at the
     /// end the step moves away from.
     fn step_selection(&mut self, step: i32) {
         let Some(last) = self.history.len().checked_sub(1) else {
+            self.selected_history_index = None;
             return;
         };
-        let current = self
-            .selected_history_id
-            .and_then(|id| self.history.iter().position(|t| t.id == id));
-        let pos = match current {
+        let pos = match self.selected_history_index {
             Some(i) => (i as i32 + step).clamp(0, last as i32) as usize,
             None if step < 0 => 0,
             None => last,
         };
-        self.selected_history_id = Some(self.history[pos].id);
+        self.selected_history_index = Some(pos);
     }
 
     pub fn update(&mut self, message: NotifMessage) {
@@ -789,32 +922,43 @@ impl NotificationOverlay {
             NotifMessage::ClearHistory => {
                 self.history.clear();
                 self.pending_toasts.clear();
-                self.selected_history_id = None;
+                self.selected_history_index = None;
                 self.save_history_immediate();
                 if let Ok(mut g) = self.logged_icons.lock() {
                     g.clear();
                 }
             }
-            NotifMessage::HistorySelect(id) => {
-                if self.history.iter().any(|t| t.id == id) {
-                    self.selected_history_id = Some(id);
+            NotifMessage::HistorySelect(index) => {
+                if index < self.history.len() {
+                    self.selected_history_index = Some(index);
                 }
             }
             NotifMessage::HistorySelectNext => self.step_selection(-1),
             NotifMessage::HistorySelectPrev => self.step_selection(1),
             NotifMessage::HistoryDeleteSelected => {
-                if let Some(id) = self.selected_history_id {
-                    let pos = self.history.iter().position(|t| t.id == id);
-                    self.history.retain(|t| t.id != id);
+                if let Some(index) = self
+                    .selected_history_index
+                    .filter(|&index| index < self.history.len())
+                {
+                    self.history.remove(index);
                     self.save_history_immediate();
-
-                    self.selected_history_id = if self.history.is_empty() {
+                    self.selected_history_index = if self.history.is_empty() {
                         None
                     } else {
-                        let new_pos = pos.map(|p| p.min(self.history.len() - 1)).unwrap_or(0);
-                        Some(self.history[new_pos].id)
+                        Some(index.min(self.history.len() - 1))
                     };
                 }
+            }
+            NotifMessage::HistoryScrolled {
+                offset_from_bottom,
+                viewport_height,
+                content_height,
+            } => {
+                self.history_viewport = Some(HistoryViewport {
+                    offset_from_bottom,
+                    viewport_height,
+                    content_height,
+                });
             }
             NotifMessage::HistoryActivateSelected | NotifMessage::FinishHistoryActivation => {}
         }
@@ -840,9 +984,10 @@ impl NotificationOverlay {
 #[cfg(test)]
 mod tests {
     use super::{
-        hold_toast_capped, NotificationOverlay, NotificationToast, MAX_HELD_NOTIFS,
-        MAX_PENDING_TOASTS,
+        hold_toast_capped, HistoryViewport, NotifMessage, NotificationOverlay,
+        NotificationToast, MAX_HELD_NOTIFS, MAX_PENDING_TOASTS,
     };
+    use crate::libraries::config::{ShellSettings, ShellTheme};
     use std::time::Instant;
 
     fn toast(id: u32) -> NotificationToast {
@@ -1188,5 +1333,118 @@ mod tests {
         assert_eq!(full.pending_toasts.front().unwrap().id, 22);
         assert_eq!(full.pending_toasts.back().unwrap().id, 101);
         assert_eq!(full.active_toasts.len(), 4);
+    }
+
+    fn history_overlay(count: u32) -> NotificationOverlay {
+        let mut ov = NotificationOverlay::empty();
+        // History is newest-first; the last row renders at the bottom.
+        for id in (1..=count).rev() {
+            ov.history.push(toast(id));
+        }
+        ov
+    }
+
+    #[test]
+    fn reset_history_session_selects_newest_entry() {
+        let mut ov = history_overlay(10);
+        ov.selected_history_index = Some(4);
+        ov.history_viewport = Some(HistoryViewport {
+            offset_from_bottom: 120.0,
+            viewport_height: 400.0,
+            content_height: 900.0,
+        });
+
+        ov.reset_history_session();
+
+        assert_eq!(ov.selected_history_index, Some(0));
+        assert!(ov.history_viewport.is_none());
+    }
+
+    #[test]
+    fn history_arrow_steps_scroll_only_when_selection_leaves_viewport() {
+        let settings = ShellSettings::default();
+        let theme = ShellTheme::from_settings(&settings);
+        let mut ov = history_overlay(20);
+        ov.selected_history_index = Some(0);
+        let geo = ov.history_row_geometry(&theme, &settings).unwrap();
+        let row_height = geo.height;
+        let content_height = 20.0 * row_height + 19.0 * super::HISTORY_ROW_GAP;
+        let viewport_height = row_height * 3.0;
+        ov.history_viewport = Some(HistoryViewport {
+            offset_from_bottom: 0.0,
+            viewport_height,
+            content_height,
+        });
+
+        // The row above the newest one is already visible: moving to it
+        // must leave the list where it is.
+        ov.update(NotifMessage::HistorySelectPrev);
+        assert_eq!(ov.selected_history_index, Some(1));
+        assert!(ov
+            .scroll_offset_to_reveal_selected(1, &theme, &settings)
+            .is_none());
+
+        // Keep moving up until the selected row's top would leave the top
+        // edge of the viewport. Only then must the list scroll.
+        let mut scrolled = None;
+        for _ in 0..10 {
+            ov.update(NotifMessage::HistorySelectPrev);
+            if let Some(y) = ov.scroll_offset_to_reveal_selected(1, &theme, &settings) {
+                scrolled = Some(y);
+                break;
+            }
+        }
+        let y = scrolled.expect("list should scroll once the row leaves the top");
+        let geo = ov.history_row_geometry(&theme, &settings).unwrap();
+        let row_top_from_bottom = geo.bottom_from_end + geo.height;
+        assert!((y + viewport_height - row_top_from_bottom).abs() < 0.01);
+        assert_eq!(ov.history_viewport.unwrap().offset_from_bottom, y);
+
+        // Stepping back down through rows that are still visible does not
+        // scroll the list again.
+        ov.update(NotifMessage::HistorySelectNext);
+        assert!(ov
+            .scroll_offset_to_reveal_selected(-1, &theme, &settings)
+            .is_none());
+    }
+
+    #[test]
+    fn history_navigation_steps_through_rows_with_duplicate_ids() {
+        let mut ov = NotificationOverlay::empty();
+        // The same id on several rows, as after a daemon restart.
+        for _ in 0..5 {
+            ov.history.push(toast(7));
+        }
+        ov.selected_history_index = Some(0);
+        for expected in 1..=4 {
+            ov.update(NotifMessage::HistorySelectPrev);
+            assert_eq!(ov.selected_history_index, Some(expected));
+        }
+        // Clamps at the oldest row instead of bouncing back to the first id.
+        ov.update(NotifMessage::HistorySelectPrev);
+        assert_eq!(ov.selected_history_index, Some(4));
+
+        // Deleting removes only the selected row.
+        ov.update(NotifMessage::HistoryDeleteSelected);
+        assert_eq!(ov.history.len(), 4);
+        assert_eq!(ov.selected_history_index, Some(3));
+    }
+
+    #[test]
+    fn history_scroll_message_updates_viewport_metrics() {
+        let mut ov = history_overlay(5);
+        ov.update(NotifMessage::HistoryScrolled {
+            offset_from_bottom: 45.0,
+            viewport_height: 300.0,
+            content_height: 800.0,
+        });
+        assert_eq!(
+            ov.history_viewport,
+            Some(HistoryViewport {
+                offset_from_bottom: 45.0,
+                viewport_height: 300.0,
+                content_height: 800.0,
+            })
+        );
     }
 }

@@ -86,10 +86,14 @@ pub fn config_path() -> PathBuf {
     crate::libraries::process::config_path("email.json")
 }
 
-pub fn resolve_password(cfg: &EmailConfig) -> String {
+pub async fn resolve_password(cfg: &EmailConfig) -> String {
     let mut pass = String::new();
     if let Some(cmd) = &cfg.password_cmd {
-        if let Ok(out) = std::process::Command::new("sh").args(["-c", cmd]).output() {
+        if let Ok(out) = tokio::process::Command::new("sh")
+            .args(["-c", cmd])
+            .output()
+            .await
+        {
             pass = String::from_utf8_lossy(&out.stdout).trim().to_string();
         }
     }
@@ -260,29 +264,14 @@ pub fn save_config(cfg: &EmailConfig, use_sops: bool) -> Result<(), String> {
             .map_err(|e| format!("Failed to run sops: {}", e))?;
 
         if out.status.success() {
-            let mut f = std::fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&enc_path)
-                .map_err(|e| e.to_string())?;
-            // Force 0600 on the final encrypted file.
-            let _ = chmod_private(&enc_path, false);
-            f.write_all(&out.stdout).map_err(|e| e.to_string())?;
-            let _ = std::fs::remove_file(&path);
+            let write_res = secure_write_atomic(&enc_path, &out.stdout);
             let _ = std::fs::remove_file(&tmp);
+            write_res.map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(&path);
             if let Some(key) = &cfg.sops_key {
                 if key.ends_with(".txt") || key.contains("/") {
-                    if let Ok(mut f) = std::fs::OpenOptions::new()
-                        .write(true)
-                        .create(true)
-                        .truncate(true)
-                        .mode(0o600)
-                        .open(enc_path.with_extension("keypath"))
-                    {
-                        let _ = f.write_all(key.as_bytes());
-                    }
+                    let _ =
+                        secure_write_atomic(&enc_path.with_extension("keypath"), key.as_bytes());
                 }
             }
             Ok(())
@@ -294,16 +283,7 @@ pub fn save_config(cfg: &EmailConfig, use_sops: bool) -> Result<(), String> {
             ))
         }
     } else {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&path)
-            .map_err(|e| e.to_string())?;
-        // Force 0600 on existing files (OpenOptions::mode() only applies on creation).
-        let _ = chmod_private(&path, false);
-        f.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        secure_write_atomic(&path, json.as_bytes()).map_err(|e| e.to_string())?;
         Ok(())
     }
 }
@@ -318,7 +298,7 @@ pub fn config_exists() -> bool {
 pub(crate) async fn open_session(
 ) -> Result<async_imap::Session<async_native_tls::TlsStream<TcpStream>>, String> {
     let cfg = load_config();
-    let pass = resolve_password(&cfg);
+    let pass = resolve_password(&cfg).await;
     connect_and_login(&cfg.imap_host, cfg.imap_port, &cfg.email, &pass).await
 }
 

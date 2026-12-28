@@ -16,7 +16,7 @@ mod audio;
 mod battery;
 mod calendar;
 mod clock;
-mod custom;
+pub mod custom;
 mod music;
 mod net;
 mod notify;
@@ -87,6 +87,11 @@ fn label<'a, Message: 'a>(segments: Vec<(String, Color)>, size: u16) -> Element<
     }
     LABEL_W.with(|w| w.set(total_w));
     r.into()
+}
+
+/// Record the content width of a non-text capsule (a test-cycle image).
+pub(super) fn set_label_width(w: f32) {
+    LABEL_W.with(|c| c.set(w));
 }
 
 /// Map from capsule id to one value, shared between the bar and its tooltips.
@@ -318,13 +323,14 @@ impl Capsule {
                 &crate::libraries::backend::ClockBackend::compute_calendar(0, 0),
             )
         });
-        let (configured_w, configured_h) = settings.tooltip_size(&self.id);
+        let (configured_w, _) = settings.tooltip_size(&self.id);
         // A box the user dragged to a size is that size: the boost exists so
         // the default width holds the content, and adding it on top of a
         // dragged width drew the panel wider than the box the user set.
         let user_sized = settings.tooltip.tooltip_sizes.contains_key(&self.id);
-        // The unified list takes the dragged box instead of fitting content.
-        let unified_sized = user_sized && self.id == "unified";
+        // The unified list and custom tooltips take the dragged box instead
+        // of fitting content. Everything else keeps its content-derived size.
+        let saved_size = saved_info_size(settings, &self.id);
         let boosted = if user_sized {
             configured_w
         } else {
@@ -340,8 +346,8 @@ impl Capsule {
         }
         let (min_w, min_h) = self.tooltip_floor();
         let max_w = sw.saturating_sub(2 * settings.effective_tooltip_offset_right() as u32);
-        let width = if unified_sized {
-            configured_w.max(cap_w as u32).max(min_w).min(max_w)
+        let width = if let Some((w, _)) = saved_size {
+            w.max(cap_w as u32).max(min_w).min(max_w)
         } else {
             match (&calendar, &info) {
                 (Some(c), _) => c.w.max(cap_w as u32),
@@ -349,8 +355,8 @@ impl Capsule {
                 _ => boosted.max(cap_w as u32).max(min_w).min(max_w),
             }
         };
-        let height = if unified_sized {
-            configured_h.max(min_h)
+        let height = if let Some((_, h)) = saved_size {
+            h.max(min_h)
         } else {
             match (&calendar, &info) {
                 (Some(c), _) => c.h,
@@ -363,19 +369,21 @@ impl Capsule {
             crate::bar::geometry::capsule_slants_for(settings, &self.id);
         let bar_h = settings.bar.bar_height.max(1) as f32;
         // The dropdown is drawn as the capsule's box plus a body under it, so
-        // it needs the capsule's real box height and its own edge runs.
-        let cap_h = crate::bar::geometry::capsule_box_height(bar_h);
+        // it needs the capsule's real box height and its own edge runs. A tall
+        // module starts at the top row and uses both rows' height.
+        let cap_h = crate::bar::geometry::capsule_box_height_for(settings, &self.id);
         // Only the slant module shape draws a keystone (the trapezoid angled on
         // both edges); under any other shape the module is not one.
         let is_keystone = keystone_slot && settings.bar.module_shape == "slant";
         // The body follows the shape the bar draws this capsule with. A rounded
         // pill gets a rounded bubble, a hexagon its chamfered panel, and a flat
         // module a plain box, instead of every one of them hanging a slanted
-        // parallelogram under itself.
+        // parallelogram under itself. The tall height does not change the
+        // capsule's corner shape, which the bar still draws at one-row size.
         let shape = TooltipShape::of_capsule(
             &settings.bar.module_shape,
             theme.slant_width,
-            cap_h,
+            crate::bar::geometry::capsule_box_height(bar_h),
             is_keystone,
             settings.overlay.overlay_angle as u16,
         );
@@ -427,6 +435,15 @@ impl Capsule {
                 + crate::bar::geometry::capsule_box_top(),
         }
     }
+}
+
+/// Saved size for an info tooltip that accepts a dragged box. Unified always
+/// did; custom hub and custom-module tooltips now do too.
+fn saved_info_size(settings: &ShellSettings, id: &str) -> Option<(u32, u32)> {
+    if id != "unified" && id != "custom" && !id.starts_with("custom:") {
+        return None;
+    }
+    settings.tooltip.tooltip_sizes.get(id).copied()
 }
 
 /// How much wider than the configured size a tooltip is drawn.
@@ -481,6 +498,7 @@ impl CapsuleRenderer {
         on_action: impl Fn(CapsuleAction) -> Message + 'static + Copy,
     ) -> Element<'a, Message> {
         LABEL_W.with(|w| w.set(0.0));
+        let user_module = settings.custom_module(id);
         let (content, action, border_color): (Element<'a, Message>, CapsuleAction, Color) =
             match id {
                 "calendar" => calendar::render::<Message>(theme),
@@ -499,8 +517,8 @@ impl CapsuleRenderer {
                 "custom" => custom::render::<Message>(theme),
                 "tray" => tray::render::<Message>(theme, region),
                 _ => {
-                    if let Some(def) = settings.custom_module(id) {
-                        custom::render_user::<Message>(def, telemetry, theme)
+                    if let Some(def) = user_module {
+                        custom::render_user::<Message>(def, telemetry, settings, theme)
                     } else {
                         custom::fallback::<Message>(id, theme)
                     }
@@ -508,8 +526,18 @@ impl CapsuleRenderer {
             };
 
         let text_w = LABEL_W.with(|w| w.get());
-        // One lookup for the whole capsule: the id cannot change mid-render.
-        let user_module = settings.custom_module(id);
+        // A tall custom module has a longer slanted edge than a one-row
+        // capsule. Give it the extra width so its content stays inside.
+        let slant_run = if crate::bar::geometry::is_tall_module(settings, id)
+            && settings.bar.module_shape == "slant"
+        {
+            let bar_h = settings.bar.bar_height.max(1) as f32;
+            let box_h = crate::bar::geometry::capsule_box_height_for(settings, id);
+            crate::libraries::style::SlantAngle::for_capsules(theme.slant_width, bar_h)
+                .run((box_h - theme.control_border_width).max(0.0))
+        } else {
+            theme.slant_width
+        };
 
         // Let all capsules dynamically size to their text content.
         // Fira Code (monospace) ensures numbers don't cause jitter.
@@ -519,10 +547,10 @@ impl CapsuleRenderer {
             // to be shrunk to fit the output.
             settings.bar.tray_width as f32
         } else if let Some(fw) = user_module.and_then(|m| m.fixed_width_px) {
-            fw as f32 + theme.slant_width * 2.0
+            fw as f32 + slant_run * 2.0
         } else {
             // Add a 16px buffer so the text never touches the slanted edges
-            text_w + theme.slant_width * 2.0 + settings.bar.capsule_internal_padding as f32 + 16.0
+            text_w + slant_run * 2.0 + settings.bar.capsule_internal_padding as f32 + 16.0
         };
         // A bar whose modules do not fit its output shrinks every capsule by
         // one factor. The width drawn is what the dropdown geometry and the
@@ -554,9 +582,14 @@ impl CapsuleRenderer {
         )
         .as_shape_type(slant_left, slant_right);
 
+        let capsule_fill = if crate::bar::background::enabled(settings) {
+            crate::bar::background::capsule_fill(theme)
+        } else {
+            theme.background
+        };
         let background_shape = ShapeBox::new()
             .shape(shape_type)
-            .background(theme.background)
+            .background(capsule_fill)
             // Always drawn, even while the dropdown is open: the dropdown
             // strokes the same outline over it, and hiding it here shifted the
             // capsule's fill outward by the border width on every click.
@@ -604,5 +637,44 @@ impl CapsuleRenderer {
         } else {
             action_btn.into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::saved_info_size;
+    use crate::libraries::config::ShellSettings;
+
+    #[test]
+    fn saved_sizes_apply_to_custom_and_unified_only() {
+        let mut settings = ShellSettings::default();
+        settings.tooltip.tooltip_sizes.insert("custom".into(), (720, 480));
+        settings
+            .tooltip
+            .tooltip_sizes
+            .insert("custom:vpn".into(), (640, 300));
+        settings
+            .tooltip
+            .tooltip_sizes
+            .insert("unified".into(), (600, 624));
+        settings
+            .tooltip
+            .tooltip_sizes
+            .insert("clock".into(), (929, 560));
+
+        assert_eq!(saved_info_size(&settings, "custom"), Some((720, 480)));
+        assert_eq!(
+            saved_info_size(&settings, "custom:vpn"),
+            Some((640, 300))
+        );
+        assert_eq!(
+            saved_info_size(&settings, "unified"),
+            Some((600, 624))
+        );
+        assert_eq!(saved_info_size(&settings, "clock"), None);
+        assert_eq!(saved_info_size(&settings, "net"), None);
+
+        settings.tooltip.tooltip_sizes.remove("custom:vpn");
+        assert_eq!(saved_info_size(&settings, "custom:vpn"), None);
     }
 }

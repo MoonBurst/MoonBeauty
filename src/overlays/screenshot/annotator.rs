@@ -613,22 +613,20 @@ impl AnnotatorOverlay {
         let mut tool_row = Row::new().spacing(6).align_y(Alignment::Center);
         for t in Tool::all() {
             let active = self.tool == t;
-            tool_row = tool_row.push(
-                hex_button(
-                    text(t.glyph()).size(20).color(Color::WHITE),
-                    Some(AnnotatorMessage::SetTool(t)),
-                    if active {
-                        Color::from_rgb(0.04, 0.52, 1.0)
-                    } else {
-                        Color::from_rgba(0.15, 0.15, 0.20, 0.9)
-                    },
-                    Color::WHITE,
-                    1.0,
-                    cut,
-                    iced::Padding::from([6.0, 12.0]),
-                    Length::Shrink,
-                ),
-            );
+            tool_row = tool_row.push(hex_button(
+                text(t.glyph()).size(20).color(Color::WHITE),
+                Some(AnnotatorMessage::SetTool(t)),
+                if active {
+                    Color::from_rgb(0.04, 0.52, 1.0)
+                } else {
+                    Color::from_rgba(0.15, 0.15, 0.20, 0.9)
+                },
+                Color::WHITE,
+                1.0,
+                cut,
+                iced::Padding::from([6.0, 12.0]),
+                Length::Shrink,
+            ));
         }
 
         let mut color_row = Row::new().spacing(4).align_y(Alignment::Center);

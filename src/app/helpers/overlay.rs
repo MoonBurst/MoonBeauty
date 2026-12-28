@@ -205,11 +205,10 @@ impl MoonBeautyApp {
             }
             OverlayTarget::NotificationsHistory => {
                 self.notifs.sync_history_from_disk_if_changed();
-                if self.notifs.selected_history_id.is_none() {
-                    self.notifs.selected_history_id = self.notifs.history.first().map(|t| t.id);
-                }
-                // The history list is anchored to its bottom, so it opens
-                // on the newest entry without a scroll command.
+                // Every open starts on the newest entry. The history list is
+                // anchored to its bottom, so it opens at the bottom without
+                // a scroll command.
+                self.notifs.reset_history_session();
                 Command::none()
             }
             OverlayTarget::Settings => {

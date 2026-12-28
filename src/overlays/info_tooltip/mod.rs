@@ -27,6 +27,12 @@ use crate::overlays::tooltip_common::{
 
 const AUTO_MS: u128 = 15_000;
 
+/// Scroll offset that keeps the selected local search result in view, snapped
+/// to a whole row so the viewport never cuts a result in half.
+fn music_result_scroll_y(idx: usize) -> f32 {
+    idx.saturating_sub(1) as f32 * music::RESULT_PITCH
+}
+
 /// What every dropdown renderer reads from the shell.
 ///
 /// These six values used to be passed one by one, in a different order in each
@@ -55,7 +61,7 @@ pub enum InfoData {
     Clock(Vec<crate::libraries::backend::WorldZoneColumn>),
     Custom,
     CustomModule {
-        def: crate::libraries::config::settings::CustomModuleDef,
+        def: Box<crate::libraries::config::settings::CustomModuleDef>,
         body: String,
         ok: bool,
     },
@@ -80,10 +86,13 @@ pub enum Message {
     MusicTrashExecute(Option<String>),
     MusicSearchChanged(String),
     MusicSearchSubmit,
-    MusicSearchResults(Vec<(String, String)>),
+    MusicSearchResults(String, Vec<(String, String)>),
     MusicPlaySong(String),
     MusicSelectNext,
     MusicSelectPrev,
+    MusicScrolled(f32),
+    MusicWheel(f32),
+    MusicScrollToFraction(f32),
     MusicPlaySelected,
     MusicToggleSource(usize),
     UnifiedAction(usize, usize),
@@ -110,6 +119,8 @@ pub struct App {
     music_search_query: String,
     music_search_results: Vec<(String, String)>,
     music_selected_idx: usize,
+    music_scroll_y: f32,
+    music_scroll_accum: f32,
     /// The value under the seek bar while the user drags it.
     music_seek_drag: Option<f64>,
     music_sources: crate::libraries::backend::music::MusicSources,
@@ -139,6 +150,8 @@ impl App {
             music_search_query: String::new(),
             music_search_results: Vec::new(),
             music_selected_idx: 0,
+            music_scroll_y: 0.0,
+            music_scroll_accum: 0.0,
             music_seek_drag: None,
             music_sources: crate::libraries::backend::music::MusicSources::load(),
             cal_year: now.year(),
@@ -372,31 +385,113 @@ impl App {
             Message::MusicSearchChanged(q) => {
                 self.music_search_query = q.clone();
                 self.music_selected_idx = 0;
-                if q.is_empty() {
+                self.music_scroll_y = 0.0;
+                self.music_scroll_accum = 0.0;
+                if q.trim().is_empty() {
                     self.music_search_results.clear();
                     return Task::none();
                 }
-                return Task::perform(
-                    async move { crate::libraries::backend::LocalMusicBackend::search_songs(&q).await },
-                    Message::MusicSearchResults,
-                );
+                let tag = q.clone();
+                let reset_scroll = iced::widget::operation::scroll_to(
+                    iced::widget::Id::new("music_scroll"),
+                    iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: 0.0 },
+                )
+                .map(|_: ()| Message::Noop);
+                return Task::batch([
+                    reset_scroll,
+                    Task::perform(
+                        async move {
+                            crate::libraries::backend::LocalMusicBackend::search_songs(&q).await
+                        },
+                        move |res| Message::MusicSearchResults(tag.clone(), res),
+                    ),
+                ]);
             }
             Message::MusicSearchSubmit => {
                 return Task::done(Message::MusicPlaySelected);
             }
-            Message::MusicSearchResults(res) => {
-                self.music_search_results = res;
-                self.music_selected_idx = 0;
+            Message::MusicSearchResults(query, res) => {
+                let _ = crate::libraries::backend::music::accept_search_results(
+                    &self.music_search_query,
+                    &mut self.music_search_results,
+                    &mut self.music_selected_idx,
+                    &query,
+                    res,
+                );
+                let max_scroll = music::results_max_scroll(self.music_search_results.len());
+                self.music_scroll_y = self.music_scroll_y.clamp(0.0, max_scroll);
+            }
+            Message::MusicScrolled(y) => {
+                let max_scroll = music::results_max_scroll(self.music_search_results.len());
+                let y = y.clamp(0.0, max_scroll);
+                let snapped = ((y / music::RESULT_PITCH).round() * music::RESULT_PITCH)
+                    .clamp(0.0, max_scroll);
+                self.music_scroll_y = snapped;
+                if (snapped - y).abs() > 0.5 {
+                    return iced::widget::operation::scroll_to(
+                        iced::widget::Id::new("music_scroll"),
+                        iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: snapped },
+                    )
+                    .map(|_: ()| Message::Noop);
+                }
+            }
+            Message::MusicWheel(delta) => {
+                let max_scroll = music::results_max_scroll(self.music_search_results.len());
+                if max_scroll <= 0.0 {
+                    self.music_scroll_accum = 0.0;
+                    return Task::none();
+                }
+                self.music_scroll_accum += delta;
+                let steps = self.music_scroll_accum.trunc();
+                if steps == 0.0 {
+                    return Task::none();
+                }
+                self.music_scroll_accum -= steps;
+                let target_y =
+                    (self.music_scroll_y + steps * music::RESULT_PITCH).clamp(0.0, max_scroll);
+                if (target_y - self.music_scroll_y).abs() < 0.5 {
+                    self.music_scroll_accum = 0.0;
+                    return Task::none();
+                }
+                self.music_scroll_y = target_y;
+                return iced::widget::operation::scroll_to(
+                    iced::widget::Id::new("music_scroll"),
+                    iced::widget::scrollable::AbsoluteOffset {
+                        x: 0.0,
+                        y: target_y,
+                    },
+                )
+                .map(|_: ()| Message::Tick);
+            }
+            Message::MusicScrollToFraction(frac) => {
+                let max_scroll = music::results_max_scroll(self.music_search_results.len());
+                let rows = (max_scroll / music::RESULT_PITCH).max(0.0);
+                let target_y = (frac.clamp(0.0, 1.0) * rows).round() * music::RESULT_PITCH;
+                let target_y = target_y.clamp(0.0, max_scroll);
+                self.music_scroll_y = target_y;
+                self.music_scroll_accum = 0.0;
+                return iced::widget::operation::scroll_to(
+                    iced::widget::Id::new("music_scroll"),
+                    iced::widget::scrollable::AbsoluteOffset {
+                        x: 0.0,
+                        y: target_y,
+                    },
+                )
+                .map(|_: ()| Message::Noop);
             }
             Message::MusicSelectNext => {
                 if !self.music_search_results.is_empty() {
                     self.music_selected_idx =
                         (self.music_selected_idx + 1).min(self.music_search_results.len() - 1);
+                    let target_y = music_result_scroll_y(self.music_selected_idx)
+                        .min(music::results_max_scroll(self.music_search_results.len()));
+                    self.music_scroll_y = target_y;
+                    self.music_scroll_accum = 0.0;
                     return iced::widget::operation::scroll_to(
                         iced::widget::Id::new("music_scroll"),
                         iced::widget::scrollable::AbsoluteOffset {
                             x: 0.0,
-                            y: (self.music_selected_idx as f32 * 32.0 - 60.0).max(0.0),
+                            y: target_y,
                         },
                     )
                     .map(|_: ()| Message::Tick);
@@ -405,11 +500,15 @@ impl App {
             Message::MusicSelectPrev => {
                 if !self.music_search_results.is_empty() {
                     self.music_selected_idx = self.music_selected_idx.saturating_sub(1);
+                    let target_y = music_result_scroll_y(self.music_selected_idx)
+                        .min(music::results_max_scroll(self.music_search_results.len()));
+                    self.music_scroll_y = target_y;
+                    self.music_scroll_accum = 0.0;
                     return iced::widget::operation::scroll_to(
                         iced::widget::Id::new("music_scroll"),
                         iced::widget::scrollable::AbsoluteOffset {
                             x: 0.0,
-                            y: (self.music_selected_idx as f32 * 24.0 - 40.0).max(0.0),
+                            y: target_y,
                         },
                     )
                     .map(|_: ()| Message::Tick);
@@ -684,11 +783,49 @@ async fn fetch_data(mode: String) -> InfoData {
                 } else {
                     (format!("Streaming: {}", def.exec), true)
                 };
-                InfoData::CustomModule { def, body, ok }
+                InfoData::CustomModule {
+                    def: Box::new(def),
+                    body,
+                    ok,
+                }
             } else {
                 InfoData::Custom
             }
         }
         _ => InfoData::Custom,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn music_result_scroll_steps_match_row_pitch() {
+        assert_eq!(music::RESULT_PITCH, 34.0);
+        assert_eq!(music_result_scroll_y(0), 0.0);
+        assert_eq!(music_result_scroll_y(1), 0.0);
+        assert_eq!(music_result_scroll_y(2), music::RESULT_PITCH);
+        assert_eq!(music_result_scroll_y(3), 2.0 * music::RESULT_PITCH);
+        assert_eq!(
+            music_result_scroll_y(4) - music_result_scroll_y(3),
+            music::RESULT_PITCH
+        );
+    }
+
+    #[test]
+    fn music_results_scroll_matches_the_rows() {
+        assert_eq!(music::results_content_h(0), 0.0);
+        assert_eq!(music::results_content_h(1), music::RESULT_ROW_H);
+        assert_eq!(
+            music::results_content_h(4),
+            4.0 * music::RESULT_ROW_H + 3.0 * music::RESULT_GAP
+        );
+        assert_eq!(music::results_content_h(4), music::RESULTS_H);
+        assert_eq!(music::results_max_scroll(4), 0.0);
+        assert_eq!(
+            music::results_max_scroll(5),
+            music::results_content_h(5) - music::RESULTS_H
+        );
     }
 }

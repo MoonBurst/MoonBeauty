@@ -323,7 +323,8 @@ pub fn framed_input(
 /// Framed input style shared by all full-size overlay text fields.
 pub fn overlay_input_style(
     theme: &crate::libraries::config::theme::ShellTheme,
-) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style + 'static {
+) -> impl Fn(&iced::Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style + 'static
+{
     framed_input(
         theme.surface_alt,
         theme.border,
@@ -338,9 +339,7 @@ pub fn overlay_input_style(
 }
 
 /// Inner spacing shared by the full-size overlay input fields.
-pub fn overlay_input_padding(
-    theme: &crate::libraries::config::theme::ShellTheme,
-) -> iced::Padding {
+pub fn overlay_input_padding(theme: &crate::libraries::config::theme::ShellTheme) -> iced::Padding {
     iced::Padding::from([14.0 * theme.scale, 20.0 * theme.scale])
 }
 

@@ -73,18 +73,19 @@ pub fn drafts_path() -> std::path::PathBuf {
     crate::libraries::process::data_path("drafts.txt")
 }
 
-pub fn save_draft_sync(to: &str, subject: &str, body: &str) -> Result<(), String> {
-    let path = drafts_path();
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    secure_append(
-        &path,
-        format!("To: {}\nSubject: {}\n{}\n---\n", to, subject, body).as_bytes(),
-    )
-    .map_err(|e| e.to_string())?;
-    crate::dbg_log!("[draft] saved successfully");
-    Ok(())
+/// One draft as stored in `drafts.txt`. The file is a JSON array. Older
+/// files used plain `To:/Subject:/body` records separated by `\n---\n`, which
+/// broke when the body contained that separator; legacy input is still read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SavedDraft {
+    #[serde(default)]
+    pub(crate) to: String,
+    #[serde(default)]
+    pub(crate) subject: String,
+    #[serde(default)]
+    pub(crate) body: String,
+    #[serde(default)]
+    pub(crate) attachments: Vec<PathBuf>,
 }
 
 fn split_draft_chunks(content: &str) -> Vec<String> {
@@ -113,21 +114,95 @@ fn parse_draft_chunk(chunk: &str) -> (String, String, String) {
     (to, subject, body_lines.join("\n").trim().to_string())
 }
 
-pub(crate) fn load_drafts_from_str(content: &str) -> Vec<NativeEnvelope> {
-    let mut envs: Vec<NativeEnvelope> = split_draft_chunks(content)
+fn legacy_drafts(content: &str) -> Vec<SavedDraft> {
+    split_draft_chunks(content)
         .into_iter()
-        .enumerate()
-        .map(|(idx, chunk)| {
-            let (to, subject, _) = parse_draft_chunk(&chunk);
-            NativeEnvelope {
-                id: format!("draft_{}", idx),
+        .map(|chunk| {
+            let (to, subject, body) = parse_draft_chunk(&chunk);
+            SavedDraft {
+                to,
                 subject,
-                sender: to.clone(),
-                sender_email: to,
-                is_starred: false,
-                is_read: true,
-                dedup_key: String::new(),
+                body,
+                attachments: Vec::new(),
             }
+        })
+        .collect()
+}
+
+fn parse_drafts_checked(content: &str) -> Result<Vec<SavedDraft>, String> {
+    if content.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    if content.trim_start().starts_with('[') {
+        serde_json::from_str::<Vec<SavedDraft>>(content)
+            .map_err(|e| format!("cannot parse drafts: {e}"))
+    } else {
+        Ok(legacy_drafts(content))
+    }
+}
+
+fn parse_drafts(content: &str) -> Vec<SavedDraft> {
+    parse_drafts_checked(content).unwrap_or_default()
+}
+
+pub(crate) fn append_draft_to_str(
+    content: &str,
+    to: &str,
+    subject: &str,
+    body: &str,
+    attachments: &[PathBuf],
+) -> Result<String, String> {
+    let mut drafts = parse_drafts_checked(content)?;
+    drafts.push(SavedDraft {
+        to: to.to_string(),
+        subject: subject.to_string(),
+        body: body.to_string(),
+        attachments: attachments.to_vec(),
+    });
+    serde_json::to_string(&drafts).map_err(|e| e.to_string())
+}
+
+fn draft_at<'a>(drafts: &'a [SavedDraft], id: &str) -> Option<&'a SavedDraft> {
+    let num = id.strip_prefix("draft_")?.parse::<usize>().ok()?;
+    drafts.get(num)
+}
+
+pub fn save_draft_sync(
+    to: &str,
+    subject: &str,
+    body: &str,
+    attachments: &[PathBuf],
+) -> Result<(), String> {
+    let path = drafts_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let _guard = crate::libraries::process::lock_file_exclusive(&path.with_extension("lock"))
+        .map_err(|e| e.to_string())?;
+    let existing = match std::fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("could not read drafts file: {e}")),
+    };
+    let new_content = append_draft_to_str(&existing, to, subject, body, attachments)?;
+    secure_write_atomic(&path, new_content.as_bytes()).map_err(|e| e.to_string())?;
+    crate::dbg_log!("[draft] saved successfully");
+    Ok(())
+}
+
+pub(crate) fn load_drafts_from_str(content: &str) -> Vec<NativeEnvelope> {
+    let drafts = parse_drafts(content);
+    let mut envs: Vec<NativeEnvelope> = drafts
+        .iter()
+        .enumerate()
+        .map(|(idx, draft)| NativeEnvelope {
+            id: format!("draft_{}", idx),
+            subject: draft.subject.clone(),
+            sender: draft.to.clone(),
+            sender_email: draft.to.clone(),
+            is_starred: false,
+            is_read: true,
+            dedup_key: String::new(),
         })
         .collect();
     envs.reverse();
@@ -270,18 +345,27 @@ pub fn extract_links(html: Option<&str>, text: &str) -> Vec<(String, String)> {
     out
 }
 
+pub(crate) fn read_draft_with_attachments_from_str(
+    content: &str,
+    id: &str,
+) -> Option<(ParsedEmail, Vec<PathBuf>)> {
+    let drafts = parse_drafts(content);
+    let draft = draft_at(&drafts, id)?;
+    let links = extract_links(None, &draft.body);
+    Some((
+        ParsedEmail {
+            text: draft.body.clone(),
+            images: Vec::new(),
+            attachments: Vec::new(),
+            links,
+        },
+        draft.attachments.clone(),
+    ))
+}
+
+#[cfg(test)]
 pub(crate) fn read_draft_from_str(content: &str, id: &str) -> Option<ParsedEmail> {
-    let num = id.strip_prefix("draft_")?.parse::<usize>().ok()?;
-    let chunks = split_draft_chunks(content);
-    let chunk = chunks.get(num)?;
-    let (_, _, text) = parse_draft_chunk(chunk);
-    let links = extract_links(None, &text);
-    Some(ParsedEmail {
-        text,
-        images: Vec::new(),
-        attachments: Vec::new(),
-        links,
-    })
+    read_draft_with_attachments_from_str(content, id).map(|(mail, _)| mail)
 }
 
 pub(crate) fn delete_draft_from_str(content: &str, id: &str) -> Result<String, String> {
@@ -290,30 +374,30 @@ pub(crate) fn delete_draft_from_str(content: &str, id: &str) -> Result<String, S
         .ok_or_else(|| "invalid draft id".to_string())?
         .parse::<usize>()
         .map_err(|_| "invalid draft number".to_string())?;
-    let mut chunks = split_draft_chunks(content);
-    if num >= chunks.len() {
+    let mut drafts = parse_drafts_checked(content)?;
+    if num >= drafts.len() {
         return Err(format!(
             "draft index {} out of bounds (len: {})",
             num,
-            chunks.len()
+            drafts.len()
         ));
     }
-    chunks.remove(num);
-    let mut new_content = String::new();
-    for chunk in chunks {
-        new_content.push_str(&chunk);
-        new_content.push_str("\n---\n");
-    }
-    Ok(new_content)
+    drafts.remove(num);
+    serde_json::to_string(&drafts).map_err(|e| e.to_string())
 }
 
 pub fn delete_draft(id: &str) -> Result<(), String> {
     let path = drafts_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let _guard = crate::libraries::process::lock_file_exclusive(&path.with_extension("lock"))
+        .map_err(|e| e.to_string())?;
     let Ok(content) = std::fs::read_to_string(&path) else {
         return Err("could not read drafts file".into());
     };
     let new_content = delete_draft_from_str(&content, id)?;
-    secure_write(&path, new_content.as_bytes()).map_err(|e| e.to_string())?;
+    secure_write_atomic(&path, new_content.as_bytes()).map_err(|e| e.to_string())?;
     crate::dbg_log!("[draft] successfully deleted {}", id);
     Ok(())
 }
@@ -326,10 +410,14 @@ pub fn load_drafts() -> Vec<NativeEnvelope> {
     load_drafts_from_str(&content)
 }
 
-pub fn read_draft(id: &str) -> Option<ParsedEmail> {
+pub fn read_draft_with_attachments(id: &str) -> Option<(ParsedEmail, Vec<PathBuf>)> {
     let path = drafts_path();
     let content = std::fs::read_to_string(&path).ok()?;
-    read_draft_from_str(&content, id)
+    read_draft_with_attachments_from_str(&content, id)
+}
+
+pub fn read_draft(id: &str) -> Option<ParsedEmail> {
+    read_draft_with_attachments(id).map(|(mail, _)| mail)
 }
 
 /// Envelope list from the on-disk index only. Never touches the network; the

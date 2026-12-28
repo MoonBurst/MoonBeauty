@@ -313,15 +313,11 @@ impl CustomModuleOverlay {
                                 .border(r_bc, r_bw)
                                 .size(Length::Fill, Length::Fill);
                             list_col = list_col.push(
-                                button(
-                                    Stack::new()
-                                        .push(row_text)
-                                        .push_under(row_shape.view()),
-                                )
-                                .on_press(CustomOverlayMessage::SelectListItem(idx))
-                                .padding(0.0)
-                                .width(Length::Fill)
-                                .style(flat_btn),
+                                button(Stack::new().push(row_text).push_under(row_shape.view()))
+                                    .on_press(CustomOverlayMessage::SelectListItem(idx))
+                                    .padding(0.0)
+                                    .width(Length::Fill)
+                                    .style(flat_btn),
                             );
                         }
                     }
@@ -354,10 +350,7 @@ impl CustomModuleOverlay {
                         border_col,
                         1.0,
                         cut,
-                        iced::Padding::from([
-                            12.0 * theme.scale,
-                            12.0 * theme.scale,
-                        ]),
+                        iced::Padding::from([12.0 * theme.scale, 12.0 * theme.scale]),
                         Length::Fill,
                         if self.has_list() {
                             Length::Fixed(184.0 * theme.scale)

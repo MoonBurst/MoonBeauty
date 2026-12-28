@@ -1,5 +1,29 @@
 use super::*;
 
+/// Sum of the two per-second rates in a metric line (`▼…/s ▲…/s`), in bytes.
+/// The formatted numbers carry width padding, so split on the arrows instead
+/// of whitespace.
+fn net_rate_sum(s: &str) -> f32 {
+    fn parse_val(v: &str) -> f32 {
+        let v = v.trim().trim_end_matches("/s");
+        if let Some(n) = v.strip_suffix("Gb") {
+            n.trim().parse::<f32>().unwrap_or(0.0) * 1_000_000_000.0
+        } else if let Some(n) = v.strip_suffix("Mb") {
+            n.trim().parse::<f32>().unwrap_or(0.0) * 1_000_000.0
+        } else if let Some(n) = v.strip_suffix("Kb") {
+            n.trim().parse::<f32>().unwrap_or(0.0) * 1_000.0
+        } else if let Some(n) = v.strip_suffix('b') {
+            n.trim().parse::<f32>().unwrap_or(0.0)
+        } else {
+            v.parse::<f32>().unwrap_or(0.0)
+        }
+    }
+    s.split(['▼', '▲'])
+        .filter(|part| !part.trim().is_empty())
+        .map(parse_val)
+        .sum()
+}
+
 impl SystemCollector {
     pub fn update_net(&mut self) -> NetMetrics {
         self.update_net_totals()
@@ -106,31 +130,6 @@ impl SystemCollector {
     }
 
     pub fn get_top_net_procs_bandwidth(&mut self) -> Vec<ProcessItem> {
-        /// The two per-second rates in a metric line, as bytes.
-        fn rate_sum(s: &str) -> f32 {
-            let mut parts = s.split_whitespace();
-            let p1 = parts
-                .next()
-                .unwrap_or("0")
-                .trim_start_matches('▼')
-                .trim_end_matches("/s");
-            let p2 = parts
-                .next()
-                .unwrap_or("0")
-                .trim_start_matches('▲')
-                .trim_end_matches("/s");
-            fn parse_val(v: &str) -> f32 {
-                if v.ends_with("Mb") {
-                    v.trim_end_matches("Mb").parse::<f32>().unwrap_or(0.0) * 1_000_000.0
-                } else if v.ends_with("Kb") {
-                    v.trim_end_matches("Kb").parse::<f32>().unwrap_or(0.0) * 1_000.0
-                } else {
-                    v.trim_end_matches('b').parse::<f32>().unwrap_or(0.0)
-                }
-            }
-            parse_val(p1) + parse_val(p2)
-        }
-
         let out = std::process::Command::new("ss").args(["-tunapi"]).output();
         let Ok(out) = out else {
             return Vec::new();
@@ -225,9 +224,25 @@ impl SystemCollector {
         // strings again on every comparison.
         let mut keyed: Vec<(f32, ProcessItem)> = procs
             .into_iter()
-            .map(|p| (rate_sum(&p.metric), p))
+            .map(|p| (net_rate_sum(&p.metric), p))
             .collect();
         keyed.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         keyed.into_iter().map(|(_, p)| p).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::net_rate_sum;
+
+    #[test]
+    fn rate_sum_reads_both_padded_rates() {
+        // Values under 100 carry width padding from `format_bits`.
+        let sum = net_rate_sum("▼  5.0Kb/s ▲  2.0Mb/s");
+        assert!((sum - 2_005_000.0).abs() < 1.0, "sum={sum}");
+        let unpadded = net_rate_sum("▼100.0Kb/s ▲ 12.3Kb/s");
+        assert!((unpadded - 112_300.0).abs() < 1.0, "sum={unpadded}");
+        let gb = net_rate_sum("▼  1.5Gb/s ▲  0.0Kb/s");
+        assert!((gb - 1_500_000_000.0).abs() < 1.0, "sum={gb}");
     }
 }

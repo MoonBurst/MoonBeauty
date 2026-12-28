@@ -35,13 +35,6 @@ impl TrayWatcher {
             );
             return Ok(());
         }
-        {
-            let g = self.items.lock().unwrap();
-            if g.len() >= MAX_ITEMS && !g.contains(&normalize_service(&service)) {
-                crate::dbg_log!("[tray-watcher] reject registration: at cap ({})", MAX_ITEMS);
-                return Ok(());
-            }
-        }
         // Some clients (ayatana-style, e.g. Steam) send just the object path.
         // Fall back to the sender's unique bus name so the item is reachable.
         let entry = if service.starts_with('/') {
@@ -53,6 +46,13 @@ impl TrayWatcher {
         } else {
             normalize_service(&service)
         };
+        {
+            let g = self.items.lock().unwrap();
+            if g.len() >= MAX_ITEMS && !g.contains(&entry) {
+                crate::dbg_log!("[tray-watcher] reject registration: at cap ({})", MAX_ITEMS);
+                return Ok(());
+            }
+        }
         let is_new = self.items.lock().unwrap().insert(entry.clone());
         if is_new {
             crate::dbg_log!("[tray-watcher] registered: {}", entry);
@@ -311,8 +311,13 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
                 .ok()
                 .map(|s| s.chars().take(MAX_ICON_NAME).collect())
                 .unwrap_or_default();
+            // Icon lookup, decoding and cache writes touch the filesystem and
+            // can decode an image, so keep them off the async worker thread.
             let mut icon_path = if !icon_name.is_empty() {
-                resolve_icon(&icon_name)
+                tokio::task::spawn_blocking(move || resolve_icon(&icon_name))
+                    .await
+                    .ok()
+                    .flatten()
             } else {
                 None
             };
@@ -323,7 +328,13 @@ pub async fn fetch_tray_items(cache: Vec<TrayItem>) -> Vec<TrayItem> {
                 {
                     if let Some((w, h, data)) = pixmaps.into_iter().max_by_key(|(w, h, _)| (*w, *h))
                     {
-                        icon_path = save_pixmap(&id, w.max(0) as u32, h.max(0) as u32, &data);
+                        let pix_id = id.clone();
+                        icon_path = tokio::task::spawn_blocking(move || {
+                            save_pixmap(&pix_id, w.max(0) as u32, h.max(0) as u32, &data)
+                        })
+                        .await
+                        .ok()
+                        .flatten();
                     }
                 }
             }
@@ -655,8 +666,8 @@ fn resolve_icon(icon_name: &str) -> Option<String> {
             let Some(name_str) = fname.to_str() else {
                 continue;
             };
-            let is_png = name_str.starts_with(&prefix) && name_str.ends_with(".png");
-            let is_svg = name_str.starts_with(&prefix) && name_str.ends_with(".svg");
+            let is_png = is_icon_variant(name_str, &prefix) == Some(".png");
+            let is_svg = is_icon_variant(name_str, &prefix) == Some(".svg");
             if !is_png && !is_svg {
                 continue;
             }
@@ -870,6 +881,21 @@ fn enforce_icon_budget(dir: &std::path::Path) {
     }
 }
 
+/// True when `name` is `prefix` + 8 hex hash characters + a `.png`/`.svg`
+/// suffix. The hash check keeps an icon whose name starts with another
+/// icon's name ("foo" vs "foo-bar") from matching or pruning that icon.
+fn is_icon_variant(name: &str, prefix: &str) -> Option<&'static str> {
+    let rest = name.strip_prefix(prefix)?;
+    for ext in [".png", ".svg"] {
+        if let Some(hash) = rest.strip_suffix(ext) {
+            if hash.len() == 8 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Some(ext);
+            }
+        }
+    }
+    None
+}
+
 fn prune_stale_icon_variants(dir: &std::path::Path, prefix: &str, keep: &std::path::Path) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
@@ -877,10 +903,32 @@ fn prune_stale_icon_variants(dir: &std::path::Path, prefix: &str, keep: &std::pa
             if p != keep
                 && p.file_name()
                     .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with(prefix))
+                    .is_some_and(|n| is_icon_variant(n, prefix).is_some())
             {
                 let _ = std::fs::remove_file(&p);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod icon_variant_tests {
+    use super::is_icon_variant;
+
+    #[test]
+    fn icon_cache_names_match_one_icon_only() {
+        let prefix = "icon-foo-";
+        assert_eq!(
+            is_icon_variant("icon-foo-0123abcd.png", prefix),
+            Some(".png")
+        );
+        assert_eq!(
+            is_icon_variant("icon-foo-0123abcd.svg", prefix),
+            Some(".svg")
+        );
+        // A different icon whose name starts with "foo-" must not match.
+        assert_eq!(is_icon_variant("icon-foo-bar-0123abcd.png", prefix), None);
+        assert_eq!(is_icon_variant("icon-foo-x.png", prefix), None);
+        assert_eq!(is_icon_variant("icon-foo-0123abcd.png.bak", prefix), None);
     }
 }

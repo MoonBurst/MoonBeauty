@@ -56,6 +56,12 @@ moonbeauty --restart-bar   # restart via systemd when the unit is active
 
 - Settings: `$XDG_CONFIG_HOME/moonbeauty/settings.json` (2 MB cap), written
   atomically at mode `0600` by the Settings overlay.
+- Bar background image: set `bar_background` to the path of a GIF, PNG, JPG
+  or WebP (or use Settings → Bar Layout → Style & Sizes → Bar Background
+  Image → Browse… to search your files). The picture crops to fill the bar
+  shape; a GIF plays its frames, and capsule fills become see-through so the
+  picture shows behind them. The Custom Editor's Test Cycle also has a Pick
+  Image button that searches for an image or icon and adds `image:<path>`.
 - Weather location: type your address in the weather dropdown, on the row
   `⌖ Set location by address`. The bar looks it up and saves the result as
   `weather_latitude` and `weather_longitude` in `settings.json`, so you can

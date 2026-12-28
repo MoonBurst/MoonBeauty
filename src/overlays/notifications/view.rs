@@ -11,7 +11,7 @@ use super::ui::{NotifMessage, NotificationOverlay, NotificationToast, TOAST_SLOT
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::{hex_to_color, ShellTheme};
 use crate::libraries::style::shape_box::{
-    hex_card_insets, inset_row, themed_hex_card, ShapeBox, ShapeType, SlantSide,
+    hex_card_insets, inset_row, point_in_shape, themed_hex_card, ShapeBox, ShapeType, SlantSide,
 };
 use crate::libraries::style::TextExt;
 use crate::libraries::style::{
@@ -308,6 +308,15 @@ pub fn render_toasts<'a>(
     let strip_w = card_w + 2.0 * settings.notifications.notif_margin_x as f32 + 100.0;
     let strip_margin = settings.notifications.notif_margin_x as f32;
     let act_fs = (settings.notifications.notif_body_size.saturating_sub(4)).clamp(10, 14) as f32;
+    let slide_ms: f32 = if settings.notifications.notif_slide_in_ms == 0 {
+        250.0
+    } else {
+        settings.notifications.notif_slide_in_ms.max(50) as f32
+    };
+    let pause_ms = settings.notifications.notif_drop_pause_ms as f32;
+    let drop_ms = 250.0_f32;
+    let drop_dist = settings.notifications.notif_drop_distance_px as f32;
+    let exit_ms = 300.0_f32;
 
     // Iterate in reverse: newest pushed first (bottom z-order, tucked
     // behind/above), oldest pushed last (top z-order, front card in view).
@@ -318,15 +327,6 @@ pub fn render_toasts<'a>(
         let border_c = hex_to_color(&toast.border_color);
 
         let elapsed_ms = toast.created_at.elapsed().as_millis() as f32;
-        let slide_ms: f32 = if settings.notifications.notif_slide_in_ms == 0 {
-            250.0
-        } else {
-            settings.notifications.notif_slide_in_ms.max(50) as f32
-        };
-        let pause_ms = settings.notifications.notif_drop_pause_ms as f32;
-        let drop_ms = 250.0_f32;
-        let drop_dist = settings.notifications.notif_drop_distance_px as f32;
-        let exit_ms = 300.0_f32;
 
         // Phase 1: Slide in horizontally from offscreen
         let slide_progress = (elapsed_ms / slide_ms).clamp(0.0, 1.0);
@@ -658,18 +658,17 @@ pub fn render_history<'a>(
         // Compute approximate row height from body text so ShapeBox
         // and content are both fixed at the same size (Fill+Shrink
         // collapses to 0 in iced 0.14).
-        for toast in ov.history.iter().rev() {
+        // Icon size matches the launcher slider setting. The hexagon
+        // keeps its original outline (1.40× box and its corner cut); the
+        // avatar fills it and is cut to the same shape.
+        let icon_size = settings.bar.launcher_icon_size as f32;
+        let icon_hex_size = history_icon_hex_size(icon_size);
+        let icon_hex_cut: u16 = history_icon_hex_cut(icon_size);
+        let icon_shape = ShapeType::Hexagon { cut: icon_hex_cut };
+        for (hist_index, toast) in ov.history.iter().enumerate().rev() {
             let id = toast.id;
             let log_now = ov.should_log_icon(id);
-            let is_sel = ov.selected_history_id == Some(id);
-
-            // Icon size matches the launcher slider setting. The hexagon
-            // keeps its original outline (1.40× box and its corner cut); the
-            // avatar fills it and is cut to the same shape.
-            let icon_size = settings.bar.launcher_icon_size as f32;
-            let icon_hex_size = history_icon_hex_size(icon_size);
-            let icon_hex_cut: u16 = history_icon_hex_cut(icon_size);
-            let icon_shape = ShapeType::Hexagon { cut: icon_hex_cut };
+            let is_sel = ov.selected_history_index == Some(hist_index);
 
             // The bell stands in wherever there is no icon to draw.
             let bell = || -> Element<'a, NotifMessage> {
@@ -684,7 +683,7 @@ pub fn render_history<'a>(
             let existing_path = toast
                 .avatar_path
                 .as_deref()
-                .filter(|path| std::path::Path::new(path).exists());
+                .filter(|path| avatar_file_exists(path));
             if let Some(path) = existing_path {
                 crate::dbg_log!("[notif-render] id={} icon=OK {}", id, path);
             } else if log_now {
@@ -751,7 +750,9 @@ pub fn render_history<'a>(
             };
 
             let row_bg = ShapeBox::new()
-                .shape(ShapeType::Hexagon { cut: box_cut(theme.scale) })
+                .shape(ShapeType::Hexagon {
+                    cut: box_cut(theme.scale),
+                })
                 .background(if is_sel {
                     theme.surface_alt
                 } else {
@@ -798,7 +799,7 @@ pub fn render_history<'a>(
             let stack = Stack::new().push(row_bg.view()).push(row_content);
 
             let btn = button(stack)
-                .on_press(NotifMessage::HistorySelect(toast.id))
+                .on_press(NotifMessage::HistorySelect(hist_index))
                 .padding(0)
                 .width(Length::Fixed(row_w))
                 .height(Length::Fixed(row_h))
@@ -808,14 +809,13 @@ pub fn render_history<'a>(
         }
     }
 
-    let pos_label = if let Some(id) = ov.selected_history_id {
-        if let Some(i) = ov.history.iter().position(|t| t.id == id) {
-            // Render order is reversed: position in list (1-indexed, top-down)
-            // = history.len() - i
-            format!("{} / {}", ov.history.len() - i, ov.history.len())
-        } else {
-            format!("{} items", ov.history.len())
-        }
+    let pos_label = if let Some(i) = ov
+        .selected_history_index
+        .filter(|&i| i < ov.history.len())
+    {
+        // Render order is reversed: position in list (1-indexed, top-down)
+        // = history.len() - i
+        format!("{} / {}", ov.history.len() - i, ov.history.len())
     } else if !ov.history.is_empty() {
         format!("{} items", ov.history.len())
     } else {
@@ -831,13 +831,17 @@ pub fn render_history<'a>(
             iced::widget::space::horizontal(),
             text(pos_label).size(fs_sm).bold().color(theme.muted),
             hex_button(
-                text("Clear All").size(fs_sm).bold().color(theme.danger),
+                text("Clear All")
+                    .size(fs_sm)
+                    .bold()
+                    .color(theme.danger)
+                    .wrapping(iced::widget::text::Wrapping::None),
                 Some(NotifMessage::ClearHistory),
                 theme.background,
                 theme.danger,
                 1.0,
                 box_cut(theme.scale),
-                Padding::from([6.0, 12.0]),
+                Padding::from([8.0 * theme.scale, 16.0 * theme.scale]),
                 Length::Shrink,
             ),
         ]
@@ -851,6 +855,11 @@ pub fn render_history<'a>(
             .style(overlay_scroll_style(theme))
             // The drawer opens on the newest entry, at the bottom.
             .anchor_bottom()
+            .on_scroll(|vp| NotifMessage::HistoryScrolled {
+                offset_from_bottom: vp.absolute_offset().y,
+                viewport_height: vp.bounds().height,
+                content_height: vp.content_bounds().height,
+            })
             .height(Length::Fill),
     )
     .width(Length::Fill)
@@ -897,104 +906,6 @@ fn icon_frame_box<'a>(
         b = b.slant_width(slant_width);
     }
     b.view()
-}
-
-/// Whether a point lies inside the outline path that `ShapeBox` strokes in a
-/// `w`×`h` box. The mask ends at the border's centre line, so the stroke
-/// covers the image edge and no image pixels show outside the outline.
-fn point_in_shape(
-    shape: &ShapeType,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    slant_width: f32,
-    border_width: f32,
-) -> bool {
-    let half = border_width.max(0.0) / 2.0;
-    if x < half || y < half || x > w - half || y > h - half {
-        return false;
-    }
-    match *shape {
-        ShapeType::Flat => true,
-        ShapeType::Rounded(radius) => {
-            let r = (radius as f32).min(w / 2.0).min(h / 2.0);
-            if r <= 0.0 {
-                return true;
-            }
-            let min_x = half + r;
-            let max_x = w - half - r;
-            let min_y = half + r;
-            let max_y = h - half - r;
-            let cx = if min_x <= max_x {
-                x.clamp(min_x, max_x)
-            } else {
-                w / 2.0
-            };
-            let cy = if min_y <= max_y {
-                y.clamp(min_y, max_y)
-            } else {
-                h / 2.0
-            };
-            let dx = x - cx;
-            let dy = y - cy;
-            dx * dx + dy * dy <= r * r
-        }
-        ShapeType::Hexagon { cut } => {
-            let c = (cut as f32).min(w * 0.35).min(h * 0.45);
-            let k = c + 2.0 * half;
-            x + y >= k && (w - x) + y >= k && x + (h - y) >= k && (w - x) + (h - y) >= k
-        }
-        ShapeType::AngledHexagon { cut, angle_deg } => {
-            let g = crate::libraries::style::AngledHexGeometry::new(w, h, cut, angle_deg);
-            if g.dx <= 0.0 || g.dy <= 0.0 {
-                return true;
-            }
-            let k = 1.0 + half * (1.0 / g.dx + 1.0 / g.dy);
-            (x / g.dx) + (y / g.dy) >= k
-                && ((w - x) / g.dx) + (y / g.dy) >= k
-                && (x / g.dx) + ((h - y) / g.dy) >= k
-                && ((w - x) / g.dx) + ((h - y) / g.dy) >= k
-        }
-        ShapeType::Slant { left, right } => {
-            let span = (h - border_width).max(1.0);
-            let run = crate::libraries::style::SlantAngle::new(slant_width.max(0.0) / span)
-                .run((h - border_width).max(0.0));
-            let run_for = |side: SlantSide| match side {
-                SlantSide::Left => run,
-                SlantSide::Right => -run,
-            };
-            let c = crate::libraries::style::slant_corners(
-                w,
-                half,
-                h - half,
-                run_for(left),
-                run_for(right),
-                half,
-            );
-            let verts = [
-                (c.top_left.x, c.top_left.y),
-                (c.top_right.x, c.top_right.y),
-                (c.bottom_right.x, c.bottom_right.y),
-                (c.bottom_left.x, c.bottom_left.y),
-            ];
-            let mut sign = 0.0_f32;
-            for i in 0..verts.len() {
-                let (x1, y1) = verts[i];
-                let (x2, y2) = verts[(i + 1) % verts.len()];
-                let cross = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
-                if cross.abs() < 1e-6 {
-                    continue;
-                }
-                if sign == 0.0 {
-                    sign = cross.signum();
-                } else if cross.signum() != sign {
-                    return false;
-                }
-            }
-            true
-        }
-    }
 }
 
 type IconMaskCache =
@@ -1054,6 +965,10 @@ fn avatar_file_stamp_cached(path: &str) -> (u128, u64) {
     stamp
 }
 
+fn avatar_file_exists(path: &str) -> bool {
+    avatar_file_stamp_cached(path) != (0, 0)
+}
+
 fn avatar_mask_key(
     path: &str,
     stamp: (u128, u64),
@@ -1097,9 +1012,44 @@ fn render_svg_square(bytes: &[u8], pixels: u32) -> Option<Vec<u8>> {
 /// Decode an image file (raster or SVG) to a square RGBA buffer, center
 /// cropping any non-square image.
 fn decode_avatar_square(path: &str, pixels: u32) -> Option<Vec<u8>> {
+    // Avatars come from notification senders. Cap the file size and raster
+    // dimensions before decoding so a huge image cannot allocate away memory.
+    const MAX_AVATAR_BYTES: u64 = 8 * 1024 * 1024;
+    const MAX_AVATAR_SIDE: u32 = 2048;
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.len() > MAX_AVATAR_BYTES {
+        crate::dbg_log!(
+            "[notif-avatar] {} exceeds {} byte cap ({} bytes), skipping",
+            path,
+            MAX_AVATAR_BYTES,
+            meta.len()
+        );
+        return None;
+    }
     let bytes = std::fs::read(path).ok()?;
+    if bytes.len() as u64 > MAX_AVATAR_BYTES {
+        crate::dbg_log!("[notif-avatar] {} grew past the byte cap, skipping", path);
+        return None;
+    }
     if path.to_ascii_lowercase().ends_with(".svg") {
         return render_svg_square(&bytes, pixels);
+    }
+    let dims = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .ok()
+        .and_then(|r| r.into_dimensions().ok());
+    match dims {
+        Some((w, h)) if w <= MAX_AVATAR_SIDE && h <= MAX_AVATAR_SIDE => {}
+        other => {
+            crate::dbg_log!(
+                "[notif-avatar] {} dimension gate rejected {:?} (cap {}x{})",
+                path,
+                other,
+                MAX_AVATAR_SIDE,
+                MAX_AVATAR_SIDE
+            );
+            return None;
+        }
     }
     let decoded = image::load_from_memory(&bytes).ok()?.to_rgba8();
     let (src_w, src_h) = decoded.dimensions();
@@ -1366,6 +1316,25 @@ mod tests {
         assert!(rgba[center] > 0, "SVG center must keep its red");
         let (shape, box_size) = notif_icon_box_shape("hex", 80.0);
         assert!(masked_avatar(&path, shape, box_size, 12.0, 6.0).is_some());
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn oversized_avatar_dimensions_are_rejected() {
+        let dir = std::env::temp_dir();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let file = dir.join(format!(
+            "moonbeauty_avatar_cap_test_{}_{}.png",
+            std::process::id(),
+            stamp
+        ));
+        let img = image::RgbaImage::new(2049, 1);
+        img.save(&file).unwrap();
+        let path = file.to_string_lossy().into_owned();
+        assert!(decode_avatar_square(&path, 16).is_none());
         let _ = std::fs::remove_file(&file);
     }
 

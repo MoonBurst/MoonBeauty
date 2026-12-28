@@ -10,6 +10,30 @@ pub use cycle::{press, MusicCycleState, MusicSources, PlayerKind, PressOutcome};
 pub use local::LocalMusicBackend;
 pub use mpris::{MprisBackend, MprisTrack};
 
+/// True when a local search result batch still belongs to the query in the
+/// search field. Case and spaces around the query do not change the search.
+pub fn search_query_matches(in_flight: &str, current: &str) -> bool {
+    in_flight.trim().to_lowercase() == current.trim().to_lowercase()
+}
+
+/// Show a local search result batch, unless the field moved on to another
+/// query while the search was running. A selection that is still in range
+/// stays; one past the new end goes to the last hit.
+pub fn accept_search_results(
+    current_query: &str,
+    results: &mut Vec<(String, String)>,
+    selected_idx: &mut usize,
+    query: &str,
+    new_results: Vec<(String, String)>,
+) -> bool {
+    if !search_query_matches(query, current_query) {
+        return false;
+    }
+    *results = new_results;
+    *selected_idx = (*selected_idx).min(results.len().saturating_sub(1));
+    true
+}
+
 /// Which backend is currently serving the music capsule's data.
 /// Local player is preferred over MPRIS when both report Playing —
 /// local playback is dedicated, MPRIS usually means a browser tab.
@@ -113,4 +137,66 @@ pub async fn set_volume_and_poll(vol: u8) -> Option<MprisTrack> {
         let _ = LocalMusicBackend::set_volume(vol).await;
     })
     .await
+}
+
+#[cfg(test)]
+mod search_result_tests {
+    use super::{accept_search_results, search_query_matches};
+
+    fn hits(n: usize) -> Vec<(String, String)> {
+        (0..n)
+            .map(|i| (format!("Song {i}"), format!("/music/{i}.flac")))
+            .collect()
+    }
+
+    #[test]
+    fn stale_results_are_ignored() {
+        let mut results = hits(2);
+        let mut selected = 1;
+        let applied = accept_search_results("new", &mut results, &mut selected, "old", hits(5));
+        assert!(!applied);
+        assert_eq!(results.len(), 2);
+        assert_eq!(selected, 1);
+    }
+
+    #[test]
+    fn matching_results_keep_a_valid_selection() {
+        let mut results = Vec::new();
+        let mut selected = 2;
+        let applied = accept_search_results("rock", &mut results, &mut selected, " rock ", hits(5));
+        assert!(applied);
+        assert_eq!(results.len(), 5);
+        assert_eq!(selected, 2);
+    }
+
+    #[test]
+    fn selection_is_clamped_to_a_shorter_list() {
+        let mut results = hits(5);
+        let mut selected = 4;
+        let applied = accept_search_results("rock", &mut results, &mut selected, "Rock", hits(2));
+        assert!(applied);
+        assert_eq!(results.len(), 2);
+        assert_eq!(selected, 1);
+    }
+
+    #[test]
+    fn empty_results_reset_selection_to_zero() {
+        let mut results = hits(3);
+        let mut selected = 2;
+        assert!(accept_search_results(
+            "x",
+            &mut results,
+            &mut selected,
+            "x",
+            Vec::new()
+        ));
+        assert!(results.is_empty());
+        assert_eq!(selected, 0);
+    }
+
+    #[test]
+    fn query_match_ignores_case_and_outer_spaces() {
+        assert!(search_query_matches(" Rock ", "rock"));
+        assert!(!search_query_matches("rock", "rocks"));
+    }
 }

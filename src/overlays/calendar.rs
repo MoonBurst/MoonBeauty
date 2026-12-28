@@ -7,7 +7,9 @@ use crate::libraries::backend::clock::{
 };
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{box_cut, hex_box, hex_card_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{
+    box_cut, hex_box, hex_card_insets, inset_row, themed_hex_card,
+};
 use crate::libraries::style::{
     close_button, flat_btn, hex_button, inset_top_bottom, inset_x, overlay_input_padding,
     overlay_input_style, overlay_scroll_style, shell_font, TextExt,
@@ -94,7 +96,6 @@ impl CalendarOverlay {
                 view_year,
                 view_month,
                 today,
-                "",
                 &[],
             ),
             all_upcoming: Vec::new(),
@@ -568,7 +569,7 @@ impl CalendarOverlay {
                 bc,
                 1.0,
                 cut,
-                Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
                 Length::Shrink,
             ));
         }

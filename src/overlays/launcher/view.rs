@@ -12,7 +12,7 @@ impl AppLauncher {
         settings: &ShellSettings,
     ) -> Element<'a, LauncherMessage> {
         let (win_w, win_h) = settings.get_window_size("launcher", 840, 650);
-        let us = (win_h / 1000.0).clamp(0.6, 2.0);
+        let us = Self::music_ui_scale(win_h);
 
         let cut_f = theme.overlay_cut;
         let angle_deg = theme.overlay_angle;
@@ -100,7 +100,10 @@ impl AppLauncher {
                         ));
 
                 let chip_cut = box_cut(us);
-                let btn = |label: String, msg: LauncherMessage, idx: usize| -> Element<'_, LauncherMessage> {
+                let btn = |label: String,
+                           msg: LauncherMessage,
+                           idx: usize|
+                 -> Element<'_, LauncherMessage> {
                     hex_button(
                         text(label).size(us * 14.0).color(theme.text),
                         Some(msg),
@@ -259,7 +262,12 @@ impl AppLauncher {
 
                 let scroll_results = scrollable(results_col)
                     .id(iced::widget::Id::new("music_scroll"))
+                    .direction(iced::widget::scrollable::Direction::Vertical(
+                        iced::widget::scrollable::Scrollbar::new(),
+                    ))
+                    .spacing(8.0)
                     .style(overlay_scroll_style(theme))
+                    .width(Length::Fill)
                     .height(Length::Fill);
 
                 container(

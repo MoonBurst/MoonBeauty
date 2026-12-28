@@ -2,10 +2,12 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::libraries::backend::system::{GpuInfo, SystemCollector};
+use crate::libraries::backend::UnifiedTelemetry;
 use crate::libraries::config::settings::{
     ContentRule, FriendProfile, ScreenshotSaveFormat, ShellSettings, BURN_IN_MAX_COLOR_SHIFT_DEG,
     BURN_IN_MAX_SHIFT_PX,
 };
+use super::file_browser::{self, FileBrowser, FileBrowserKind};
 
 /// The renderer is chosen when the process starts, so a change only lands
 /// after the bar has been restarted. The strip's last frame is held on screen
@@ -307,6 +309,8 @@ fn restart_bar() {
 /// the mapping `x_norm → w` matches the slider range.
 fn min_size_for(id: &str) -> (u32, u32) {
     match id {
+        "custom" => (300, 80),
+        _ if id.starts_with("custom:") => (300, 100),
         "calendar" | "unified" | "net" => (380, 260),
         "music" => (380, 280),
         _ => (280, 200),
@@ -498,6 +502,8 @@ pub(super) fn settings_card<'a>(
 pub enum BrowseMode {
     MusicDir,
     AvatarImage(usize),
+    AlarmSound,
+    BarBackground,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -545,6 +551,9 @@ pub enum SettingsMessage {
     SelectBarShape(String),
     SelectModuleShape(String),
     SelectSlantMode(String),
+    BarBackgroundChanged(String),
+    PickBarBackground,
+    BarBackgroundFilePicked(std::path::PathBuf),
 
     // Notifications
     ToggleNotifications,
@@ -616,6 +625,7 @@ pub enum SettingsMessage {
     MoveCapsuleUp(String),
     MoveCapsuleDown(String),
     SetCapsulePlacement(String, String, String),
+    ToggleSpanRows(String),
     StartCapsuleDrag(String),
     DropOnCapsule(String),
     DropOnRow(String),
@@ -633,6 +643,7 @@ pub enum SettingsMessage {
     RemoveMusicDir(usize),
     RescanMusicLibrary,
     BrowseNavigate(std::path::PathBuf),
+    BrowseQueryChanged(String),
     BrowseSelectCurrent,
     BrowseCancel,
     AvatarFilePicked(usize, std::path::PathBuf),
@@ -657,6 +668,7 @@ pub enum SettingsMessage {
     AlarmSoundVolumeChanged(u32),
     TestAlarmSound,
     ImportAlarmSound,
+    AlarmSoundFilePicked(std::path::PathBuf),
     AlarmSoundImported(Option<String>),
 
     SelectGpuId(String),
@@ -757,10 +769,8 @@ pub struct SettingsOverlay {
     pub selected_profile: usize,
     last_save: std::time::Instant,
     pub detected_gpus: Vec<GpuInfo>,
-    pub browsing_music_dir: Option<std::path::PathBuf>,
-    pub browse_entries: Vec<std::path::PathBuf>,
+    pub browser: FileBrowser,
     pub browse_mode: Option<BrowseMode>,
-    pub browse_files: Vec<std::path::PathBuf>,
     /// Hue of the tag color picker. Kept separate from the hex color so the
     /// hue handle stays in place when saturation or value is zero.
     pub tag_picker_hue: f32,
@@ -798,10 +808,8 @@ impl SettingsOverlay {
             selected_profile: 0,
             last_save: std::time::Instant::now(),
             detected_gpus: Vec::new(),
-            browsing_music_dir: None,
-            browse_entries: Vec::new(),
+            browser: FileBrowser::default(),
             browse_mode: None,
-            browse_files: Vec::new(),
             tag_picker_hue: 0.0,
             tag_hex_draft: None,
             palette_picker_slot: 0,
@@ -847,6 +855,8 @@ impl SettingsOverlay {
                 | SettingsMessage::SelectBarShape(_)
                 | SettingsMessage::SelectModuleShape(_)
                 | SettingsMessage::SelectSlantMode(_)
+                | SettingsMessage::BarBackgroundChanged(_)
+                | SettingsMessage::BarBackgroundFilePicked(_)
                 | SettingsMessage::AddNewProfile
                 | SettingsMessage::DeleteProfile(_)
                 | SettingsMessage::ToggleProfileSound(_)
@@ -868,6 +878,7 @@ impl SettingsOverlay {
                 | SettingsMessage::MoveCapsuleUp(_)
                 | SettingsMessage::MoveCapsuleDown(_)
                 | SettingsMessage::SetCapsulePlacement(_, _, _)
+                | SettingsMessage::ToggleSpanRows(_)
                 | SettingsMessage::DropOnCapsule(_)
                 | SettingsMessage::DropOnRow(_)
                 | SettingsMessage::DropOnSecondPlacement(_)
@@ -1023,6 +1034,7 @@ impl SettingsOverlay {
                 settings.bar.capsule_spacing = settings.bar.safe_capsule_spacing();
             }
             SettingsMessage::SelectSlantMode(m) => settings.bar.slant_mode = m,
+            SettingsMessage::BarBackgroundChanged(v) => settings.bar.bar_background = v,
 
             // Handled by the app through the DND toggle, which updates the
             // runtime state, bar capsule, and held toasts together.
@@ -1158,9 +1170,23 @@ impl SettingsOverlay {
                 let start = dirs::picture_dir()
                     .or_else(dirs::home_dir)
                     .unwrap_or_else(|| std::path::PathBuf::from("/"));
-                self.refresh_browse_dir(start);
+                self.browser.open(FileBrowserKind::Image, start);
             }
-            SettingsMessage::AvatarUpdated | SettingsMessage::AvatarFilePicked(_, _) => {}
+            SettingsMessage::PickBarBackground => {
+                self.browse_mode = Some(BrowseMode::BarBackground);
+                let start = file_browser::start_dir_for_path(&settings.bar.bar_background)
+                    .or_else(|| dirs::picture_dir().filter(|p| p.is_dir()))
+                    .or_else(dirs::home_dir)
+                    .unwrap_or_else(|| std::path::PathBuf::from("/"));
+                self.browser.open(FileBrowserKind::Image, start);
+            }
+            SettingsMessage::BarBackgroundFilePicked(path) => {
+                settings.bar.bar_background = path.to_string_lossy().into_owned();
+                self.close_browser();
+            }
+            SettingsMessage::AvatarUpdated
+            | SettingsMessage::AvatarFilePicked(_, _)
+            | SettingsMessage::AlarmSoundFilePicked(_) => {}
             SettingsMessage::AddNewProfile => {
                 settings.friend_profiles.push(FriendProfile {
                     name: "new_ping".into(),
@@ -1268,6 +1294,10 @@ impl SettingsOverlay {
             SettingsMessage::SetCapsulePlacement(id, row, placement) => {
                 move_capsule_to_placement(settings, &id, &row, &placement);
             }
+            SettingsMessage::ToggleSpanRows(id) => {
+                let next = !settings.module_spans_rows(&id);
+                settings.set_module_spans_rows(&id, next);
+            }
             SettingsMessage::StartCapsuleDrag(id) => {
                 self.selected_capsule = Some(id.clone());
                 self.dragging_capsule = Some(id);
@@ -1308,13 +1338,20 @@ impl SettingsOverlay {
             SettingsMessage::PickMusicDir => {
                 self.browse_mode = Some(BrowseMode::MusicDir);
                 let start = crate::libraries::process::home_dir();
-                self.refresh_browse_dir(start);
+                self.browser.open(FileBrowserKind::MusicDir, start);
             }
             SettingsMessage::BrowseNavigate(dir) => {
-                self.refresh_browse_dir(dir);
+                if let Some(kind) = self.browser_kind() {
+                    self.browser.navigate(kind, dir);
+                }
+            }
+            SettingsMessage::BrowseQueryChanged(query) => {
+                if let Some(kind) = self.browser_kind() {
+                    self.browser.set_query(kind, query);
+                }
             }
             SettingsMessage::BrowseSelectCurrent => {
-                if let Some(dir) = self.browsing_music_dir.take() {
+                if let Some(dir) = self.browser.dir.take() {
                     add_music_dir(settings, dir.to_string_lossy().into_owned());
                 }
                 self.close_browser();
@@ -1374,7 +1411,18 @@ impl SettingsOverlay {
             }
 
             SettingsMessage::ImportAlarmSound => {
-                // Handled in app/update/settings.rs via async rfd::AsyncFileDialog.
+                self.browse_mode = Some(BrowseMode::AlarmSound);
+                let sounds = alarm_sounds_dir();
+                let start = if sounds.is_dir() {
+                    sounds
+                } else {
+                    dirs::audio_dir()
+                        .filter(|p| p.is_dir())
+                        .or_else(|| dirs::download_dir().filter(|p| p.is_dir()))
+                        .or_else(dirs::home_dir)
+                        .unwrap_or_else(|| std::path::PathBuf::from("/"))
+                };
+                self.browser.open(FileBrowserKind::Audio, start);
             }
             SettingsMessage::AlarmSoundImported(Some(filename)) => {
                 settings.notifications.alarm_sound = Some(filename);
@@ -1389,13 +1437,7 @@ impl SettingsOverlay {
             SettingsMessage::OpenCustomEditor(_) => {}
             SettingsMessage::DeleteCustomModule(id) => {
                 settings.modules.custom_modules.retain(|m| m.id != id);
-                settings.modules.bar_left.retain(|x| x != &id);
-                settings.modules.bar_center.retain(|x| x != &id);
-                settings.modules.bar_right.retain(|x| x != &id);
-                settings.modules.bar_bottom.retain(|x| x != &id);
-                settings.modules.visible_capsules.remove(&id);
-                settings.modules.bar_bottom_align.remove(&id);
-                settings.tooltip.tooltip_sizes.remove(&id);
+                settings.remove_custom_module_references(&id);
                 if self.selected_capsule.as_deref() == Some(id.as_str()) {
                     self.selected_capsule = None;
                 }
@@ -1418,55 +1460,16 @@ impl SettingsOverlay {
 
     /// Close the folder browser and forget what it was showing.
     fn close_browser(&mut self) {
-        self.browsing_music_dir = None;
         self.browse_mode = None;
-        self.browse_entries.clear();
-        self.browse_files.clear();
+        self.browser.close();
     }
 
-    fn refresh_browse_dir(&mut self, dir: std::path::PathBuf) {
-        let mut dirs_found = Vec::new();
-        let mut files_found = Vec::new();
-        let want_images = matches!(self.browse_mode, Some(BrowseMode::AvatarImage(_)));
-        const IMG_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
-
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                let hidden = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with('.'));
-                if hidden {
-                    continue;
-                }
-                if p.is_dir() {
-                    dirs_found.push(p);
-                } else if want_images
-                    && p.is_file()
-                    && p.extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|ext| IMG_EXTS.iter().any(|k| ext.eq_ignore_ascii_case(k)))
-                {
-                    files_found.push(p);
-                }
-            }
+    fn browser_kind(&self) -> Option<FileBrowserKind> {
+        match self.browse_mode? {
+            BrowseMode::AvatarImage(_) | BrowseMode::BarBackground => Some(FileBrowserKind::Image),
+            BrowseMode::AlarmSound => Some(FileBrowserKind::Audio),
+            BrowseMode::MusicDir => Some(FileBrowserKind::MusicDir),
         }
-        // Lower-case each name once, not once per comparison.
-        let sort_by_name = |v: &mut Vec<std::path::PathBuf>| {
-            v.sort_by_cached_key(|p| {
-                p.file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_lowercase()
-            });
-        };
-        sort_by_name(&mut dirs_found);
-        sort_by_name(&mut files_found);
-
-        self.browsing_music_dir = Some(dir);
-        self.browse_entries = dirs_found;
-        self.browse_files = files_found;
     }
 
     pub(super) fn view_in_app_browser<'a>(
@@ -1474,208 +1477,56 @@ impl SettingsOverlay {
         settings: &'a ShellSettings,
         theme: &'a ShellTheme,
     ) -> Option<Element<'a, SettingsMessage>> {
-        let current_dir = self.browsing_music_dir.as_ref()?;
         let mode = self.browse_mode?;
-
-        let scale_sz = font_scaler(theme);
-        let fs_lbl = scale_sz(0.85) as f32;
-
-        let text_col = theme.text;
-        let bg_col = theme.background;
-        let surf_col = theme.surface_alt;
-        let border_col = theme.border;
-        let success_col = theme.success;
-        let danger_col = theme.danger;
-        let cut = box_cut(theme.scale);
-
-        // One button that jumps the browser to a folder.
-        let nav_btn = |label: &str, target: std::path::PathBuf| {
-            hex_button(
-                text(label.to_string()).size(fs_lbl).bold().color(text_col),
-                Some(SettingsMessage::BrowseNavigate(target)),
-                surf_col,
-                border_col,
-                1.0,
-                cut,
-                Padding::from([4.0 * theme.scale, 10.0 * theme.scale]),
-                Length::Shrink,
-            )
+        let (kind, title, action): (FileBrowserKind, &'a str, &'a str) = match mode {
+            BrowseMode::MusicDir => (
+                FileBrowserKind::MusicDir,
+                "📁 SELECT MUSIC FOLDER",
+                "Click to Add",
+            ),
+            BrowseMode::AvatarImage(_) => (
+                FileBrowserKind::Image,
+                "🖼 SELECT AVATAR IMAGE",
+                "Click to Pick & Auto-Crop",
+            ),
+            BrowseMode::AlarmSound => (
+                FileBrowserKind::Audio,
+                "🔊 SELECT ALARM SOUND",
+                "Click to Import",
+            ),
+            BrowseMode::BarBackground => (
+                FileBrowserKind::Image,
+                "🖼 SELECT BAR BACKGROUND IMAGE",
+                "Click to Set Background",
+            ),
         };
-
-        let mut nav_row = row![].spacing(8.0 * theme.scale).align_y(Alignment::Center);
-
-        if let Some(parent) = current_dir.parent() {
-            nav_row = nav_row.push(nav_btn("⬆ Up", parent.to_path_buf()));
-        }
-
-        nav_row = nav_row.push(nav_btn("🏠 Home", crate::libraries::process::home_dir()));
-
-        if matches!(mode, BrowseMode::AvatarImage(_)) {
-            if let Some(pics) = dirs::picture_dir().filter(|p| p.exists()) {
-                nav_row = nav_row.push(nav_btn("🖼 Pictures", pics));
-            }
-            if let Some(dl) = dirs::download_dir().filter(|p| p.exists()) {
-                nav_row = nav_row.push(nav_btn("📥 Downloads", dl));
-            }
-        }
-
-        for quick in ["/", "/mnt", "/run/media"] {
-            let qp = std::path::PathBuf::from(quick);
-            if qp.exists() {
-                nav_row = nav_row.push(nav_btn(quick, qp));
-            }
-        }
-
-        nav_row = nav_row.push(row![].width(Length::Fill));
-
-        if matches!(mode, BrowseMode::MusicDir) {
-            nav_row = nav_row.push(hex_button(
-                text("✓ Add This Folder").size(fs_lbl).bold().color(bg_col),
-                Some(SettingsMessage::BrowseSelectCurrent),
-                success_col,
-                success_col,
-                1.0,
-                cut,
-                Padding::from([5.0 * theme.scale, 12.0 * theme.scale]),
-                Length::Shrink,
-            ));
-        }
-
-        nav_row = nav_row.push(hex_button(
-            text("✕ Cancel").size(fs_lbl).bold().color(danger_col),
-            Some(SettingsMessage::BrowseCancel),
-            surf_col,
-            danger_col,
-            1.0,
-            cut,
-            Padding::from([5.0 * theme.scale, 12.0 * theme.scale]),
-            Length::Shrink,
-        ));
-
-        let mut list_col = column![].spacing(6.0 * theme.scale);
-
-        for entry in &self.browse_entries {
-            let name = entry
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("")
-                .to_string();
-            let nav_target = entry.clone();
-            let mut row_item =
-                row![
-                    hex_button(
-                        text(format!("📁 {}", name)).size(fs_lbl).color(text_col),
-                        Some(SettingsMessage::BrowseNavigate(nav_target)),
-                        Color::from_rgb8(18, 20, 26),
-                        border_col,
-                        1.0,
-                        cut,
-                        Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
-                        Length::Fill,
-                    ),
-                ]
-                .spacing(8.0 * theme.scale)
-                .align_y(Alignment::Center);
-
-            if matches!(mode, BrowseMode::MusicDir) {
-                let add_str = entry.to_string_lossy().into_owned();
-                row_item = row_item.push(hex_button(
-                    text("+ Add").size(fs_lbl).bold().color(success_col),
-                    Some(SettingsMessage::MusicDirPicked(Some(add_str))),
-                    surf_col,
-                    success_col,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
-                    Length::Shrink,
-                ));
-            }
-            list_col = list_col.push(row_item);
-        }
-
-        if let BrowseMode::AvatarImage(profile_idx) = mode {
-            for img in &self.browse_files {
-                let name = img
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("")
-                    .to_string();
-                let img_path = img.clone();
-                list_col = list_col.push(hex_button(
-                    row![
-                        text(format!("🖼 {}", name)).size(fs_lbl).color(success_col),
-                        row![].width(Length::Fill),
-                        text("Click to Pick & Auto-Crop")
-                            .size(fs_lbl)
-                            .color(text_col),
-                    ]
-                    .align_y(Alignment::Center),
-                    Some(SettingsMessage::AvatarFilePicked(profile_idx, img_path)),
-                    Color::from_rgb8(18, 20, 26),
-                    success_col,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * theme.scale, 10.0 * theme.scale]),
-                    Length::Fill,
-                ));
-            }
-            if self.browse_entries.is_empty() && self.browse_files.is_empty() {
-                list_col = list_col.push(
-                    text("(No folders or PNG/JPG/WEBP/GIF images in this directory)")
-                        .size(fs_lbl)
-                        .color(text_col),
-                );
-            }
-        } else if self.browse_entries.is_empty() {
-            list_col = list_col.push(
-                text("(No subdirectories — click 'Add This Folder' to add this directory)")
-                    .size(fs_lbl)
-                    .color(text_col),
-            );
-        }
-
-        let heading = match mode {
-            BrowseMode::MusicDir => "📁 SELECT MUSIC FOLDER",
-            BrowseMode::AvatarImage(_) => "🖼 SELECT AVATAR IMAGE",
-        };
-
-        Some(
-            container(
-                column![
-                    text(heading)
-                        .size(theme.font_size_overlay as f32)
-                        .bold()
-                        .color(success_col),
-                    text(current_dir.to_string_lossy().into_owned())
-                        .size(fs_lbl)
-                        .bold()
-                        .color(text_col),
-                    nav_row,
-                    scrollable(list_col)
-                        .style(overlay_scroll_style(theme))
-                        .height(Length::Fill)
-                        .width(Length::Fill),
-                ]
-                .spacing(10.0 * theme.scale)
-                .width(Length::Fill)
-                .height(Length::Fill),
-            )
-            .padding(iced::Padding {
-                top: 0.0,
-                right: (settings.overlay.overlay_cut as f32) + 16.0,
-                bottom: (settings.overlay.overlay_cut as f32) + 16.0,
-                left: (settings.overlay.overlay_cut as f32) + 16.0,
-            })
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true)
-            .into(),
+        file_browser::view(
+            &self.browser,
+            kind,
+            title,
+            action,
+            theme,
+            settings.overlay.overlay_cut,
+            SettingsMessage::BrowseNavigate,
+            move |path| match mode {
+                BrowseMode::AvatarImage(idx) => SettingsMessage::AvatarFilePicked(idx, path),
+                BrowseMode::AlarmSound => SettingsMessage::AlarmSoundFilePicked(path),
+                BrowseMode::BarBackground => SettingsMessage::BarBackgroundFilePicked(path),
+                BrowseMode::MusicDir => {
+                    SettingsMessage::MusicDirPicked(Some(path.to_string_lossy().into_owned()))
+                }
+            },
+            SettingsMessage::BrowseQueryChanged,
+            SettingsMessage::BrowseCancel,
+            matches!(mode, BrowseMode::MusicDir)
+                .then_some(SettingsMessage::BrowseSelectCurrent),
         )
     }
 
     pub fn view<'a>(
         &'a self,
         settings: &'a ShellSettings,
+        telemetry: &'a UnifiedTelemetry,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
         let (card_w, card_h) = settings.get_window_size("settings", 1260, 840);
@@ -1731,7 +1582,7 @@ impl SettingsOverlay {
             SettingsTab::Notifications => self.view_notifications(settings, theme),
             SettingsTab::ColorsStyles => self.view_colors_styles(settings, theme),
             SettingsTab::Hardware => self.view_hardware(settings, theme),
-            SettingsTab::BarLayout => self.view_bar_layout(settings, theme),
+            SettingsTab::BarLayout => self.view_bar_layout(settings, telemetry, theme),
             SettingsTab::OverlaysWindows => self.view_overlays_windows(settings, theme),
             SettingsTab::IpcCommands => self.view_ipc_commands(settings, theme),
         };
@@ -1809,17 +1660,21 @@ pub fn import_alarm_sound_file_to(
     Ok(filename.to_string())
 }
 
-pub fn import_alarm_sound_file(src: &std::path::Path) -> Result<String, String> {
-    let dest_dir = dirs::data_dir()
+pub fn alarm_sounds_dir() -> std::path::PathBuf {
+    dirs::data_dir()
         .map(|d| d.join("moonbeauty").join("sounds"))
-        .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources"));
-    import_alarm_sound_file_to(src, &dest_dir)
+        .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources"))
+}
+
+pub fn import_alarm_sound_file(src: &std::path::Path) -> Result<String, String> {
+    import_alarm_sound_file_to(src, &alarm_sounds_dir())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{import_alarm_sound_file_to, SettingsMessage, SettingsOverlay};
     use crate::libraries::config::settings::ShellSettings;
+    use crate::overlays::file_browser::FileBrowserKind;
 
     #[test]
     fn import_alarm_sound_copies_file_and_updates_setting() {
@@ -1853,6 +1708,72 @@ mod tests {
             settings.notifications.alarm_sound.as_deref(),
             Some("chime.ogg")
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn alarm_sound_picker_shows_only_audio_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "mbs-sound-picker-test-{}",
+            crate::libraries::process::random_token()
+        ));
+        let folder = dir.join("folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(dir.join("chime.ogg"), b"OggS").unwrap();
+        std::fs::write(dir.join("loop.MP3"), b"ID3").unwrap();
+        std::fs::write(dir.join("cover.png"), b"PNG").unwrap();
+        std::fs::write(dir.join("readme.txt"), b"text").unwrap();
+
+        let mut ov = SettingsOverlay::empty();
+        ov.browse_mode = Some(super::BrowseMode::AlarmSound);
+        ov.browser.open(FileBrowserKind::Audio, dir.clone());
+
+        assert_eq!(ov.browser.dirs, vec![folder]);
+        let names: Vec<&str> = ov
+            .browser
+            .files
+            .iter()
+            .filter_map(|p| p.file_name().and_then(|n| n.to_str()))
+            .collect();
+        assert_eq!(names, vec!["chime.ogg", "loop.MP3"]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_alarm_sound_opens_in_app_picker() {
+        let mut ov = SettingsOverlay::empty();
+        let mut settings = ShellSettings::default();
+        ov.update(SettingsMessage::ImportAlarmSound, &mut settings);
+
+        assert_eq!(ov.browse_mode, Some(super::BrowseMode::AlarmSound));
+        assert!(ov.browser.is_open());
+    }
+
+    #[test]
+    fn bar_background_picker_sets_path_and_closes() {
+        let dir = std::env::temp_dir().join(format!(
+            "mbs-bg-picker-test-{}",
+            crate::libraries::process::random_token()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("flame.gif");
+        std::fs::write(&file, b"GIF").unwrap();
+
+        let mut ov = SettingsOverlay::empty();
+        let mut settings = ShellSettings::default();
+        ov.browse_mode = Some(super::BrowseMode::BarBackground);
+        ov.browser.open(FileBrowserKind::Image, dir.clone());
+        assert_eq!(ov.browser.files, vec![file.clone()]);
+
+        ov.browse_mode = Some(super::BrowseMode::BarBackground);
+        ov.browser.open(FileBrowserKind::Image, dir.clone());
+        let picked = file.to_string_lossy().into_owned();
+        ov.update(SettingsMessage::BarBackgroundFilePicked(file.clone()), &mut settings);
+        assert_eq!(settings.bar.bar_background, picked);
+        assert_eq!(ov.browse_mode, None);
+        assert!(!ov.browser.is_open());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

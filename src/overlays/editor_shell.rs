@@ -9,7 +9,9 @@ use crate::libraries::config::settings::{
     CustomModuleDef, ReadoutSeverity, ShellSettings, UnifiedButton, UnifiedItem,
 };
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{box_cut, hex_box, hex_button, hex_insets, inset_row, themed_hex_card};
+use crate::libraries::style::shape_box::{
+    box_cut, hex_box, hex_button, hex_insets, inset_row, themed_hex_card,
+};
 use crate::libraries::style::{
     close_button, flat_btn, inset_top_bottom, inset_x, overlay_input_style, overlay_scroll_style,
     shell_font, TextExt,
@@ -146,6 +148,26 @@ pub fn remove_item<T>(
         _ => false,
     };
     Some((removed, clear))
+}
+
+/// Title and wrapping toggle chips for the top of an editor form.
+pub fn form_header<'a, M: Clone + 'a + 'static>(
+    title: impl Into<String>,
+    chips: Vec<Element<'a, M>>,
+    l: &EditorLayout<'a>,
+) -> Element<'a, M> {
+    let scale = l.scale;
+    let mut chip_row = row![].spacing(6.0 * scale).align_y(Alignment::Center);
+    for chip in chips {
+        chip_row = chip_row.push(chip);
+    }
+    column![
+        text(title.into()).size(l.fs_sm).bold().color(l.success),
+        chip_row.width(Length::Fill).wrap(),
+    ]
+    .spacing(6.0 * scale)
+    .width(Length::Fill)
+    .into()
 }
 
 /// One change to a draft button list.
@@ -382,6 +404,17 @@ pub struct DraftRow<'a, M> {
     pub delete: M,
 }
 
+/// Embedded scrollbar for an editor pane: it reserves its own strip to the
+/// right of the content, so it clears the rows and the pane edge alike.
+fn editor_scrollbar(scale: f32, gap: f32) -> iced::widget::scrollable::Direction {
+    iced::widget::scrollable::Direction::Vertical(
+        iced::widget::scrollable::Scrollbar::new()
+            .width(10.0)
+            .scroller_width(10.0)
+            .spacing(gap * scale),
+    )
+}
+
 /// Left pane: heading, scrollable draft rows with up/down/delete controls.
 pub fn draft_list<'a, M: Clone + 'a + 'static>(
     heading: impl Into<String>,
@@ -442,15 +475,51 @@ pub fn draft_list<'a, M: Clone + 'a + 'static>(
         column![
             text(heading.into()).size(l.fs_sm).bold().color(l.success),
             scrollable(list_col)
+                .direction(editor_scrollbar(scale, 16.0))
                 .style(overlay_scroll_style(l.theme))
                 .height(Length::Fill)
                 .width(Length::Fill),
         ]
         .spacing(8.0 * scale),
     )
+    .padding(Padding {
+        top: 0.0,
+        right: 12.0 * scale,
+        bottom: 0.0,
+        left: 0.0,
+    })
     .width(Length::FillPortion(4))
     .height(Length::Fill)
     .into()
+}
+
+/// Small pill button on an explicit background used for the editors' toggles.
+/// Its padding grows with the type size so the chamfered corners never cut the
+/// label when the overlay font is larger than the default.
+pub fn chip_on<'a, M: Clone + 'a + 'static>(
+    label: impl Into<String>,
+    msg: M,
+    color: Color,
+    border: Color,
+    background: Color,
+    l: &EditorLayout<'a>,
+) -> Element<'a, M> {
+    let pad_y = (4.0 * l.scale).max(l.fs_xs * 0.25);
+    let pad_x = (10.0 * l.scale).max(l.fs_xs * 0.6);
+    hex_button(
+        text(label.into())
+            .size(l.fs_xs)
+            .bold()
+            .color(color)
+            .wrapping(iced::widget::text::Wrapping::None),
+        Some(msg),
+        background,
+        border,
+        1.0,
+        box_cut(l.scale),
+        Padding::from([pad_y, pad_x]),
+        Length::Shrink,
+    )
 }
 
 /// Small pill button used for the editors' toggles and "+ Add" actions.
@@ -461,16 +530,7 @@ pub fn chip<'a, M: Clone + 'a + 'static>(
     border: Color,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
-    hex_button(
-        text(label.into()).size(l.fs_xs).bold().color(color),
-        Some(msg),
-        l.bg,
-        border,
-        1.0,
-        box_cut(l.scale),
-        Padding::from([4.0 * l.scale, 10.0 * l.scale]),
-        Length::Shrink,
-    )
+    chip_on(label, msg, color, border, l.bg, l)
 }
 
 /// A section title with a count and a "+ Add" chip on the right.
@@ -496,11 +556,16 @@ pub fn field_row<'a, M: 'a>(
     label_width: f32,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
+    // Keep the label on one line when the overlay font is larger than the
+    // default, while preserving the aligned column at the default size.
+    let needed = label.chars().count() as f32 * l.fs_xs * 0.65 + 4.0;
+    let label_w = (label_width * l.scale).max(needed);
     row![
         text(label)
             .size(l.fs_xs)
             .color(l.muted)
-            .width(Length::Fixed(label_width * l.scale)),
+            .wrapping(iced::widget::text::Wrapping::None)
+            .width(Length::Fixed(label_w)),
         input,
     ]
     .spacing(8.0 * l.scale)
@@ -536,16 +601,23 @@ pub fn form_pane<'a, M: 'a + 'static>(
     form: impl Into<Element<'a, M>>,
     l: &EditorLayout<'a>,
 ) -> Element<'a, M> {
+    let scale = l.scale;
     hex_box(
         scrollable(form)
+            .direction(editor_scrollbar(scale, 24.0))
             .style(overlay_scroll_style(l.theme))
             .height(Length::Fill)
             .width(Length::Fill),
         l.surf,
         l.border,
         1.5,
-        box_cut(l.scale),
-        Padding::from([16.0 * l.scale, 16.0 * l.scale]),
+        box_cut(scale),
+        Padding {
+            top: 16.0 * scale,
+            right: 40.0 * scale,
+            bottom: 16.0 * scale,
+            left: 16.0 * scale,
+        },
         Length::FillPortion(6),
         Length::Fill,
     )
@@ -576,7 +648,11 @@ pub fn action_row<'a, M: Clone + 'a + 'static>(
     let scale = l.scale;
     let mut btn_row = row![
         hex_button(
-            text(test_label).size(l.fs_sm).bold().color(l.text),
+            text(test_label)
+                .size(l.fs_sm)
+                .bold()
+                .color(l.text)
+                .wrapping(iced::widget::text::Wrapping::None),
             Some(test_msg),
             l.bg,
             l.border,
@@ -596,7 +672,11 @@ pub fn action_row<'a, M: Clone + 'a + 'static>(
 
     btn_row
         .push(hex_button(
-            text(save_label).size(l.fs_sm).bold().color(l.bg),
+            text(save_label)
+                .size(l.fs_sm)
+                .bold()
+                .color(l.bg)
+                .wrapping(iced::widget::text::Wrapping::None),
             Some(save_msg),
             l.success,
             l.success,

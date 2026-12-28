@@ -23,7 +23,7 @@ impl MoonBeautyApp {
             }
             LockMessage::PollIpc => {
                 if let Some(LockMessage::AuthSuccess) = self.lockscreen.drain_ipc() {
-                    eprintln!("[lock] coordinator signaled success — exiting");
+                    crate::dbg_log!("[lock] coordinator signaled success — exiting");
                     std::process::exit(0);
                 }
                 Command::none()

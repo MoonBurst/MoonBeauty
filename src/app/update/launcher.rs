@@ -53,16 +53,20 @@ impl MoonBeautyApp {
                 if let Some(key) = cmd.strip_prefix("pass:") {
                     crate::dbg_log!("[launcher] pass copy: {}", key);
                     // Detached: `pass -c` may block on GPG pinentry, so we
-                    // spawn it as its own process and exit immediately.
-                    // The `sh -c '... "$1"' -- <key>` pattern prevents shell
-                    // injection when the key has special chars.
+                    // spawn it as its own process and exit immediately. On
+                    // success the same binary sends the toast through the
+                    // shell's notification path.
+                    // The `sh -c '... "$1"' -- <key> <exe>` pattern prevents
+                    // shell injection when the key has special chars.
+                    let exe = moonbeauty::libraries::process::resolve_exe();
                     let _ = std::process::Command::new("sh")
                         .arg("-c")
                         .arg(
-                            r#"pass -c "$1" 2>&1 && notify-send -a 'Password Store' 'Copied' "$1""#,
+                            r#"pass -c "$1" 2>&1 && "$2" --notify-app "Password Store" "Copied" "$1""#,
                         )
                         .arg("--")
                         .arg(key)
+                        .arg(exe)
                         .spawn();
                     return self.close_or_exit();
                 }

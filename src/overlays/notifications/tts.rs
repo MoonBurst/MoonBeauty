@@ -117,6 +117,36 @@ fn enqueue(key: String, speak: impl FnOnce() + Send + 'static) {
     queue().push(key, Box::new(speak));
 }
 
+/// Spawn order for the built-in TTS players. `sage-tts` has no volume option,
+/// so when the volume is not full, try the players that accept one first and
+/// keep `sage-tts` as the last resort rather than dropping it entirely.
+fn player_candidates(volume: u32) -> Vec<String> {
+    let sage = ["/run/current-system/sw/bin/sage-tts", "sage-tts"];
+    let others = ["spd-say", "espeak-ng", "espeak"];
+    let mut out = Vec::with_capacity(5);
+    if volume.min(100) == 100 {
+        out.extend(sage.iter().map(|bin| (*bin).to_string()));
+        out.extend(others.iter().map(|bin| (*bin).to_string()));
+    } else {
+        out.extend(others.iter().map(|bin| (*bin).to_string()));
+        out.extend(sage.iter().map(|bin| (*bin).to_string()));
+    }
+    out
+}
+
+/// Volume flags for a built-in TTS player. `spd-say` takes -100..100 with 0
+/// as its default level, so map 0..100% across the whole range.
+fn player_args(bin: &str, volume: u32) -> Vec<String> {
+    let pct = volume.min(100) as i32;
+    if bin.ends_with("spd-say") {
+        vec!["-i".into(), (pct * 2 - 100).to_string()]
+    } else if bin.contains("espeak") {
+        vec!["-a".into(), (pct * 2).to_string()]
+    } else {
+        Vec::new()
+    }
+}
+
 pub fn speak_tts(
     app_name: &str,
     summary: &str,
@@ -222,7 +252,12 @@ pub fn speak_tts(
                 if let Some(name) = extract_from_phrase(&s) {
                     sender = name;
                 } else if let Some(name) = extract_leading_name(&b) {
-                    let remaining = b[name.len()..].trim().to_string();
+                    // Walk words instead of slicing by the joined name's byte
+                    // length: extra spaces or non-ASCII letters made that cut
+                    // land inside a character or leave part of the name behind.
+                    let remaining = strip_leading_words(&b, name.split_whitespace().count())
+                        .trim()
+                        .to_string();
                     sender = name;
                     if !remaining.is_empty() {
                         msg = remaining;
@@ -350,7 +385,7 @@ pub fn speak_tts(
                 cmd.replace("{text}", "\"$1\"")
                     .replace("{volume}", &vol_str)
             } else {
-                format!("{} \"$1\"", cmd)
+                format!("{} \"$1\"", cmd).replace("{volume}", &vol_str)
             };
             match std::process::Command::new("sh")
                 .args(["-c", &script, "--", &spoken])
@@ -370,21 +405,12 @@ pub fn speak_tts(
             return;
         }
 
-        let candidates: Vec<String> = vec![
-            "/run/current-system/sw/bin/sage-tts".into(),
-            "sage-tts".into(),
-            "spd-say".into(),
-            "espeak-ng".into(),
-            "espeak".into(),
-        ];
+        let candidates = player_candidates(volume);
         let mut tried: Vec<String> = Vec::new();
         for bin in &candidates {
             tried.push(bin.clone());
             let mut cmd = std::process::Command::new(bin);
-            if bin.contains("espeak") {
-                let amp = (volume * 2).min(200).to_string();
-                cmd.args(["-a", &amp]);
-            }
+            cmd.args(player_args(bin, volume));
             match cmd.arg(&spoken).output() {
                 Ok(o) => {
                     let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
@@ -661,8 +687,33 @@ fn extract_name_from_summary(text: &str) -> Option<String> {
     None
 }
 
+/// Text after the first `count` words, keeping the original whitespace.
+fn strip_leading_words(text: &str, count: usize) -> &str {
+    if count == 0 {
+        return text;
+    }
+    let mut words = 0;
+    let mut in_word = false;
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() {
+            if in_word {
+                words += 1;
+                in_word = false;
+                if words == count {
+                    return &text[i..];
+                }
+            }
+        } else {
+            in_word = true;
+        }
+    }
+    ""
+}
+
 fn extract_from_phrase(text: &str) -> Option<String> {
-    let lower = text.to_lowercase();
+    // ASCII lowering keeps byte offsets aligned with `text`; full Unicode
+    // lowering can change the length and shift the cut into the wrong place.
+    let lower = text.to_ascii_lowercase();
     let idx = lower.find(" from ")?;
     let after = text[idx + 6..].trim();
     if after.is_empty() {
@@ -684,6 +735,27 @@ fn extract_from_phrase(text: &str) -> Option<String> {
 #[cfg(test)]
 mod queue_tests {
     use super::*;
+
+    #[test]
+    fn configured_volume_reaches_spd_say_and_espeak() {
+        assert_eq!(player_args("spd-say", 0), vec!["-i", "-100"]);
+        assert_eq!(player_args("spd-say", 50), vec!["-i", "0"]);
+        assert_eq!(player_args("spd-say", 100), vec!["-i", "100"]);
+        assert_eq!(player_args("espeak-ng", 30), vec!["-a", "60"]);
+        assert_eq!(player_args("espeak", 100), vec!["-a", "200"]);
+        assert!(player_args("/run/current-system/sw/bin/sage-tts", 50).is_empty());
+    }
+
+    #[test]
+    fn volume_aware_players_go_first_when_volume_is_not_full() {
+        assert_eq!(
+            player_candidates(100)[0],
+            "/run/current-system/sw/bin/sage-tts"
+        );
+        let quiet = player_candidates(50);
+        assert_eq!(quiet[0], "spd-say");
+        assert_eq!(quiet.last().unwrap(), "sage-tts");
+    }
 
     fn push(queue: &TtsQueue, key: &str, value: usize, log: &std::sync::Arc<Mutex<Vec<usize>>>) {
         let log = log.clone();
@@ -835,6 +907,33 @@ mod heuristic_tests {
         assert_eq!(extract_name_from_summary(": hi"), None);
         assert_eq!(extract_name_from_summary("spoke in room"), None);
         assert_eq!(extract_name_from_summary(""), None);
+    }
+
+    #[test]
+    fn leading_words_keep_their_byte_boundaries() {
+        assert_eq!(strip_leading_words("Alice  Bé spoke", 2), " spoke");
+        assert_eq!(strip_leading_words("Alice", 1), "");
+        assert_eq!(strip_leading_words("Alice", 0), "Alice");
+        // A name with extra spaces must not leave part of the name behind.
+        let body = "Alice  Bé spoke";
+        let name = extract_leading_name(body).unwrap();
+        assert_eq!(name, "Alice Bé");
+        assert_eq!(
+            strip_leading_words(body, name.split_whitespace().count()).trim(),
+            "spoke"
+        );
+    }
+
+    #[test]
+    fn from_phrases_find_the_ascii_marker_after_unicode_text() {
+        assert_eq!(
+            extract_from_phrase("İİ from Alice").as_deref(),
+            Some("Alice")
+        );
+        assert_eq!(
+            extract_from_phrase("Ärger from Bob").as_deref(),
+            Some("Bob")
+        );
     }
 
     #[test]

@@ -185,7 +185,7 @@ impl MoonBeautyApp {
             ),
             Some(OverlayTarget::Settings) => Some(
                 self.settings_ui
-                    .view(&self.settings, overlay_theme)
+                    .view(&self.settings, &self.telemetry, overlay_theme)
                     .map(Message::Settings),
             ),
             Some(OverlayTarget::Unified) => Some(

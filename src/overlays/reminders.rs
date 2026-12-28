@@ -66,6 +66,10 @@ impl Default for RemindersOverlay {
     }
 }
 
+fn is_ringing(entry: &ReminderEntry) -> bool {
+    entry.play_sound && entry.target_epoch <= Local::now().timestamp()
+}
+
 impl RemindersOverlay {
     pub fn new() -> Self {
         Self {
@@ -320,7 +324,18 @@ impl RemindersOverlay {
                 }
             }
             ReminderMessage::DeleteReminder(id) => {
-                self.entries.retain(|e| e.id != id);
+                let mut stop_alarm = false;
+                self.entries.retain(|e| {
+                    if e.id == id {
+                        stop_alarm |= is_ringing(e);
+                        false
+                    } else {
+                        true
+                    }
+                });
+                if stop_alarm {
+                    crate::libraries::backend::stop_alarm_sound();
+                }
                 self.save();
             }
             ReminderMessage::ToggleSound(id) => {
@@ -337,12 +352,9 @@ impl RemindersOverlay {
                     return;
                 }
                 if let Some(idx) = self.selected_idx {
-                    if idx < self.entries.len() {
-                        let id = self.entries[idx].id;
-                        if let Some(e) = self.entries.iter_mut().find(|e| e.id == id) {
-                            e.play_sound = !e.play_sound;
-                            self.save();
-                        }
+                    if let Some(e) = self.entries.get_mut(idx) {
+                        e.play_sound = !e.play_sound;
+                        self.save();
                     }
                 }
             }
@@ -424,7 +436,11 @@ impl RemindersOverlay {
                 if let Some(idx) = self.selected_idx {
                     if idx < self.entries.len() {
                         let id = self.entries[idx].id;
+                        let stop_alarm = is_ringing(&self.entries[idx]);
                         self.entries.retain(|e| e.id != id);
+                        if stop_alarm {
+                            crate::libraries::backend::stop_alarm_sound();
+                        }
                         self.save();
                         if self.entries.is_empty() {
                             self.selected_idx = None;
@@ -562,11 +578,7 @@ impl RemindersOverlay {
                 .background(row_bg)
                 .border(row_border, row_border_w)
                 .size(Length::Fill, Length::Fill);
-            list_col = list_col.push(
-                Stack::new()
-                    .push(row_content)
-                    .push_under(row_shape.view()),
-            );
+            list_col = list_col.push(Stack::new().push(row_content).push_under(row_shape.view()));
         }
 
         let header_row = inset_row(

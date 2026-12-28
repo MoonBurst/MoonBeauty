@@ -13,6 +13,7 @@ impl SettingsOverlay {
     ) -> Element<'a, SettingsMessage> {
         let scale_sz = font_scaler(theme);
         let cut = box_cut(theme.scale);
+        let flag_fs = scale_sz(0.5) as f32;
         if matches!(self.browse_mode, Some(BrowseMode::AvatarImage(_))) {
             if let Some(browser) = self.view_in_app_browser(settings, theme) {
                 return browser;
@@ -77,13 +78,16 @@ impl SettingsOverlay {
                     Color::from_rgb8(60, 60, 80)
                 };
                 hex_button(
-                    text(lbl).size((scale_sz(0.5)) as f32).bold().color(fg),
+                    text(lbl).size(flag_fs).bold().color(fg),
                     Some(msg),
                     bg,
                     bc,
                     1.0,
                     cut,
-                    Padding::from([1.5 * theme.scale, 3.0 * theme.scale]),
+                    Padding::from([
+                        1.5 * theme.scale,
+                        (flag_fs * 0.5).max(3.0 * theme.scale),
+                    ]),
                     Length::Shrink,
                 )
             };
@@ -178,12 +182,11 @@ impl SettingsOverlay {
             })),
         );
         pings_col = pings_col.push(add_btn);
-        let pings_col =
-            container(settings_card(pings_col, theme)).width(if card_w < 860.0 {
-                Length::Fill
-            } else {
-                Length::Shrink
-            });
+        let pings_col = container(settings_card(pings_col, theme)).width(if card_w < 860.0 {
+            Length::Fill
+        } else {
+            Length::Shrink
+        });
 
         let notif_on = settings.notifications.notifications_enabled;
         let notif_col = if notif_on {

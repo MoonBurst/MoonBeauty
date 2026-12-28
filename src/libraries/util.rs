@@ -10,6 +10,14 @@ pub fn now_epoch_secs() -> u64 {
         .unwrap_or(0)
 }
 
+/// Current wall-clock time in milliseconds since the Unix epoch.
+pub fn now_epoch_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
 /// Cut a string to at most `max` characters, never splitting a UTF-8 sequence.
 pub fn truncate_chars(s: &str, max: usize) -> String {
     truncate_tail(s, max, "")
@@ -100,7 +108,122 @@ pub fn notify_urgent(app: &str, title: &str, body: &str) -> bool {
     notify_with_urgency(app, title, body, Some("critical"))
 }
 
+/// How long an in-process alert waits for the notification service. Some
+/// callers run in the update loop, so a stuck service must not freeze them.
+const NOTIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(750);
+
+struct AlertJob {
+    app: String,
+    title: String,
+    body: String,
+    level: u8,
+    reply: std::sync::mpsc::SyncSender<bool>,
+}
+
+async fn send_alert_dbus(
+    conn: &mut Option<zbus::Connection>,
+    app: &str,
+    title: &str,
+    body: &str,
+    level: u8,
+) -> bool {
+    if conn.is_none() {
+        match zbus::Connection::session().await {
+            Ok(connection) => *conn = Some(connection),
+            Err(_) => return false,
+        }
+    }
+    let result = {
+        let Some(connection) = conn.as_ref() else {
+            return false;
+        };
+        let mut hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> =
+            std::collections::HashMap::new();
+        hints.insert("urgency", zbus::zvariant::Value::U8(level));
+        connection
+            .call_method(
+                Some("org.freedesktop.Notifications"),
+                "/org/freedesktop/Notifications",
+                Some("org.freedesktop.Notifications"),
+                "Notify",
+                &(app, 0u32, "", title, body, Vec::<&str>::new(), hints, -1i32),
+            )
+            .await
+    };
+    if result.is_err() {
+        // A timed-out connection can still hold a late reply; reconnect for
+        // the next alert instead of reusing a broken stream.
+        *conn = None;
+    }
+    result.is_ok()
+}
+
+fn alert_worker(rx: std::sync::mpsc::Receiver<AlertJob>) {
+    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return;
+    };
+    let mut conn: Option<zbus::Connection> = None;
+    while let Ok(job) = rx.recv() {
+        let AlertJob {
+            app,
+            title,
+            body,
+            level,
+            reply,
+        } = job;
+        let result = rt.block_on(async {
+            tokio::select! {
+                _ = tokio::time::sleep(NOTIFY_TIMEOUT) => None,
+                sent = send_alert_dbus(&mut conn, &app, &title, &body, level) => Some(sent),
+            }
+        });
+        if result.is_none() {
+            conn = None;
+        }
+        let _ = reply.send(result.unwrap_or(false));
+    }
+}
+
+fn alert_worker_tx() -> &'static std::sync::mpsc::Sender<AlertJob> {
+    use std::sync::OnceLock;
+    static TX: OnceLock<std::sync::mpsc::Sender<AlertJob>> = OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<AlertJob>();
+        let _ = std::thread::Builder::new()
+            .name("mbs-notify".into())
+            .spawn(move || alert_worker(rx));
+        tx
+    })
+}
+
+/// Send a notification to the session's `org.freedesktop.Notifications`
+/// service in this process. The shell owns that name, so in-process alerts
+/// go through the same toast path as every other application.
+fn notify_via_dbus(app: &str, title: &str, body: &str, urgency: Option<&str>) -> bool {
+    let level: u8 = if urgency == Some("critical") { 2 } else { 1 };
+    let (reply, reply_rx) = std::sync::mpsc::sync_channel(1);
+    let job = AlertJob {
+        app: app.to_string(),
+        title: title.to_string(),
+        body: body.to_string(),
+        level,
+        reply,
+    };
+    if alert_worker_tx().send(job).is_err() {
+        return false;
+    }
+    reply_rx
+        .recv_timeout(NOTIFY_TIMEOUT + std::time::Duration::from_millis(250))
+        .unwrap_or(false)
+}
+
 fn notify_with_urgency(app: &str, title: &str, body: &str, urgency: Option<&str>) -> bool {
+    if notify_via_dbus(app, title, body, urgency) {
+        return true;
+    }
     let mut cmd = std::process::Command::new("notify-send");
     if let Some(urgency) = urgency {
         cmd.args(["-u", urgency]);

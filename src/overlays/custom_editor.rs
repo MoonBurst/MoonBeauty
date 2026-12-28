@@ -1,15 +1,30 @@
-use iced::widget::{column, row, text, text_input};
+use iced::widget::{column, container, row, text, text_input};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::backend::custom::CustomModuleStatus;
 use crate::libraries::config::settings::{
-    CustomExecMode, CustomModuleDef, CustomOpenMode, ShellSettings,
+    parse_test_cycle, CustomExecMode, CustomModuleDef, CustomOpenMode, CustomTestItem,
+    ShellSettings,
 };
 use crate::libraries::config::theme::ShellTheme;
 use crate::libraries::style::{overlay_input_style, shell_font, TextExt};
 use crate::overlays::editor_shell::{self, ButtonEdit, DraftButton, EditorDraft};
+use crate::overlays::file_browser::{self, FileBrowser, FileBrowserKind};
 
 pub const CUSTOM_EDITOR_NAME_ID: &str = "custom_editor_name";
+
+/// Append one picked image to the pipe-separated test cycle.
+fn append_test_cycle_image(cycle: &mut String, path: &std::path::Path) {
+    let entry = format!("image:{}", path.to_string_lossy());
+    let current = cycle.trim();
+    if current.is_empty() {
+        *cycle = entry;
+    } else if current.ends_with('|') {
+        *cycle = format!("{} {}", current, entry);
+    } else {
+        *cycle = format!("{} | {}", current, entry);
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum CustomEditorMessage {
@@ -19,7 +34,14 @@ pub enum CustomEditorMessage {
     ExecChanged(String),
     ToggleExecMode,
     PollMsChanged(String),
+    TestCycleChanged(String),
+    TestCycleBrowse,
+    TestCycleBrowseNavigate(std::path::PathBuf),
+    TestCycleBrowseQuery(String),
+    TestCycleBrowseCancel,
+    TestCycleImagePicked(std::path::PathBuf),
     ToggleJsonOutput,
+    ToggleSpanRows,
     FixedWidthChanged(String),
     CycleOpenMode,
     LeftClickCmdChanged(String),
@@ -52,7 +74,10 @@ pub struct CustomEditorOverlay {
     pub draft_exec_mode: CustomExecMode,
     pub draft_poll_ms: String,
     pub draft_json_output: bool,
+    pub draft_span_rows: bool,
     pub draft_fixed_width: String,
+    pub draft_test_cycle: String,
+    pub browser: FileBrowser,
     pub draft_open_mode: CustomOpenMode,
     pub draft_left_click_cmd: String,
     pub draft_right_click_cmd: String,
@@ -81,6 +106,11 @@ impl EditorDraft for CustomEditorOverlay {
     fn editing_idx_mut(&mut self) -> &mut Option<usize> {
         &mut self.editing_idx
     }
+
+    fn on_button_edit(&mut self) {
+        self.error = None;
+        self.test_result = None;
+    }
 }
 
 impl CustomEditorOverlay {
@@ -93,7 +123,10 @@ impl CustomEditorOverlay {
             draft_exec_mode: CustomExecMode::Poll,
             draft_poll_ms: "2000".into(),
             draft_json_output: false,
+            draft_span_rows: false,
             draft_fixed_width: String::new(),
+            draft_test_cycle: String::new(),
+            browser: FileBrowser::default(),
             draft_open_mode: CustomOpenMode::Tooltip,
             draft_left_click_cmd: String::new(),
             draft_right_click_cmd: String::new(),
@@ -137,10 +170,13 @@ impl CustomEditorOverlay {
         self.draft_exec_mode = item.exec_mode;
         self.draft_poll_ms = item.poll_ms.to_string();
         self.draft_json_output = item.json_output;
+        self.draft_span_rows = item.span_rows;
         self.draft_fixed_width = item
             .fixed_width_px
             .map(|w| w.to_string())
             .unwrap_or_default();
+        self.draft_test_cycle = item.test_cycle.clone();
+        self.browser.close();
         self.draft_open_mode = item.open_mode;
         self.draft_left_click_cmd = item.left_click_cmd.clone().unwrap_or_default();
         self.draft_right_click_cmd = item.right_click_cmd.clone().unwrap_or_default();
@@ -242,6 +278,8 @@ impl CustomEditorOverlay {
             poll_ms,
             json_output: self.draft_json_output,
             fixed_width_px,
+            test_cycle: self.draft_test_cycle.trim().to_string(),
+            span_rows: self.draft_span_rows,
             open_mode: self.draft_open_mode,
             left_click_cmd: opt(&self.draft_left_click_cmd),
             right_click_cmd: opt(&self.draft_right_click_cmd),
@@ -269,18 +307,59 @@ impl CustomEditorOverlay {
             CustomEditorMessage::ExecChanged(s) => {
                 self.draft_exec = s;
                 self.error = None;
+                self.test_result = None;
             }
             CustomEditorMessage::ToggleExecMode => {
                 self.draft_exec_mode = match self.draft_exec_mode {
                     CustomExecMode::Poll => CustomExecMode::Stream,
                     CustomExecMode::Stream => CustomExecMode::Poll,
                 };
+                self.test_result = None;
             }
-            CustomEditorMessage::PollMsChanged(s) => self.draft_poll_ms = s,
+            CustomEditorMessage::PollMsChanged(s) => {
+                self.draft_poll_ms = s;
+                self.error = None;
+            }
+            CustomEditorMessage::TestCycleChanged(s) => {
+                self.draft_test_cycle = s;
+                self.error = None;
+            }
+            CustomEditorMessage::TestCycleBrowse => {
+                let start = parse_test_cycle(&self.draft_test_cycle)
+                    .into_iter()
+                    .rev()
+                    .find_map(|item| match item {
+                        CustomTestItem::Image(raw) => file_browser::start_dir_for_path(&raw),
+                        CustomTestItem::Text(_) => None,
+                    })
+                    .or_else(|| dirs::picture_dir().filter(|p| p.is_dir()))
+                    .or_else(dirs::home_dir)
+                    .unwrap_or_else(|| std::path::PathBuf::from("/"));
+                self.browser.open(FileBrowserKind::CustomImage, start);
+            }
+            CustomEditorMessage::TestCycleBrowseNavigate(dir) => {
+                self.browser.navigate(FileBrowserKind::CustomImage, dir);
+            }
+            CustomEditorMessage::TestCycleBrowseQuery(query) => {
+                self.browser.set_query(FileBrowserKind::CustomImage, query);
+            }
+            CustomEditorMessage::TestCycleBrowseCancel => self.browser.close(),
+            CustomEditorMessage::TestCycleImagePicked(path) => {
+                self.browser.close();
+                append_test_cycle_image(&mut self.draft_test_cycle, &path);
+                self.error = None;
+            }
             CustomEditorMessage::ToggleJsonOutput => {
                 self.draft_json_output = !self.draft_json_output;
+                self.test_result = None;
             }
-            CustomEditorMessage::FixedWidthChanged(s) => self.draft_fixed_width = s,
+            CustomEditorMessage::ToggleSpanRows => {
+                self.draft_span_rows = !self.draft_span_rows;
+            }
+            CustomEditorMessage::FixedWidthChanged(s) => {
+                self.draft_fixed_width = s;
+                self.error = None;
+            }
             CustomEditorMessage::CycleOpenMode => {
                 self.draft_open_mode = match self.draft_open_mode {
                     CustomOpenMode::Tooltip => CustomOpenMode::Overlay,
@@ -344,13 +423,7 @@ impl CustomEditorOverlay {
                     &mut self.editing_idx,
                     idx,
                 ) {
-                    settings.modules.bar_left.retain(|x| x != &removed.id);
-                    settings.modules.bar_center.retain(|x| x != &removed.id);
-                    settings.modules.bar_right.retain(|x| x != &removed.id);
-                    settings.modules.bar_bottom.retain(|x| x != &removed.id);
-                    settings.modules.bar_bottom_align.remove(&removed.id);
-                    settings.modules.visible_capsules.remove(&removed.id);
-                    settings.tooltip.tooltip_sizes.remove(&removed.id);
+                    settings.remove_custom_module_references(&removed.id);
                     let _ = settings.save();
                     if clear {
                         self.clear_draft();
@@ -425,6 +498,34 @@ impl CustomEditorOverlay {
             &l,
         );
 
+        if self.browser.is_open() {
+            if let Some(browser_el) = file_browser::view(
+                &self.browser,
+                FileBrowserKind::CustomImage,
+                "🖼 PICK TEST CYCLE IMAGE",
+                "Click to Add Image",
+                theme,
+                settings.overlay.overlay_cut,
+                Msg::TestCycleBrowseNavigate,
+                Msg::TestCycleImagePicked,
+                Msg::TestCycleBrowseQuery,
+                Msg::TestCycleBrowseCancel,
+                None,
+            ) {
+                let pane = container(browser_el)
+                    .width(Length::FillPortion(6))
+                    .height(Length::Fill)
+                    .clip(true);
+                return editor_shell::card(
+                    header,
+                    left,
+                    pane.into(),
+                    "Search below the current folder  •  Click a file to add it to Test Cycle",
+                    &l,
+                );
+            }
+        }
+
         let exec_mode_lbl = match self.draft_exec_mode {
             CustomExecMode::Poll => "Mode: Poll",
             CustomExecMode::Stream => "Mode: Stream",
@@ -439,25 +540,28 @@ impl CustomEditorOverlay {
         } else {
             "JSON: Off"
         };
+        let rows_lbl = if self.draft_span_rows {
+            "Rows: Both"
+        } else {
+            "Rows: One"
+        };
 
         let chip = |label, msg, col| editor_shell::chip(label, msg, col, col, &l);
         let mut form_col = column![
-            row![
-                text(if self.editing_idx.is_some() {
+            editor_shell::form_header(
+                if self.editing_idx.is_some() {
                     "EDIT MODULE"
                 } else {
                     "NEW MODULE"
-                })
-                .size(l.fs_sm)
-                .bold()
-                .color(l.success),
-                iced::widget::space::horizontal(),
-                chip(exec_mode_lbl, Msg::ToggleExecMode, l.text),
-                chip(json_lbl, Msg::ToggleJsonOutput, l.text),
-                chip(open_mode_lbl, Msg::CycleOpenMode, l.success),
-            ]
-            .spacing(6.0 * scale)
-            .align_y(Alignment::Center),
+                },
+                vec![
+                    chip(exec_mode_lbl, Msg::ToggleExecMode, l.text),
+                    chip(json_lbl, Msg::ToggleJsonOutput, l.text),
+                    chip(rows_lbl, Msg::ToggleSpanRows, l.text),
+                    chip(open_mode_lbl, Msg::CycleOpenMode, l.success),
+                ],
+                &l,
+            ),
             text("Name:").size(l.fs_xs).color(l.muted),
             text_input("e.g. VPN Status, Audio Bars, Updates", &self.draft_name)
                 .id(CUSTOM_EDITOR_NAME_ID)
@@ -481,21 +585,27 @@ impl CustomEditorOverlay {
             .size(l.fs_sm)
             .style(overlay_input_style(l.theme)),
             row![
-                text("Poll (ms):").size(l.fs_xs).color(l.muted),
+                text("Poll (ms):")
+                    .size(l.fs_xs)
+                    .color(l.muted)
+                    .wrapping(iced::widget::text::Wrapping::None),
                 text_input("2000", &self.draft_poll_ms)
                     .font(shell_font(iced::font::Weight::Normal))
                     .on_input(Msg::PollMsChanged)
                     .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .width(Length::Fixed(90.0 * scale))
+                    .width(Length::Fixed((90.0 * scale).max(l.fs_xs * 4.5)))
                     .style(overlay_input_style(l.theme)),
-                text("Fixed Width (px):").size(l.fs_xs).color(l.muted),
+                text("Fixed Width (px):")
+                    .size(l.fs_xs)
+                    .color(l.muted)
+                    .wrapping(iced::widget::text::Wrapping::None),
                 text_input("auto", &self.draft_fixed_width)
                     .font(shell_font(iced::font::Weight::Normal))
                     .on_input(Msg::FixedWidthChanged)
                     .padding(6.0 * scale)
                     .size(l.fs_xs)
-                    .width(Length::Fixed(80.0 * scale))
+                    .width(Length::Fixed((80.0 * scale).max(l.fs_xs * 4.0)))
                     .style(overlay_input_style(l.theme)),
             ]
             .spacing(8.0 * scale)
@@ -504,6 +614,41 @@ impl CustomEditorOverlay {
         .spacing(8.0 * scale);
 
         form_col = form_col
+            .push(editor_shell::field_row(
+                "Test Cycle:",
+                row![
+                    text_input("text or image — use Pick Image", &self.draft_test_cycle)
+                        .font(iced::Font::MONOSPACE)
+                        .on_input(Msg::TestCycleChanged)
+                        .padding(6.0 * l.scale)
+                        .size(l.fs_xs)
+                        .width(Length::Fill)
+                        .style(overlay_input_style(l.theme)),
+                    editor_shell::chip(
+                        "🖼 Pick Image",
+                        Msg::TestCycleBrowse,
+                        l.success,
+                        l.success,
+                        &l,
+                    ),
+                ]
+                .spacing(6.0 * l.scale)
+                .align_y(Alignment::Center)
+                .width(Length::Fill)
+                .into(),
+                110.0,
+                &l,
+            ))
+            .push(
+                text("Loops in the bar, one item per Poll (ms). Use Pick Image to search for files, or type text with | between items. Empty = off.")
+                    .size(l.fs_xs)
+                    .color(l.muted),
+            )
+            .push(
+                text("Rows: Both makes the module use both bar rows on the left or right side.")
+                    .size(l.fs_xs)
+                    .color(l.muted),
+            )
             .push(editor_shell::monospace_row(
                 "Left Click Cmd:",
                 "optional command (when Click: Run Cmd)",
@@ -640,5 +785,39 @@ impl CustomEditorOverlay {
             "Use Fixed Width for streaming modules  •  Bind overlays with --toggle custom:<slug>",
             &l,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{append_test_cycle_image, CustomEditorMessage, CustomEditorOverlay};
+    use crate::libraries::config::settings::ShellSettings;
+
+    #[test]
+    fn picked_image_appends_to_test_cycle() {
+        let path = std::path::PathBuf::from("/tmp/flame.gif");
+        let mut cycle = String::new();
+        append_test_cycle_image(&mut cycle, &path);
+        assert_eq!(cycle, "image:/tmp/flame.gif");
+
+        cycle = "Hello".into();
+        append_test_cycle_image(&mut cycle, &path);
+        assert_eq!(cycle, "Hello | image:/tmp/flame.gif");
+
+        cycle = "Hello | ".into();
+        append_test_cycle_image(&mut cycle, &path);
+        assert_eq!(cycle, "Hello | image:/tmp/flame.gif");
+    }
+
+    #[test]
+    fn image_pick_closes_browser_and_keeps_draft_until_save() {
+        let mut ov = CustomEditorOverlay::empty();
+        let mut settings = ShellSettings::default();
+        let path = std::path::PathBuf::from("/tmp/flame.gif");
+        ov.draft_name = "Flame".into();
+        ov.update(CustomEditorMessage::TestCycleImagePicked(path), &mut settings);
+        assert_eq!(ov.draft_test_cycle, "image:/tmp/flame.gif");
+        assert!(!ov.browser.is_open());
+        assert!(settings.modules.custom_modules.is_empty());
     }
 }

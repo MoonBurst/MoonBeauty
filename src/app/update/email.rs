@@ -6,6 +6,33 @@ use crate::app::{Message, MoonBeautyApp};
 use iced::Task as Command;
 use moonbeauty::overlays::email::{EmailEffect, EmailMessage};
 
+/// Apply the local index changes for a message the server accepted as moved or
+/// deleted. Nothing is written before the network request succeeds, so a
+/// failed request leaves the cached list in its previous state.
+fn finalize_email_removal(
+    folder: &str,
+    source: &str,
+    id: &str,
+    trash_env: Option<moonbeauty::libraries::backend::email::client::NativeEnvelope>,
+) {
+    let folder_key = if folder == "Unread" { "INBOX" } else { folder };
+    let mut envs = moonbeauty::libraries::backend::email::client::load_index(folder_key);
+    envs.retain(|e| e.id != id);
+    moonbeauty::libraries::backend::email::client::save_index(folder_key, &envs);
+    if source != folder_key {
+        let mut src_envs = moonbeauty::libraries::backend::email::client::load_index(source);
+        src_envs.retain(|e| e.id != id);
+        moonbeauty::libraries::backend::email::client::save_index(source, &src_envs);
+    }
+    if let Some(env) = trash_env {
+        let mut trash = moonbeauty::libraries::backend::email::client::load_index("Trash");
+        if !trash.iter().any(|e| e.id == env.id) {
+            trash.insert(0, env);
+            moonbeauty::libraries::backend::email::client::save_index("Trash", &trash);
+        }
+    }
+}
+
 impl MoonBeautyApp {
     fn email_post_remove_commands(&mut self, next_id: Option<String>) -> Vec<Command<Message>> {
         let mut cmds = Vec::new();
@@ -27,24 +54,6 @@ impl MoonBeautyApp {
             },
         ));
         cmds
-    }
-
-    fn remove_from_email_indexes(&self, id: &str, folder: &str, source: &str) {
-        if folder == "Unread" {
-            let mut inbox_envs = moonbeauty::libraries::backend::email::client::load_index("INBOX");
-            inbox_envs.retain(|e| e.id != id);
-            moonbeauty::libraries::backend::email::client::save_index("INBOX", &inbox_envs);
-        } else {
-            moonbeauty::libraries::backend::email::client::save_index(
-                folder,
-                &self.email.envelopes,
-            );
-        }
-        if source != folder {
-            let mut src_envs = moonbeauty::libraries::backend::email::client::load_index(source);
-            src_envs.retain(|e| e.id != id);
-            moonbeauty::libraries::backend::email::client::save_index(source, &src_envs);
-        }
     }
 
     pub(crate) fn handle_email(&mut self, msg: EmailMessage) -> Command<Message> {
@@ -261,16 +270,25 @@ impl MoonBeautyApp {
                 }
                 Command::none()
             }
-            EmailEffect::ToggleStar { id, source, star } => Command::perform(
-                async move {
-                    moonbeauty::libraries::backend::email::client::toggle_star(&id, &source, star)
+            EmailEffect::ToggleStar { id, source, star } => {
+                let key_id = id.clone();
+                Command::perform(
+                    async move {
+                        moonbeauty::libraries::backend::email::client::toggle_star(
+                            &id, &source, star,
+                        )
                         .await
-                },
-                |res| match res {
-                    Ok(_) => Message::Email(EmailMessage::SyncDone),
-                    Err(e) => Message::Email(EmailMessage::Error(e)),
-                },
-            ),
+                    },
+                    move |res| match res {
+                        Ok(_) => Message::Email(EmailMessage::SyncDone),
+                        Err(e) => Message::Email(EmailMessage::ToggleStarFailed {
+                            id: key_id,
+                            star,
+                            error: e,
+                        }),
+                    },
+                )
+            }
             EmailEffect::DeleteSelected { vis_pos } => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
@@ -297,6 +315,7 @@ impl MoonBeautyApp {
                         return Command::batch(cmds);
                     }
 
+                    let removed_index = self.email.selected_index;
                     // Tombstone before the request goes out: a poll that
                     // started earlier must not put the row back.
                     self.email.optimistic_delete(&folder, &id);
@@ -306,26 +325,21 @@ impl MoonBeautyApp {
                     let next_id = self.email.select_after_removal(Some(vis_pos));
                     let mut cmds = self.email_post_remove_commands(next_id);
 
-                    self.remove_from_email_indexes(&id, &folder, &source);
-
                     let is_trash = folder == "Trash" || source == "Trash";
-
-                    if !is_trash {
-                        let mut trash_envs =
-                            moonbeauty::libraries::backend::email::client::load_index("Trash");
-                        trash_envs.insert(0, mail_clone);
-                        moonbeauty::libraries::backend::email::client::save_index(
-                            "Trash",
-                            &trash_envs,
-                        );
-                    }
-
                     let key_folder = folder.clone();
                     let key_source = source.clone();
                     let key_id = id.clone();
+                    let finalize_folder = folder.clone();
+                    let finalize_source = source.clone();
+                    let finalize_id = id.clone();
+                    let trash_env = if !is_trash {
+                        Some(mail_clone.clone())
+                    } else {
+                        None
+                    };
                     cmds.push(Command::perform(
                         async move {
-                            if is_trash {
+                            let res = if is_trash {
                                 moonbeauty::libraries::backend::email::client::delete_message(
                                     &id, &source,
                                 )
@@ -335,7 +349,16 @@ impl MoonBeautyApp {
                                     &id, &source,
                                 )
                                 .await
+                            };
+                            if res.is_ok() {
+                                finalize_email_removal(
+                                    &finalize_folder,
+                                    &finalize_source,
+                                    &finalize_id,
+                                    trash_env,
+                                );
                             }
+                            res
                         },
                         move |res| match res {
                             Ok(_) => Message::Email(EmailMessage::SyncDone),
@@ -344,6 +367,7 @@ impl MoonBeautyApp {
                                 source: key_source,
                                 id: key_id,
                                 error: e,
+                                restore: Some((removed_index, mail_clone)),
                             }),
                         },
                     ));
@@ -390,6 +414,8 @@ impl MoonBeautyApp {
             EmailEffect::MarkSpam { vis_pos } => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
+                    let mail_clone = mail.clone();
+                    let removed_index = self.email.selected_index;
                     let folder = self.email.active_folder.clone();
                     let source =
                         moonbeauty::libraries::backend::email::local_sort::source_folder_for(
@@ -402,16 +428,27 @@ impl MoonBeautyApp {
                     }
                     let next_id = self.email.select_after_removal(Some(vis_pos));
                     let mut cmds = self.email_post_remove_commands(next_id);
-                    self.remove_from_email_indexes(&id, &folder, &source);
                     let key_folder = folder.clone();
                     let key_source = source.clone();
                     let key_id = id.clone();
+                    let finalize_folder = folder.clone();
+                    let finalize_source = source.clone();
+                    let finalize_id = id.clone();
                     cmds.push(Command::perform(
                         async move {
-                            moonbeauty::libraries::backend::email::client::move_to_spam(
+                            let res = moonbeauty::libraries::backend::email::client::move_to_spam(
                                 &id, &source,
                             )
-                            .await
+                            .await;
+                            if res.is_ok() {
+                                finalize_email_removal(
+                                    &finalize_folder,
+                                    &finalize_source,
+                                    &finalize_id,
+                                    None,
+                                );
+                            }
+                            res
                         },
                         move |res| match res {
                             Ok(_) => Message::Email(EmailMessage::SyncDone),
@@ -420,6 +457,7 @@ impl MoonBeautyApp {
                                 source: key_source,
                                 id: key_id,
                                 error: e,
+                                restore: Some((removed_index, mail_clone)),
                             }),
                         },
                     ));
@@ -430,16 +468,23 @@ impl MoonBeautyApp {
             EmailEffect::MarkNotSpam { vis_pos } => {
                 if let Some(mail) = self.email.envelopes.get(self.email.selected_index) {
                     let id = mail.id.clone();
+                    let mail_clone = mail.clone();
+                    let removed_index = self.email.selected_index;
                     let folder = self.email.active_folder.clone();
                     self.email.optimistic_delete(&folder, &id);
                     let next_id = self.email.select_after_removal(Some(vis_pos));
                     let mut cmds = self.email_post_remove_commands(next_id);
-                    self.remove_from_email_indexes(&id, &folder, &folder);
                     let key_folder = folder.clone();
                     let key_id = id.clone();
                     cmds.push(Command::perform(
                         async move {
-                            moonbeauty::libraries::backend::email::client::mark_not_spam(&id).await
+                            let res =
+                                moonbeauty::libraries::backend::email::client::mark_not_spam(&id)
+                                    .await;
+                            if res.is_ok() {
+                                finalize_email_removal(&folder, &folder, &id, None);
+                            }
+                            res
                         },
                         move |res| match res {
                             Ok(_) => Message::Email(EmailMessage::SyncDone),
@@ -448,6 +493,7 @@ impl MoonBeautyApp {
                                 source: key_folder,
                                 id: key_id,
                                 error: e,
+                                restore: Some((removed_index, mail_clone)),
                             }),
                         },
                     ));

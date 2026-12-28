@@ -174,7 +174,11 @@ impl EmailOverlay {
                     .color(col)
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 Some(EmailMessage::SelectFolder(f_clone)),
-                if is_sel { theme.success } else { theme.surface_alt },
+                if is_sel {
+                    theme.success
+                } else {
+                    theme.surface_alt
+                },
                 theme.border,
                 1.0,
                 cut,
@@ -902,73 +906,65 @@ impl EmailOverlay {
         }
 
         header_row = header_row
-            .push(
-                hex_button(
-                    text("Search")
-                        .size(fs_main)
-                        .bold()
-                        .color(if self.is_searching {
-                            theme.success
-                        } else {
-                            theme.text
-                        }),
-                    Some(if self.is_searching {
-                        EmailMessage::CloseSearch
-                    } else {
-                        EmailMessage::OpenSearch
-                    }),
-                    theme.surface_alt,
-                    if self.is_searching {
+            .push(hex_button(
+                text("Search")
+                    .size(fs_main)
+                    .bold()
+                    .color(if self.is_searching {
                         theme.success
                     } else {
                         theme.text
-                    },
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-                    Length::Shrink,
-                ),
-            )
-            .push(
-                hex_button(
-                    text("Settings").size(fs_main).bold().color(theme.text),
-                    Some(EmailMessage::OpenLogin),
-                    theme.surface_alt,
-                    theme.text,
-                    1.0,
-                    cut,
-                    Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
-                    Length::Shrink,
-                ),
-            );
-
-        if self.parsed_email.is_some() && !self.is_composing && !self.fullscreen_read {
-            header_row = header_row.push(
-                hex_button(
-                    text("Full View (Enter)").size(fs_sub).color(theme.text),
-                    Some(EmailMessage::ToggleFullscreen),
-                    theme.surface_alt,
-                    theme.border,
-                    1.0,
-                    cut,
-                    Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
-                    Length::Shrink,
-                ),
-            );
-        }
-
-        header_row = header_row.push(
-            hex_button(
-                text("Compose").size(fs_main).bold().color(theme.success),
-                Some(EmailMessage::OpenComposer),
+                    }),
+                Some(if self.is_searching {
+                    EmailMessage::CloseSearch
+                } else {
+                    EmailMessage::OpenSearch
+                }),
                 theme.surface_alt,
-                theme.success,
+                if self.is_searching {
+                    theme.success
+                } else {
+                    theme.text
+                },
                 1.0,
                 cut,
                 Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
                 Length::Shrink,
-            ),
-        );
+            ))
+            .push(hex_button(
+                text("Settings").size(fs_main).bold().color(theme.text),
+                Some(EmailMessage::OpenLogin),
+                theme.surface_alt,
+                theme.text,
+                1.0,
+                cut,
+                Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+                Length::Shrink,
+            ));
+
+        if self.parsed_email.is_some() && !self.is_composing && !self.fullscreen_read {
+            header_row = header_row.push(hex_button(
+                text("Full View (Enter)").size(fs_sub).color(theme.text),
+                Some(EmailMessage::ToggleFullscreen),
+                theme.surface_alt,
+                theme.border,
+                1.0,
+                cut,
+                Padding::from([4.0 * theme.scale, 8.0 * theme.scale]),
+                Length::Shrink,
+            ));
+        }
+
+        header_row = header_row.push(hex_button(
+            text("Compose").size(fs_main).bold().color(theme.success),
+            Some(EmailMessage::OpenComposer),
+            theme.surface_alt,
+            theme.success,
+            1.0,
+            cut,
+            Padding::from([6.0 * theme.scale, 12.0 * theme.scale]),
+            Length::Shrink,
+        ));
 
         let footer = container(
             text("Ctrl+↑/↓: Folders  •  ↑/↓: Navigate  •  Enter: Open  •  Ctrl+F: Search  •  n: New  •  s: Star  •  d: Delete  •  c: Save Contact")

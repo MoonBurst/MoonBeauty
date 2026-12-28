@@ -1,6 +1,4 @@
-use iced::widget::{
-    button, column, container, row, scrollable, text, text_input, tooltip, Stack,
-};
+use iced::widget::{button, column, container, row, scrollable, text, text_input, tooltip, Stack};
 use iced::{Alignment, Element, Length};
 
 use crate::libraries::config::settings::ShellSettings;
@@ -596,9 +594,7 @@ impl UnicodeOverlay {
                     .background(theme.surface_alt)
                     .border(theme.border, 1.0)
                     .size(Length::Fill, Length::Fill);
-                let tip = Stack::new()
-                    .push(tip_content)
-                    .push_under(tip_bg.view());
+                let tip = Stack::new().push(tip_content).push_under(tip_bg.view());
 
                 let cell = tooltip(item_btn, tip, tooltip::Position::Top);
 

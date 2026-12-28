@@ -9,8 +9,17 @@ impl SettingsOverlay {
     pub(super) fn view_bar_layout<'a>(
         &'a self,
         settings: &'a ShellSettings,
+        telemetry: &'a crate::libraries::backend::UnifiedTelemetry,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
+        if matches!(
+            self.browse_mode,
+            Some(BrowseMode::AlarmSound | BrowseMode::BarBackground)
+        ) {
+            if let Some(browser) = self.view_in_app_browser(settings, theme) {
+                return browser;
+            }
+        }
         let scale = theme.scale;
         let scale_sz = font_scaler(theme);
         let cut = (settings.overlay.overlay_cut as f32) + 16.0;
@@ -70,7 +79,7 @@ impl SettingsOverlay {
         let body = if self.bar_layout_style {
             self.view_bar_layout_style(settings, theme)
         } else {
-            self.view_bar_layout_chips(settings, theme)
+            self.view_bar_layout_chips(settings, telemetry, theme)
         };
 
         column![subbar, body]
@@ -83,6 +92,7 @@ impl SettingsOverlay {
     fn view_bar_layout_chips<'a>(
         &'a self,
         settings: &'a ShellSettings,
+        telemetry: &'a crate::libraries::backend::UnifiedTelemetry,
         theme: &'a ShellTheme,
     ) -> Element<'a, SettingsMessage> {
         let scale = theme.scale;
@@ -398,7 +408,7 @@ impl SettingsOverlay {
             .spacing(10.0 * scale)
             .width(Length::Fill);
 
-        let detail = self.view_capsule_detail(settings, theme, selected);
+        let detail = self.view_capsule_detail(settings, telemetry, theme, selected);
 
         let content = MouseArea::new(
             row![
@@ -417,6 +427,7 @@ impl SettingsOverlay {
     fn view_capsule_detail<'a>(
         &'a self,
         settings: &'a ShellSettings,
+        telemetry: &'a crate::libraries::backend::UnifiedTelemetry,
         theme: &'a ShellTheme,
         selected: Option<&str>,
     ) -> Element<'a, SettingsMessage> {
@@ -561,6 +572,48 @@ impl SettingsOverlay {
         ]
         .spacing(8.0 * scale);
 
+        let spans_rows = settings.module_spans_rows(id);
+        let rows_lbl = if spans_rows {
+            "Rows: Both"
+        } else {
+            "Rows: One"
+        };
+        let rows_btn = hex_button(
+            row![
+                text("Both bar rows")
+                    .size((scale_sz(0.72)) as f32)
+                    .color(theme.text),
+                row![].width(Length::Fill),
+                text(rows_lbl)
+                    .size((scale_sz(0.72)) as f32)
+                    .bold()
+                    .color(if spans_rows {
+                        theme.success
+                    } else {
+                        theme.text
+                    }),
+            ]
+            .align_y(Alignment::Center),
+            Some(SettingsMessage::ToggleSpanRows(id.to_string())),
+            theme.surface_alt,
+            theme.border,
+            1.5,
+            hcut,
+            Padding::from([6.0 * scale, 9.0 * scale]),
+            Length::Fill,
+        );
+        let rows_section = column![
+            text("BAR ROWS")
+                .size((scale_sz(0.52)) as f32)
+                .bold()
+                .color(theme.text),
+            rows_btn,
+            text("Rows: Both makes the module use both bar rows on the left or right side.")
+                .size((scale_sz(0.5)) as f32)
+                .color(theme.text),
+        ]
+        .spacing(5.0 * scale);
+
         // Position line + up/down buttons
         let (pos_txt, can_up, can_down) = if let Some(row) = current_row {
             let list = match row {
@@ -657,11 +710,10 @@ impl SettingsOverlay {
         ]
         .spacing(5.0 * scale);
 
-        // Size section
-        let content_sized = matches!(
-            id,
-            "alarm" | "calendar" | "music" | "net" | "clock" | "custom"
-        ) || settings.custom_module(id).is_some();
+        // Size section. The custom hub and custom modules offer the ring
+        // resizer too: content sizing is their starting point, not a lock.
+        let custom_tip = id == "custom" || settings.custom_module(id).is_some();
+        let content_sized = matches!(id, "alarm" | "calendar" | "music" | "net" | "clock");
         let has_override = settings.tooltip.tooltip_sizes.contains_key(id);
         let mut size_col = column![text("SIZE")
             .size((scale_sz(0.52)) as f32)
@@ -692,7 +744,13 @@ impl SettingsOverlay {
             }
             size_col = size_col.push(r);
         } else {
-            let (w_val, h_val) = settings.tooltip_size(id);
+            let (w_val, h_val) = if custom_tip && !has_override {
+                crate::overlays::info_tooltip::size::tip_size(id, settings, telemetry)
+                    .map(|s| (s.w, s.h))
+                    .unwrap_or_else(|| settings.tooltip_size(id))
+            } else {
+                settings.tooltip_size(id)
+            };
             let (min_w, min_h) = min_size_for(id);
             let mut info = row![
                 text(format!("{} × {} px", w_val, h_val))
@@ -738,8 +796,13 @@ impl SettingsOverlay {
                     .width(Length::Fill)
                     .align_x(Alignment::Center),
             );
+            let hint = if custom_tip {
+                "Drag the box to resize. Use ↺ for the auto size."
+            } else {
+                "Drag the box to resize. Use ↺ for the default size."
+            };
             size_col = size_col.push(
-                text("Drag the box to resize. Use ↺ for the default size.")
+                text(hint)
                     .size((scale_sz(0.5)) as f32)
                     .color(theme.text),
             );
@@ -907,6 +970,35 @@ impl SettingsOverlay {
             );
         }
 
+        if id == "custom" {
+            extras = extras.push(
+                row![
+                    text(format!(
+                        "Custom modules: {}",
+                        settings.modules.custom_modules.len()
+                    ))
+                    .size((scale_sz(0.65)) as f32)
+                    .color(theme.text),
+                    row![].width(Length::Fill),
+                    hex_button(
+                        text("Edit modules")
+                            .size((scale_sz(0.62)) as f32)
+                            .bold()
+                            .color(theme.success),
+                        Some(SettingsMessage::OpenCustomEditor(None)),
+                        theme.background,
+                        theme.success,
+                        1.0,
+                        hcut,
+                        Padding::from([4.0 * scale, 8.0 * scale]),
+                        Length::Shrink,
+                    ),
+                ]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            );
+        }
+
         if let Some(cm) = settings.custom_module(id) {
             extras = extras.push(
                 row![
@@ -947,7 +1039,15 @@ impl SettingsOverlay {
         }
 
         hex_box(
-            column![head, row_section, pos_row, vis_section, size_col, extras]
+            column![
+                head,
+                row_section,
+                rows_section,
+                pos_row,
+                vis_section,
+                size_col,
+                extras
+            ]
                 .spacing(14.0 * scale)
                 .width(Length::Fill),
             theme.background,
@@ -1108,6 +1208,78 @@ impl SettingsOverlay {
         .width(Length::Fill)
         .wrap()
         .into();
+
+        let bg_image_card: Element<'a, SettingsMessage> = hex_box(
+            column![
+                row![
+                    text("BAR BACKGROUND IMAGE")
+                        .size((scale_sz(0.85)) as f32)
+                        .bold()
+                        .color(theme.success),
+                    row![].width(Length::Fill),
+                    hex_button(
+                        text("Clear")
+                            .size((scale_sz(0.65)) as f32)
+                            .color(if settings.bar.bar_background.is_empty() {
+                                theme.muted
+                            } else {
+                                theme.danger
+                            }),
+                        (!settings.bar.bar_background.is_empty())
+                            .then_some(SettingsMessage::BarBackgroundChanged(String::new())),
+                        Color::TRANSPARENT,
+                        theme.danger,
+                        1.0,
+                        hcut,
+                        Padding::from([3.0 * scale, 10.0 * scale]),
+                        Length::Shrink,
+                    ),
+                ]
+                .spacing(8.0 * scale)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+                row![
+                    text_input(
+                        "Choose a GIF or image (empty = theme colour)",
+                        &settings.bar.bar_background,
+                    )
+                    .font(shell_font(iced::font::Weight::Normal))
+                    .on_input(SettingsMessage::BarBackgroundChanged)
+                    .padding(6.0 * scale)
+                    .size((scale_sz(0.7)) as f32)
+                    .width(Length::Fill)
+                    .style(overlay_input_style(theme)),
+                    hex_button(
+                        text("📁 Browse…")
+                            .size((scale_sz(0.68)) as f32)
+                            .bold()
+                            .color(theme.success),
+                        Some(SettingsMessage::PickBarBackground),
+                        theme.background,
+                        theme.success,
+                        1.0,
+                        hcut,
+                        Padding::from([5.0 * scale, 10.0 * scale]),
+                        Length::Shrink,
+                    ),
+                ]
+                .spacing(6.0 * scale)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+                text("Use Browse… to search your files, or type a path. A GIF plays as the bar background; PNG, JPG and WebP also work. The picture crops to fill the bar and capsule fills become see-through.")
+                    .size((scale_sz(0.55)) as f32)
+                    .color(theme.muted),
+            ]
+            .spacing(6.0 * scale)
+            .width(Length::Fill),
+            Color::from_rgb8(18, 20, 26),
+            theme.border,
+            1.5,
+            hcut,
+            Padding::from([10.0 * scale, 14.0 * scale]),
+            Length::Fill,
+            Length::Shrink,
+        );
 
         let burn_minutes = (settings.bar.burn_in_interval_sec / 60).clamp(1, 60);
         let burn_px = settings.bar.burn_in_shift_px.clamp(1, BURN_IN_MAX_SHIFT_PX);
@@ -1395,6 +1567,7 @@ impl SettingsOverlay {
                 bg_bar_row,
                 module_slants_row,
                 module_shape_row,
+                bg_image_card,
                 burn_in_card,
                 top_sliders,
                 anim_sliders,

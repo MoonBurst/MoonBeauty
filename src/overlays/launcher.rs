@@ -93,7 +93,7 @@ pub enum LauncherMessage {
     MusicTrashExecute(Option<String>),
     MusicSearchChanged(String),
     MusicSearchSubmit,
-    MusicSearchResults(Vec<(String, String)>),
+    MusicSearchResults(String, Vec<(String, String)>),
     MusicPlaySong(String),
     MusicPlaySelected,
     MusicToggleSource(usize),
@@ -134,6 +134,28 @@ impl AppLauncher {
     /// in one place.
     pub fn is_music_query(&self) -> bool {
         self.search_query.trim().eq_ignore_ascii_case("music")
+    }
+
+    /// Vertical scale of the launcher's music panel for a window height.
+    fn music_ui_scale(win_h: f32) -> f32 {
+        (win_h / 1000.0).clamp(0.6, 2.0)
+    }
+
+    /// Height of one local search result row, plus the gap below it.
+    fn music_result_pitch(win_h: f32) -> f32 {
+        crate::libraries::style::line_h(Self::music_ui_scale(win_h) * 12.0, 1) + 12.0 + 2.0
+    }
+
+    /// Scroll offset that keeps the selected local search result in view.
+    fn music_result_scroll_y(idx: usize) -> f32 {
+        let win_h = ShellSettings::load()
+            .get_window_size("launcher", 840, 650)
+            .1;
+        Self::music_result_scroll_y_for(idx, win_h)
+    }
+
+    fn music_result_scroll_y_for(idx: usize, win_h: f32) -> f32 {
+        (idx as f32 * Self::music_result_pitch(win_h) - 50.0).max(0.0)
     }
 
     pub fn new_empty() -> Self {
@@ -1118,5 +1140,64 @@ mod parse_exec_tests {
         let wiki = AppLauncher::build_url("!w rust").expect("non-empty");
         assert!(wiki.starts_with("https://en.wikipedia.org/wiki/Special:Search?search=rust"));
         assert!(AppLauncher::build_url("   ").is_none());
+    }
+}
+
+#[cfg(test)]
+mod music_search_tests {
+    use super::{AppLauncher, LauncherMessage};
+
+    fn hits(n: usize) -> Vec<(String, String)> {
+        (0..n)
+            .map(|i| (format!("Song {i}"), format!("/music/{i}.flac")))
+            .collect()
+    }
+
+    #[test]
+    fn space_only_query_clears_results() {
+        let mut l = AppLauncher::new_empty();
+        l.music_search_query = "old".into();
+        l.music_search_results = hits(3);
+        l.music_selected_idx = 2;
+        let _ = l.update(LauncherMessage::MusicSearchChanged("   ".into()));
+        assert!(l.music_search_results.is_empty());
+        assert_eq!(l.music_selected_idx, 0);
+        assert_eq!(l.music_search_query, "   ");
+    }
+
+    #[test]
+    fn stale_results_do_not_replace_current_ones() {
+        let mut l = AppLauncher::new_empty();
+        l.music_search_query = "new".into();
+        l.music_search_results = hits(2);
+        l.music_selected_idx = 1;
+        let _ = l.update(LauncherMessage::MusicSearchResults("old".into(), hits(5)));
+        assert_eq!(l.music_search_results.len(), 2);
+        assert_eq!(l.music_selected_idx, 1);
+    }
+
+    #[test]
+    fn matching_results_keep_a_valid_selection() {
+        let mut l = AppLauncher::new_empty();
+        l.music_search_query = "rock".into();
+        l.music_selected_idx = 3;
+        let _ = l.update(LauncherMessage::MusicSearchResults(
+            " rock ".into(),
+            hits(5),
+        ));
+        assert_eq!(l.music_search_results.len(), 5);
+        assert_eq!(l.music_selected_idx, 3);
+
+        let _ = l.update(LauncherMessage::MusicSearchResults("rock".into(), hits(2)));
+        assert_eq!(l.music_selected_idx, 1);
+    }
+
+    #[test]
+    fn result_scroll_step_matches_row_height() {
+        let win_h = 650.0;
+        let pitch = AppLauncher::music_result_pitch(win_h);
+        let step = AppLauncher::music_result_scroll_y_for(5, win_h)
+            - AppLauncher::music_result_scroll_y_for(4, win_h);
+        assert!((step - pitch).abs() < 0.001);
     }
 }

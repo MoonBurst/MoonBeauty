@@ -40,6 +40,16 @@ pub fn run(args: &[String]) {
         }
     }
 
+    // Hidden push with an explicit app name, for in-shell helpers that must
+    // keep their own label (for example the password store).
+    if args.len() >= 4 && args[1] == "--notify-app" {
+        let app = &args[2];
+        let summary = &args[3];
+        let body = args.get(4).map(|s| s.as_str()).unwrap_or("");
+        crate::libraries::util::notify(app, summary, body);
+        std::process::exit(0);
+    }
+
     // CLI Notification Push: moonbeauty --notify "LusterDawn" "Message"
     if args.len() >= 3
         && (args[1] == "--notify" || (args.len() >= 4 && args[1] == "--ipc" && args[2] == "notify"))

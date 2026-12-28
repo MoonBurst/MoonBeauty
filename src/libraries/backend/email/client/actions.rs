@@ -5,11 +5,6 @@ use super::*;
 pub async fn toggle_star(id: &str, folder: &str, star: bool) -> Result<(), String> {
     // Numeric-uid and folder gates before IMAP commands.
     gate_imap(id, folder)?;
-    let mut envs = load_index(folder);
-    if let Some(env) = envs.iter_mut().find(|e| e.id == id) {
-        env.is_starred = star;
-        save_index(folder, &envs);
-    }
 
     let mut session = open_session().await?;
     session
@@ -29,6 +24,12 @@ pub async fn toggle_star(id: &str, folder: &str, star: bool) -> Result<(), Strin
         .await
         .map_err(|e| e.to_string())?;
     let _ = session.logout().await;
+    // Save the new star state only after the server accepted it.
+    let mut envs = load_index(folder);
+    if let Some(env) = envs.iter_mut().find(|e| e.id == id) {
+        env.is_starred = star;
+        save_index(folder, &envs);
+    }
     Ok(())
 }
 
@@ -95,9 +96,6 @@ pub async fn mark_not_spam(id: &str) -> Result<(), String> {
 pub async fn delete_message(id: &str, folder: &str) -> Result<(), String> {
     // Numeric-uid and folder gates before IMAP commands.
     gate_imap(id, folder)?;
-    let mut envs = load_index(folder);
-    envs.retain(|e| e.id != id);
-    save_index(folder, &envs);
 
     let mut session = open_session().await?;
     session
@@ -119,6 +117,10 @@ pub async fn delete_message(id: &str, folder: &str) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?;
     let _ = session.logout().await;
+    // Drop the row from the local index only after the server accepted it.
+    let mut envs = load_index(folder);
+    envs.retain(|e| e.id != id);
+    save_index(folder, &envs);
     Ok(())
 }
 

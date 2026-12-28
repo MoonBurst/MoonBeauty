@@ -310,6 +310,104 @@ fn chamfered_path(w: f32, h: f32, half: f32, dx: f32, dy: f32) -> Path {
     })
 }
 
+/// Whether a point lies inside the outline path that `ShapeBox` strokes in a
+/// `w`×`h` box. The mask ends at the border's centre line, so the stroke
+/// covers the image edge and no image pixels show outside the outline.
+pub fn point_in_shape(
+    shape: &ShapeType,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    slant_width: f32,
+    border_width: f32,
+) -> bool {
+    let half = border_width.max(0.0) / 2.0;
+    if x < half || y < half || x > w - half || y > h - half {
+        return false;
+    }
+    match *shape {
+        ShapeType::Flat => true,
+        ShapeType::Rounded(radius) => {
+            let r = (radius as f32).min(w / 2.0).min(h / 2.0);
+            if r <= 0.0 {
+                return true;
+            }
+            let min_x = half + r;
+            let max_x = w - half - r;
+            let min_y = half + r;
+            let max_y = h - half - r;
+            let cx = if min_x <= max_x {
+                x.clamp(min_x, max_x)
+            } else {
+                w / 2.0
+            };
+            let cy = if min_y <= max_y {
+                y.clamp(min_y, max_y)
+            } else {
+                h / 2.0
+            };
+            let dx = x - cx;
+            let dy = y - cy;
+            dx * dx + dy * dy <= r * r
+        }
+        ShapeType::Hexagon { cut } => {
+            let c = (cut as f32).min(w * 0.35).min(h * 0.45);
+            let k = c + 2.0 * half;
+            x + y >= k && (w - x) + y >= k && x + (h - y) >= k && (w - x) + (h - y) >= k
+        }
+        ShapeType::AngledHexagon { cut, angle_deg } => {
+            let g = AngledHexGeometry::new(w, h, cut, angle_deg);
+            if g.dx <= 0.0 || g.dy <= 0.0 {
+                return true;
+            }
+            let k = 1.0 + half * (1.0 / g.dx + 1.0 / g.dy);
+            (x / g.dx) + (y / g.dy) >= k
+                && ((w - x) / g.dx) + (y / g.dy) >= k
+                && (x / g.dx) + ((h - y) / g.dy) >= k
+                && ((w - x) / g.dx) + ((h - y) / g.dy) >= k
+        }
+        ShapeType::Slant { left, right } => {
+            let span = (h - border_width).max(1.0);
+            let run = SlantAngle::new(slant_width.max(0.0) / span)
+                .run((h - border_width).max(0.0));
+            let run_for = |side: SlantSide| match side {
+                SlantSide::Left => run,
+                SlantSide::Right => -run,
+            };
+            let c = crate::libraries::style::slant::slant_corners(
+                w,
+                half,
+                h - half,
+                run_for(left),
+                run_for(right),
+                half,
+            );
+            let verts = [
+                (c.top_left.x, c.top_left.y),
+                (c.top_right.x, c.top_right.y),
+                (c.bottom_right.x, c.bottom_right.y),
+                (c.bottom_left.x, c.bottom_left.y),
+            ];
+            let mut sign = 0.0_f32;
+            for i in 0..verts.len() {
+                let (x1, y1) = verts[i];
+                let (x2, y2) = verts[(i + 1) % verts.len()];
+                let cross = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
+                if cross.abs() < 1e-6 {
+                    continue;
+                }
+                if sign == 0.0 {
+                    sign = cross.signum();
+                } else if cross.signum() != sign {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+}
+
 /// Chamfered corner cut shared by overlay rows, tabs, and buttons.
 pub fn box_cut(scale: f32) -> u16 {
     (16.0 * scale).round().max(2.0) as u16

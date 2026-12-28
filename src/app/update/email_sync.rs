@@ -83,8 +83,18 @@ impl MoonBeautyApp {
             return Command::none();
         }
 
-        // Cross-process dedup file: prevent two processes from notifying the same email
+        // Cross-process dedup file: prevent two processes from notifying the
+        // same email. Hold an advisory lock across the whole read-notify-write
+        // so both processes cannot pass the check at once.
         let dedup_path = crate::libraries::process::runtime_dir().join("mbs-email-notified.txt");
+        let lock_path = dedup_path.with_extension("lock");
+        let _dedup_lock = match crate::libraries::process::lock_file_exclusive(&lock_path) {
+            Ok(file) => Some(file),
+            Err(e) => {
+                crate::dbg_log!("[sync] dedup lock failed: {}", e);
+                None
+            }
+        };
         let mut notified: std::collections::HashSet<String> = std::fs::read_to_string(&dedup_path)
             .ok()
             .map(|s| {
@@ -102,17 +112,19 @@ impl MoonBeautyApp {
                 // Visual notification
                 moonbeauty::libraries::util::notify("Email", &env.sender, &env.subject);
 
-                // Spoken announcement
-                moonbeauty::overlays::notifications::tts::speak_tts(
-                    "Email",
-                    &env.sender,
-                    &env.subject,
-                    Some("New email from {sender}: {body}"),
-                    None,
-                    self.settings.notifications.tts_command.clone(),
-                    self.settings.notifications.notif_volume,
-                    self.settings.notifications.notif_tts_read_body,
-                );
+                // Spoken announcement, unless Do Not Disturb is on.
+                if !moonbeauty::overlays::notifications::state::dnd_active() {
+                    moonbeauty::overlays::notifications::tts::speak_tts(
+                        "Email",
+                        &env.sender,
+                        &env.subject,
+                        Some("New email from {sender}: {body}"),
+                        None,
+                        self.settings.notifications.tts_command.clone(),
+                        self.settings.notifications.notif_volume,
+                        self.settings.notifications.notif_tts_read_body,
+                    );
+                }
 
                 notified.insert(env.id.clone());
             }
@@ -124,7 +136,7 @@ impl MoonBeautyApp {
         sorted.sort_by_key(|id| id.parse::<u64>().unwrap_or(0));
         let keep_from = sorted.len().saturating_sub(200);
         sorted.drain(..keep_from);
-        let _ = moonbeauty::libraries::process::private_write_file(
+        let _ = moonbeauty::libraries::process::atomic_write_private(
             &dedup_path,
             sorted.join("\n").as_bytes(),
         );

@@ -13,7 +13,7 @@ pub async fn test_connection() -> Result<(bool, bool, String), String> {
     r.push_str(&format!("  smtp:  {}:{}\n", cfg.smtp_host, cfg.smtp_port));
     r.push_str(&format!("  sops key set: {}\n", cfg.sops_key.is_some()));
 
-    let pass = resolve_password(&cfg);
+    let pass = resolve_password(&cfg).await;
     r.push_str(&format!("  password length: {}\n", pass.len()));
     if pass.is_empty() {
         r.push_str("\n⚠️  password empty — set app-password in email.json or password_cmd\n");
@@ -331,7 +331,7 @@ pub async fn sync_bodies_background(folder: String) {
         folder
     );
     let cfg = load_config();
-    let pass = resolve_password(&cfg);
+    let pass = resolve_password(&cfg).await;
     let mut session =
         match connect_and_login(&cfg.imap_host, cfg.imap_port, &cfg.email, &pass).await {
             Ok(s) => s,

@@ -91,7 +91,7 @@ impl NotesOverlay {
         }
     }
 
-    fn visible_notes(&self) -> Vec<u64> {
+    fn visible_note_items(&self) -> Vec<&NoteItem> {
         let query = self.input_text.trim().to_lowercase();
         let mut notes: Vec<&NoteItem> = self
             .notes
@@ -107,7 +107,11 @@ impl NotesOverlay {
             SortMode::Newest => notes.sort_by_key(|x| std::cmp::Reverse(x.id)),
             SortMode::Oldest => notes.sort_by_key(|a| a.id),
         }
-        notes.into_iter().map(|n| n.id).collect()
+        notes
+    }
+
+    fn visible_notes(&self) -> Vec<u64> {
+        self.visible_note_items().into_iter().map(|n| n.id).collect()
     }
 
     /// Move the list selection forward or backward through the visible notes.
@@ -240,13 +244,9 @@ impl NotesOverlay {
             .size(theme.font_size_overlay as f32)
             .style(overlay_input_style(theme));
 
-        let visible_ids = self.visible_notes();
         let mut list_col = column![].spacing(8.0 * theme.scale);
 
-        for id in &visible_ids {
-            let Some(note) = self.notes.iter().find(|n| n.id == *id) else {
-                continue;
-            };
+        for note in self.visible_note_items() {
             let id = note.id;
             let content_clone = note.content.clone();
             let is_sel = self.selected_id == Some(id);
@@ -305,8 +305,8 @@ impl NotesOverlay {
             list_col = list_col.push(container(note_card).padding(Padding {
                 top: 0.0,
                 bottom: 0.0,
-                left: 8.0,
-                right: 8.0,
+                left: 8.0 * theme.scale,
+                right: 8.0 * theme.scale,
             }));
         }
 
@@ -349,9 +349,9 @@ impl NotesOverlay {
                 .style(overlay_scroll_style(theme))
                 .height(Length::Fill),
         )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(inset_x(body_inset));
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(inset_x(body_inset));
 
         let footer_row = inset_row(
             text("Click note to copy  •  ✕ to delete  •  ESC to dismiss")

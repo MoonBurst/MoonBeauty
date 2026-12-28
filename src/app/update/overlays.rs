@@ -453,7 +453,10 @@ impl MoonBeautyApp {
                             |st| Message::CustomEditor(CustomEditorMessage::TestResult(st)),
                         );
                     }
-                    Err(e) => self.custom_editor.error = Some(e),
+                    Err(e) => {
+                        self.custom_editor.error = Some(e);
+                        self.custom_editor.test_result = None;
+                    }
                 }
             }
             CustomEditorMessage::SaveItem

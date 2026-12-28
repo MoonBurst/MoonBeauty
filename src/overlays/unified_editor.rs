@@ -79,6 +79,7 @@ impl EditorDraft for UnifiedEditorOverlay {
 
     fn on_button_edit(&mut self) {
         self.error = None;
+        self.test_result = None;
     }
 }
 
@@ -154,6 +155,7 @@ impl UnifiedEditorOverlay {
         if let Some(rule) = self.draft_event_rules.get_mut(idx) {
             change(rule);
             self.error = None;
+            self.test_result = None;
         }
     }
 
@@ -257,6 +259,7 @@ impl UnifiedEditorOverlay {
                     BarDisplay::Off => BarDisplay::WhenOk,
                 };
                 self.error = None;
+                self.test_result = None;
             }
             UnifiedEditorMessage::CheckCmdChanged(s) => {
                 self.draft_check_cmd = s;
@@ -279,11 +282,13 @@ impl UnifiedEditorOverlay {
             UnifiedEditorMessage::AddEventRule => {
                 self.draft_event_rules.push(DraftEventRule::default());
                 self.error = None;
+                self.test_result = None;
             }
             UnifiedEditorMessage::RemoveEventRule(r_idx) => {
                 if r_idx < self.draft_event_rules.len() {
                     self.draft_event_rules.remove(r_idx);
                     self.error = None;
+                    self.test_result = None;
                 }
             }
             UnifiedEditorMessage::CycleRuleTrigger(r_idx) => self.edit_rule(r_idx, |r| {
@@ -435,12 +440,11 @@ impl UnifiedEditorOverlay {
         let chip = |label, msg, col, border| editor_shell::chip(label, msg, col, border, &l);
 
         let mut form_col = column![
-            row![
-                text(mode_label).size(l.fs_sm).bold().color(l.success),
-                iced::widget::space::horizontal(),
-                chip(bar_lbl, Msg::CycleBarDisplay, l.text, l.border),
-            ]
-            .align_y(Alignment::Center),
+            editor_shell::form_header(
+                mode_label,
+                vec![chip(bar_lbl, Msg::CycleBarDisplay, l.text, l.border)],
+                &l,
+            ),
             text("Name:").size(l.fs_xs).color(l.muted),
             text_input("e.g. Borg Backup", &self.draft_name)
                 .id(UNIFIED_NAME_ID)
@@ -537,25 +541,21 @@ impl UnifiedEditorOverlay {
                 let rule_card = hex_box(
                     column![
                         row![
-                            hex_button(
-                                text(trig_lbl).size(l.fs_xs).bold().color(l.text),
-                                Some(Msg::CycleRuleTrigger(r_idx)),
-                                l.surf,
+                            editor_shell::chip_on(
+                                trig_lbl,
+                                Msg::CycleRuleTrigger(r_idx),
+                                l.text,
                                 l.border,
-                                1.0,
-                                box_cut(scale),
-                                Padding::from([4.0 * scale, 8.0 * scale]),
-                                Length::Shrink,
-                            ),
-                            hex_button(
-                                text(sev_lbl).size(l.fs_xs).bold().color(sev_col),
-                                Some(Msg::CycleRuleSeverity(r_idx)),
                                 l.surf,
+                                &l,
+                            ),
+                            editor_shell::chip_on(
+                                sev_lbl,
+                                Msg::CycleRuleSeverity(r_idx),
                                 sev_col,
-                                1.0,
-                                box_cut(scale),
-                                Padding::from([4.0 * scale, 8.0 * scale]),
-                                Length::Shrink,
+                                sev_col,
+                                l.surf,
+                                &l,
                             ),
                             iced::widget::space::horizontal(),
                             close_button(
@@ -657,7 +657,11 @@ impl UnifiedEditorOverlay {
         let mut extras: Vec<Element<'a, Msg>> = Vec::new();
         if let Some(idx) = self.editing_idx {
             extras.push(hex_button(
-                text("✕ Remove").size(l.fs_sm).bold().color(l.danger),
+                text("✕ Remove")
+                    .size(l.fs_sm)
+                    .bold()
+                    .color(l.danger)
+                    .wrapping(iced::widget::text::Wrapping::None),
                 Some(Msg::DeleteItem(idx)),
                 l.bg,
                 l.danger,

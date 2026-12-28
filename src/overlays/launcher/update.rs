@@ -119,7 +119,7 @@ impl AppLauncher {
                             iced::widget::Id::new("music_scroll"),
                             iced::widget::scrollable::AbsoluteOffset {
                                 x: 0.0,
-                                y: (self.music_selected_idx as f32 * 28.0 - 50.0).max(0.0),
+                                y: Self::music_result_scroll_y(self.music_selected_idx),
                             },
                         );
                     } else if self.music_focus_idx < 12 {
@@ -162,7 +162,7 @@ impl AppLauncher {
                             iced::widget::Id::new("music_scroll"),
                             iced::widget::scrollable::AbsoluteOffset {
                                 x: 0.0,
-                                y: (self.music_selected_idx as f32 * 28.0 - 50.0).max(0.0),
+                                y: Self::music_result_scroll_y(self.music_selected_idx),
                             },
                         );
                     } else if self.music_focus_idx > 0 {
@@ -435,21 +435,27 @@ impl AppLauncher {
             LauncherMessage::MusicSearchChanged(q) => {
                 self.music_search_query = q.clone();
                 self.music_selected_idx = 0;
-                if q.is_empty() {
+                if q.trim().is_empty() {
                     self.music_search_results.clear();
                     return iced::Task::none();
                 }
+                let tag = q.clone();
                 return iced::Task::perform(
                     async move { LocalMusicBackend::search_songs(&q).await },
-                    LauncherMessage::MusicSearchResults,
+                    move |res| LauncherMessage::MusicSearchResults(tag.clone(), res),
                 );
             }
             LauncherMessage::MusicSearchSubmit => {
                 return iced::Task::done(LauncherMessage::MusicPlaySelected)
             }
-            LauncherMessage::MusicSearchResults(res) => {
-                self.music_search_results = res;
-                self.music_selected_idx = 0;
+            LauncherMessage::MusicSearchResults(query, res) => {
+                let _ = crate::libraries::backend::music::accept_search_results(
+                    &self.music_search_query,
+                    &mut self.music_search_results,
+                    &mut self.music_selected_idx,
+                    &query,
+                    res,
+                );
             }
             LauncherMessage::MusicPlaySelected => {
                 if self

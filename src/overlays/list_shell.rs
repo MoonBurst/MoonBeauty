@@ -7,9 +7,7 @@ use iced::{Alignment, Element, Length, Padding};
 
 use crate::libraries::config::settings::ShellSettings;
 use crate::libraries::config::theme::ShellTheme;
-use crate::libraries::style::shape_box::{
-    hex_search_insets, themed_hex_card, ShapeBox, ShapeType,
-};
+use crate::libraries::style::shape_box::{hex_search_insets, themed_hex_card, ShapeBox, ShapeType};
 use crate::libraries::style::{
     box_cut, flat_btn, inset_top_bottom, inset_x, overlay_input_padding, overlay_input_style,
     overlay_scroll_style, shell_font,

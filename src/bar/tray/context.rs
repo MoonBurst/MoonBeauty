@@ -119,19 +119,19 @@ impl App {
         }
 
         let bg_shape = ShapeBox::new()
-            .shape(ShapeType::Hexagon { cut: box_cut(theme.scale) })
+            .shape(ShapeType::Hexagon {
+                cut: box_cut(theme.scale),
+            })
             .background(theme.background)
             .border(theme.text, 1.5)
             .size(Length::Fill, Length::Fill);
 
-        let content = Stack::new()
-            .push(bg_shape.view())
-            .push(
-                scrollable(col)
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(overlay_scroll_style(theme)),
-            );
+        let content = Stack::new().push(bg_shape.view()).push(
+            scrollable(col)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(overlay_scroll_style(theme)),
+        );
         container(content)
             .width(Length::Fill)
             .height(Length::Fill)

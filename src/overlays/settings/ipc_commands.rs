@@ -159,11 +159,16 @@ impl SettingsOverlay {
                     .wrapping(iced::widget::text::Wrapping::None);
 
                 let copy_btn = button(hex_box(
-                    container(text("COPY").size(10.0 * theme.scale).bold().color(theme.text))
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill),
+                    container(
+                        text("COPY")
+                            .size(10.0 * theme.scale)
+                            .bold()
+                            .color(theme.text),
+                    )
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill),
                     theme.background,
                     theme.text,
                     1.0,

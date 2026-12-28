@@ -179,6 +179,14 @@ pub struct CustomModuleDef {
     pub json_output: bool,
     #[serde(default)]
     pub fixed_width_px: Option<u32>,
+    /// Bar test cycle: items separated by `|`. `image:` or `img:` marks an
+    /// image path; other items are text. Empty turns the test cycle off.
+    #[serde(default)]
+    pub test_cycle: String,
+    /// Draw the module across both bar rows when it is on the left or right
+    /// side and the second bar row is visible.
+    #[serde(default)]
+    pub span_rows: bool,
     #[serde(default)]
     pub open_mode: CustomOpenMode,
     #[serde(default)]
@@ -201,6 +209,43 @@ pub struct CustomModuleDef {
 
 fn default_custom_poll_ms() -> u64 {
     2000
+}
+
+/// One item in a custom module's bar test cycle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CustomTestItem {
+    Text(String),
+    Image(String),
+}
+
+impl CustomModuleDef {
+    /// Items for the bar test cycle, in order. Empty items are ignored.
+    pub fn test_cycle_items(&self) -> Vec<CustomTestItem> {
+        parse_test_cycle(&self.test_cycle)
+    }
+}
+
+fn test_cycle_image_path(item: &str) -> Option<&str> {
+    item.strip_prefix("image:")
+        .or_else(|| item.strip_prefix("img:"))
+        .map(str::trim)
+}
+
+/// Split a test cycle on `|` into text and image items.
+pub fn parse_test_cycle(spec: &str) -> Vec<CustomTestItem> {
+    spec.split('|')
+        .filter_map(|raw| {
+            let item = raw.trim();
+            if item.is_empty() {
+                return None;
+            }
+            match test_cycle_image_path(item) {
+                Some("") => None,
+                Some(path) => Some(CustomTestItem::Image(path.to_string())),
+                None => Some(CustomTestItem::Text(item.to_string())),
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -547,6 +592,47 @@ impl ShellSettings {
 
     pub fn custom_module(&self, id: &str) -> Option<&CustomModuleDef> {
         self.modules.custom_modules.iter().find(|m| m.id == id)
+    }
+
+    pub fn custom_module_mut(&mut self, id: &str) -> Option<&mut CustomModuleDef> {
+        self.modules.custom_modules.iter_mut().find(|m| m.id == id)
+    }
+
+    /// Drop bar, visibility, span and tooltip entries that point at a custom
+    /// module id after the module itself is removed.
+    pub fn remove_custom_module_references(&mut self, id: &str) {
+        self.modules.bar_left.retain(|x| x != id);
+        self.modules.bar_center.retain(|x| x != id);
+        self.modules.bar_right.retain(|x| x != id);
+        self.modules.bar_bottom.retain(|x| x != id);
+        self.modules.visible_capsules.remove(id);
+        self.modules.bar_bottom_align.remove(id);
+        self.modules.span_rows.remove(id);
+        self.tooltip.tooltip_sizes.remove(id);
+    }
+
+    /// Whether the module spans both bar rows on a left or right side.
+    pub fn module_spans_rows(&self, id: &str) -> bool {
+        match self.custom_module(id) {
+            Some(def) => def.span_rows,
+            None => self
+                .modules
+                .span_rows
+                .get(id)
+                .copied()
+                .unwrap_or(false),
+        }
+    }
+
+    /// Set the two-row option for a built-in or custom module.
+    pub fn set_module_spans_rows(&mut self, id: &str, on: bool) {
+        if let Some(def) = self.custom_module_mut(id) {
+            def.span_rows = on;
+        } else if on {
+            self.modules.span_rows.insert(id.to_string(), true);
+        } else {
+            self.modules.span_rows.remove(id);
+        }
     }
 
     /// Whether a capsule is enabled, ignoring whether it is placed in a row.

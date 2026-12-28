@@ -99,6 +99,45 @@ fn a_saved_file_loads_back_unchanged() {
     assert_eq!(value(&reloaded), original);
 }
 
+#[test]
+fn custom_test_cycle_splits_text_and_image_items() {
+    let items = parse_test_cycle(" Hello | image:~/pics/a.png | img:/tmp/b.svg |  | world ");
+    assert_eq!(
+        items,
+        vec![
+            CustomTestItem::Text("Hello".into()),
+            CustomTestItem::Image("~/pics/a.png".into()),
+            CustomTestItem::Image("/tmp/b.svg".into()),
+            CustomTestItem::Text("world".into()),
+        ]
+    );
+    assert!(parse_test_cycle("  |  ").is_empty());
+    assert!(parse_test_cycle("image:   ").is_empty());
+}
+
+#[test]
+fn old_custom_modules_load_without_a_test_cycle() {
+    let settings = parsed(r#"{"custom_modules":[{"id":"custom:x","name":"X"}]}"#);
+    let module = &settings.modules.custom_modules[0];
+    assert_eq!(module.test_cycle, "");
+    assert!(!module.span_rows);
+    assert!(module.test_cycle_items().is_empty());
+}
+
+#[test]
+fn builtin_modules_default_to_one_row_and_can_span_both() {
+    let mut settings = parsed(
+        r#"{"bar_bottom":["clock"],"bar_bottom_align":{"clock":"left"}}"#,
+    );
+    assert!(!settings.module_spans_rows("clock"));
+    settings.set_module_spans_rows("clock", true);
+    assert!(settings.module_spans_rows("clock"));
+    let round: ShellSettings = serde_json::from_value(value(&settings)).expect("reload");
+    assert!(round.module_spans_rows("clock"));
+    settings.set_module_spans_rows("clock", false);
+    assert!(!settings.module_spans_rows("clock"));
+}
+
 fn profile(readout: Option<&str>, rules: &[&str]) -> FriendProfile {
     FriendProfile {
         name: "Ana".into(),

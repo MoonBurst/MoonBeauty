@@ -176,7 +176,11 @@ pub(crate) fn render_expanded<'a, Message: 'static + Clone>(
 
     let background_shape = ShapeBox::new()
         .shape(shape_type)
-        .background(theme.background)
+        .background(if crate::bar::background::enabled(settings) {
+            crate::bar::background::capsule_fill(theme)
+        } else {
+            theme.background
+        })
         .border(theme.text, theme.control_border_width)
         .slant_width(theme.slant_width)
         .size(Length::Fixed(bounding_w), Length::Fill);

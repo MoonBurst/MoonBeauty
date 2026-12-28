@@ -1,7 +1,12 @@
 use std::io::BufRead;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use tokio::process::Command;
+
+/// Generation of the alarm sound that should keep playing. A newer alarm (or
+/// an explicit stop) bumps it, and the old player thread exits its wait loop.
+static ALARM_GEN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AudioStatus {
@@ -268,6 +273,9 @@ impl AudioBackend {
             .output()
             .await
             .ok()?;
+        if !out.status.success() {
+            return None;
+        }
         let text = String::from_utf8_lossy(&out.stdout);
         Some(Self::parse_wpctl(&text))
     }
@@ -342,11 +350,48 @@ pub fn resolve_alarm_sound_path(sound: &str) -> Option<std::path::PathBuf> {
     None
 }
 
-/// Play an alarm sound. Tries pw-play, then paplay, then aplay. Sleeps
-/// `duration_secs` in a detached thread, then kills the child.
+/// Stop the playing alarm sound early, if one is active.
+/// Cross-process stop marker. The alarm thread lives in the bar process, while
+/// the dismiss button and the reminders overlay run in child processes, so the
+/// thread also watches this file's token.
+fn alarm_stop_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| std::path::PathBuf::from(dir).join("moonbeauty-alarm-stop"))
+}
+
+fn read_alarm_stop_token() -> Option<String> {
+    alarm_stop_path().and_then(|path| std::fs::read_to_string(path).ok())
+}
+
+fn write_alarm_stop_token() {
+    let Some(path) = alarm_stop_path() else {
+        return;
+    };
+    let token = format!(
+        "{}-{}",
+        std::process::id(),
+        crate::libraries::process::random_token()
+    );
+    let _ = crate::libraries::process::atomic_write_private(&path, token.as_bytes());
+}
+
+pub fn stop_alarm_sound() {
+    ALARM_GEN.fetch_add(1, Ordering::SeqCst);
+    write_alarm_stop_token();
+}
+
+/// Play an alarm sound. Tries pw-play, then paplay, then aplay. A detached
+/// thread waits for `duration_secs` in short steps, so a new alarm or
+/// [`stop_alarm_sound`] can end this one early, and exits sooner if the player
+/// finishes on its own.
 pub fn play_alarm_sound(sound: &str, volume_pct: u32, duration_secs: u32) {
+    // A new request always cancels the old alarm, even when the new sound
+    // path cannot be resolved.
+    let generation = ALARM_GEN.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+    let stop_token = read_alarm_stop_token();
     let Some(path) = resolve_alarm_sound_path(sound) else {
-        eprintln!(
+        crate::dbg_log!(
             "[alarm-sound] NOT FOUND: {:?} — tried XDG data/sounds",
             sound
         );
@@ -355,23 +400,61 @@ pub fn play_alarm_sound(sound: &str, volume_pct: u32, duration_secs: u32) {
     let path_str = path.display().to_string();
     let dur = std::time::Duration::from_secs(duration_secs.max(1) as u64);
 
-    eprintln!(
+    crate::dbg_log!(
         "[alarm-sound] playing {} (vol={}%, dur={}s)",
-        path_str, volume_pct, duration_secs
+        path_str,
+        volume_pct,
+        duration_secs
     );
 
     std::thread::spawn(move || {
         let (mut child, tool) = match spawn_audio_player(&path_str, volume_pct) {
             Ok(pair) => pair,
             Err(_) => {
-                eprintln!("[alarm-sound] no audio tool available (tried pw-play, paplay, aplay)");
+                crate::dbg_log!(
+                    "[alarm-sound] no audio tool available (tried pw-play, paplay, aplay)"
+                );
                 return;
             }
         };
 
-        std::thread::sleep(dur);
+        let deadline = std::time::Instant::now() + dur;
+        let mut stopped_early = false;
+        loop {
+            if ALARM_GEN.load(Ordering::SeqCst) != generation
+                || read_alarm_stop_token() != stop_token
+            {
+                stopped_early = true;
+                break;
+            }
+            if let Ok(Some(_)) = child.try_wait() {
+                break;
+            }
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                break;
+            }
+            std::thread::sleep((deadline - now).min(std::time::Duration::from_millis(50)));
+        }
         let _ = child.kill();
         let _ = child.wait();
-        eprintln!("[alarm-sound] finished ({})", tool);
+        crate::dbg_log!(
+            "[alarm-sound] finished ({}{})",
+            tool,
+            if stopped_early { ", stopped early" } else { "" }
+        );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_sound_cancels_previous_alarm_generation() {
+        let before = ALARM_GEN.load(Ordering::SeqCst);
+        play_alarm_sound("mbs-definitely-missing-alarm-sound", 50, 1);
+        let after = ALARM_GEN.load(Ordering::SeqCst);
+        assert_eq!(after, before.wrapping_add(1));
+    }
 }

@@ -110,7 +110,7 @@ pub async fn send_message(
         built
     };
 
-    let pass = resolve_password(&cfg);
+    let pass = resolve_password(&cfg).await;
     let creds = Credentials::new(cfg.email.clone(), pass);
     let mailer: AsyncSmtpTransport<Tokio1Executor> =
         AsyncSmtpTransport::<Tokio1Executor>::relay(&cfg.smtp_host)

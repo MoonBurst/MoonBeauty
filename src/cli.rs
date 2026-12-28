@@ -77,6 +77,12 @@ const COMMANDS: &[Command] = &[
         run: Run::Terminal(moonbeauty::libraries::magnifier::run),
     },
     Command {
+        name: "notify app",
+        flags: "--notify-app <app> <summary> [body]",
+        hidden: true,
+        run: Run::Terminal(moonbeauty::overlays::notifications::cli::run),
+    },
+    Command {
         name: "notifications",
         flags:
             "--notify <summary> [body], --activate-latest-notif, --dismiss-notif, --notif-history",

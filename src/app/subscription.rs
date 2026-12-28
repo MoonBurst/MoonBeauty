@@ -1,5 +1,7 @@
 use super::*;
 use crate::app::keys::*;
+use crate::bar::background;
+use crate::bar::capsules::custom::{test_cycle_timers, test_cycle_wait_ms, TestCycleTimer};
 
 /// A startup-registered channel consumed by an Iced subscription.
 ///
@@ -92,6 +94,36 @@ fn custom_stream() -> impl futures_util::Stream<Item = Message> {
     })
 }
 
+/// Subscription key for the custom test-cycle redraw stream.
+#[derive(Clone, Hash)]
+struct TestCycleSchedule(Vec<TestCycleTimer>);
+
+/// Redraw stream for bar custom-module test cycles. It wakes on GIF frame
+/// boundaries and cycle steps, so each GIF plays at its own frame delays.
+fn custom_test_stream(schedule: &TestCycleSchedule) -> impl futures_util::Stream<Item = Message> {
+    let timers = schedule.0.clone();
+    futures_util::stream::unfold(timers, |timers| async move {
+        let wait_ms = test_cycle_wait_ms(&timers);
+        tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+        Some((Message::Noop, timers))
+    })
+}
+
+/// Subscription key for the animated bar background redraw stream.
+#[derive(Clone, Hash)]
+struct BarBackgroundTimer(String);
+
+/// Redraw stream for an animated GIF bar background. It wakes at the end of
+/// each frame, so the GIF plays at its own frame delays.
+fn bar_background_stream(timer: &BarBackgroundTimer) -> impl futures_util::Stream<Item = Message> {
+    let path = timer.0.clone();
+    futures_util::stream::unfold(path, |path| async move {
+        let wait_ms = background::wait_ms(&path);
+        tokio::time::sleep(std::time::Duration::from_millis(wait_ms)).await;
+        Some((Message::Noop, path))
+    })
+}
+
 type AudioRx = std::sync::Arc<
     tokio::sync::Mutex<
         tokio::sync::mpsc::Receiver<moonbeauty::libraries::backend::audio::AudioUpdate>,
@@ -160,6 +192,21 @@ impl MoonBeautyApp {
             let raw_ms = self.settings.hardware.hardware_poll_interval_ms;
             let poll_ms = (((raw_ms + 125) / 250) * 250).clamp(500, 10_000);
             subs.push(every_ms(poll_ms, |_| Message::IdleTick));
+            // A custom module test cycle advances at its poll boundaries and
+            // animated GIF items at their own frame delays.
+            if let Some(timers) = test_cycle_timers(&self.settings) {
+                subs.push(iced::Subscription::run_with(
+                    TestCycleSchedule(timers),
+                    custom_test_stream,
+                ));
+            }
+            // The bar background GIF redraws at its own frame boundaries.
+            if let Some(path) = background::timer_path(&self.settings) {
+                subs.push(iced::Subscription::run_with(
+                    BarBackgroundTimer(path),
+                    bar_background_stream,
+                ));
+            }
             if self.settings.bar.burn_in_enabled
                 && (self.settings.bar.burn_in_shift_px > 0
                     || self.settings.bar.burn_in_color_shift > 0)

@@ -222,7 +222,19 @@ fn read_proc_ram_bytes(proc_dir: &Path, use_pss: bool) -> Option<u64> {
     }
     let statm = fs::read_to_string(proc_dir.join("statm")).ok()?;
     let rss_pages = statm.split_whitespace().nth(1)?.parse::<u64>().ok()?;
-    Some(rss_pages * 4096)
+    #[allow(unsafe_code)]
+    let page_size = {
+        static PAGE_SIZE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        *PAGE_SIZE.get_or_init(|| {
+            let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+            if size > 0 {
+                size as u64
+            } else {
+                4096
+            }
+        })
+    };
+    Some(rss_pages * page_size)
 }
 
 mod battery;

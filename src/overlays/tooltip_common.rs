@@ -151,6 +151,134 @@ impl SlantedRowSpec {
     }
 }
 
+/// A scrollbar drawn along a dropdown body's slanted right edge.
+///
+/// The scrollable itself hides its built-in bar. This canvas draws a slim rail
+/// that follows the body's lean and a solid thumb at the current scroll
+/// offset, and turns a press or drag on the rail into a scroll fraction.
+pub struct DiagonalScrollbar<M> {
+    pub y_top: f32,
+    pub list_h: f32,
+    pub content_h: f32,
+    pub scroll_y: f32,
+    pub total_h: f32,
+    pub surface_w: f32,
+    /// Left edge of the body where it meets the capsule, in surface coords.
+    pub body_left: f32,
+    pub body_w: f32,
+    /// Signed slide of the body's sides over the full height: positive when
+    /// the body leans right, negative when it leans left.
+    pub shear: f32,
+    pub half_tt: f32,
+    pub rail_color: Color,
+    pub thumb_color: Color,
+    pub on_fraction: fn(f32) -> M,
+    pub on_release: fn() -> M,
+}
+
+impl<M> DiagonalScrollbar<M> {
+    /// Centre of the rail at a local y. The rail sits on the body's right
+    /// edge, which slides with the body's lean, so it must move the same way
+    /// the edge does (and it lives in surface coordinates because the edge
+    /// travels outside the body's top-row width).
+    fn track_cx(&self, local_y: f32) -> f32 {
+        let global_y = self.y_top + local_y;
+        let frac = (global_y / self.total_h.max(1.0)).clamp(0.0, 1.0);
+        let border_x = self.body_left + self.body_w + self.shear * frac - self.half_tt;
+        (border_x - 8.0).clamp(6.0, (self.surface_w - 6.0).max(6.0))
+    }
+}
+
+impl<M: 'static> iced::widget::canvas::Program<M> for DiagonalScrollbar<M> {
+    type State = bool;
+
+    fn update(
+        &self,
+        dragging: &mut Self::State,
+        event: &iced::Event,
+        bounds: iced::Rectangle,
+        cursor: iced::mouse::Cursor,
+    ) -> Option<iced::widget::Action<M>> {
+        use iced::mouse;
+        if self.content_h <= self.list_h + 1.0 {
+            *dragging = false;
+            return None;
+        }
+        match event {
+            iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                if let Some(pt) = cursor.position_in(bounds) {
+                    if (pt.x - self.track_cx(pt.y)).abs() <= 10.0 {
+                        *dragging = true;
+                        let frac = (pt.y / bounds.height.max(1.0)).clamp(0.0, 1.0);
+                        return Some(iced::widget::Action::publish((self.on_fraction)(frac)));
+                    }
+                }
+            }
+            iced::Event::Mouse(mouse::Event::CursorMoved { .. }) if *dragging => {
+                if let Some(pt) = cursor.position() {
+                    let frac = ((pt.y - bounds.y) / bounds.height.max(1.0)).clamp(0.0, 1.0);
+                    return Some(iced::widget::Action::publish((self.on_fraction)(frac)));
+                }
+            }
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if *dragging => {
+                *dragging = false;
+                return Some(iced::widget::Action::publish((self.on_release)()));
+            }
+            _ => {}
+        }
+        None
+    }
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        if self.content_h <= self.list_h + 1.0 {
+            return vec![frame.into_geometry()];
+        }
+        let h = bounds.height.max(1.0);
+        if !h.is_finite() || h <= 8.0 {
+            return vec![frame.into_geometry()];
+        }
+
+        let rail_hw = 1.5;
+        let (rx0, rx1) = (self.track_cx(2.0), self.track_cx(h - 2.0));
+        let rail_path = Path::new(|b| {
+            b.move_to(Point::new(rx0 - rail_hw, 2.0));
+            b.line_to(Point::new(rx0 + rail_hw, 2.0));
+            b.line_to(Point::new(rx1 + rail_hw, h - 2.0));
+            b.line_to(Point::new(rx1 - rail_hw, h - 2.0));
+            b.close();
+        });
+        frame.fill(&rail_path, self.rail_color);
+
+        let track_span = (h - 4.0).max(1.0);
+        let min_thumb = 24.0_f32.min(track_span);
+        let thumb_h = ((self.list_h / self.content_h) * track_span).clamp(min_thumb, track_span);
+        let max_scroll = (self.content_h - self.list_h).max(1.0);
+        let scroll_frac = (self.scroll_y / max_scroll).clamp(0.0, 1.0);
+        let ty0 = 2.0 + scroll_frac * (track_span - thumb_h);
+        let ty1 = ty0 + thumb_h;
+        let (tx0, tx1) = (self.track_cx(ty0), self.track_cx(ty1));
+        let thumb_hw = 2.5;
+        let thumb_path = Path::new(|b| {
+            b.move_to(Point::new(tx0 - thumb_hw, ty0));
+            b.line_to(Point::new(tx0 + thumb_hw, ty0));
+            b.line_to(Point::new(tx1 + thumb_hw, ty1));
+            b.line_to(Point::new(tx1 - thumb_hw, ty1));
+            b.close();
+        });
+        frame.fill(&thumb_path, self.thumb_color);
+
+        vec![frame.into_geometry()]
+    }
+}
+
 pub struct KillButtonShape {
     pub w: f32,
     pub h: f32,
@@ -396,24 +524,47 @@ pub fn shaped_button<'a, M: Clone + 'static>(
     height: f32,
     fs: u16,
 ) -> Element<'a, M> {
+    let width = width.max(1.0);
+    let height = height.max(1.0);
+    let mut bg_box = ShapeBox::new()
+        .shape(style.for_height(height))
+        .background(bg)
+        .border(border, style.border_width)
+        .size(Length::Fixed(width), Length::Fixed(height));
+    if let Some(angle) = style.angle {
+        bg_box = bg_box.slant_angle(angle);
+    }
+    let pad = style.pad(height) + 8.0;
     let label = iced::widget::text(label.into())
         .size(fs as f32)
         .bold()
         .color(fg)
         .wrapping(iced::widget::text::Wrapping::None);
-    let btn = iced::widget::button(
-        container(label)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
-    )
-    .on_press(msg)
-    .padding(0)
-    .width(Length::Fixed(width))
-    .height(Length::Fixed(height))
-    .style(flat_btn);
-    shaped_bubble(style, bg, border, width, height, 8.0, btn)
+    // The button is the whole bubble, so a press anywhere on the slanted box
+    // works. The label sits inside the padding that keeps it clear of the edge.
+    let content = container(label)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .padding(iced::Padding {
+            top: 0.0,
+            right: pad,
+            bottom: 0.0,
+            left: pad,
+        });
+    let btn = iced::widget::button(content)
+        .on_press(msg)
+        .padding(0)
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .style(flat_btn);
+    iced::widget::Stack::new()
+        .push(bg_box.view())
+        .push(btn)
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .into()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -713,7 +864,40 @@ pub fn slanted_search_bar<'a, M: Clone + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{cross_lean, SlantedRowSpec};
+    use super::{cross_lean, DiagonalScrollbar, SlantedRowSpec};
+    use iced::Color;
+
+    fn bar(shear: f32) -> DiagonalScrollbar<()> {
+        DiagonalScrollbar {
+            y_top: 0.0,
+            list_h: 200.0,
+            content_h: 400.0,
+            scroll_y: 0.0,
+            total_h: 400.0,
+            surface_w: 400.0,
+            body_left: 20.0,
+            body_w: 200.0,
+            shear,
+            half_tt: 2.0,
+            rail_color: Color::BLACK,
+            thumb_color: Color::BLACK,
+            on_fraction: |_| (),
+            on_release: || (),
+        }
+    }
+
+    #[test]
+    fn scrollbar_rail_follows_the_body_lean() {
+        // Right edge sits 8px inside the body's border, at the body's top row.
+        let edge = 20.0 + 200.0 - 2.0 - 8.0;
+        let right = bar(100.0);
+        assert!((right.track_cx(0.0) - edge).abs() < 0.01);
+        assert!((right.track_cx(400.0) - (edge + 100.0)).abs() < 0.01);
+
+        // A body leaning left must carry the rail left, not right.
+        let left = bar(-100.0);
+        assert!((left.track_cx(400.0) - (edge - 100.0)).abs() < 0.01);
+    }
 
     #[test]
     fn kill_cross_leans_with_the_tooltip_body() {
