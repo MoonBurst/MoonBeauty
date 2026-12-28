@@ -227,9 +227,8 @@ pub fn run_orchestrator(args: &[String]) {
             let mut any_alive = false;
             for (_, child) in children.iter_mut() {
                 match child.try_wait() {
-                    Ok(Some(_)) => {}
+                    Ok(Some(_)) | Err(_) => {}
                     Ok(None) => any_alive = true,
-                    Err(_) => {}
                 }
             }
             if !any_alive {

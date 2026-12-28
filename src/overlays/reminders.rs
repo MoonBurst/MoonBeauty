@@ -380,8 +380,7 @@ impl RemindersOverlay {
             ReminderMessage::FocusPrevField => {
                 self.cycle_focus_backward();
             }
-            ReminderMessage::InitialFocus => {}
-            ReminderMessage::Tick => {}
+            ReminderMessage::InitialFocus | ReminderMessage::Tick => {}
             ReminderMessage::ScrollDown => {
                 // Only navigate the list if the input fields are empty.
                 // Otherwise arrows should go to text_input for cursor work.

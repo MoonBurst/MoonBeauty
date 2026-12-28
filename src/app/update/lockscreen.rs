@@ -32,7 +32,7 @@ impl MoonBeautyApp {
                 self.lockscreen.is_caps_lock = LockscreenOverlay::check_caps_lock();
                 Command::none()
             }
-            _ => Command::none(),
+            LockMessage::AuthSuccess => Command::none(),
         }
     }
 

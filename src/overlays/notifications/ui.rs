@@ -911,10 +911,9 @@ impl NotificationOverlay {
 
     pub fn update(&mut self, message: NotifMessage) {
         match message {
-            NotifMessage::DismissToast(id) => {
-                self.dismiss_toast_ui(id);
-            }
-            NotifMessage::ActivateToast(id) | NotifMessage::InvokeToastAction(id, _) => {
+            NotifMessage::DismissToast(id)
+            | NotifMessage::ActivateToast(id)
+            | NotifMessage::InvokeToastAction(id, _) => {
                 self.dismiss_toast_ui(id);
             }
             NotifMessage::FinishToastActivation { id, dismiss } => {

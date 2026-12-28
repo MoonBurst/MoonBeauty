@@ -496,7 +496,7 @@ impl AppLauncher {
                     );
                 }
             }
-            _ => {}
+            LauncherMessage::ExecuteApp(_) => {}
         }
         iced::Task::none()
     }

@@ -23,9 +23,18 @@ mod window;
 impl MoonBeautyApp {
     pub fn update(&mut self, message: Message) -> Command<Message> {
         match message {
-            // Intercepted by `try_into`; never reached. Arm kept only to
+            // `Noop` does nothing. The other arms are intercepted by
+            // `try_into`; they never reach update and stay here only to
             // keep the match exhaustive.
-            Message::ResizeNotifSurface(..) | Message::SetExclusiveZone(..) => {}
+            Message::Noop
+            | Message::ResizeNotifSurface(..)
+            | Message::SetExclusiveZone(..)
+            | Message::SetToastInputRegion(_, _)
+            | Message::RequestXdgActivation(_)
+            | Message::OpenNotifLayer(_, _)
+            | Message::MoveNotifLayer(_, _)
+            | Message::AnchorNotifLayer(_, _)
+            | Message::CloseNotifLayer(_) => {}
             Message::TrackWindow(id, size) => {
                 if self.overlays.is_window(id) {
                     self.overlay_surface_px = Some(size);
@@ -107,15 +116,6 @@ impl MoonBeautyApp {
             Message::DismissActiveOverlay => return self.handle_dismiss_active_overlay(),
 
             Message::MusicCycleDone(new_state) => return self.handle_music_cycle_done(new_state),
-            Message::Noop => {}
-            Message::SetToastInputRegion(_, _)
-            | Message::RequestXdgActivation(_)
-            | Message::OpenNotifLayer(_, _)
-            | Message::MoveNotifLayer(_, _)
-            | Message::AnchorNotifLayer(_, _)
-            | Message::CloseNotifLayer(_) => {
-                // Intercepted by `try_into` — never reaches update.
-            }
             Message::WindowClosed(wid) => return self.handle_window_closed(wid),
             Message::CloseShell => {
                 std::process::exit(0);

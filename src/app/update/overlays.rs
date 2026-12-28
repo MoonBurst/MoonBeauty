@@ -64,7 +64,7 @@ impl MoonBeautyApp {
                     .await;
                 });
             }
-            _ => self.calc.update(msg),
+            CalcMessage::InputChanged(_) => self.calc.update(msg),
         }
         Command::none()
     }
@@ -191,7 +191,7 @@ impl MoonBeautyApp {
                     return self.handle_unicode(UnicodeMessage::CopySymbol(sym));
                 }
             }
-            _ => self.unicode.update(msg),
+            UnicodeMessage::SearchChanged(_) => self.unicode.update(msg),
         }
         Command::none()
     }
@@ -244,7 +244,7 @@ impl MoonBeautyApp {
             PassMessage::CopyKey(k) => {
                 return self.run_and_close_or_exit(copy_pass_key(k));
             }
-            _ => self.pass.update(msg),
+            PassMessage::SearchChanged(_) => self.pass.update(msg),
         }
         Command::none()
     }

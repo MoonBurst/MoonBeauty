@@ -802,9 +802,8 @@ impl AppLauncher {
         while let Some(c) = it.next() {
             if c == '%' {
                 match it.next() {
-                    Some('%') => out.push('%'),
+                    Some('%') | None => out.push('%'),
                     Some(_) => {}
-                    None => out.push('%'),
                 }
             } else {
                 out.push(c);
